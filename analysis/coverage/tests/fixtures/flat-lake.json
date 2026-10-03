@@ -1,0 +1,61 @@
+{
+  "site": {
+    "name": "fixture-site",
+    "lat": 46.165,
+    "lon": 9.29,
+    "antenna_height_m": 12.0
+  },
+  "h_rx_m": 1.0,
+  "freq_hz": 869525000.0,
+  "model": "free-space-fixture",
+  "dem": null,
+  "created": "2026-10-03T00:00:00+00:00",
+  "fixture": true,
+  "note": "Synthetic flat-earth free-space fixture for raster reader tests (ADR 0007). Bilinear on pixel centres; nearest neighbour next to NaN.",
+  "grid": {
+    "west": 9.3,
+    "north": 46.16,
+    "dlon": 0.0005,
+    "dlat": 0.0004,
+    "width": 40,
+    "height": 32
+  },
+  "checks": [
+    {
+      "kind": "pixel_centre",
+      "row": 16,
+      "col": 20,
+      "lat": 46.1534,
+      "lon": 9.31025,
+      "pl_db": 97.30966186523438
+    },
+    {
+      "kind": "pixel_centre",
+      "row": 10,
+      "col": 8,
+      "lat": 46.1558,
+      "lon": 9.304250000000001,
+      "pl_db": 94.70972442626953
+    },
+    {
+      "kind": "pixel_centre",
+      "row": 20,
+      "col": 30,
+      "lat": 46.151799999999994,
+      "lon": 9.31525,
+      "pl_db": 98.92107391357422
+    },
+    {
+      "kind": "bilinear",
+      "lat": 46.153499999999994,
+      "lon": 9.310375,
+      "pl_db": 97.31133317947462
+    },
+    {
+      "kind": "nodata",
+      "lat": 46.1598,
+      "lon": 9.30025,
+      "pl_db": null
+    }
+  ]
+}

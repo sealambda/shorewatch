@@ -1,0 +1,26 @@
+# PLACEHOLDER candidate station sites. NOT REAL: rough points chosen only so
+# the pipeline runs end to end. Giorgio supplies 3–5 real candidate sites on
+# upper Lake Como (coordinates, mounting height, power) — spec 12, 19. No
+# site-ranking decision may be based on these.
+placeholder = true
+
+[[site]]
+name = "site-a"
+lat = 46.16
+lon = 9.33
+antenna_height_m = 12.0
+note = "placeholder: same point as scenarios/upper-como/spot.placeholder.toml"
+
+[[site]]
+name = "placeholder-b"
+lat = 46.137
+lon = 9.38
+antenna_height_m = 8.0
+note = "placeholder: east shore near Colico"
+
+[[site]]
+name = "placeholder-c"
+lat = 46.145
+lon = 9.300
+antenna_height_m = 6.0
+note = "placeholder: west shore near Gravedona"

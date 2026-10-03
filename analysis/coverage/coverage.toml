@@ -1,0 +1,34 @@
+# Coverage pipeline parameters (spec 12). Values are initial guesses from
+# spec sections 5 and 11.1 unless noted; field calibration (M8) replaces them.
+# Relative paths resolve against this file's directory.
+
+name = "upper-como"
+freq_hz = 869_525_000
+h_rx_m = [0.3, 1.0, 1.8]          # rider antenna: in water, vest, helmet while riding
+grid_m = 30.0                     # output pixel size (spec 12: 30 m grid)
+
+[spot]
+water_polygon = "../../scenarios/upper-como/water.geojson"   # PLACEHOLDER outline
+bbox_margin_deg = 0.03            # DEM bbox = water polygon bounds + margin
+dem = "../data/dem/upper-como.tif"
+
+[link]
+tag_tx_power_dbm = 22.0           # spec 5
+tag_antenna_gain_dbi = 0.0        # initial guess
+station_antenna_gain_dbi = 3.0    # scenario default (spec 11.2)
+station_cable_loss_db = 1.5       # scenario default (spec 11.2)
+mount_loss_db = 3.0               # spec 11.1, while riding
+bw_hz = 125_000
+noise_figure_db = 6.0             # spec 11.1
+snr_threshold_db = -7.5           # SF7 decode threshold (spec 11.1)
+margin_db = 15.0                  # spec 12 summary margin
+
+[propagation]
+model = "p526-delta-bullington"   # ADR 0040
+k_factor = 1.3333                 # median effective Earth radius factor
+profile_step_m = 30.0
+polarization = "vertical"
+max_range_m = 25_000.0
+rx_ground = "dem"                 # "dem" or "water_level" (median DEM inside the water polygon)
+water = { permittivity = 80.0, conductivity_s_per_m = 0.01 }   # fresh water
+land = { permittivity = 22.0, conductivity_s_per_m = 0.003 }   # ITU-R P.452 land
