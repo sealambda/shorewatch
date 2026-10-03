@@ -1,0 +1,25 @@
+# Wind-Sports Rescue Beacon — Implementation Spec v0
+
+Oct 3, 2026 · @Giorgio Azzinnaro
+
+This directory is the authoritative copy of the spec, split per section (section 1). Change the spec here first, then the code, and record each decision as an ADR in `../decisions/`.
+
+1. [How to use this spec (for Claude Code)](01-how-to-use-this-spec-for-claude-code.md)
+2. [Project overview](02-project-overview.md)
+3. [System architecture](03-system-architecture.md)
+4. [Repository layout and toolchains](04-repository-layout-and-toolchains.md)
+5. [Radio parameters and regulatory limits](05-radio-parameters-and-regulatory-limits.md)
+6. [Over-the-air protocol v0](06-over-the-air-protocol-v0.md)
+7. [Tag behaviour](07-tag-behaviour.md)
+8. [Radio modem serial protocol](08-radio-modem-serial-protocol.md)
+9. [Core crate](09-core-crate.md)
+10. [Firmware (tag and modem)](10-firmware-tag-and-modem.md)
+11. [Simulator and digital twin](11-simulator-and-digital-twin.md)
+12. [Coverage modelling pipeline](12-coverage-modelling-pipeline.md)
+13. [Event-algorithm replay and tuning](13-event-algorithm-replay-and-tuning.md)
+14. [Station software](14-station-software.md)
+15. [RIB compatibility requirements](15-rib-compatibility-requirements.md)
+16. [Testing, CI and regression thresholds](16-testing-ci-and-regression-thresholds.md)
+17. [Milestones](17-milestones.md)
+18. [Hardware bill of materials](18-hardware-bill-of-materials.md)
+19. [Risks, limitations and open questions](19-risks-limitations-and-open-questions.md)

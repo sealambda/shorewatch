@@ -1,0 +1,24 @@
+## 16. Testing, CI and regression thresholds
+
+Every push runs host tests, firmware builds, cross-language conformance and an accelerated end-to-end twin run. Long scenario regressions run nightly and fail the build if they miss their thresholds.
+
+**Test layers**
+
+- **Rust host:** `cargo test` for `core` and `sim`. Use proptest for codec round trips and state-machine invariants, for example: SOS is never left without a 10 s hold or SEEN level 3; scheduled airtime never exceeds the duty-cycle budget.
+- **Transition coverage:** every row of the section 7.2 table has a named test.
+- **Firmware:** both binaries build for `thumbv7em-none-eabihf`; clippy denies `unwrap`, `expect` and `panic` in `core` and firmware.
+- **Conformance:** `spec/test-vectors/v0.json` is checked by `core` and by the station codec.
+- **Station:** `mix test`, including integration tests through an in-process fake modem.
+- **End to end:** the station runs against `sim twin` at 20× speed and asserts alerts, SEEN round trips and the virtual-RIB dispatch.
+
+**Scenario regression thresholds** (fixed seeds; initial targets, revised after M4 and M8)
+
+| Check | Scenario | Threshold |
+| --- | --- | --- |
+| Station delivery ratio | 30 riders, 10 s interval, SF7, riding tags within 3 km | ≥ 90% |
+| SOS detection | SOS from a tag in line of sight, not continuously submerged | Decoded within 15 s in ≥ 99% of runs |
+| SEEN round trip | Same | Delivered to the tag within 30 s of the SOS in ≥ 95% of runs |
+| Lost-contact false alarms | Baseline scenario, no incidents | ≤ 1 WATCH per 10 rider-hours |
+| Virtual RIB | Crash scenario with dispatch | Reaches within 20 m of the target using RF frames only |
+
+**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `e2e-twin` on every push; `scenario-regression` nightly.

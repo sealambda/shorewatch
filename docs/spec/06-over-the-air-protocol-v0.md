@@ -1,0 +1,67 @@
+## 6. Over-the-air protocol v0
+
+Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-byte CMAC tag: 25 bytes for BEACON and SOS, 19 bytes for SEEN. All integers are little-endian.
+
+### 6.1 Header (7 bytes, cleartext, authenticated)
+
+| Offset | Size | Field | Encoding |
+| --- | --- | --- | --- |
+| 0 | 1 | `ver_type` | High nibble = protocol version (0 for this spec); low nibble = message type |
+| 1 | 3 | `src_id` | u24 sender ID; 0x000000 and 0xFFFFFF reserved |
+| 4 | 3 | `seq` | u24 per-sender counter, strictly increasing, never reused under one key |
+
+| Type | Name | Sent by | Body |
+| --- | --- | --- | --- |
+| 0x1 | BEACON | Tag | Position body, 14 bytes |
+| 0x2 | SOS | Tag | Position body, 14 bytes |
+| 0x3 | SEEN | Station or mobile responder | SEEN body, 8 bytes |
+| 0x4 | RELAY | Reserved for mobile responders (section 15) | To be specified |
+| 0x5–0xF | Reserved |  | Receivers drop unknown types |
+
+**ID ranges:** tags 0x000001–0x0FFFFF; shore stations 0xF00000–0xF0FFFF; mobile responders 0xF10000–0xF1FFFF. The provisioning tool allocates IDs from a per-deployment registry file.
+
+### 6.2 Position body (BEACON and SOS, 14 bytes)
+
+| Offset | Size | Field | Encoding |
+| --- | --- | --- | --- |
+| 0 | 3 | `lat` | i24 = round(lat × 2^23 / 90), clamped; ≈ 1.2 m resolution |
+| 3 | 3 | `lon` | i24 = round(lon × 2^23 / 180), clamped; ≈ 1.7 m at 46°N |
+| 6 | 1 | `speed` | u8, 0.1 m/s units, saturates at 255 (25.5 m/s ≈ 50 kn) |
+| 7 | 1 | `course` | u8, degrees × 256 / 360 |
+| 8 | 1 | `state` | u8 enum from section 7 |
+| 9 | 1 | `flags` | bit0 fix\_valid, bit1 low\_battery, bit2 impact\_detected, bit3 seen\_received, bit4 responder\_coming, bit5 test\_mode, bits 6–7 zero |
+| 10 | 1 | `battery` | u8 percent 0–100; 255 = unknown |
+| 11 | 1 | `fix_age` | u8 seconds since last valid fix, saturating |
+| 12 | 1 | `h_acc` | u8 metres of estimated horizontal accuracy, saturating |
+| 13 | 1 | `state_age` | u8 time in current state in 10 s units, saturating (≈ 42 min) |
+
+Without a current fix, the tag still transmits its last known position with `fix_valid` = 0 and a growing `fix_age`. A submerged rider must keep sending whatever gets through.
+
+### 6.3 SEEN body (8 bytes)
+
+| Offset | Size | Field | Encoding |
+| --- | --- | --- | --- |
+| 0 | 3 | `target_id` | u24 tag being acknowledged |
+| 3 | 3 | `target_seq` | u24 seq of the frame being answered |
+| 6 | 1 | `level` | 1 = received (automatic), 2 = responder coming (operator), 3 = resolved by operator |
+| 7 | 1 | `responder_kind` | 1 = shore station, 2 = mobile responder, 3 = rider tag (reserved) |
+
+### 6.4 Crypto
+
+- **Key.** One AES-128 community key K per deployment, provisioned on every tag, station and future RIB app. Modems never hold it.
+- **Derived keys.** K\_enc = AES-ECB(K, 0x01 ‖ 0x00×15); K\_mic = AES-ECB(K, 0x02 ‖ 0x00×15).
+- **Encryption.** AES-128-CTR with K\_enc. Counter block = 0x01 ‖ `ver_type` ‖ `src_id` (3) ‖ `seq` (3) ‖ 0x00×7 ‖ block index (1 byte, starting at 1).
+- **Integrity.** MIC = first 4 bytes of AES-CMAC(K\_mic, header ‖ ciphertext). Receivers verify before decrypting and drop failures, counting them as foreign or corrupt.
+- **Libraries.** Rust: RustCrypto `aes`, `ctr`, `cmac` (no\_std). Elixir fallback: `:crypto` (`aes_128_ctr`, CMAC via `:crypto.mac/4`).
+
+### 6.5 Sequence numbers and replay
+
+- **Persistence.** Each sender stores `seq_reserved` in flash (or SQLite for the station). On boot it sets `seq = seq_reserved`, then writes `seq_reserved += 1024` before the first transmission, and again whenever `seq` reaches it.
+- **Wrap.** At 2^24 the sender stops transmitting and logs an error requiring re-provisioning. At one frame per 5 s that is about 2.6 years of continuous use.
+- **Receivers** keep, per `src_id`, the highest seq seen plus a 64-entry bitmap. Accept a higher seq (forward jumps up to 2^20) or an unseen seq up to 64 behind; drop duplicates but record their RSSI. Station state survives restarts via SQLite.
+
+### 6.6 Test vectors
+
+`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
+
+**Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0; v1 adds per-device keys with a station-side key table.

@@ -1,0 +1,35 @@
+## 4. Repository layout and toolchains
+
+One monorepo with a host Rust workspace, two firmware crates built for their own target, the Elixir station, and Python analysis tools. The codename `beacon` is a placeholder.
+
+```
+beacon/
+├── CLAUDE.md                 working conventions (section 1)
+├── README.md                 quickstart + one demo command per milestone
+├── justfile                  ci, test, twin, fw-flash, …
+├── docs/
+│   ├── spec/                 this spec, split per section (source of truth)
+│   ├── decisions/            ADRs
+│   └── procedures/           [HW] test procedures
+├── spec/test-vectors/        JSON vectors shared by Rust and Elixir
+├── rust/
+│   ├── Cargo.toml            host workspace: core, sim, tools
+│   ├── core/                 package beacon-core (ADR 0001): no_std, no alloc: codec, crypto, state machine, scheduler
+│   ├── sim/                  simulator, digital twin, HIL bridge, replay
+│   ├── tools/                provisioning CLI, test-vector generator, rib-cli
+│   ├── fw-tag/               Embassy firmware (own target, not in host workspace)
+│   └── fw-modem/             Embassy firmware (own target, not in host workspace)
+├── station/                  Phoenix app; native/beacon_nif = Rustler wrapper of core
+├── station_fw/               Nerves firmware wrapping station (M8)
+├── analysis/                 Python: coverage pipeline, replay labelling, plots
+└── scenarios/                TOML scenarios, GeoJSON spot files, sample tracks, map extracts
+```
+
+| Area | Toolchain | Notes |
+| --- | --- | --- |
+| Rust host | Current stable, pinned in `rust-toolchain.toml` | `cargo test`, clippy, proptest |
+| Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
+| Station | Current stable Elixir/OTP pinned in `.tool-versions`, Phoenix + LiveView, Rustler | No CDN: JS and map assets bundled with esbuild |
+| Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
+| Coverage tools | Docker image | Signal-Server or the Python fallback (section 12) |
+| Nerves | Added in M8 | Poncho layout: `station_fw` depends on `station` |

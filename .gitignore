@@ -1,0 +1,22 @@
+# Rust
+/rust/target/
+/rust/fw-*/target/
+# Elixir
+/station/_build/
+/station/deps/
+/station/*.ez
+/station/erl_crash.dump
+/station/priv/static/assets/
+/station/priv/native/
+/station/assets/node_modules/
+/station/*.db
+/station/*.db-*
+# Python
+.venv/
+__pycache__/
+/analysis/out/
+/analysis/data/
+# Simulator output
+/results/
+# OS
+.DS_Store

@@ -1,0 +1,22 @@
+## 2. Project overview
+
+A low-cost LoRa system that shows a spot's rescuers where every wing-foil and kite rider is, and raises an alarm when one needs help, with no dependency on internet or cellular coverage.
+
+Riders on lakes and coasts are hard to see. Typical incidents are the wind shutting off and leaving riders stranded, gear failure, and injury after a crash at speed. PLBs and satellite messengers are expensive and alert distant services or contacts, not the people with a boat 500 m away.
+
+**v0 goals**
+
+1. A tag on the rider broadcasts GNSS position and state every 5–30 s.
+2. A shore station receives, tracks, detects events, sounds an alarm and shows a live map over its own Wi-Fi.
+3. Alerts come from an SOS button and from automatic rules (stopped too long, impact, lost contact).
+4. The operator's acknowledgement reaches the rider's tag ("seen", "help coming").
+5. Everything is verified in simulation before hardware.
+
+**Non-goals for v0:** a certified distress device; cloud or multi-site operation; the RIB receiver hardware and phone app (but v0 must stay compatible, section 15); a custom PCB; per-device key management; tags relaying for each other.
+
+**Principles**
+
+- **Broadcast and stateless.** Tags only broadcast. Any receiver with the community key decodes every frame. There are no joins and no sessions.
+- **Local-first.** The station is the source of truth on site. Internet is optional and only used for later sync.
+- **One core everywhere.** The same Rust `core` crate (codec, crypto, state machine, scheduler) runs in the tag firmware, the simulator, the station via a NIF, and later the RIB app.
+- **Simulation-first.** Every feature lands with a simulated test. Hardware tests cover only what simulation cannot answer: a submerged antenna and real-world range.

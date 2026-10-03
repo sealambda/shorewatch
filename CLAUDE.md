@@ -1,0 +1,26 @@
+# Working conventions (spec section 1)
+
+The spec lives in `docs/spec/` and is the source of truth. `rescue-beacon-implementation.md` at the repo root is the original single-file draft and is superseded.
+
+- **Order.** Work milestone by milestone (`docs/spec/17-milestones.md`). Each milestone ends with green tests and a one-line demo command in `README.md`.
+- **Spec first.** Change `docs/spec/` first, then the code. Record each decision as a short ADR in `docs/decisions/NNNN-title.md` and add it to the index there.
+- **Frozen bytes.** Any change to an over-the-air or modem format bumps its version field and regenerates the vectors (`just vectors`). `just vectors-check` must stay clean.
+- **[HW] tasks.** Write the code plus a step-by-step procedure in `docs/procedures/`, then stop and ask Giorgio to run it and paste the output. Never mark a [HW] task as passed yourself.
+- **Parameters, not decisions.** Values marked *initial guess* go in config (`beacon_core::params`, scenario TOML, station config), never hard-coded.
+- **Offline by design.** No cloud services, runtime internet dependencies or CDN assets. The station must work with the network cable unplugged.
+- **Determinism.** `beacon-core` takes clock, RNG and I/O through arguments and traits, holds no global state, and never panics on firmware paths (return `Result`). Clippy denies `unwrap`, `expect` and `panic` there.
+- **Dependencies.** Pin versions; commit lockfiles. If a crate's API differs from what the spec assumes, follow the crate and note it in an ADR.
+- **Hardware facts** (pins, TCXO voltage, RF switch) come from RAK documentation and existing open-source board definitions. Cite the source in a code comment.
+- **Ask, don't guess** for station sites, rider data, naming and licensing (spec section 19).
+
+## Layout
+
+- `rust/`: host workspace with `core/` (package `beacon-core`, no_std), `sim/` (`beacon-sim`) and `tools/` (`beacon-tools`: vecgen, provisioning, rib-cli). `fw-tag/` and `fw-modem/` build separately for `thumbv7em-none-eabihf`.
+- `station/`: Phoenix LiveView app. `native/beacon_nif` is a Rustler wrapper around `beacon-core`.
+- `spec/test-vectors/`: JSON vectors shared by Rust, Elixir and the independent Python checker.
+- `analysis/`: Python tools, run with `uv`.
+- `scenarios/`: simulator TOML scenarios and spot GeoJSON.
+
+## Commands
+
+`just` is pinned in `.tool-versions` (run `mise install`). `just --list` shows every recipe. `just ci` runs the full local CI.

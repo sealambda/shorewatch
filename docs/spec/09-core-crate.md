@@ -1,0 +1,41 @@
+## 9. Core crate
+
+`core` holds all logic shared by tag, modem, simulator, station and the future RIB app. It is `#![no_std]`, allocation-free and deterministic, with an optional `std` feature (serde, extra helpers) for host crates.
+
+**Constraints**
+
+- No panics outside tests: deny `unwrap_used`, `expect_used`, `panic` in clippy; warn on `indexing_slicing`.
+- Time, randomness, storage and radio arrive through traits, never globals.
+- Encoders write into caller-provided fixed buffers; decoders borrow from input slices.
+
+| Module | Responsibility |
+| --- | --- |
+| `frame` | Header, message types, encode/decode of BEACON, SOS, SEEN |
+| `crypto` | Key derivation, AES-CTR, CMAC tag (RustCrypto crates) |
+| `geo` | i24 lat/lon codec, distance and bearing, point-in-circle for launch zones |
+| `airtime` | Semtech airtime formula (section 5) |
+| `duty` | Rolling one-hour airtime ledger, shared by tag scheduler and modem |
+| `sched` | Next TX time per state, jitter from injected RNG, RX window timing, responder slots |
+| `state` | Tag state machine (section 7) as a pure step function |
+| `params` | Sport profiles and runtime config |
+| `ubx` | Minimal u-blox UBX parser (NAV-PVT) and the legacy M8 configuration messages (CFG-PRT, CFG-MSG, CFG-RATE) |
+| `modem_proto` | COBS framing, CRC, modem message encode/decode (section 8) |
+| `replay` | Per-sender seq window used by receivers (section 6.5) |
+| `tag` | `TagApp`: the tag's whole application as events in, actions out |
+
+**`TagApp` is the key API.** It must be a synchronous, pure event → actions function so the simulator can run hundreds of tags without one async runtime each:
+
+```rust
+pub enum Event { Tick, Fix(Fix), NoFix, Impact { g: u8 }, Button(Press), Rx(RxFrame), TxDone { end: Instant } }
+pub enum Action { Transmit { frame: FrameBuf, at: Instant }, OpenRx { from: Instant, until: Instant }, Buzz(Pattern), Persist(SeqReserve) }
+
+impl TagApp {
+    pub fn new(cfg: TagConfig, keys: Keys, seq: u32) -> Self;
+    pub fn handle(&mut self, now: Instant, ev: Event, rng: &mut impl RngCore, out: &mut ActionBuf) -> Result<(), CoreError>;
+    pub fn state(&self) -> State;
+}
+```
+
+As implemented (ADR 0005): `Event` also carries `Battery { percent }`; `Action` adds the informational `StateChanged` and `SeenAccepted`; `TagApp::new` returns `Result` and rejects non-tag IDs; time is `Instant`/`Duration` in milliseconds; randomness uses `rand_core::Rng` (rand_core 0.10 renamed `RngCore`). Callers invoke `handle` at least once per second and at `next_tx_at()`.
+
+The firmware's main loop maps hardware events to `Event` and executes each `Action`; the simulator does the same against modelled hardware. Hardware traits for firmware (`Radio`, `Gnss`, `Imu`, `Buzzer`, `Button`, `Storage`, `Clock`) live in the firmware crates, not in `core`, using async fn in traits. Signatures above are a sketch: adjust names freely, keep the shape.

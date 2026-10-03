@@ -1,0 +1,63 @@
+# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via `just ci`.
+name: ci
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *" # nightly scenario regression
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2 # installs just from .tool-versions
+      - uses: actions-rust-lang/setup-rust-toolchain@v1 # reads rust-toolchain.toml
+      - run: just rust-host
+
+  rust-fw:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just fw-build
+
+  conformance:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: astral-sh/setup-uv@v6
+      - run: just conformance
+
+  station:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2 # erlang + elixir from .tool-versions
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just station-test
+
+  e2e-twin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just e2e
+
+  scenario-regression:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just regression
