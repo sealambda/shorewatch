@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "name": "upper-como-water-PLACEHOLDER",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Upper Lake Como (PLACEHOLDER)",
+        "placeholder": true,
+        "note": "Rough hand-drawn outline around Gravedona, Domaso and Colico for simulator development only. NOT a surveyed shoreline. Replace with real spot data from Giorgio (spec 11.2, 19)."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [9.280, 46.100], [9.290, 46.130], [9.305, 46.143], [9.330, 46.150],
+          [9.350, 46.160], [9.375, 46.168], [9.385, 46.165], [9.380, 46.150],
+          [9.370, 46.140], [9.345, 46.130], [9.330, 46.115], [9.310, 46.095],
+          [9.280, 46.100]
+        ]]
+      }
+    }
+  ]
+}

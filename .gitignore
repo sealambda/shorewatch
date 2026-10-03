@@ -5,7 +5,7 @@
 /station/_build/
 /station/deps/
 /station/*.ez
-/station/erl_crash.dump
+erl_crash.dump
 /station/priv/static/assets/
 /station/priv/native/
 /station/assets/node_modules/

@@ -1,0 +1,15 @@
+# PLACEHOLDER spot definition for development (spec 11.2). Coordinates are rough
+# guesses around upper Lake Como; Giorgio supplies real sites and launch zones.
+name = "upper-como"
+placeholder = true
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "scenarios/upper-como/water.geojson"
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+# Boundary for the station's "outside boundary" rule: the water polygon itself.
+boundary = "scenarios/upper-como/water.geojson"
+
+[[station_site]]
+name = "site-a"
+lat = 46.16
+lon = 9.33
+antenna_height_m = 12
