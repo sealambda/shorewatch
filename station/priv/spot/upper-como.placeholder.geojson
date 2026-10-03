@@ -1,0 +1,173 @@
+{
+  "type": "FeatureCollection",
+  "name": "upper-como (PLACEHOLDER)",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "role": "water",
+        "name": "Upper Lake Como water (PLACEHOLDER)",
+        "placeholder": true,
+        "note": "Rough hand-drawn outline around Gravedona, Domaso and Colico for simulator development only. NOT a surveyed shoreline. Replace with real spot data from Giorgio (spec 11.2, 19)."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              9.28,
+              46.1
+            ],
+            [
+              9.29,
+              46.13
+            ],
+            [
+              9.305,
+              46.143
+            ],
+            [
+              9.33,
+              46.15
+            ],
+            [
+              9.35,
+              46.16
+            ],
+            [
+              9.375,
+              46.168
+            ],
+            [
+              9.385,
+              46.165
+            ],
+            [
+              9.38,
+              46.15
+            ],
+            [
+              9.37,
+              46.14
+            ],
+            [
+              9.345,
+              46.13
+            ],
+            [
+              9.33,
+              46.115
+            ],
+            [
+              9.31,
+              46.095
+            ],
+            [
+              9.28,
+              46.1
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "role": "boundary",
+        "name": "Riding boundary = water outline (PLACEHOLDER)",
+        "placeholder": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              9.28,
+              46.1
+            ],
+            [
+              9.29,
+              46.13
+            ],
+            [
+              9.305,
+              46.143
+            ],
+            [
+              9.33,
+              46.15
+            ],
+            [
+              9.35,
+              46.16
+            ],
+            [
+              9.375,
+              46.168
+            ],
+            [
+              9.385,
+              46.165
+            ],
+            [
+              9.38,
+              46.15
+            ],
+            [
+              9.37,
+              46.14
+            ],
+            [
+              9.345,
+              46.13
+            ],
+            [
+              9.33,
+              46.115
+            ],
+            [
+              9.31,
+              46.095
+            ],
+            [
+              9.28,
+              46.1
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "role": "launch_zone",
+        "name": "Domaso beach (PLACEHOLDER)",
+        "radius_m": 120,
+        "placeholder": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.33,
+          46.152
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "role": "station",
+        "name": "site-a (PLACEHOLDER)",
+        "antenna_height_m": 12,
+        "placeholder": true
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.33,
+          46.16
+        ]
+      }
+    }
+  ]
+}

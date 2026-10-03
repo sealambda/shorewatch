@@ -1,0 +1,117 @@
+# This file is responsible for configuring your application
+# and its dependencies with the aid of the Config module.
+#
+# This configuration file is loaded before any dependency and
+# is restricted to this project.
+
+# General application configuration
+import Config
+
+config :station,
+  ecto_repos: [Station.Repo],
+  generators: [timestamp_type: :utc_datetime]
+
+# --- Station (spec 14). Values marked "initial guess" in the spec live here,
+# never in code. runtime.exs applies BEACON_* environment overrides.
+config :station,
+  # :nif (Rustler wrapper of beacon-core) or :pure (Elixir on :crypto, spec 19 fallback)
+  codec_backend: :nif,
+  # Test-vector key, DEVELOPMENT ONLY. Deployments set BEACON_KEY (32 hex chars).
+  community_key: Base.decode16!("000102030405060708090A0B0C0D0E0F"),
+  # This station's src_id for SEEN frames (shore stations 0xF00000–0xF0FFFF).
+  station_id: 0xF00001,
+  # Rule-clock speed-up; matches `sim twin --speed` (ADR 0006).
+  time_scale: 1.0,
+  # Serial port of the radio modem (real /dev/ttyACM0 or a twin pseudo-terminal).
+  modem_device: nil,
+  # Station radio (spec 5): station TX power 14 dBm, used only for SEEN.
+  radio: %{
+    freq_hz: 869_525_000,
+    sf: 7,
+    bw_khz: 125,
+    cr: 5,
+    preamble: 8,
+    sync_word: 0x12,
+    tx_power_dbm: 14
+  },
+  # Spot config (GeoJSON) loaded at first boot; replace via Setup.
+  spot_file: Path.expand("../priv/spot/upper-como.placeholder.geojson", __DIR__),
+  alarm: Station.Alarm.Console,
+  # Optional 4–6 digit operator PIN gating actions (nil = open).
+  operator_pin: nil
+
+config :station, Station.Rules,
+  # spec 14.2 (initial guesses)
+  lost_contact_watch_s: 120,
+  lost_contact_alert_s: 300,
+  drift_window_s: 300,
+  drift_min_mps: 0.2,
+  drift_max_mps: 1.0,
+  drift_heading_tol_deg: 30,
+  drift_min_samples: 5,
+  outside_boundary_s: 60,
+  ashore_max_mps: 1.0,
+  ashore_s: 120,
+  tick_ms: 1000
+
+config :station, Station.Responder,
+  # spec 7.6: shore slot rx_done + 400 ms ± 50 ms
+  shore_slot_ms: 400,
+  slot_jitter_ms: 50,
+  seq_reserve_step: 1024
+
+config :station, Station.Tracker, track_window_s: 1800
+
+config :station, Station.Radio, ping_interval_ms: 10_000
+
+config :station, Station.Janitor, frames_retention_days: 7, interval_ms: 3_600_000
+
+# Configure the endpoint
+config :station, StationWeb.Endpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  render_errors: [
+    formats: [html: StationWeb.ErrorHTML, json: StationWeb.ErrorJSON],
+    layout: false
+  ],
+  pubsub_server: Station.PubSub,
+  live_view: [signing_salt: "R0o2inMp"]
+
+# Configure LiveView
+config :phoenix_live_view,
+  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
+  root_tag_attribute: "phx-r"
+
+# Configure esbuild (the version is required)
+config :esbuild,
+  version: "0.25.4",
+  station: [
+    args:
+      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=. --loader:.woff2=file --loader:.svg=file),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure tailwind (the version is required)
+config :tailwind,
+  version: "4.3.3",
+  station: [
+    args: ~w(
+      --input=assets/css/app.css
+      --output=priv/static/assets/css/app.css
+    ),
+    cd: Path.expand("..", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure Elixir's Logger
+config :logger, :default_formatter,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+# Import environment specific config. This must remain at the bottom
+# of this file so it overrides the configuration defined above.
+import_config "#{config_env()}.exs"

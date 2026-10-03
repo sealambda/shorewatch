@@ -1,0 +1,9 @@
+{
+  "name": "station-assets",
+  "private": true,
+  "description": "Bundled with esbuild into priv/static; nothing is fetched from a CDN at runtime (spec 14).",
+  "dependencies": {
+    "maplibre-gl": "6.11.2",
+    "pmtiles": "4.5.0"
+  }
+}

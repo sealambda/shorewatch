@@ -1,0 +1,133 @@
+defmodule Station.Responder do
+  @moduledoc """
+  Builds and schedules SEEN frames (spec 6.3, 7.6, 14.3).
+
+  * Every SOS or ALERT frame is answered automatically with SEEN level 1.
+  * After the operator presses Responding the answer becomes level 2, after
+    Resolved level 3. The tag only listens in the RX window after its own
+    transmission, so a level is delivered by answering the tag's next frame.
+  * SEEN is scheduled on the modem clock at `rx_done_us + 400 ms ± 50 ms`
+    (shore slot), independent of the rule clock.
+  * The station's `src_id` comes from config (0xF00000–0xF0FFFF). Its sequence
+    counter follows spec 6.5: `seq_reserved` is persisted in the `config`
+    table (+1024) before the first transmission and whenever reached.
+  """
+  use GenServer
+  require Logger
+
+  alias Station.{Codec, Config, Events, Frame, Radio, Tracker}
+
+  @seq_key "responder_seq_reserved"
+  @seq_limit 0x1000000
+
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @doc "Called for every accepted position frame (fast path)."
+  def on_frame(%Frame{} = frame, meta), do: GenServer.cast(__MODULE__, {:frame, frame, meta})
+
+  @doc "Sets the SEEN level to answer this device with (2 = responding, 3 = resolved)."
+  def set_level(device_id, level), do: GenServer.cast(__MODULE__, {:level, device_id, level})
+
+  def level(device_id), do: GenServer.call(__MODULE__, {:get_level, device_id})
+
+  def status, do: GenServer.call(__MODULE__, :status)
+
+  defp cfg, do: Application.get_env(:station, __MODULE__, [])
+
+  @impl true
+  def init(_opts) do
+    station_id = Config.station_id()
+
+    unless station_id in 0xF00000..0xF0FFFF do
+      Logger.error("station_id #{inspect(station_id)} is outside 0xF00000–0xF0FFFF")
+    end
+
+    reserved = Config.get(@seq_key, 0)
+
+    {:ok,
+     %{
+       station_id: station_id,
+       seq: reserved,
+       reserved: reserved,
+       levels: %{},
+       sent: 0,
+       rejected: %{},
+       exhausted: false
+     }}
+  end
+
+  @impl true
+  def handle_cast({:frame, frame, meta}, s) do
+    if Frame.emergency?(frame) do
+      level = Map.get(s.levels, frame.src_id, 1)
+      {:noreply, send_seen(s, frame, level, meta)}
+    else
+      # The tag left its emergency: forget any operator level.
+      {:noreply, %{s | levels: Map.delete(s.levels, frame.src_id)}}
+    end
+  end
+
+  def handle_cast({:level, id, level}, s),
+    do: {:noreply, %{s | levels: Map.put(s.levels, id, level)}}
+
+  @impl true
+  def handle_call({:get_level, id}, _from, s), do: {:reply, Map.get(s.levels, id, 1), s}
+
+  def handle_call(:status, _from, s),
+    do:
+      {:reply, Map.take(s, [:station_id, :seq, :reserved, :sent, :rejected, :exhausted, :levels]),
+       s}
+
+  @impl true
+  def handle_info({:radio_tx, :done, _info}, s), do: {:noreply, s}
+
+  def handle_info({:radio_tx, {:rejected, reason}, info}, s) do
+    Logger.warning("SEEN rejected by modem: #{reason} #{inspect(info)}")
+    Events.log(:seen_rejected, Map.put(info, :reason, reason))
+    {:noreply, %{s | rejected: Map.update(s.rejected, reason, 1, &(&1 + 1))}}
+  end
+
+  defp send_seen(%{exhausted: true} = s, _frame, _level, _meta), do: s
+
+  defp send_seen(s, frame, level, meta) do
+    if s.seq >= @seq_limit do
+      Logger.error("responder sequence space exhausted; re-provision the station ID (spec 6.5)")
+      Events.log(:seq_exhausted, %{station_id: s.station_id})
+      %{s | exhausted: true}
+    else
+      s = reserve(s)
+      {:ok, bytes} = Codec.encode_seen(s.station_id, s.seq, frame.src_id, frame.seq, level, 1)
+      tx_at = tx_at_us(meta.rx_done_us)
+
+      info = %{
+        target_id: frame.src_id,
+        target_seq: frame.seq,
+        level: level,
+        seq: s.seq,
+        tx_at_us: tx_at
+      }
+
+      Radio.transmit(bytes, tx_at, info)
+      Tracker.note_seen_sent(frame.src_id, level)
+      Events.log(:seen_tx, info)
+      %{s | seq: s.seq + 1, sent: s.sent + 1}
+    end
+  end
+
+  @doc "Shore slot: rx_done + 400 ms ± 50 ms (spec 7.6)."
+  def tx_at_us(rx_done_us) do
+    slot = Keyword.get(cfg(), :shore_slot_ms, 400)
+    j = Keyword.get(cfg(), :slot_jitter_ms, 50)
+    jitter_us = :rand.uniform(2 * j * 1000 + 1) - 1 - j * 1000
+    rx_done_us + slot * 1000 + jitter_us
+  end
+
+  defp reserve(%{seq: seq, reserved: reserved} = s) when seq < reserved, do: s
+
+  defp reserve(s) do
+    step = Keyword.get(cfg(), :seq_reserve_step, 1024)
+    reserved = min(s.seq + step, @seq_limit)
+    :ok = Config.put(@seq_key, reserved)
+    %{s | reserved: reserved}
+  end
+end

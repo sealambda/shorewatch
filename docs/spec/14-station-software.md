@@ -79,3 +79,27 @@ Without operator action, the station automatically answers every SOS or ALERT fr
 - Updates by SD card or USB in v0; NervesHub later.
 
 **Hybrid and cloud (post-v0):** a `Sync` process pushes unsynced `events` rows in batches whenever an uplink exists. Not built in v0, but IDs are ULIDs and the log is append-only so it can be added without migration pain.
+
+### 14.7 Clarifications (v0 decisions, ADRs 0020–0023)
+
+- **Codec backends.** `Station.Codec` has two interchangeable backends: the Rustler NIF around `beacon-core` (default) and pure Elixir on `:crypto` (`BEACON_CODEC=pure`, the Nerves fallback). `mix test` runs both against `spec/test-vectors/v0.json` and `modem-v0.json` (ADR 0022).
+- **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020).
+- **Rule clock.** Station rules run on `Station.Clock`, scaled by `BEACON_TIME_SCALE` to match `sim twin --speed`. SEEN timing uses only the modem clock (`tx_at_us = rx_done_us + 400 ms ± 50 ms`). Wall-clock UTC timestamps are written to the database for logs (ADR 0023).
+- **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each frame gets level 1. The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
+- **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt.
+- **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
+- **Drifting** needs at least 5 samples spanning ≥ 80% of the 5-minute window. "Heading within ±30°" means every reported course is within 30° of the window's circular mean.
+- **Outside boundary** uses only frames with `fix_valid`. When the spot has no `boundary` feature, the water polygon is the boundary.
+- **Alert identity.** There is one open alert per (device, rule). Lost contact escalates the same alert from WATCH to ALERT; escalation clears the acknowledgement so the alarm sounds again.
+- **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "cleared by motion" (ALERT → RIDING, spec 7.2), "rider reported OK", "contact restored".
+- **Operator resolution** closes the alert and suppresses the same (device, rule) until the condition clears, or rises above the resolved level. A tag still in SOS while level 3 is on its way does not re-raise.
+- **INFO alerts** (low battery, ashore) appear in the alert lists but never sound the alarm or chime.
+- **Spot file.** The spot is a GeoJSON FeatureCollection whose features carry `properties.role`:
+  - `water` and `boundary`: Polygon or MultiPolygon;
+  - `launch_zone`: Point plus `radius_m`;
+  - `station`: Point plus `antenna_height_m`.
+
+  It is stored in the `config` table. The development default `priv/spot/upper-como.placeholder.geojson` is built from the `scenarios/upper-como/` placeholders and is flagged as a placeholder in the UI.
+- **Operator identity.** Each browser session records an operator name, logged as the alert `actor`. With a PIN configured, actions need a session unlocked with the current PIN, and changing the PIN locks every session.
+- **Persistence batching.** `frames`, `positions` and device replay windows are written in 0.5 s batches. After a crash, at most the last half-second of replay-window updates is lost.
+- **Appliance boot.** The station creates and migrates its SQLite database at startup.

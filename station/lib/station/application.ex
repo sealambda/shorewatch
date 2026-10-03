@@ -1,0 +1,52 @@
+defmodule Station.Application do
+  @moduledoc false
+
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    Station.Clock.init()
+
+    children =
+      [
+        StationWeb.Telemetry,
+        Station.Repo,
+        {Ecto.Migrator,
+         repos: Application.fetch_env!(:station, :ecto_repos), skip: skip_migrations?()},
+        {Phoenix.PubSub, name: Station.PubSub}
+      ] ++ pipeline() ++ [StationWeb.Endpoint]
+
+    opts = [strategy: :one_for_one, name: Station.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+
+  @impl true
+  def config_change(changed, _new, removed) do
+    StationWeb.Endpoint.config_change(changed, removed)
+    :ok
+  end
+
+  @doc "The receive/alert pipeline, in start order (tests start it per test)."
+  def pipeline_children do
+    [
+      Station.Config,
+      Station.Store,
+      Station.Tracker,
+      Station.Alarm,
+      Station.Responder,
+      Station.Alerts,
+      Station.Rules,
+      Station.Ingest,
+      Station.Radio,
+      Station.Janitor
+    ]
+  end
+
+  defp pipeline do
+    if Application.get_env(:station, :start_pipeline, true), do: pipeline_children(), else: []
+  end
+
+  # The station is an offline appliance: it creates and migrates its SQLite
+  # database at boot. Tests migrate through the `mix test` alias instead.
+  defp skip_migrations?, do: Application.get_env(:station, :skip_migrations, false)
+end

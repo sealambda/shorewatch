@@ -1,0 +1,18 @@
+[package]
+name = "beacon_nif"
+description = "Rustler wrapper of beacon-core for the station (spec 14)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+name = "beacon_nif"
+crate-type = ["cdylib"]
+
+[dependencies]
+beacon-core = { path = "../../../rust/core" }
+rustler = "0.38"
+
+# Standalone: not part of the host workspace in rust/.
+[workspace]

@@ -1,0 +1,330 @@
+defmodule Station.Radio do
+  @moduledoc """
+  Owns the modem link (spec 8, 14.1): COBS framing, CONFIG + PING on open and
+  on HELLO, PING/PONG every 10 s for the modem↔host clock mapping, TX
+  scheduling on the modem clock. Received frames go to `Station.Ingest` as
+  `{:rx, frame, meta}`; meta carries `rx_done_us`, `rssi`, `snr` (dB),
+  `received_at` and the rule-clock `host_ms`.
+
+  The device is `config :station, :modem_device` (`BEACON_MODEM`): a path such
+  as `/dev/ttyACM0` or a twin pty, or `{:fake, pid}` for the in-process modem.
+  `connect/1` switches devices at runtime.
+  """
+  use GenServer
+  require Logger
+
+  alias Station.{Clock, Codec, Config, Events, Ingest}
+
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @doc "Opens `device` (path or `{:fake, pid}`), replacing any current link."
+  def connect(device), do: GenServer.call(__MODULE__, {:connect, device})
+
+  def disconnect, do: GenServer.call(__MODULE__, :disconnect)
+
+  @doc """
+  Queues a LoRa frame for transmission at `tx_at_us` on the modem clock
+  (0 = as soon as possible). The caller receives `{:radio_tx, :done | {:rejected, reason}, info}`.
+  """
+  def transmit(frame, tx_at_us, info \\ %{}),
+    do: GenServer.cast(__MODULE__, {:tx, frame, tx_at_us, info, self()})
+
+  @doc "Re-sends CONFIG (after a radio config change)."
+  def send_config, do: GenServer.cast(__MODULE__, :send_config)
+
+  def status, do: GenServer.call(__MODULE__, :status)
+
+  @doc "Estimated current modem clock in µs, or nil before the first PONG."
+  def modem_now_us, do: GenServer.call(__MODULE__, :modem_now_us)
+
+  defp ping_interval,
+    do: Application.get_env(:station, __MODULE__, [])[:ping_interval_ms] || 10_000
+
+  @reject_reasons %{1 => :duty_cycle, 2 => :too_late, 3 => :busy, 4 => :bad_config}
+
+  # ---------------------------------------------------------------- server
+
+  @impl true
+  def init(opts) do
+    Phoenix.PubSub.subscribe(Station.PubSub, "config")
+
+    s = %{
+      transport: nil,
+      handle: nil,
+      device: nil,
+      buf: "",
+      status: :disconnected,
+      pending: [],
+      pings: %{},
+      sync: nil,
+      hello: nil,
+      modem_status: nil,
+      rx_count: 0,
+      decode_errors: 0,
+      tx_count: 0,
+      rejected: 0,
+      last_error: nil,
+      next_token: 1
+    }
+
+    case Keyword.get(opts, :device, Application.get_env(:station, :modem_device)) do
+      nil -> {:ok, s}
+      device -> {:ok, s, {:continue, {:connect, device}}}
+    end
+  end
+
+  @impl true
+  def handle_continue({:connect, device}, s), do: {:noreply, do_connect(s, device)}
+
+  @impl true
+  def handle_call({:connect, device}, _from, s) do
+    s = do_connect(close(s), device)
+    {:reply, if(s.status == :connected, do: :ok, else: {:error, s.last_error}), s}
+  end
+
+  def handle_call(:disconnect, _from, s), do: {:reply, :ok, %{close(s) | device: nil}}
+
+  def handle_call(:status, _from, s) do
+    {:reply,
+     Map.take(s, [
+       :status,
+       :device,
+       :hello,
+       :modem_status,
+       :rx_count,
+       :decode_errors,
+       :tx_count,
+       :rejected,
+       :last_error,
+       :sync
+     ])
+     |> Map.update!(:device, &format_device/1), s}
+  end
+
+  def handle_call(:modem_now_us, _from, s), do: {:reply, estimate_modem_now(s), s}
+
+  @impl true
+  def handle_cast({:tx, frame, tx_at_us, info, owner}, s) do
+    case send_msg(s, {:tx, tx_at_us, frame}) do
+      :ok ->
+        {:noreply,
+         %{s | pending: s.pending ++ [%{info: info, owner: owner}], tx_count: s.tx_count + 1}}
+
+      {:error, reason} ->
+        send(owner, {:radio_tx, {:rejected, :not_connected}, info})
+        {:noreply, %{s | last_error: reason}}
+    end
+  end
+
+  def handle_cast(:send_config, s) do
+    send_msg(s, {:config, Config.radio()})
+    {:noreply, s}
+  end
+
+  @impl true
+  def handle_info(:ping, s) do
+    Process.send_after(self(), :ping, ping_interval())
+    {:noreply, ping(s)}
+  end
+
+  def handle_info({:reconnect, device}, %{status: :disconnected, device: device} = s)
+      when device != nil,
+      do: {:noreply, do_connect(s, device)}
+
+  def handle_info({:reconnect, _}, s), do: {:noreply, s}
+
+  def handle_info({:radio_changed, _}, s) do
+    send_msg(s, {:config, Config.radio()})
+    {:noreply, s}
+  end
+
+  def handle_info({:spot_changed, _}, s), do: {:noreply, s}
+
+  def handle_info(msg, %{transport: t, handle: h} = s) when t != nil do
+    case t.translate(msg, h) do
+      {:modem_bytes, data} ->
+        {:noreply, handle_bytes(s, data)}
+
+      {:modem_closed, reason} ->
+        Logger.warning("modem link lost: #{inspect(reason)}")
+        Events.log(:modem_lost, %{reason: inspect(reason)})
+        device = s.device
+        s = %{close(s) | device: device, last_error: reason}
+        Process.send_after(self(), {:reconnect, device}, 2000)
+        {:noreply, s}
+
+      :ignore ->
+        {:noreply, s}
+    end
+  end
+
+  def handle_info(_msg, s), do: {:noreply, s}
+
+  # ------------------------------------------------------------ internals
+
+  defp do_connect(s, device) do
+    {transport, dev} = transport_for(device)
+
+    case transport.open(dev, self()) do
+      {:ok, handle} ->
+        Logger.info("modem connected on #{format_device(device)}")
+        Events.log(:modem_connected, %{device: format_device(device)})
+
+        s = %{
+          s
+          | transport: transport,
+            handle: handle,
+            device: device,
+            status: :connected,
+            buf: "",
+            last_error: nil
+        }
+
+        # The modem may have said HELLO before we opened the port: configure now.
+        send_msg(s, {:config, Config.radio()})
+        s = ping(s)
+        send_msg(s, :get_status)
+        Process.send_after(self(), :ping, ping_interval())
+        s
+
+      {:error, reason} ->
+        Logger.warning("cannot open modem #{format_device(device)}: #{inspect(reason)}")
+        Process.send_after(self(), {:reconnect, device}, 2000)
+        %{s | device: device, status: :disconnected, last_error: reason}
+    end
+  end
+
+  defp transport_for({:fake, pid}), do: {Station.Radio.FakeTransport, pid}
+  defp transport_for(path) when is_binary(path), do: {Station.Radio.UART, path}
+
+  defp close(%{transport: nil} = s), do: s
+
+  defp close(s) do
+    s.transport.close(s.handle)
+    %{s | transport: nil, handle: nil, status: :disconnected, buf: ""}
+  end
+
+  defp format_device({:fake, pid}), do: "fake:#{inspect(pid)}"
+  defp format_device(other), do: other
+
+  defp send_msg(%{transport: nil}, _msg), do: {:error, :not_connected}
+
+  defp send_msg(s, msg) do
+    case Codec.modem_encode_host(msg) do
+      {:ok, wire} -> s.transport.write(s.handle, wire)
+      err -> err
+    end
+  end
+
+  defp ping(s) do
+    token = s.next_token
+    send_msg(s, {:ping, token})
+
+    pings =
+      s.pings
+      |> Map.put(token, System.monotonic_time(:microsecond))
+      |> Map.take(Enum.to_list(max(1, token - 5)..token))
+
+    %{s | pings: pings, next_token: token + 1}
+  end
+
+  defp handle_bytes(s, data) do
+    {blocks, rest} = split_blocks(s.buf <> data)
+    s = Enum.reduce(blocks, %{s | buf: rest}, &handle_block/2)
+    # Guard against a stream with no delimiters.
+    if byte_size(s.buf) > 4096, do: %{s | buf: ""}, else: s
+  end
+
+  defp split_blocks(buf) do
+    parts = :binary.split(buf, <<0>>, [:global])
+    {complete, [rest]} = Enum.split(parts, -1)
+    {Enum.reject(complete, &(&1 == "")), rest}
+  end
+
+  defp handle_block(block, s) do
+    case Codec.modem_decode(block, :modem_to_host) do
+      {:ok, msg} -> handle_modem(msg, s)
+      {:error, _} -> %{s | decode_errors: s.decode_errors + 1}
+    end
+  end
+
+  defp handle_modem({:rx, rx_done_us, rssi_x10, snr_x10, frame}, s) do
+    meta = %{
+      rx_done_us: rx_done_us,
+      rssi: rssi_x10 / 10,
+      snr: snr_x10 / 10,
+      received_at: DateTime.utc_now(),
+      host_ms: Clock.now_ms(),
+      receiver_id: Config.station_id()
+    }
+
+    Ingest.rx(frame, meta)
+    %{s | rx_count: s.rx_count + 1}
+  end
+
+  defp handle_modem({:hello, pv, fw, chip}, s) do
+    Logger.info("modem HELLO protocol=#{pv} fw=#{fw} chip=#{chip}")
+    Events.log(:modem_hello, %{protocol_version: pv, fw_version: fw, radio_chip: chip})
+    send_msg(s, {:config, Config.radio()})
+    s = ping(s)
+    %{s | hello: %{protocol_version: pv, fw_version: fw, radio_chip: chip}}
+  end
+
+  defp handle_modem({:pong, token, modem_now}, s) do
+    case Map.pop(s.pings, token) do
+      {nil, _} ->
+        s
+
+      {sent, pings} ->
+        now = System.monotonic_time(:microsecond)
+        mid = div(sent + now, 2)
+        rate = rate(s.sync, mid, modem_now)
+
+        %{
+          s
+          | pings: pings,
+            sync: %{host_us: mid, modem_us: modem_now, rtt_us: now - sent, rate: rate}
+        }
+    end
+  end
+
+  defp handle_modem({:tx_done, _end, _airtime}, %{pending: [p | rest]} = s) do
+    send(p.owner, {:radio_tx, :done, p.info})
+    %{s | pending: rest}
+  end
+
+  defp handle_modem({:tx_done, _, _}, s), do: s
+
+  defp handle_modem({:tx_rejected, code}, %{pending: pending} = s) when pending != [] do
+    # Rejections are immediate, so they belong to the newest request.
+    {rest, [p]} = Enum.split(pending, -1)
+    reason = Map.get(@reject_reasons, code, code)
+    send(p.owner, {:radio_tx, {:rejected, reason}, p.info})
+    %{s | pending: rest, rejected: s.rejected + 1}
+  end
+
+  defp handle_modem({:tx_rejected, _}, s), do: %{s | rejected: s.rejected + 1}
+  defp handle_modem({:status, st}, s), do: %{s | modem_status: st}
+
+  defp handle_modem({:log, level, text}, s) do
+    Logger.info("modem log[#{level}]: #{text}")
+    s
+  end
+
+  defp handle_modem(_other, s), do: s
+
+  # Modem µs per host µs (1.0 on hardware, ≈ speed in the twin).
+  defp rate(nil, _mid, _modem), do: 1.0
+
+  defp rate(prev, mid, modem) do
+    dh = mid - prev.host_us
+    if dh > 0, do: (modem - prev.modem_us) / dh, else: prev.rate
+  end
+
+  defp estimate_modem_now(%{sync: nil}), do: nil
+
+  defp estimate_modem_now(%{sync: sync}) do
+    now = System.monotonic_time(:microsecond)
+    round(sync.modem_us + (now - sync.host_us) * sync.rate)
+  end
+end

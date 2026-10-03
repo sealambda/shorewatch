@@ -1,0 +1,262 @@
+defmodule Station.Alerts do
+  @moduledoc """
+  Alert lifecycle (spec 14.1, 14.3): raised → acknowledged → responding →
+  resolved, persisted in `alerts`, logged to `events`, broadcast on PubSub
+  `"alerts"`. One open alert per `{device, rule}`; lost contact escalates the
+  same alert from WATCH to ALERT.
+
+  Conditions that disappear auto-resolve their alert (actor `"auto"`). After an
+  operator resolves an alert, the same rule stays quiet for that device until
+  its condition clears or rises above the resolved level (ADR 0021).
+  """
+  use GenServer
+  import Ecto.Query
+
+  alias Station.{Alarm, Events, Repo, Responder}
+  alias Station.Rules.Engine
+  alias Station.Schema.Alert
+
+  @emergency_rules ~w(sos tag_alert)
+
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  def subscribe, do: Phoenix.PubSub.subscribe(Station.PubSub, "alerts")
+
+  @doc "Applies the current condition set of a device (from `Station.Rules`)."
+  def reconcile(device_id, conditions, ctx \\ %{}),
+    do: GenServer.call(__MODULE__, {:reconcile, device_id, conditions, ctx})
+
+  def list_open, do: GenServer.call(__MODULE__, :list_open)
+
+  def open_for(device_id), do: Enum.filter(list_open(), &(&1.device_id == device_id))
+
+  def get(id), do: Repo.get(Alert, id)
+
+  def list_recent(limit \\ 50) do
+    Repo.all(
+      from a in Alert, where: not is_nil(a.resolved_at), order_by: [desc: a.id], limit: ^limit
+    )
+  end
+
+  @doc "Operator: Seen — silences the alarm and logs who acknowledged."
+  def ack(id, actor), do: GenServer.call(__MODULE__, {:ack, id, actor})
+
+  @doc "Operator: Responding — sends SEEN level 2 at the tag's next frame."
+  def responding(id, actor), do: GenServer.call(__MODULE__, {:responding, id, actor})
+
+  @doc "Operator: Resolved — sends SEEN level 3 and closes the alert."
+  def resolve(id, actor, notes \\ nil),
+    do: GenServer.call(__MODULE__, {:resolve, id, actor, notes})
+
+  def emergency?(%Alert{rule: rule}), do: rule in @emergency_rules
+
+  # ---------------------------------------------------------------- server
+
+  @impl true
+  def init(_opts) do
+    open =
+      Repo.all(from a in Alert, where: is_nil(a.resolved_at))
+      |> Map.new(fn a -> {{a.device_id, a.rule}, a} end)
+
+    state = %{open: open, suppressed: %{}}
+    Alarm.refresh(Map.values(open))
+    {:ok, state}
+  end
+
+  @impl true
+  def handle_call({:reconcile, device_id, conditions, ctx}, _from, s) do
+    conditions = Map.new(conditions, fn {r, l} -> {to_string(r), l} end)
+
+    s =
+      Enum.reduce(conditions, s, fn {rule, level}, s ->
+        apply_condition(s, device_id, rule, level)
+      end)
+
+    # Auto-resolve open alerts whose condition cleared.
+    cleared =
+      for {{^device_id, rule} = key, a} <- s.open,
+          not Map.has_key?(conditions, rule),
+          do: {key, a}
+
+    s =
+      Enum.reduce(cleared, s, fn {key, a}, s ->
+        note = clear_note(a.rule, ctx)
+        a = update!(a, resolved_at: now(), actor: a.actor || "auto", notes: append(a.notes, note))
+
+        Events.log(:alert_cleared, %{
+          alert_id: a.id,
+          device_id: device_id,
+          rule: a.rule,
+          note: note
+        })
+
+        broadcast(a)
+        %{s | open: Map.delete(s.open, key)}
+      end)
+
+    # A cleared condition lifts any operator suppression for that rule.
+    suppressed =
+      s.suppressed
+      |> Enum.reject(fn {{d, r}, _} -> d == device_id and not Map.has_key?(conditions, r) end)
+      |> Map.new()
+
+    s = %{s | suppressed: suppressed}
+    Alarm.refresh(Map.values(s.open))
+    {:reply, :ok, s}
+  end
+
+  def handle_call(:list_open, _from, s) do
+    list =
+      s.open
+      |> Map.values()
+      |> Enum.sort_by(&{-Engine.level_rank(level_atom(&1)), &1.raised_at}, :asc)
+
+    {:reply, list, s}
+  end
+
+  def handle_call({:ack, id, actor}, _from, s) do
+    with_open(s, id, fn a ->
+      a = if a.acked_at, do: a, else: update!(a, acked_at: now(), actor: actor)
+      Events.log(:alert_acked, %{alert_id: a.id, actor: actor})
+      a
+    end)
+  end
+
+  def handle_call({:responding, id, actor}, _from, s) do
+    with_open(s, id, fn a ->
+      a =
+        update!(a,
+          acked_at: a.acked_at || now(),
+          responding_at: a.responding_at || now(),
+          actor: actor
+        )
+
+      if emergency?(a), do: Responder.set_level(a.device_id, 2)
+      Events.log(:alert_responding, %{alert_id: a.id, actor: actor})
+      a
+    end)
+  end
+
+  def handle_call({:resolve, id, actor, notes}, _from, s) do
+    case Enum.find(s.open, fn {_k, a} -> a.id == id end) do
+      nil ->
+        {:reply, {:error, :not_found}, s}
+
+      {key, a} ->
+        a =
+          update!(a,
+            resolved_at: now(),
+            acked_at: a.acked_at || now(),
+            actor: actor,
+            notes: append(a.notes, notes)
+          )
+
+        if emergency?(a), do: Responder.set_level(a.device_id, 3)
+        Events.log(:alert_resolved, %{alert_id: a.id, actor: actor, notes: notes})
+        broadcast(a)
+
+        s = %{
+          s
+          | open: Map.delete(s.open, key),
+            suppressed: Map.put(s.suppressed, key, level_atom(a))
+        }
+
+        Alarm.refresh(Map.values(s.open))
+        {:reply, {:ok, a}, s}
+    end
+  end
+
+  defp with_open(s, id, fun) do
+    case Enum.find(s.open, fn {_k, a} -> a.id == id end) do
+      nil ->
+        {:reply, {:error, :not_found}, s}
+
+      {key, a} ->
+        a = fun.(a)
+        broadcast(a)
+        s = %{s | open: Map.put(s.open, key, a)}
+        Alarm.refresh(Map.values(s.open))
+        {:reply, {:ok, a}, s}
+    end
+  end
+
+  defp apply_condition(s, device_id, rule, level) do
+    key = {device_id, rule}
+    suppressed_at = Map.get(s.suppressed, key)
+
+    cond do
+      suppressed_at && Engine.level_rank(level) <= Engine.level_rank(suppressed_at) ->
+        s
+
+      a = Map.get(s.open, key) ->
+        if Engine.level_rank(level) > Engine.level_rank(level_atom(a)) do
+          # Escalation re-arms the alarm: clear the acknowledgement.
+          a =
+            update!(a,
+              level: to_string(level),
+              acked_at: nil,
+              notes: append(a.notes, "escalated to #{level}")
+            )
+
+          Events.log(:alert_escalated, %{
+            alert_id: a.id,
+            device_id: device_id,
+            rule: rule,
+            level: level
+          })
+
+          broadcast(a)
+          %{s | open: Map.put(s.open, key, a)}
+        else
+          s
+        end
+
+      true ->
+        ts = now()
+
+        a =
+          Repo.insert!(%Alert{
+            id: Station.ULID.generate(DateTime.to_unix(ts, :millisecond)),
+            device_id: device_id,
+            level: to_string(level),
+            rule: rule,
+            raised_at: ts
+          })
+
+        Events.log(:alert_raised, %{
+          alert_id: a.id,
+          device_id: device_id,
+          rule: rule,
+          level: level
+        })
+
+        broadcast(a)
+        %{s | open: Map.put(s.open, key, a), suppressed: Map.delete(s.suppressed, key)}
+    end
+  end
+
+  def level_atom(%Alert{level: l}), do: String.to_existing_atom(l)
+
+  # Spec 7.2: ALERT → RIDING after sustained speed is logged "cleared by motion".
+  defp clear_note("tag_alert", %{state: :riding}), do: "cleared by motion"
+  defp clear_note("tag_alert", %{state: :stopped}), do: "rider reported OK"
+  defp clear_note("tag_alert", %{state: :sos}), do: "rider escalated to SOS"
+
+  defp clear_note("sos", %{state: s}) when s in [:riding, :stopped],
+    do: "SOS cancelled or resolved on tag"
+
+  defp clear_note("tag_pre_alert", %{state: :stopped}), do: "rider cancelled pre-alert"
+  defp clear_note("tag_pre_alert", %{state: :alert}), do: "escalated to tag ALERT"
+  defp clear_note("lost_contact", _), do: "contact restored"
+  defp clear_note(_rule, %{state: s}) when not is_nil(s), do: "condition cleared (tag #{s})"
+  defp clear_note(_rule, _), do: "condition cleared"
+
+  defp update!(a, changes), do: a |> Ecto.Changeset.change(changes) |> Repo.update!()
+  defp now, do: DateTime.utc_now()
+  defp append(nil, nil), do: nil
+  defp append(nil, n), do: n
+  defp append(n, nil), do: n
+  defp append(a, b), do: a <> "; " <> b
+
+  defp broadcast(a), do: Phoenix.PubSub.broadcast(Station.PubSub, "alerts", {:alert, a})
+end

@@ -1,0 +1,52 @@
+defmodule Station.Events do
+  @moduledoc """
+  Append-only audit log (spec 14.5 `events`). Every row has a ULID and
+  `synced_at = nil`, so a later `Sync` process can push the log as an outbox
+  without migration (spec 14.6).
+  """
+
+  alias Station.Repo
+  alias Station.Schema.Event
+  import Ecto.Query
+
+  def log(kind, payload \\ %{}) when is_binary(kind) or is_atom(kind) do
+    ts = DateTime.utc_now()
+
+    row = %Event{
+      id: Station.ULID.generate(DateTime.to_unix(ts, :millisecond)),
+      ts: ts,
+      kind: to_string(kind),
+      payload: stringify(payload)
+    }
+
+    case Repo.insert(row) do
+      {:ok, ev} ->
+        Phoenix.PubSub.broadcast(Station.PubSub, "events", {:event, ev})
+        {:ok, ev}
+
+      err ->
+        err
+    end
+  end
+
+  def recent(limit \\ 100) do
+    Repo.all(from e in Event, order_by: [desc: e.id], limit: ^limit)
+  end
+
+  def by_kind(kind, limit \\ 100) do
+    Repo.all(
+      from e in Event, where: e.kind == ^to_string(kind), order_by: [desc: e.id], limit: ^limit
+    )
+  end
+
+  defp stringify(%_{} = s), do: s |> Map.from_struct() |> stringify()
+  defp stringify(m) when is_map(m), do: Map.new(m, fn {k, v} -> {to_string(k), stringify(v)} end)
+  defp stringify(l) when is_list(l), do: Enum.map(l, &stringify/1)
+  defp stringify(a) when is_atom(a) and a not in [nil, true, false], do: Atom.to_string(a)
+
+  defp stringify(b) when is_binary(b),
+    do: if(String.printable?(b), do: b, else: Base.encode16(b, case: :lower))
+
+  defp stringify(t) when is_tuple(t), do: t |> Tuple.to_list() |> stringify()
+  defp stringify(v), do: v
+end

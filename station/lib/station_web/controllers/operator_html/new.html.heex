@@ -1,0 +1,24 @@
+<Layouts.app flash={@flash}>
+  <h1 class="text-2xl font-black mb-4">Operator</h1>
+  <.form :let={f} for={%{}} as={:operator} action={~p"/operator"} class="space-y-4 max-w-sm">
+    <p :if={@error} class="bg-red-600 px-3 py-2 font-bold">{@error}</p>
+    <label class="block">
+      <span class="font-bold">Your name (logged with every action)</span>
+      <input type="text" name={f[:name].name} value={@name} autofocus class="input-hc" />
+    </label>
+    <label :if={@pin_required} class="block">
+      <span class="font-bold">Operator PIN</span>
+      <input
+        type="password"
+        inputmode="numeric"
+        name={f[:pin].name}
+        class="input-hc"
+        autocomplete="off"
+      />
+    </label>
+    <button class="btn-hc">Continue</button>
+  </.form>
+  <.form for={%{}} action={~p"/operator"} method="delete" class="mt-6">
+    <button class="underline">Sign out</button>
+  </.form>
+</Layouts.app>
