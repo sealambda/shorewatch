@@ -7,9 +7,32 @@ publish.workspace = true
 
 [dependencies]
 beacon-core = { workspace = true, features = ["std"] }
+beacon-sim = { path = "../sim" }
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
 hex = "0.4"
+rand_chacha = "0.10"
+rand_core = "0.10"
+nix = { version = "0.31", features = ["poll"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = "1"
+
+[lib]
+name = "beacon_tools"
+path = "src/lib.rs"
 
 [[bin]]
 name = "vecgen"
 path = "src/bin/vecgen.rs"
+
+[[bin]]
+name = "rib-cli"
+path = "src/bin/rib-cli.rs"
+
+[[bin]]
+name = "beacon-provision"
+path = "src/bin/beacon-provision.rs"
+
+[dev-dependencies]
+tempfile = "3"

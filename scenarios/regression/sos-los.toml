@@ -1,0 +1,31 @@
+# Spec 16 regression rows "SOS detection" and "SEEN round trip": SOS from a
+# tag in line of sight (log-distance channel, ≤ 2 km), not continuously
+# submerged. Thresholds: decoded within 15 s in ≥ 99% of runs; SEEN delivered
+# within 30 s of the SOS in ≥ 95% of runs. PLACEHOLDER spot geometry.
+name = "regression-sos-los"
+seed = 1602
+duration_s = 660
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.16, lon = 9.33 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 2000
+
+[[events]]
+at_s = 600
+kind = "sos"
+rider = 3

@@ -113,3 +113,55 @@ kind = "wind_drop"
 - Airtime matches the values in section 5.
 - Collision and capture logic have unit tests.
 - A pure-ALOHA sanity scenario (N tags, no fading, offered load G) gives throughput within ±5% of G·e^(−2G).
+
+### 11.7 As implemented (`beacon-sim`, ADRs 0010–0012)
+
+**Commands** (binary `sim`, crate `rust/sim`):
+
+| Command | Purpose |
+| --- | --- |
+| `sim batch <scenario> --runs N --out DIR [--riders --interval --sf --duration-s]` | Per-run JSON (`run-NNNN.json`) plus `summary.json`; runs are seeded `hash(seed, run index)` and are identical for any thread count |
+| `sim sweep [--scenario scenarios/capacity.toml] --out results/sweep.csv` | Grid riders × interval × SF; `uv run analysis/plots.py results/sweep.csv` draws the capacity curves |
+| `sim regress [--scale 1.0]` | One check per spec 16 threshold row, using `scenarios/regression/*.toml` with fixed seeds; exits 1 on failure |
+| `sim twin <scenario> --speed S` | Real-time twin (ADR 0006) |
+| `sim hil --modem /dev/ttyACM0 <scenario>` | HIL bridge (11.5); real time only |
+| `sim replay …`, `sim gen-tracks …` | Spec 13 |
+| `rib-cli --pty P --control URL --id ID [--auto]` | In `rust/tools`; the virtual RIB (11.4, 15) |
+
+**Scenario extensions.** Every field of the 11.2 example parses unchanged. The additional, optional tables are listed below; every value in them is an initial guess:
+
+- `[keys] community_key`
+- `[behaviour]`: every rider-model distribution, plus how riders react to the pre-alert buzz: whether they cancel and how fast
+- `[gnss]`: noise, accuracy, reacquisition time after surfacing
+- `[station_rules]`: lost-contact times, auto-SEEN, a simulated operator, the experimental `seen_until_acknowledged` rule
+- `[tag] interval_s`: interval overrides per state
+- `riders.start_on_water`, `riders.max_distance_m`, `riders.session_s`, `riders.battery_pct`
+- per station: `model`, `coverage_raster(s)`, `tx_power_dbm`
+- per RIB: `antenna_height_m`, `antenna_gain_dbi`, `cable_loss_db`, `tx_power_dbm`
+- RIB `behaviour`: `dispatch_on_alert`, `external` or `idle`
+
+**Channel details.**
+
+- Shadow fading Xσ is drawn independently per frame and per receiving link, from a hash of (seed, frame, receiver). Results therefore do not depend on evaluation order.
+- Mount loss applies to every tag link.
+- The tag antenna is `tag_antenna_height_m` while riding and `tag_in_water_height_m` while in the water. Height matters only for `two_ray` and `raster`.
+- `two_ray` is max(free space, plane-earth 40·log10 d − 20·log10(ht·hr)).
+- `raster` uses the nearest-height raster for station links and falls back to `log_distance` for links without a raster.
+- Interferers weaker than the noise floor minus `interference_floor_db` (20 dB) are ignored.
+- Tags receive SEEN only when the whole frame falls inside an RX window.
+
+**Batch station model.** A subset of 14.2 and 14.3:
+
+- SOS, tag ALERT and tag PRE_ALERT alerts;
+- lost contact: WATCH at 120 s, ALERT at 300 s, for non-IDLE tags outside launch zones;
+- SEEN level 1 for every SOS or ALERT frame in the shore slot, capped by the 10% duty ledger.
+
+The full rule set lives in the Elixir station.
+
+**Metrics.** Everything listed in 11.3, plus:
+
+- per-incident time to the first station alert of WATCH or higher (`time_to_alarm_s`);
+- PRE_ALERT entries by cause;
+- SEENs sent and dropped at the duty cap.
+
+**Ground truth.** Injected crash, SOS, kill and wind-drop riders (and manual SOS presses) are true incidents from their event time. Every other station alert counts as a false alert.

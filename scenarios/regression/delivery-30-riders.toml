@@ -1,0 +1,27 @@
+# Spec 16 regression row "Station delivery ratio": 30 riders, 10 s interval,
+# SF7, riding tags within 3 km. Threshold ≥ 90%. PLACEHOLDER spot geometry.
+name = "regression-delivery-30-riders"
+seed = 1601
+duration_s = 1800
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+wind_from_deg = 200
+
+[radio]
+sf = 7
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.16, lon = 9.33 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3000

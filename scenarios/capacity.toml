@@ -1,0 +1,24 @@
+# Capacity base scenario for `sim sweep` (spec 11.3): riders already on the
+# water within 3 km of the station, no incidents. PLACEHOLDER spot geometry.
+name = "capacity"
+seed = 7
+duration_s = 1800
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }                       # placeholder
+water_polygon = "upper-como/water.geojson"                 # placeholder outline
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]  # placeholder
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.16, lon = 9.33 }                           # placeholder
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3000

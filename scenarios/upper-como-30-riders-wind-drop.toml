@@ -1,0 +1,55 @@
+# Spec 11.2 example scenario. PLACEHOLDER coordinates for upper Lake Como;
+# Giorgio supplies real sites and launch zones (spec 19).
+name = "upper-como-30-riders-wind-drop"
+seed = 42
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }                       # placeholder
+water_polygon = "scenarios/upper-como/water.geojson"      # placeholder outline
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]  # placeholder
+wind_from_deg = 200
+
+[radio]
+freq_hz = 869525000
+sf = 7
+bw_khz = 125
+tag_tx_power_dbm = 22
+
+[channel]
+model = "log_distance"
+n = 2.8
+sigma_db = 6.0
+mount_loss_db = 3.0
+submerged = "drop"
+capture_db = 6.0
+background_rate_hz = 0.0
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.16, lon = 9.33 }                           # placeholder
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+# coverage_raster = "analysis/out/site-a-h1.0.tif"
+
+[[rib]]
+id = 0xF10001
+start = { lat = 46.152, lon = 9.330 }
+speed_mps = 8
+behaviour = "dispatch_on_alert"
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+tracks = "synthetic"            # or a directory of GPX files
+
+[[events]]
+at_s = 1800
+kind = "crash"
+rider = 7
+submerged_s = [5, 20]
+
+[[events]]
+at_s = 3600
+kind = "wind_drop"

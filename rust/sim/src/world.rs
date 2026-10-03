@@ -1,0 +1,1695 @@
+//! The simulation engine shared by batch runs and the real-time twin.
+//!
+//! Discrete events at 1 ms resolution. Riders move and GNSS fixes arrive once
+//! per simulated second; every virtual tag runs the real
+//! `beacon_core::tag::TagApp`; every frame is an interval on one shared
+//! channel resolved with capture, half-duplex and SNR thresholds (spec 11.1).
+
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BTreeSet, BinaryHeap};
+
+use beacon_core::airtime::{self, LoraModulation};
+use beacon_core::crypto::Keys;
+use beacon_core::frame::{self, IdKind, MsgType, POSITION_FRAME_LEN, Position, SEEN_FRAME_LEN};
+use beacon_core::geo::{Circle, LatLon};
+use beacon_core::modem_proto::{HostMsg, RejectReason};
+use beacon_core::params::{RadioConfig, SportProfile, TagConfig};
+use beacon_core::state::{Pattern, Press, State};
+use beacon_core::tag::{Action, ActionBuf, Event, RxFrame, TagApp};
+use beacon_core::{Duration, Instant};
+use serde_json::{Value, json};
+
+use crate::air::{Outcome, overlaps, resolve};
+use crate::channel::{self, Budget};
+use crate::geo::{Polygon, Proj, advance, bearing, dist};
+use crate::metrics::{
+    AlertRecord, Bins, DutyStats, Episode, Incident, ReceiverMetrics, RibRecord, RunMetrics,
+};
+use crate::modem::{ModemEvent, VirtualModem};
+use crate::raster::Raster;
+use crate::rib::Responder;
+use crate::rider::{Condition, Env, GnssSim, Rider};
+use crate::rng::{self, SimRng};
+use crate::scenario::{EventKind, EventSpec, PathLossModel, RibBehaviour, Scenario, Submerged};
+use crate::station::{StationModel, StationOut};
+
+/// Distance bins for PDR (spec 11.3).
+pub const BIN_M: f64 = 250.0;
+pub const N_BINS: usize = 40;
+/// Frames ending earlier than this before now can no longer interfere.
+const AIR_RETENTION_MS: u64 = 5_000;
+
+/// Who is transmitting or receiving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Node {
+    Tag(usize),
+    Station(usize),
+    Rib(usize),
+    Foreign,
+}
+
+/// Batch runs use internal station models; the twin exposes virtual modems.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Batch,
+    Twin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ep {
+    pos: (f64, f64),
+    ll: LatLon,
+    h: f64,
+    gain: f64,
+    loss: f64,
+    submerged: bool,
+    station: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+struct Tx {
+    id: u64,
+    src: Node,
+    start: u64,
+    end: u64,
+    bytes: Vec<u8>,
+    power_dbm: f64,
+    ep: Option<Ep>,
+    /// State byte of a tag frame (for riding-only PDR).
+    tag_state: Option<u8>,
+    airtime_us: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ev {
+    Second,
+    TagWake(usize),
+    TxEnd(u64),
+    NodeTx {
+        node: Node,
+        bytes: Vec<u8>,
+        external: bool,
+    },
+    Scenario(usize),
+    Background,
+    Press(usize, Press),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct QItem {
+    t: u64,
+    seq: u64,
+    ev: Ev,
+}
+
+impl Ord for QItem {
+    fn cmp(&self, o: &Self) -> Ordering {
+        (self.t, self.seq).cmp(&(o.t, o.seq))
+    }
+}
+
+impl PartialOrd for QItem {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+pub struct TagSim {
+    pub rider: Rider,
+    pub app: TagApp,
+    rng: SimRng,
+    gnss: GnssSim,
+    pub alive: bool,
+    rx_windows: Vec<(u64, u64)>,
+    wake_at: Option<u64>,
+    battery: f64,
+    cancel_pending: bool,
+    pub incident_since: Option<f64>,
+    incident_idx: Option<usize>,
+    pub last_frame: Option<(MsgType, Position)>,
+    pub seen_level: u8,
+    open_sos: Option<usize>,
+    open_alert: Option<usize>,
+}
+
+pub struct StationSim {
+    pub id: u32,
+    pub pos: (f64, f64),
+    pub ll: LatLon,
+    cfg: crate::scenario::Station,
+    pub model: Option<StationModel>,
+    pub modem: Option<VirtualModem>,
+    ledger: beacon_core::duty::DutyLedger,
+    rasters: Vec<(f64, Raster)>,
+    busy_until: u64,
+}
+
+pub struct RibSim {
+    pub id: u32,
+    pub pos: (f64, f64),
+    pub heading: f64,
+    pub speed: f64,
+    cfg: crate::scenario::Rib,
+    /// Helm: target position and speed.
+    pub steer: Option<((f64, f64), f64)>,
+    pub auto: Option<Responder>,
+    pub modem: Option<VirtualModem>,
+    ledger: beacon_core::duty::DutyLedger,
+    rng: SimRng,
+    busy_until: u64,
+    record: RibRecord,
+}
+
+pub struct World {
+    pub sc: Scenario,
+    pub mode: Mode,
+    pub proj: Proj,
+    water: Option<Polygon>,
+    centroid: (f64, f64),
+    keys: Keys,
+    seed: u64,
+    pub now: u64,
+    end: u64,
+    queue: BinaryHeap<Reverse<QItem>>,
+    qseq: u64,
+    pub tags: Vec<TagSim>,
+    pub stations: Vec<StationSim>,
+    pub ribs: Vec<RibSim>,
+    air: Vec<Tx>,
+    next_tx_id: u64,
+    noise_dbm: f64,
+    snr_thr: f64,
+    modulation: LoraModulation,
+    bg_rng: SimRng,
+    pub metrics: RunMetrics,
+    rider_seconds: f64,
+    pub paused: bool,
+    /// Late-TX tolerance for virtual modems (ms of simulation time).
+    pub tx_late_tolerance_ms: u64,
+    /// Twin log events (drained by the twin and printed as JSON lines).
+    pub log: Vec<Value>,
+    /// HIL: IDs of real tags heard through a real modem (spec 11.5).
+    pub hil_tags: BTreeSet<u32>,
+    /// HIL: SEENs for real tags transmitted by twin hosts, `(start_ms, frame)`.
+    pub hil_out: Vec<(u64, Vec<u8>)>,
+}
+
+impl World {
+    pub fn new(sc: Scenario, seed: u64, mode: Mode) -> Result<Self, String> {
+        sc.validate()?;
+        let keys = Keys::derive(&sc.community_key()?);
+        let origin = LatLon::new(sc.spot.origin.lat, sc.spot.origin.lon);
+        let proj = Proj::new(origin);
+        let water = match &sc.spot.water_polygon {
+            Some(p) => {
+                let path = sc.resolve(p);
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                Some(Polygon::from_geojson(&text, &proj)?)
+            }
+            None => None,
+        };
+        let centroid = water.as_ref().map_or((0.0, 0.0), Polygon::centroid);
+        let zones: Vec<Circle> = sc
+            .spot
+            .launch_zones
+            .iter()
+            .map(|z| Circle::new(z.lat, z.lon, z.radius_m))
+            .collect();
+        let radio = RadioConfig {
+            freq_hz: sc.radio.freq_hz,
+            sf: sc.radio.sf,
+            bw_khz: sc.radio.bw_khz,
+            cr: sc.radio.cr,
+            preamble: sc.radio.preamble,
+            sync_word: 0x12,
+            tx_power_dbm: sc.radio.tag_tx_power_dbm,
+        };
+        let modulation = radio.modulation();
+        let noise_dbm = channel::noise_floor_dbm(
+            f64::from(sc.radio.bw_khz) * 1000.0,
+            sc.channel.noise_figure_db,
+        );
+        let snr_thr = channel::snr_threshold_db(sc.radio.sf);
+        let end = sc.duration_s * 1000;
+
+        let mut tags = Vec::new();
+        let wing_share = sc.riders.profile_mix.wing
+            / (sc.riders.profile_mix.wing + sc.riders.profile_mix.kite).max(1e-9);
+        for n in 1..=sc.riders.count {
+            let mut r = rng::stream(seed, 2000 + u64::from(n));
+            let profile = if rng::chance(&mut r, wing_share) {
+                SportProfile::Wing
+            } else {
+                SportProfile::Kite
+            };
+            let (home, radius) = match sc
+                .spot
+                .launch_zones
+                .get((n as usize - 1) % sc.spot.launch_zones.len().max(1))
+            {
+                Some(z) => (proj.to_xy(LatLon::new(z.lat, z.lon)), z.radius_m),
+                None => (centroid, 50.0),
+            };
+            let start_at = rng::range(&mut r, [0.0, sc.riders.start_spread_s]);
+            let session_end = sc
+                .riders
+                .session_s
+                .map(|s| start_at + rng::range(&mut r, s));
+            let mut rider = Rider::new(
+                n,
+                profile,
+                home,
+                radius,
+                start_at,
+                session_end,
+                rng::stream(seed, 3000 + u64::from(n)),
+                &sc.behaviour,
+            );
+            if sc.riders.start_on_water {
+                let st = sc
+                    .stations
+                    .first()
+                    .map(|s| proj.to_xy(LatLon::new(s.pos.lat, s.pos.lon)));
+                let p = random_water_point(
+                    &mut r,
+                    water.as_ref(),
+                    centroid,
+                    st,
+                    sc.riders.max_distance_m,
+                    sc.behaviour.edge_margin_m,
+                );
+                rider.start_riding_at(p);
+            }
+            let mut cfg = TagConfig::new(n, profile);
+            cfg.radio = radio;
+            for z in &zones {
+                cfg.add_zone(*z);
+            }
+            if let Some(iv) = sc.tag.interval_s {
+                for (slot, v) in cfg.sched.interval.iter_mut().zip(iv) {
+                    *slot = Duration::from_millis((v * 1000.0) as u64);
+                }
+            }
+            cfg.test_mode = sc.tag.test_mode;
+            let app = TagApp::new(cfg, keys.clone(), 0).map_err(|e| e.to_string())?;
+            let battery = rng::range(&mut r, sc.riders.battery_pct);
+            tags.push(TagSim {
+                rider,
+                app,
+                rng: rng::stream(seed, 1000 + u64::from(n)),
+                gnss: GnssSim {
+                    rng: rng::stream(seed, 4000 + u64::from(n)),
+                },
+                alive: true,
+                rx_windows: Vec::new(),
+                wake_at: None,
+                battery,
+                cancel_pending: false,
+                incident_since: None,
+                incident_idx: None,
+                last_frame: None,
+                seen_level: 0,
+                open_sos: None,
+                open_alert: None,
+            });
+        }
+
+        let mut stations = Vec::new();
+        for (j, s) in sc.stations.iter().enumerate() {
+            let ll = LatLon::new(s.pos.lat, s.pos.lon);
+            let mut rasters = Vec::new();
+            if let Some(p) = &s.coverage_raster {
+                rasters.push((sc.radio.tag_antenna_height_m, Raster::load(&sc.resolve(p))?));
+            }
+            for rr in &s.coverage_rasters {
+                rasters.push((rr.h_rx_m, Raster::load(&sc.resolve(&rr.path))?));
+            }
+            let station_radio = RadioConfig {
+                tx_power_dbm: s.tx_power_dbm.unwrap_or(sc.radio.station_tx_power_dbm),
+                ..radio
+            };
+            stations.push(StationSim {
+                id: s.id,
+                pos: proj.to_xy(ll),
+                ll,
+                cfg: s.clone(),
+                model: (mode == Mode::Batch).then(|| {
+                    StationModel::new(
+                        s.id,
+                        keys.clone(),
+                        zones.clone(),
+                        sc.station_rules.clone(),
+                        rng::stream(seed, 5000 + j as u64),
+                    )
+                }),
+                modem: (mode == Mode::Twin).then(|| VirtualModem::new(station_radio)),
+                ledger: beacon_core::duty::DutyLedger::hourly(100),
+                rasters,
+                busy_until: 0,
+            });
+        }
+        let mut ribs = Vec::new();
+        for (k, r) in sc.ribs.iter().enumerate() {
+            let ll = LatLon::new(r.start.lat, r.start.lon);
+            ribs.push(RibSim {
+                id: r.id,
+                pos: proj.to_xy(ll),
+                heading: 0.0,
+                speed: 0.0,
+                cfg: r.clone(),
+                steer: None,
+                auto: (r.behaviour == RibBehaviour::DispatchOnAlert).then(|| {
+                    let mut resp = Responder::new(r.id, keys.clone(), 0);
+                    resp.until_acknowledged = sc.station_rules.seen_until_acknowledged;
+                    resp
+                }),
+                modem: (mode == Mode::Twin).then(|| {
+                    VirtualModem::new(RadioConfig {
+                        tx_power_dbm: r.tx_power_dbm,
+                        ..radio
+                    })
+                }),
+                ledger: beacon_core::duty::DutyLedger::hourly(100),
+                rng: rng::stream(seed, 6000 + k as u64),
+                busy_until: 0,
+                record: RibRecord {
+                    id: r.id,
+                    target_rider: None,
+                    dispatched_s: None,
+                    reached_s: None,
+                    min_distance_m: None,
+                    seen_sent: 0,
+                },
+            });
+        }
+
+        let mut metrics = RunMetrics {
+            scenario: sc.name.clone(),
+            seed,
+            duration_s: sc.duration_s as f64,
+            riders: sc.riders.count,
+            ..Default::default()
+        };
+        for s in &stations {
+            metrics.receivers.push(ReceiverMetrics {
+                id: s.id,
+                kind: "station".into(),
+                all: Bins::new(BIN_M, N_BINS),
+                riding: Bins::new(BIN_M, N_BINS),
+            });
+        }
+        for r in &ribs {
+            metrics.receivers.push(ReceiverMetrics {
+                id: r.id,
+                kind: "rib".into(),
+                all: Bins::new(BIN_M, N_BINS),
+                riding: Bins::new(BIN_M, N_BINS),
+            });
+        }
+
+        let mut w = World {
+            mode,
+            proj,
+            water,
+            centroid,
+            keys,
+            seed,
+            now: 0,
+            end,
+            queue: BinaryHeap::new(),
+            qseq: 0,
+            tags,
+            stations,
+            ribs,
+            air: Vec::new(),
+            next_tx_id: 1,
+            noise_dbm,
+            snr_thr,
+            modulation,
+            bg_rng: rng::stream(seed, 7000),
+            metrics,
+            rider_seconds: 0.0,
+            paused: false,
+            tx_late_tolerance_ms: 0,
+            log: Vec::new(),
+            hil_tags: BTreeSet::new(),
+            hil_out: Vec::new(),
+            sc,
+        };
+        w.push(0, Ev::Second);
+        for (i, e) in w.sc.events.clone().iter().enumerate() {
+            w.push((e.at_s * 1000.0) as u64, Ev::Scenario(i));
+        }
+        if w.sc.channel.background_rate_hz > 0.0 {
+            let dt = rng::exponential(&mut w.bg_rng, w.sc.channel.background_rate_hz);
+            w.push((dt * 1000.0) as u64, Ev::Background);
+        }
+        Ok(w)
+    }
+
+    fn log_event(&mut self, v: Value) {
+        if self.mode == Mode::Twin {
+            self.log.push(v);
+        }
+    }
+
+    /// Schedules a responder transmission; SEENs for HIL tags are also
+    /// handed to the real modem ahead of time (spec 11.5).
+    fn schedule_node_tx(&mut self, t: u64, node: Node, bytes: Vec<u8>, external: bool) {
+        if !self.hil_tags.is_empty()
+            && let Ok(f) = frame::decode(&self.keys, &bytes)
+            && let Some(seen) = f.seen_body()
+            && self.hil_tags.contains(&seen.target_id)
+        {
+            self.hil_out.push((t, bytes.clone()));
+        }
+        self.push(
+            t,
+            Ev::NodeTx {
+                node,
+                bytes,
+                external,
+            },
+        );
+    }
+
+    fn push(&mut self, t: u64, ev: Ev) {
+        self.qseq += 1;
+        self.queue.push(Reverse(QItem {
+            t,
+            seq: self.qseq,
+            ev,
+        }));
+    }
+
+    pub fn now_s(&self) -> f64 {
+        self.now as f64 / 1000.0
+    }
+
+    pub fn end_ms(&self) -> u64 {
+        self.end
+    }
+
+    /// Runs every event up to and including `t_ms`, then sets `now = t_ms`.
+    pub fn advance_to(&mut self, t_ms: u64) {
+        while let Some(Reverse(top)) = self.queue.peek() {
+            if top.t > t_ms {
+                break;
+            }
+            let Some(Reverse(item)) = self.queue.pop() else {
+                break;
+            };
+            self.now = item.t.max(self.now);
+            self.dispatch(item.ev);
+        }
+        self.now = self.now.max(t_ms);
+    }
+
+    /// Runs a batch scenario to the end and returns its metrics.
+    pub fn run(mut self) -> RunMetrics {
+        let end = self.end;
+        self.advance_to(end);
+        self.finish()
+    }
+
+    pub fn finish(mut self) -> RunMetrics {
+        let dur_us = (self.end.max(1) * 1000) as f64;
+        let duty: Vec<f64> = self
+            .tags
+            .iter()
+            .map(|t| t.app.stats().tx_airtime_us as f64 / dur_us)
+            .collect();
+        self.metrics.duty_cycle = DutyStats {
+            mean: duty.iter().sum::<f64>() / duty.len().max(1) as f64,
+            max: duty.iter().copied().fold(0.0, f64::max),
+        };
+        self.metrics.rider_hours = self.rider_seconds / 3600.0;
+        let (mut c, mut d) = (0u64, 0u64);
+        for r in self
+            .metrics
+            .receivers
+            .iter()
+            .filter(|r| r.kind == "station")
+        {
+            c += r.all.collision.iter().sum::<u64>();
+            d += r.all.decoded.iter().sum::<u64>();
+        }
+        self.metrics.collision_rate = if c + d > 0 {
+            c as f64 / (c + d) as f64
+        } else {
+            0.0
+        };
+        self.metrics.ribs = self.ribs.iter().map(|r| r.record.clone()).collect();
+        self.metrics.finalize_rates();
+        self.metrics
+    }
+
+    fn dispatch(&mut self, ev: Ev) {
+        match ev {
+            Ev::Second => self.second(),
+            Ev::TagWake(i) => {
+                if self.tags[i].wake_at == Some(self.now) {
+                    self.tags[i].wake_at = None;
+                    self.tag_handle(i, Event::Tick);
+                }
+            }
+            Ev::TxEnd(id) => self.tx_end(id),
+            Ev::NodeTx {
+                node,
+                bytes,
+                external,
+            } => self.node_tx(node, bytes, external),
+            Ev::Scenario(i) => {
+                let e = self.sc.events[i].clone();
+                self.apply_event(&e);
+            }
+            Ev::Background => {
+                let air = self.sc.channel.background_airtime_ms;
+                self.start_tx(
+                    Node::Foreign,
+                    Vec::new(),
+                    0.0,
+                    None,
+                    None,
+                    (air * 1000) as u32,
+                );
+                let dt = rng::exponential(&mut self.bg_rng, self.sc.channel.background_rate_hz);
+                let t = self.now + (dt * 1000.0).max(1.0) as u64;
+                self.push(t, Ev::Background);
+            }
+            Ev::Press(i, p) => {
+                if self.tags[i].alive {
+                    self.tags[i].cancel_pending = false;
+                    self.tag_handle(i, Event::Button(p));
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ per second
+
+    fn second(&mut self) {
+        let t = self.now_s();
+        if !self.paused {
+            let env = Env {
+                water: self.water.as_ref(),
+                centroid: self.centroid,
+                wind_from: self.sc.spot.wind_from_deg,
+                b: &self.sc.behaviour,
+            };
+            let mut fixes = Vec::with_capacity(self.tags.len());
+            for tag in self.tags.iter_mut() {
+                if self.now > 0 {
+                    tag.rider.step(t, 1.0, &env);
+                }
+                if tag.rider.on_water() {
+                    self.rider_seconds += 1.0;
+                }
+                let fix = tag.gnss.fix(&tag.rider, t, &self.sc.gnss, &self.proj);
+                if !tag.rider.submerged(t) {
+                    if let Some(e) = tag.open_sos.and_then(|k| self.metrics.sos.get_mut(k)) {
+                        e.continuously_submerged = false;
+                    }
+                    if let Some(e) = tag.open_alert.and_then(|k| self.metrics.alert.get_mut(k)) {
+                        e.continuously_submerged = false;
+                    }
+                }
+                fixes.push(fix);
+            }
+            let drain = self.sc.riders.battery_drain_pct_per_hour / 3600.0;
+            for (i, fix) in fixes.into_iter().enumerate() {
+                let tag = &mut self.tags[i];
+                if !tag.alive {
+                    continue;
+                }
+                tag.battery = (tag.battery - drain).max(0.0);
+                if self.now.is_multiple_of(60_000) {
+                    let pct = tag.battery.round() as u8;
+                    self.tag_handle(i, Event::Battery { percent: pct });
+                }
+                match fix {
+                    Some(f) => self.tag_handle(i, Event::Fix(f)),
+                    None => self.tag_handle(i, Event::NoFix),
+                }
+            }
+            self.move_ribs(1.0);
+            self.station_ticks();
+        }
+        self.air.retain(|tx| tx.end + AIR_RETENTION_MS > self.now);
+        for t in self.tags.iter_mut() {
+            let now = self.now;
+            t.rx_windows.retain(|w| w.1 >= now);
+        }
+        if self.now + 1000 <= self.end || self.mode == Mode::Twin {
+            let next = self.now + 1000;
+            self.push(next, Ev::Second);
+        }
+    }
+
+    fn station_ticks(&mut self) {
+        for j in 0..self.stations.len() {
+            let outs = match self.stations[j].model.as_mut() {
+                Some(m) => m.tick(self.now),
+                None => continue,
+            };
+            self.station_outputs(j, outs);
+        }
+    }
+
+    fn move_ribs(&mut self, dt: f64) {
+        let t = self.now_s();
+        for k in 0..self.ribs.len() {
+            let here = self.proj.to_latlon(self.ribs[k].pos);
+            if let Some(auto) = self.ribs[k].auto.as_ref() {
+                let target = auto
+                    .nearest(here)
+                    .map(|tg| (tg.id, self.proj.to_xy(tg.pos)));
+                let speed = self.ribs[k].cfg.speed_mps;
+                if let Some((id, xy)) = target {
+                    let rec = &mut self.ribs[k].record;
+                    if rec.dispatched_s.is_none() {
+                        rec.dispatched_s = Some(t);
+                        rec.target_rider = Some(id);
+                    }
+                    self.ribs[k].steer = Some((xy, speed));
+                }
+            }
+            let rib = &mut self.ribs[k];
+            match rib.steer {
+                Some((xy, speed)) => {
+                    let d = dist(rib.pos, xy);
+                    rib.heading = bearing(rib.pos, xy);
+                    if d <= rib.cfg.arrive_m {
+                        rib.speed = 0.0;
+                    } else {
+                        let step = (speed * dt).min(d - rib.cfg.arrive_m * 0.5);
+                        rib.pos = advance(rib.pos, rib.heading, step.max(0.0));
+                        rib.speed = speed;
+                    }
+                }
+                None => rib.speed = 0.0,
+            }
+            // Ground-truth distance to the rider it is heading for.
+            if let Some(rider) = rib.record.target_rider
+                && let Some(tag) = self.tags.get(rider as usize - 1)
+            {
+                let d = dist(rib.pos, tag.rider.pos);
+                let rec = &mut rib.record;
+                rec.min_distance_m = Some(rec.min_distance_m.map_or(d, |m| m.min(d)));
+                if d <= 20.0 && rec.reached_s.is_none() {
+                    rec.reached_s = Some(t);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ tags
+
+    fn tag_handle(&mut self, i: usize, ev: Event<'_>) {
+        if !self.tags[i].alive {
+            return;
+        }
+        let now = Instant::from_millis(self.now);
+        let mut out = ActionBuf::new();
+        let tag = &mut self.tags[i];
+        let _ = tag.app.handle(now, ev, &mut tag.rng, &mut out);
+        let actions: Vec<Action> = out.drain().collect();
+        for a in actions {
+            self.tag_action(i, a);
+        }
+        let tag = &mut self.tags[i];
+        if let Some(t) = tag.app.next_tx_at() {
+            let t = t.as_millis().max(self.now + 1);
+            if tag.wake_at != Some(t) {
+                tag.wake_at = Some(t);
+                self.push(t, Ev::TagWake(i));
+            }
+        }
+    }
+
+    fn tag_ep(&self, i: usize) -> Ep {
+        let t = &self.tags[i];
+        let r = &self.sc.radio;
+        Ep {
+            pos: t.rider.pos,
+            ll: self.proj.to_latlon(t.rider.pos),
+            h: if t.rider.in_water() {
+                r.tag_in_water_height_m
+            } else {
+                r.tag_antenna_height_m
+            },
+            gain: r.tag_antenna_gain_dbi,
+            loss: self.sc.channel.mount_loss_db,
+            submerged: t.rider.submerged(self.now_s()),
+            station: None,
+        }
+    }
+
+    fn station_ep(&self, j: usize) -> Ep {
+        let s = &self.stations[j];
+        Ep {
+            pos: s.pos,
+            ll: s.ll,
+            h: s.cfg.antenna_height_m,
+            gain: s.cfg.antenna_gain_dbi,
+            loss: s.cfg.cable_loss_db,
+            submerged: false,
+            station: Some(j),
+        }
+    }
+
+    fn rib_ep(&self, k: usize) -> Ep {
+        let r = &self.ribs[k];
+        Ep {
+            pos: r.pos,
+            ll: self.proj.to_latlon(r.pos),
+            h: r.cfg.antenna_height_m,
+            gain: r.cfg.antenna_gain_dbi,
+            loss: r.cfg.cable_loss_db,
+            submerged: false,
+            station: None,
+        }
+    }
+
+    fn ep(&self, n: Node) -> Option<Ep> {
+        match n {
+            Node::Tag(i) => Some(self.tag_ep(i)),
+            Node::Station(j) => Some(self.station_ep(j)),
+            Node::Rib(k) => Some(self.rib_ep(k)),
+            Node::Foreign => None,
+        }
+    }
+
+    fn node_key(&self, n: Node) -> u64 {
+        match n {
+            Node::Tag(i) => i as u64 + 1,
+            Node::Station(j) => u64::from(self.stations[j].id),
+            Node::Rib(k) => u64::from(self.ribs[k].id),
+            Node::Foreign => 0,
+        }
+    }
+
+    fn tag_action(&mut self, i: usize, a: Action) {
+        match a {
+            Action::Transmit {
+                frame, airtime_us, ..
+            } => {
+                let bytes = frame.as_slice().to_vec();
+                let decoded = frame::decode(&self.keys, &bytes).ok();
+                let state = decoded.and_then(|f| f.position_body().map(|p| p.state));
+                if let Some(f) = decoded
+                    && let Some(p) = f.position_body()
+                {
+                    self.tags[i].last_frame = Some((f.header.msg_type, *p));
+                }
+                let ep = self.tag_ep(i);
+                let power = f64::from(self.sc.radio.tag_tx_power_dbm);
+                self.start_tx(Node::Tag(i), bytes, power, Some(ep), state, airtime_us);
+                self.metrics.tag_frames_sent += 1;
+            }
+            Action::OpenRx { from, until } => self.tags[i]
+                .rx_windows
+                .push((from.as_millis(), until.as_millis())),
+            Action::Buzz(Pattern::PreAlert) => {
+                if !self.tags[i].cancel_pending {
+                    self.tags[i].cancel_pending = true;
+                    let b = self.sc.behaviour.clone();
+                    let tag = &mut self.tags[i];
+                    let p = tag.rider.cancel_prob(&b);
+                    if rng::chance(&mut tag.rider.rng, p) {
+                        let delay = rng::range(&mut tag.rider.rng, b.prealert_reaction_s);
+                        let t = self.now + (delay * 1000.0) as u64;
+                        self.push(t, Ev::Press(i, Press::Short));
+                    }
+                }
+            }
+            Action::Buzz(_) | Action::Persist(_) => {}
+            Action::StateChanged { from, to, cause } => {
+                let t = self.now_s();
+                let tag = &mut self.tags[i];
+                if from == State::PreAlert {
+                    tag.cancel_pending = false;
+                }
+                if to == State::PreAlert {
+                    *self
+                        .metrics
+                        .prealert_causes
+                        .entry(format!("{cause:?}"))
+                        .or_default() += 1;
+                }
+                if to == State::Sos && tag.rider.condition == Condition::Normal {
+                    // A manual SOS is an incident by definition.
+                    tag.incident_since.get_or_insert(t);
+                }
+                let true_incident = tag.incident_since.is_some_and(|s| s <= t);
+                let ep = |rider: u32| Episode {
+                    rider,
+                    start_s: t,
+                    detected_s: None,
+                    seen_s: None,
+                    seen_level: 0,
+                    true_incident,
+                    continuously_submerged: tag.rider.submerged(t),
+                };
+                let rider = i as u32 + 1;
+                if to == State::Sos && from != State::Sos {
+                    tag.open_sos = Some(self.metrics.sos.len());
+                    self.metrics.sos.push(ep(rider));
+                }
+                if to == State::Alert {
+                    tag.open_alert = Some(self.metrics.alert.len());
+                    self.metrics.alert.push(ep(rider));
+                }
+                if from == State::Sos && to != State::Sos {
+                    tag.open_sos = None;
+                }
+                if from == State::Alert && to != State::Alert {
+                    tag.open_alert = None;
+                }
+                if !to.is_emergency() {
+                    tag.seen_level = 0;
+                }
+                self.log_event(json!({"event": "state", "t_ms": self.now, "rider": rider, "from": from.name(), "to": to.name(), "cause": format!("{cause:?}")}));
+            }
+            Action::SeenAccepted { level, from_id } => {
+                let t = self.now_s();
+                let tag = &mut self.tags[i];
+                tag.seen_level = tag.seen_level.max(level as u8);
+                let eps = [
+                    tag.open_sos.and_then(|k| self.metrics.sos.get_mut(k)),
+                    tag.open_alert.and_then(|k| self.metrics.alert.get_mut(k)),
+                ];
+                for e in eps.into_iter().flatten() {
+                    e.seen_s.get_or_insert(t);
+                    e.seen_level = e.seen_level.max(level as u8);
+                }
+                self.log_event(json!({"event": "seen", "t_ms": self.now, "rider": i + 1, "level": level as u8, "from": from_id}));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ air
+
+    fn start_tx(
+        &mut self,
+        src: Node,
+        bytes: Vec<u8>,
+        power_dbm: f64,
+        ep: Option<Ep>,
+        tag_state: Option<u8>,
+        airtime_us: u32,
+    ) {
+        let id = self.next_tx_id;
+        self.next_tx_id += 1;
+        let start = self.now;
+        let end = start + u64::from(airtime_us).div_ceil(1000).max(1);
+        match src {
+            Node::Station(j) => self.stations[j].busy_until = end,
+            Node::Rib(k) => self.ribs[k].busy_until = end,
+            _ => {}
+        }
+        self.air.push(Tx {
+            id,
+            src,
+            start,
+            end,
+            bytes,
+            power_dbm,
+            ep,
+            tag_state,
+            airtime_us,
+        });
+        self.push(end, Ev::TxEnd(id));
+    }
+
+    fn path_loss(&self, a: &Ep, b: &Ep) -> f64 {
+        let c = &self.sc.channel;
+        let d = dist(a.pos, b.pos);
+        let (station, other) = match (a.station, b.station) {
+            (Some(j), _) => (Some(j), b),
+            (_, Some(j)) => (Some(j), a),
+            _ => (None, b),
+        };
+        let model = station
+            .and_then(|j| self.stations[j].cfg.model)
+            .unwrap_or(c.model);
+        match model {
+            PathLossModel::LogDistance => channel::log_distance_db(d, c.n, c.ref_loss_db),
+            PathLossModel::TwoRay => {
+                channel::two_ray_db(d, a.h, b.h, f64::from(self.sc.radio.freq_hz))
+            }
+            PathLossModel::Raster => {
+                let rasters = station.map(|j| &self.stations[j].rasters);
+                match rasters.and_then(|rs| {
+                    rs.iter()
+                        .min_by(|x, y| (x.0 - other.h).abs().total_cmp(&(y.0 - other.h).abs()))
+                }) {
+                    Some((_, r)) => {
+                        let pl = r.sample(other.ll);
+                        if pl.is_finite() { pl } else { f64::INFINITY }
+                    }
+                    None => channel::log_distance_db(d, c.n, c.ref_loss_db),
+                }
+            }
+        }
+    }
+
+    fn rssi(&self, tx: &Tx, rx: Node, rx_ep: &Ep) -> f64 {
+        let c = &self.sc.channel;
+        let key = self.node_key(rx);
+        let Some(src) = tx.ep else {
+            return c.background_rssi_mean_dbm
+                + c.background_rssi_sd_db * rng::hashed_normal(&[self.seed, tx.id, key, 77]);
+        };
+        let mut extra = 0.0;
+        for sub in [src.submerged, rx_ep.submerged] {
+            if sub {
+                match c.submerged {
+                    Submerged::Drop => return f64::NEG_INFINITY,
+                    Submerged::Partial => extra += c.submerged_loss_db,
+                }
+            }
+        }
+        let pl = self.path_loss(&src, rx_ep);
+        if !pl.is_finite() {
+            return f64::NEG_INFINITY;
+        }
+        let shadow = c.sigma_db * rng::hashed_normal(&[self.seed, tx.id, key]);
+        Budget {
+            tx_power_dbm: tx.power_dbm,
+            gains_dbi: src.gain + rx_ep.gain,
+            losses_db: src.loss + rx_ep.loss + extra,
+        }
+        .rssi(pl, shadow)
+    }
+
+    /// Reception of `tx` at `rx` (whose state is sampled now, at frame end).
+    fn receive(&self, tx: &Tx, rx: Node) -> (Outcome, f64, f64) {
+        if self
+            .air
+            .iter()
+            .any(|g| g.src == rx && overlaps(g.start, g.end, tx.start, tx.end))
+        {
+            return (Outcome::HalfDuplex, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        }
+        let Some(rx_ep) = self.ep(rx) else {
+            return (Outcome::Weak, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        };
+        let rssi = self.rssi(tx, rx, &rx_ep);
+        let snr = rssi - self.noise_dbm;
+        let floor = self.noise_dbm - self.sc.channel.interference_floor_db;
+        let inter: Vec<f64> = self
+            .air
+            .iter()
+            .filter(|g| g.id != tx.id && g.src != rx && overlaps(g.start, g.end, tx.start, tx.end))
+            .map(|g| self.rssi(g, rx, &rx_ep))
+            .filter(|r| *r > floor)
+            .collect();
+        (
+            resolve(rssi, snr, self.snr_thr, &inter, self.sc.channel.capture_db),
+            rssi,
+            snr,
+        )
+    }
+
+    fn tx_end(&mut self, id: u64) {
+        let Some(tx) = self.air.iter().find(|t| t.id == id).cloned() else {
+            return;
+        };
+        if tx.src == Node::Foreign {
+            return;
+        }
+        let from_tag = matches!(tx.src, Node::Tag(_));
+        // Stations and RIBs hear everything.
+        let mut receivers: Vec<Node> = (0..self.stations.len()).map(Node::Station).collect();
+        receivers.extend((0..self.ribs.len()).map(Node::Rib));
+        for rx in receivers {
+            if rx == tx.src {
+                continue;
+            }
+            let (outcome, rssi, snr) = self.receive(&tx, rx);
+            if from_tag && let Some(src_ep) = tx.ep {
+                let d = dist(src_ep.pos, self.ep(rx).map_or(src_ep.pos, |e| e.pos));
+                let idx = match rx {
+                    Node::Station(j) => j,
+                    Node::Rib(k) => self.stations.len() + k,
+                    _ => continue,
+                };
+                let rm = &mut self.metrics.receivers[idx];
+                rm.all.add(d, outcome);
+                if tx.tag_state == Some(State::Riding as u8) {
+                    rm.riding.add(d, outcome);
+                }
+            }
+            if outcome == Outcome::Decoded {
+                self.deliver(rx, &tx, rssi, snr);
+            }
+        }
+        // Tags hear SEENs only inside an RX window.
+        if !from_tag {
+            for i in 0..self.tags.len() {
+                let t = &self.tags[i];
+                if !t.alive
+                    || !t
+                        .rx_windows
+                        .iter()
+                        .any(|w| w.0 <= tx.start && tx.end <= w.1)
+                {
+                    continue;
+                }
+                let (outcome, rssi, snr) = self.receive(&tx, Node::Tag(i));
+                if outcome == Outcome::Decoded {
+                    let rx = RxFrame {
+                        bytes: &tx.bytes,
+                        rssi_dbm_x10: (rssi * 10.0) as i16,
+                        snr_db_x10: (snr * 10.0) as i16,
+                    };
+                    self.tag_handle(i, Event::Rx(rx));
+                }
+            }
+        }
+        match tx.src {
+            Node::Tag(i) if self.tags[i].alive => self.tag_handle(
+                i,
+                Event::TxDone {
+                    end: Instant::from_millis(tx.end),
+                },
+            ),
+            Node::Station(j) => {
+                if let Some(m) = self.stations[j].modem.as_mut() {
+                    m.outbox.push(ModemEvent::TxDone {
+                        tx_end_us: tx.end * 1000,
+                        airtime_us: tx.airtime_us,
+                    });
+                }
+            }
+            Node::Rib(k) => {
+                if let Some(m) = self.ribs[k].modem.as_mut() {
+                    m.outbox.push(ModemEvent::TxDone {
+                        tx_end_us: tx.end * 1000,
+                        airtime_us: tx.airtime_us,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn deliver(&mut self, rx: Node, tx: &Tx, rssi: f64, snr: f64) {
+        let rx_done = tx.end;
+        let ev = ModemEvent::Rx {
+            rx_done_us: rx_done * 1000,
+            rssi_dbm_x10: (rssi * 10.0).clamp(-32768.0, 32767.0) as i16,
+            snr_db_x10: (snr * 10.0).clamp(-32768.0, 32767.0) as i16,
+            frame: tx.bytes.clone(),
+        };
+        match rx {
+            Node::Station(j) => {
+                if let Some(m) = self.stations[j].modem.as_mut() {
+                    m.rx_count += 1;
+                    m.outbox.push(ev);
+                }
+                let outs = match self.stations[j].model.as_mut() {
+                    Some(model) => model.on_frame(rx_done, &tx.bytes),
+                    None => Vec::new(),
+                };
+                self.station_outputs(j, outs);
+            }
+            Node::Rib(k) => {
+                if let Some(m) = self.ribs[k].modem.as_mut() {
+                    m.rx_count += 1;
+                    m.outbox.push(ev);
+                }
+                let rib = &mut self.ribs[k];
+                let send = match rib.auto.as_mut() {
+                    Some(auto) => auto.on_frame(rx_done, &tx.bytes, &mut rib.rng),
+                    None => None,
+                };
+                if let Some((at, bytes)) = send {
+                    let t = at.max(self.now);
+                    self.schedule_node_tx(t, Node::Rib(k), bytes, false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn station_outputs(&mut self, j: usize, outs: Vec<StationOut>) {
+        let t = self.now_s();
+        for o in outs {
+            match o {
+                StationOut::Alert { tag, rule, level } => {
+                    let rider = tag;
+                    let truth = self
+                        .tags
+                        .get(rider as usize - 1)
+                        .is_some_and(|tg| tg.incident_since.is_some_and(|s| s <= t));
+                    if let Some(inc) = self
+                        .tags
+                        .get(rider as usize - 1)
+                        .and_then(|tg| tg.incident_idx)
+                        .and_then(|k| self.metrics.incidents.get_mut(k))
+                        && inc.first_alert_s.is_none()
+                        && level >= crate::station::Level::Watch
+                    {
+                        inc.first_alert_s = Some(t);
+                        inc.first_alert_rule = Some(rule.into());
+                        inc.first_alert_level = Some(level.name().into());
+                    }
+                    self.metrics.alerts.push(AlertRecord {
+                        t_s: t,
+                        rider,
+                        rule: rule.into(),
+                        level: level.name().into(),
+                        true_incident: truth,
+                    });
+                }
+                StationOut::Send { at_ms, bytes } => {
+                    let at = at_ms.max(self.now);
+                    self.schedule_node_tx(at, Node::Station(j), bytes, false);
+                }
+                StationOut::Accepted {
+                    tag,
+                    msg_type,
+                    state,
+                } => {
+                    let Some(tg) = self.tags.get(tag as usize - 1) else {
+                        continue;
+                    };
+                    if msg_type == MsgType::Sos
+                        && let Some(e) = tg.open_sos.and_then(|i| self.metrics.sos.get_mut(i))
+                    {
+                        e.detected_s.get_or_insert(t);
+                    }
+                    if state == State::Alert as u8
+                        && let Some(e) = tg.open_alert.and_then(|i| self.metrics.alert.get_mut(i))
+                    {
+                        e.detected_s.get_or_insert(t);
+                    }
+                }
+            }
+        }
+    }
+
+    fn node_tx(&mut self, node: Node, bytes: Vec<u8>, external: bool) {
+        let airtime = airtime::airtime_us(&self.modulation, bytes.len());
+        let now_us = self.now * 1000;
+        let (power, ep) = match node {
+            Node::Station(j) => {
+                let s = &self.stations[j];
+                (
+                    f64::from(
+                        s.cfg
+                            .tx_power_dbm
+                            .unwrap_or(self.sc.radio.station_tx_power_dbm),
+                    ),
+                    self.station_ep(j),
+                )
+            }
+            Node::Rib(k) => (f64::from(self.ribs[k].cfg.tx_power_dbm), self.rib_ep(k)),
+            _ => return,
+        };
+        if !external {
+            // Internal responders: modem-side duty cycle and busy checks.
+            let (ledger, busy) = match node {
+                Node::Station(j) => {
+                    let st = &mut self.stations[j];
+                    (&mut st.ledger, st.busy_until)
+                }
+                Node::Rib(k) => {
+                    let rb = &mut self.ribs[k];
+                    (&mut rb.ledger, rb.busy_until)
+                }
+                _ => return,
+            };
+            if busy > self.now || !ledger.can_transmit(now_us, u64::from(airtime)) {
+                self.metrics.seen_dropped_duty += 1;
+                return;
+            }
+            ledger.record(now_us, u64::from(airtime));
+            self.metrics.seen_sent += 1;
+            if let Node::Rib(k) = node {
+                self.ribs[k].record.seen_sent += 1;
+            }
+        }
+        self.start_tx(node, bytes, power, Some(ep), None, airtime);
+    }
+
+    // ------------------------------------------------------------ events & control
+
+    fn rider_index(&self, rider: u32) -> Result<usize, String> {
+        if rider == 0 || rider as usize > self.tags.len() {
+            return Err(format!("rider {rider} out of 1..={}", self.tags.len()));
+        }
+        Ok(rider as usize - 1)
+    }
+
+    fn open_incident(&mut self, i: usize, kind: &str) {
+        let t = self.now_s();
+        if self.tags[i].incident_idx.is_some() {
+            return;
+        }
+        self.tags[i].incident_idx = Some(self.metrics.incidents.len());
+        self.metrics.incidents.push(Incident {
+            rider: i as u32 + 1,
+            kind: kind.into(),
+            t_s: t,
+            first_alert_s: None,
+            first_alert_rule: None,
+            first_alert_level: None,
+        });
+    }
+
+    pub fn apply_event(&mut self, e: &EventSpec) {
+        let t = self.now_s();
+        let b = self.sc.behaviour.clone();
+        let idx = e.rider.and_then(|r| self.rider_index(r).ok());
+        match (e.kind, idx) {
+            (EventKind::Crash, Some(i)) => {
+                self.tags[i].rider.crash(t, &b, e.submerged_s);
+                self.tags[i].incident_since.get_or_insert(t);
+                self.open_incident(i, "crash");
+                if self.tags[i].alive {
+                    self.tag_handle(
+                        i,
+                        Event::Impact {
+                            g: b.crash_impact_g,
+                        },
+                    );
+                }
+            }
+            (EventKind::Sos, Some(i)) => {
+                self.tags[i].rider.sos();
+                self.tags[i].incident_since.get_or_insert(t);
+                self.open_incident(i, "sos");
+                if self.tags[i].alive {
+                    self.tag_handle(i, Event::Button(Press::Hold3s));
+                }
+            }
+            (EventKind::Kill, Some(i)) => {
+                self.tags[i].alive = false;
+                self.tags[i].incident_since.get_or_insert(t);
+                self.open_incident(i, "kill");
+            }
+            (EventKind::Submerge, Some(i)) => {
+                let secs = e.duration_s.unwrap_or(30.0);
+                self.tags[i].rider.submerge(t, secs);
+            }
+            (EventKind::Press, Some(i)) => {
+                let p = match e.press.as_deref() {
+                    Some("hold3") => Press::Hold3s,
+                    Some("hold10") => Press::Hold10s,
+                    _ => Press::Short,
+                };
+                if self.tags[i].alive {
+                    self.tag_handle(i, Event::Button(p));
+                }
+            }
+            (EventKind::WindDrop, _) => {
+                for i in 0..self.tags.len() {
+                    let tag = &mut self.tags[i];
+                    let was_on_water = tag.rider.on_water();
+                    tag.rider.wind_drop(t, &b);
+                    if was_on_water && tag.rider.condition == Condition::Stranded {
+                        tag.incident_since.get_or_insert(t);
+                        self.open_incident(i, "wind_drop");
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.log_event(json!({"event": "inject", "t_ms": self.now, "kind": format!("{:?}", e.kind), "rider": e.rider}));
+    }
+
+    /// Applies one control command (ADR 0006 grammar).
+    pub fn command(&mut self, line: &str) -> Result<(), String> {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let rider = |i: usize| -> Result<u32, String> {
+            parts
+                .get(i)
+                .ok_or("missing rider")?
+                .parse::<u32>()
+                .map_err(|e| e.to_string())
+        };
+        let ev = |kind, r: Option<u32>| EventSpec {
+            at_s: 0.0,
+            kind,
+            rider: r,
+            submerged_s: None,
+            duration_s: None,
+            press: None,
+        };
+        match parts.first().copied() {
+            Some("sos") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                self.apply_event(&ev(EventKind::Sos, Some(r)));
+            }
+            Some("crash") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                self.apply_event(&ev(EventKind::Crash, Some(r)));
+            }
+            Some("kill") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                self.apply_event(&ev(EventKind::Kill, Some(r)));
+            }
+            Some("wind_drop") => self.apply_event(&ev(EventKind::WindDrop, None)),
+            Some("submerge") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                let secs: f64 = parts
+                    .get(2)
+                    .ok_or("missing seconds")?
+                    .parse()
+                    .map_err(|e: std::num::ParseFloatError| e.to_string())?;
+                self.apply_event(&EventSpec {
+                    duration_s: Some(secs),
+                    ..ev(EventKind::Submerge, Some(r))
+                });
+            }
+            Some("press") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                let kind = match parts.get(2).copied() {
+                    Some("short") => "short",
+                    Some("hold3") => "hold3",
+                    Some("hold10") => "hold10",
+                    other => {
+                        return Err(format!(
+                            "press kind must be short|hold3|hold10, got {other:?}"
+                        ));
+                    }
+                };
+                self.apply_event(&EventSpec {
+                    press: Some(kind.into()),
+                    ..ev(EventKind::Press, Some(r))
+                });
+            }
+            Some("pause") => self.paused = true,
+            Some("resume") => self.paused = false,
+            Some(other) => return Err(format!("unknown command {other:?}")),
+            None => return Err("empty command".into()),
+        }
+        Ok(())
+    }
+
+    /// World state for `GET /state` (ADR 0006).
+    pub fn state_json(&self) -> Value {
+        let t = self.now_s();
+        let tags: Vec<Value> = self
+            .tags
+            .iter()
+            .enumerate()
+            .map(|(i, tg)| {
+                let ll = self.proj.to_latlon(tg.rider.pos);
+                let flags = tg.last_frame.map(|(_, p)| p.flags);
+                json!({
+                    "rider": i + 1,
+                    "id": i + 1,
+                    "lat": ll.lat,
+                    "lon": ll.lon,
+                    "state": tg.app.state().name(),
+                    "seq": tg.app.seq(),
+                    "alive": tg.alive,
+                    "submerged": tg.rider.submerged(t),
+                    "activity": tg.rider.activity,
+                    "condition": tg.rider.condition,
+                    "seen_level": tg.seen_level,
+                    "flags": flags.map(|f| json!({
+                        "fix_valid": f.fix_valid(),
+                        "low_battery": f.low_battery(),
+                        "impact_detected": f.impact_detected(),
+                        "seen_received": f.seen_received(),
+                        "responder_coming": f.responder_coming(),
+                        "test_mode": f.test_mode(),
+                    })),
+                })
+            })
+            .collect();
+        let ribs: Vec<Value> = self.ribs.iter().map(|r| self.rib_json(r)).collect();
+        json!({ "t_ms": self.now, "paused": self.paused, "tags": tags, "ribs": ribs })
+    }
+
+    fn rib_json(&self, r: &RibSim) -> Value {
+        let ll = self.proj.to_latlon(r.pos);
+        let target = r.steer.map(|(xy, s)| {
+            let t = self.proj.to_latlon(xy);
+            json!({"lat": t.lat, "lon": t.lon, "speed_mps": s})
+        });
+        json!({"id": r.id, "lat": ll.lat, "lon": ll.lon, "heading_deg": r.heading, "speed_mps": r.speed, "target": target})
+    }
+
+    pub fn rib_index(&self, id: u32) -> Option<usize> {
+        self.ribs.iter().position(|r| r.id == id)
+    }
+
+    /// `GET /rib/<id>`: the RIB's own GNSS.
+    pub fn rib_gnss(&self, id: u32) -> Option<Value> {
+        let r = &self.ribs[self.rib_index(id)?];
+        let ll = self.proj.to_latlon(r.pos);
+        Some(json!({"lat": ll.lat, "lon": ll.lon, "heading_deg": r.heading, "speed_mps": r.speed}))
+    }
+
+    /// `POST /rib/<id>/steer`.
+    pub fn rib_steer(&mut self, id: u32, target: Option<(LatLon, f64)>) -> Result<(), String> {
+        let k = self.rib_index(id).ok_or("unknown rib")?;
+        let t = self.now_s();
+        let xy = target.map(|(ll, s)| (self.proj.to_xy(ll), s));
+        let rib = &mut self.ribs[k];
+        rib.steer = xy;
+        if xy.is_some() && rib.record.dispatched_s.is_none() {
+            rib.record.dispatched_s = Some(t);
+        }
+        Ok(())
+    }
+
+    /// Ground truth position of a rider (for virtual-RIB checks).
+    pub fn rider_position(&self, rider: u32) -> Option<LatLon> {
+        self.tags
+            .get(rider.checked_sub(1)? as usize)
+            .map(|t| self.proj.to_latlon(t.rider.pos))
+    }
+
+    // ------------------------------------------------------------ virtual modems (twin)
+
+    /// Handles a raw host message (type ‖ payload, CRC already verified) for
+    /// the modem of station `j` or RIB `k`. `now_us` is the modem clock.
+    pub fn host_message(&mut self, node: Node, msg: HostMsg<'_>, now_us: u64) {
+        let now_ms = self.now;
+        let tol = self.tx_late_tolerance_ms;
+        let modem = match node {
+            Node::Station(j) => self.stations[j].modem.as_mut(),
+            Node::Rib(k) => self.ribs[k].modem.as_mut(),
+            _ => return,
+        };
+        let Some(modem) = modem else { return };
+        match msg {
+            HostMsg::Config(c) => {
+                if c.is_valid() {
+                    modem.config = c;
+                } else {
+                    modem.outbox.push(ModemEvent::Log {
+                        level: 3,
+                        text: "CONFIG rejected: outside the 869.4–869.65 MHz sub-band or invalid"
+                            .into(),
+                    });
+                }
+            }
+            HostMsg::Ping { token } => modem.outbox.push(ModemEvent::Pong {
+                token,
+                modem_now_us: now_us,
+            }),
+            HostMsg::GetStatus => {
+                let s = modem.status(now_ms);
+                modem.outbox.push(ModemEvent::Status(s));
+            }
+            HostMsg::Tx { tx_at_us, frame } => {
+                let at_ms = if tx_at_us == 0 {
+                    now_ms
+                } else {
+                    tx_at_us.div_ceil(1000)
+                };
+                if at_ms + tol < now_ms {
+                    modem
+                        .outbox
+                        .push(ModemEvent::TxRejected(RejectReason::TooLate));
+                    return;
+                }
+                if !modem.config.is_valid() {
+                    modem
+                        .outbox
+                        .push(ModemEvent::TxRejected(RejectReason::BadConfig));
+                    return;
+                }
+                let at_ms = at_ms.max(now_ms);
+                let air = airtime::airtime_us(&modem.config.modulation(), frame.len());
+                let end = at_ms + u64::from(air).div_ceil(1000);
+                modem.prune(now_ms);
+                if modem.busy(at_ms, end) {
+                    modem
+                        .outbox
+                        .push(ModemEvent::TxRejected(RejectReason::Busy));
+                    return;
+                }
+                if !modem.ledger.can_transmit(at_ms * 1000, u64::from(air)) {
+                    modem
+                        .outbox
+                        .push(ModemEvent::TxRejected(RejectReason::DutyCycle));
+                    return;
+                }
+                modem.ledger.record(at_ms * 1000, u64::from(air));
+                modem.scheduled.push((at_ms, end));
+                let bytes = frame.to_vec();
+                self.schedule_node_tx(at_ms, node, bytes, true);
+            }
+        }
+    }
+
+    /// HIL (spec 11.5): a frame a real modem received from a real tag enters
+    /// the twin as one more tag. It reaches every twin receiver now with the
+    /// real RSSI/SNR, bypassing the channel model (it already crossed real RF).
+    pub fn inject_real_frame(
+        &mut self,
+        bytes: &[u8],
+        rssi_dbm_x10: i16,
+        snr_db_x10: i16,
+    ) -> Result<u32, String> {
+        let f = frame::decode(&self.keys, bytes).map_err(|e| format!("{e:?}"))?;
+        let id = f.header.src_id;
+        if IdKind::of(id) != IdKind::Tag {
+            return Err(format!("{id:#08x} is not a tag"));
+        }
+        if self.is_tag(id) {
+            return Err(format!(
+                "real tag {id:#08x} clashes with a virtual rider; use IDs above the rider count"
+            ));
+        }
+        self.hil_tags.insert(id);
+        let rx_done = self.now;
+        for j in 0..self.stations.len() {
+            if let Some(m) = self.stations[j].modem.as_mut() {
+                m.rx_count += 1;
+                m.outbox.push(ModemEvent::Rx {
+                    rx_done_us: rx_done * 1000,
+                    rssi_dbm_x10,
+                    snr_db_x10,
+                    frame: bytes.to_vec(),
+                });
+            }
+            let outs = match self.stations[j].model.as_mut() {
+                Some(model) => model.on_frame(rx_done, bytes),
+                None => Vec::new(),
+            };
+            self.station_outputs(j, outs);
+        }
+        for k in 0..self.ribs.len() {
+            if let Some(m) = self.ribs[k].modem.as_mut() {
+                m.rx_count += 1;
+                m.outbox.push(ModemEvent::Rx {
+                    rx_done_us: rx_done * 1000,
+                    rssi_dbm_x10,
+                    snr_db_x10,
+                    frame: bytes.to_vec(),
+                });
+            }
+            let rib = &mut self.ribs[k];
+            if let Some((at, b)) = rib
+                .auto
+                .as_mut()
+                .and_then(|a| a.on_frame(rx_done, bytes, &mut rib.rng))
+            {
+                let t = at.max(self.now);
+                self.schedule_node_tx(t, Node::Rib(k), b, false);
+            }
+        }
+        self.log_event(json!({"event": "hil_rx", "t_ms": self.now, "id": id, "seq": f.header.seq}));
+        Ok(id)
+    }
+
+    /// Drains the outbox of a virtual modem.
+    pub fn take_modem_out(&mut self, node: Node) -> Vec<ModemEvent> {
+        let m = match node {
+            Node::Station(j) => self.stations[j].modem.as_mut(),
+            Node::Rib(k) => self.ribs[k].modem.as_mut(),
+            _ => None,
+        };
+        m.map(|m| std::mem::take(&mut m.outbox)).unwrap_or_default()
+    }
+
+    /// All virtual-modem receivers in scenario order: `(kind, id, node)`.
+    pub fn receivers(&self) -> Vec<(&'static str, u32, Node)> {
+        let mut v: Vec<(&'static str, u32, Node)> = self
+            .stations
+            .iter()
+            .enumerate()
+            .map(|(j, s)| ("station", s.id, Node::Station(j)))
+            .collect();
+        v.extend(
+            self.ribs
+                .iter()
+                .enumerate()
+                .map(|(k, r)| ("rib", r.id, Node::Rib(k))),
+        );
+        v
+    }
+
+    /// Key for tools that need to decode (twin only prints it).
+    pub fn key_hex(&self) -> String {
+        self.sc.keys.community_key.clone()
+    }
+
+    /// True when `id` identifies a tag in this world.
+    pub fn is_tag(&self, id: u32) -> bool {
+        IdKind::of(id) == IdKind::Tag && (id as usize) <= self.tags.len()
+    }
+
+    /// Airtime of a SEEN at the scenario modulation, µs.
+    pub fn seen_airtime_us(&self) -> u32 {
+        airtime::airtime_us(&self.modulation, SEEN_FRAME_LEN)
+    }
+
+    /// Airtime of a BEACON at the scenario modulation, µs.
+    pub fn beacon_airtime_us(&self) -> u32 {
+        airtime::airtime_us(&self.modulation, POSITION_FRAME_LEN)
+    }
+}
+
+fn random_water_point(
+    r: &mut SimRng,
+    water: Option<&Polygon>,
+    centroid: (f64, f64),
+    near: Option<(f64, f64)>,
+    max_d: Option<f64>,
+    margin: f64,
+) -> (f64, f64) {
+    let (min, max) = match water {
+        Some(w) => w.ring.iter().fold(
+            ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)),
+            |(lo, hi), p| {
+                (
+                    (lo.0.min(p.0), lo.1.min(p.1)),
+                    (hi.0.max(p.0), hi.1.max(p.1)),
+                )
+            },
+        ),
+        None => (
+            (centroid.0 - 2000.0, centroid.1 - 2000.0),
+            (centroid.0 + 2000.0, centroid.1 + 2000.0),
+        ),
+    };
+    for _ in 0..10_000 {
+        let p = (rng::range(r, [min.0, max.0]), rng::range(r, [min.1, max.1]));
+        let ok_water = water.is_none_or(|w| w.contains(p) && w.edge_distance(p) > margin);
+        let ok_dist = match (near, max_d) {
+            (Some(s), Some(m)) => dist(p, s) <= m,
+            _ => true,
+        };
+        if ok_water && ok_dist {
+            return p;
+        }
+    }
+    centroid
+}

@@ -1,0 +1,239 @@
+//! Batch-mode station model: the subset of spec 14 the metrics need.
+//!
+//! It decodes with `beacon-core`, keeps a replay window per tag, raises
+//! SOS / ALERT / WATCH alerts and lost-contact alerts (14.2), and answers
+//! every SOS or ALERT frame with SEEN level 1 in the shore slot (14.3). The
+//! real station (Elixir) implements the full rule set; this model exists so
+//! batch runs can measure detection and SEEN round trips without it.
+
+use std::collections::BTreeMap;
+
+use beacon_core::Instant;
+use beacon_core::crypto::Keys;
+use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen};
+use beacon_core::geo::{Circle, LatLon};
+use beacon_core::params::SchedParams;
+use beacon_core::replay::ReplayWindow;
+use beacon_core::sched;
+use beacon_core::state::State;
+
+use crate::rng::SimRng;
+use crate::scenario::StationRules;
+
+/// Alert levels (14.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Info,
+    Watch,
+    Alert,
+    Sos,
+}
+
+impl Level {
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Info => "INFO",
+            Level::Watch => "WATCH",
+            Level::Alert => "ALERT",
+            Level::Sos => "SOS",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationOut {
+    /// A new alert.
+    Alert {
+        tag: u32,
+        rule: &'static str,
+        level: Level,
+    },
+    /// Transmit `bytes` at `at_ms` (simulation time).
+    Send { at_ms: u64, bytes: Vec<u8> },
+    /// A tag frame was accepted (for detection metrics).
+    Accepted {
+        tag: u32,
+        msg_type: MsgType,
+        state: u8,
+    },
+}
+
+#[derive(Clone, Debug, Default)]
+struct Tracked {
+    window: ReplayWindow,
+    last_seen_ms: u64,
+    state: u8,
+    pos: LatLon,
+    sos: bool,
+    alert: bool,
+    prealert: bool,
+    lost_watch: bool,
+    lost_alert: bool,
+    responding_at_ms: Option<u64>,
+}
+
+pub struct StationModel {
+    pub id: u32,
+    seq: u32,
+    keys: Keys,
+    tracked: BTreeMap<u32, Tracked>,
+    zones: Vec<Circle>,
+    rules: StationRules,
+    sched: SchedParams,
+    rng: SimRng,
+    pub rejected: u64,
+}
+
+impl StationModel {
+    pub fn new(id: u32, keys: Keys, zones: Vec<Circle>, rules: StationRules, rng: SimRng) -> Self {
+        Self {
+            id,
+            seq: 0,
+            keys,
+            tracked: BTreeMap::new(),
+            zones,
+            rules,
+            sched: SchedParams::v0(),
+            rng,
+            rejected: 0,
+        }
+    }
+
+    /// Handles a received frame (any type) ending at `rx_done_ms`.
+    pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8]) -> Vec<StationOut> {
+        let mut out = Vec::new();
+        let Ok(f) = frame::decode(&self.keys, bytes) else {
+            self.rejected += 1;
+            return out;
+        };
+        let Some(pos) = f.position_body().copied() else {
+            return out; // SEEN from another responder
+        };
+        let id = f.header.src_id;
+        if IdKind::of(id) != IdKind::Tag {
+            return out;
+        }
+        let t = self.tracked.entry(id).or_default();
+        if !t.window.accept(f.header.seq).is_accept() {
+            return out;
+        }
+        t.last_seen_ms = rx_done_ms;
+        t.state = pos.state;
+        if pos.flags.fix_valid() || t.pos == LatLon::default() {
+            t.pos = pos.latlon();
+        }
+        t.lost_watch = false;
+        t.lost_alert = false;
+        let is_sos = f.header.msg_type == MsgType::Sos;
+        let is_alert = pos.state == State::Alert as u8;
+        let is_pre = pos.state == State::PreAlert as u8;
+        if is_sos && !t.sos {
+            out.push(StationOut::Alert {
+                tag: id,
+                rule: "sos",
+                level: Level::Sos,
+            });
+        }
+        if is_alert && !t.alert {
+            out.push(StationOut::Alert {
+                tag: id,
+                rule: "tag_alert",
+                level: Level::Alert,
+            });
+        }
+        if is_pre && !t.prealert {
+            out.push(StationOut::Alert {
+                tag: id,
+                rule: "tag_prealert",
+                level: Level::Watch,
+            });
+        }
+        if (is_sos || is_alert)
+            && t.responding_at_ms.is_none()
+            && let Some(after) = self.rules.operator_responding_after_s
+        {
+            t.responding_at_ms = Some(rx_done_ms + (after * 1000.0) as u64);
+        }
+        if !(is_sos || is_alert) {
+            t.responding_at_ms = None;
+        }
+        t.sos = is_sos;
+        t.alert = is_alert;
+        t.prealert = is_pre;
+        out.push(StationOut::Accepted {
+            tag: id,
+            msg_type: f.header.msg_type,
+            state: pos.state,
+        });
+        if (is_sos || is_alert) && self.rules.auto_seen {
+            let level = if t.responding_at_ms.is_some_and(|r| rx_done_ms >= r) {
+                2
+            } else {
+                1
+            };
+            let acked = if level == 2 {
+                pos.flags.responder_coming()
+            } else {
+                pos.flags.seen_received()
+            };
+            if self.rules.seen_until_acknowledged && acked {
+                return out;
+            }
+            let seen = Frame::seen(
+                self.id,
+                self.seq,
+                Seen {
+                    target_id: id,
+                    target_seq: f.header.seq,
+                    level,
+                    responder_kind: ResponderKind::Shore as u8,
+                },
+            );
+            if let Ok(fb) = frame::encode(&self.keys, &seen) {
+                self.seq += 1;
+                let at = sched::responder_tx_at(
+                    Instant::from_millis(rx_done_ms),
+                    ResponderKind::Shore,
+                    &self.sched,
+                    &mut self.rng,
+                );
+                out.push(StationOut::Send {
+                    at_ms: at.as_millis(),
+                    bytes: fb.as_slice().to_vec(),
+                });
+            }
+        }
+        out
+    }
+
+    /// The 1 s rules tick: lost contact (14.2).
+    pub fn tick(&mut self, now_ms: u64) -> Vec<StationOut> {
+        let mut out = Vec::new();
+        let watch = (self.rules.lost_contact_watch_s * 1000.0) as u64;
+        let alert = (self.rules.lost_contact_alert_s * 1000.0) as u64;
+        let zones = &self.zones;
+        for (id, t) in self.tracked.iter_mut() {
+            if t.state == State::Idle as u8 || zones.iter().any(|z| z.contains(t.pos)) {
+                continue;
+            }
+            let silent = now_ms.saturating_sub(t.last_seen_ms);
+            if silent >= watch && !t.lost_watch {
+                t.lost_watch = true;
+                out.push(StationOut::Alert {
+                    tag: *id,
+                    rule: "lost_contact",
+                    level: Level::Watch,
+                });
+            }
+            if silent >= alert && !t.lost_alert {
+                t.lost_alert = true;
+                out.push(StationOut::Alert {
+                    tag: *id,
+                    rule: "lost_contact",
+                    level: Level::Alert,
+                });
+            }
+        }
+        out
+    }
+}
