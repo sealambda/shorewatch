@@ -1,0 +1,183 @@
+//! SOS button debouncing and press classification (spec 7.5, 7.8).
+//!
+//! Short press < 1 s = cancel/OK. While one hold continues, `Hold3s` is
+//! emitted once at 3 s and `Hold10s` once at 10 s. A release between 1 s and
+//! 3 s emits nothing.
+
+use beacon_core::state::Press;
+
+/// Timing thresholds (milliseconds).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonTiming {
+    pub debounce_ms: u64,
+    pub short_max_ms: u64,
+    pub sos_hold_ms: u64,
+    pub cancel_hold_ms: u64,
+}
+
+impl Default for ButtonTiming {
+    fn default() -> Self {
+        Self {
+            debounce_ms: 30,
+            short_max_ms: 1000,
+            sos_hold_ms: 3000,
+            cancel_hold_ms: 10_000,
+        }
+    }
+}
+
+/// Debounced classifier. Feed it the raw level on every edge and on every
+/// [`ButtonClassifier::next_poll`] deadline.
+#[derive(Clone, Debug)]
+pub struct ButtonClassifier {
+    t: ButtonTiming,
+    raw: bool,
+    raw_since: u64,
+    stable: bool,
+    pressed_at: u64,
+    emitted_sos: bool,
+    emitted_cancel: bool,
+}
+
+impl ButtonClassifier {
+    pub fn new(t: ButtonTiming) -> Self {
+        Self {
+            t,
+            raw: false,
+            raw_since: 0,
+            stable: false,
+            pressed_at: 0,
+            emitted_sos: false,
+            emitted_cancel: false,
+        }
+    }
+
+    /// `pressed` is the raw (active) level at `now_ms`.
+    pub fn sample(&mut self, now_ms: u64, pressed: bool) -> Option<Press> {
+        if pressed != self.raw {
+            self.raw = pressed;
+            self.raw_since = now_ms;
+            return None;
+        }
+        let settled = now_ms.saturating_sub(self.raw_since) >= self.t.debounce_ms;
+        if settled && self.raw != self.stable {
+            self.stable = self.raw;
+            if self.stable {
+                self.pressed_at = self.raw_since;
+                self.emitted_sos = false;
+                self.emitted_cancel = false;
+            } else {
+                let held = self.raw_since.saturating_sub(self.pressed_at);
+                if !self.emitted_sos && held < self.t.short_max_ms {
+                    return Some(Press::Short);
+                }
+                return None;
+            }
+        }
+        if self.stable {
+            let held = now_ms.saturating_sub(self.pressed_at);
+            if !self.emitted_sos && held >= self.t.sos_hold_ms {
+                self.emitted_sos = true;
+                return Some(Press::Hold3s);
+            }
+            if !self.emitted_cancel && held >= self.t.cancel_hold_ms {
+                self.emitted_cancel = true;
+                return Some(Press::Hold10s);
+            }
+        }
+        None
+    }
+
+    /// When the caller must sample again even without an edge, if ever.
+    pub fn next_poll(&self) -> Option<u64> {
+        if self.raw != self.stable {
+            return Some(self.raw_since + self.t.debounce_ms);
+        }
+        if !self.stable {
+            return None;
+        }
+        if !self.emitted_sos {
+            Some(self.pressed_at + self.t.sos_hold_ms)
+        } else if !self.emitted_cancel {
+            Some(self.pressed_at + self.t.cancel_hold_ms)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Drives the classifier like the firmware task: edges plus deadlines.
+    fn run(edges: &[(u64, bool)], until: u64) -> Vec<(u64, Press)> {
+        let mut c = ButtonClassifier::new(ButtonTiming::default());
+        let mut out = Vec::new();
+        let mut level = false;
+        let mut i = 0;
+        let mut now = 0;
+        while now <= until {
+            let next_edge = edges.get(i).map(|e| e.0);
+            let next_poll = c.next_poll();
+            let next = [next_edge, next_poll].into_iter().flatten().min();
+            let Some(t) = next else { break };
+            if t > until {
+                break;
+            }
+            now = t;
+            if next_edge == Some(t) {
+                level = edges[i].1;
+                i += 1;
+            }
+            if let Some(p) = c.sample(now, level) {
+                out.push((now, p));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn short_press() {
+        assert_eq!(
+            run(&[(100, true), (400, false)], 5000),
+            vec![(430, Press::Short)]
+        );
+    }
+
+    #[test]
+    fn bounce_is_ignored() {
+        let edges = [
+            (100, true),
+            (105, false),
+            (110, true),
+            (600, false),
+            (602, true),
+            (604, false),
+        ];
+        assert_eq!(run(&edges, 5000), vec![(634, Press::Short)]);
+    }
+
+    #[test]
+    fn medium_press_emits_nothing() {
+        assert!(run(&[(0, true), (2000, false)], 5000).is_empty());
+    }
+
+    #[test]
+    fn three_second_hold() {
+        assert_eq!(
+            run(&[(0, true), (3500, false)], 20_000),
+            vec![(3000, Press::Hold3s)]
+        );
+    }
+
+    #[test]
+    fn continuous_ten_second_hold_emits_both() {
+        // The state machine (spec 7.8) decides that this single hold must not
+        // cancel the SOS it raised.
+        assert_eq!(
+            run(&[(0, true), (12_000, false)], 20_000),
+            vec![(3000, Press::Hold3s), (10_000, Press::Hold10s)]
+        );
+    }
+}

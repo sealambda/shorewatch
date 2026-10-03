@@ -1,0 +1,55 @@
+[package]
+name = "fw-tag"
+description = "Rider tag firmware for the RAK4631 (spec 7, 10.1)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[[bin]]
+name = "fw-tag"
+test = false
+bench = false
+
+[dependencies]
+beacon-core = { path = "../core" }
+fw-board = { path = "../fw-board", features = ["defmt", "lora"] }
+cortex-m = { version = "0.7", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7"
+defmt = "1"
+defmt-rtt = "1"
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-futures = "0.1"
+embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "time", "gpiote", "defmt", "nfc-pins-as-gpio"] }
+embassy-sync = "0.8"
+embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
+embassy-usb = "0.6"
+lora-phy = "3.0.1"
+panic-probe = { version = "1", features = ["print-defmt"] }
+static_cell = "2"
+sequential-storage = { version = "8.0.2", features = ["defmt"] }
+embassy-embedded-hal = "0.6"
+embedded-storage-async = "0.4"
+embedded-storage = "0.3"
+rand_core = { version = "0.10", default-features = false }
+embedded-hal-async = "1.0"
+
+[profile.release]
+debug = 2
+lto = "fat"
+opt-level = "s"
+codegen-units = 1
+incremental = false
+
+[profile.dev]
+opt-level = "s"
+debug = 2
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "warn"

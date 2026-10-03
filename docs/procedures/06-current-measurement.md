@@ -1,0 +1,32 @@
+# 06 — Current measurement (session target ≤ 40 mA average)
+
+Spec 10.1: with GNSS running continuously, the average session current should be ≤ 40 mA, so a 1000 mAh LiPo lasts ≥ 12 h.
+
+## Setup
+
+- Put a Nordic PPK2 in ammeter mode (preferred), or a USB power meter, in series with the LiPo.
+  - The USB power meter only works if you power the tag over USB, and USB keeps the USB peripheral active, which inflates the reading. Prefer the battery and the PPK2.
+- Disconnect the debug probe during measurements; RTT keeps the CPU awake.
+- Provision the tag (02) and place it outdoors with a GNSS fix (04).
+
+## Steps
+
+Record the average current over each window:
+
+| # | Condition | Window | Expected TX rate |
+| --- | --- | --- | --- |
+| 1 | IDLE, fix acquired, no motion | 5 min | 1 frame / 30 s |
+| 2 | RIDING (walk is not enough; carry it on a bike or in a car above 3 m/s) | 5 min | 1 frame / 10 s |
+| 3 | SOS, with the modem bench tool answering `--auto-seen 1` | 2 min | 1 frame / 5 s plus RX windows |
+| 4 | Test mode on | 2 min | 1 frame / 2 s |
+| 5 | GNSS searching indoors, no fix | 2 min | — |
+
+Also capture the peak current during one TX (expect roughly 110–120 mA at 22 dBm for ~62 ms) and the sleep floor between frames.
+
+## Paste back
+
+- The table of averages.
+- The TX peak and the floor.
+- PPK2 screenshots or exported CSVs.
+
+If case 2 is above 40 mA, also note whether the GNSS was in continuous mode (it is, in v0). Power-save modes come after this measurement (spec 7.6).

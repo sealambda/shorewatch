@@ -1,0 +1,18 @@
+# [HW] procedures
+
+Procedures for tasks that need physical hardware (spec 1, 17 M6). Claude writes the code and the steps. **Giorgio runs them and pastes the requested output back.** Nothing here is marked as passed until that output has been reviewed.
+
+| # | Procedure | Milestone | Status |
+| --- | --- | --- | --- |
+| 00 | [Hardware facts to verify](00-hardware-facts.md) | M6 | Awaiting Giorgio |
+| 01 | [Flashing over SWD and restoring the UF2 bootloader](01-flashing.md) | M6 | Awaiting Giorgio |
+| 02 | [Provisioning a tag](02-provisioning.md) | M6 | Awaiting Giorgio |
+| 03 | [Bench radio link: tag → modem → host, SEEN back](03-bench-radio-link.md) | M6 | Awaiting Giorgio |
+| 04 | [Outdoor GNSS fix](04-outdoor-gnss-fix.md) | M6 | Awaiting Giorgio |
+| 05 | [Tag I/O checks: button, buzzer, impact, battery](05-tag-io-checks.md) | M6 | Awaiting Giorgio |
+| 06 | [Current measurement (≤ 40 mA session target)](06-current-measurement.md) | M6 | Awaiting Giorgio |
+
+Tools:
+
+- `probe-rs` installed as described in 01.
+- [`tools/modem_bench.py`](tools/modem_bench.py) talks to a real `fw-modem`, decodes tag frames with the community key, and can answer SOS or ALERT with SEEN. It is checked against `spec/test-vectors/`. Run it with `uv run docs/procedures/tools/modem_bench.py --help`.
