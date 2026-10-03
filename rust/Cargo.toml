@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["core", "sim", "tools"]
+# fw-tag and fw-modem build for thumbv7em-none-eabihf with their own Cargo.lock.
+exclude = ["fw-tag", "fw-modem"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+# License: closed for now (ADR 0002). No `license` field until decided.
+
+[workspace.dependencies]
+beacon-core = { path = "core" }

@@ -1,0 +1,208 @@
+//! Geodesy helpers: the i24 lat/lon wire codec (6.2), great-circle distance
+//! and bearing, and launch-zone circles (7.4).
+
+/// Mean Earth radius (IUGG), metres.
+pub const EARTH_RADIUS_M: f64 = 6_371_008.8;
+
+const I24_MIN: i32 = -(1 << 23);
+const I24_MAX: i32 = (1 << 23) - 1;
+const SCALE: f64 = (1u32 << 23) as f64;
+
+/// A WGS-84 coordinate in degrees.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LatLon {
+    pub lat: f64,
+    pub lon: f64,
+}
+
+impl LatLon {
+    pub const fn new(lat: f64, lon: f64) -> Self {
+        Self { lat, lon }
+    }
+
+    /// From u-blox 1e-7 degree integers.
+    pub fn from_e7(lat_e7: i32, lon_e7: i32) -> Self {
+        Self {
+            lat: f64::from(lat_e7) / 1e7,
+            lon: f64::from(lon_e7) / 1e7,
+        }
+    }
+}
+
+fn clamp_i24(v: f64) -> i32 {
+    // `as` saturates and maps NaN to 0, so this never panics.
+    (libm::round(v) as i32).clamp(I24_MIN, I24_MAX)
+}
+
+/// lat → i24 = round(lat × 2^23 / 90), clamped.
+pub fn lat_to_i24(lat: f64) -> i32 {
+    clamp_i24(lat * SCALE / 90.0)
+}
+
+/// lon → i24 = round(lon × 2^23 / 180), clamped.
+pub fn lon_to_i24(lon: f64) -> i32 {
+    clamp_i24(lon * SCALE / 180.0)
+}
+
+pub fn i24_to_lat(v: i32) -> f64 {
+    f64::from(v) * 90.0 / SCALE
+}
+
+pub fn i24_to_lon(v: i32) -> f64 {
+    f64::from(v) * 180.0 / SCALE
+}
+
+/// Writes the low 24 bits of `v` little-endian.
+pub fn write_u24_le(out: &mut [u8; 3], v: u32) {
+    let b = v.to_le_bytes();
+    out[0] = b[0];
+    out[1] = b[1];
+    out[2] = b[2];
+}
+
+pub fn read_u24_le(b: &[u8; 3]) -> u32 {
+    u32::from_le_bytes([b[0], b[1], b[2], 0])
+}
+
+/// Writes a signed 24-bit value (two's complement) little-endian.
+pub fn write_i24_le(out: &mut [u8; 3], v: i32) {
+    write_u24_le(out, (v as u32) & 0x00FF_FFFF);
+}
+
+/// Reads a signed 24-bit value and sign-extends it.
+pub fn read_i24_le(b: &[u8; 3]) -> i32 {
+    let u = read_u24_le(b);
+    ((u << 8) as i32) >> 8
+}
+
+/// Haversine great-circle distance in metres.
+pub fn distance_m(a: LatLon, b: LatLon) -> f64 {
+    let (p1, p2) = (a.lat.to_radians(), b.lat.to_radians());
+    let dp = p2 - p1;
+    let dl = (b.lon - a.lon).to_radians();
+    let s1 = libm::sin(dp / 2.0);
+    let s2 = libm::sin(dl / 2.0);
+    let h = s1 * s1 + libm::cos(p1) * libm::cos(p2) * s2 * s2;
+    2.0 * EARTH_RADIUS_M * libm::asin(libm::sqrt(h.clamp(0.0, 1.0)))
+}
+
+/// Initial great-circle bearing from `a` to `b`, degrees in [0, 360).
+pub fn bearing_deg(a: LatLon, b: LatLon) -> f64 {
+    let (p1, p2) = (a.lat.to_radians(), b.lat.to_radians());
+    let dl = (b.lon - a.lon).to_radians();
+    let y = libm::sin(dl) * libm::cos(p2);
+    let x = libm::cos(p1) * libm::sin(p2) - libm::sin(p1) * libm::cos(p2) * libm::cos(dl);
+    normalize_deg(libm::atan2(y, x).to_degrees())
+}
+
+/// Point reached from `p` after `dist_m` along initial bearing `bearing`.
+pub fn destination(p: LatLon, bearing: f64, dist_m: f64) -> LatLon {
+    let d = dist_m / EARTH_RADIUS_M;
+    let th = bearing.to_radians();
+    let p1 = p.lat.to_radians();
+    let l1 = p.lon.to_radians();
+    let p2 =
+        libm::asin(libm::sin(p1) * libm::cos(d) + libm::cos(p1) * libm::sin(d) * libm::cos(th));
+    let l2 = l1
+        + libm::atan2(
+            libm::sin(th) * libm::sin(d) * libm::cos(p1),
+            libm::cos(d) - libm::sin(p1) * libm::sin(p2),
+        );
+    LatLon {
+        lat: p2.to_degrees(),
+        lon: normalize_lon(l2.to_degrees()),
+    }
+}
+
+/// Maps any angle to [0, 360).
+pub fn normalize_deg(d: f64) -> f64 {
+    let r = d % 360.0;
+    if r < 0.0 { r + 360.0 } else { r }
+}
+
+fn normalize_lon(d: f64) -> f64 {
+    let r = normalize_deg(d + 180.0) - 180.0;
+    if r == -180.0 { 180.0 } else { r }
+}
+
+/// A launch zone: a circle provisioned per deployment (7.4).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Circle {
+    pub center: LatLon,
+    pub radius_m: f64,
+}
+
+impl Circle {
+    pub const fn new(lat: f64, lon: f64, radius_m: f64) -> Self {
+        Self {
+            center: LatLon { lat, lon },
+            radius_m,
+        }
+    }
+
+    pub fn contains(&self, p: LatLon) -> bool {
+        distance_m(self.center, p) <= self.radius_m
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i24_extremes_clamp() {
+        assert_eq!(lat_to_i24(0.0), 0);
+        assert_eq!(lat_to_i24(90.0), I24_MAX);
+        assert_eq!(lat_to_i24(-90.0), I24_MIN);
+        assert_eq!(lon_to_i24(180.0), I24_MAX);
+        assert_eq!(lon_to_i24(-180.0), I24_MIN);
+        assert_eq!(lat_to_i24(f64::NAN), 0);
+        assert_eq!(lat_to_i24(1e9), I24_MAX);
+    }
+
+    #[test]
+    fn i24_resolution() {
+        // ≈ 1.2 m in latitude, ≈ 1.7 m in longitude at 46°N (spec 6.2).
+        let step_lat = distance_m(
+            LatLon::new(46.0, 9.0),
+            LatLon::new(46.0 + i24_to_lat(1), 9.0),
+        );
+        let step_lon = distance_m(
+            LatLon::new(46.0, 9.0),
+            LatLon::new(46.0, 9.0 + i24_to_lon(1)),
+        );
+        assert!((1.1..1.3).contains(&step_lat), "{step_lat}");
+        assert!((1.5..1.8).contains(&step_lon), "{step_lon}");
+    }
+
+    #[test]
+    fn i24_byte_codec_sign_extends() {
+        let mut b = [0u8; 3];
+        for v in [0, 1, -1, I24_MIN, I24_MAX, 1234567, -1234567] {
+            write_i24_le(&mut b, v);
+            assert_eq!(read_i24_le(&b), v);
+        }
+        write_i24_le(&mut b, -1);
+        assert_eq!(b, [0xFF, 0xFF, 0xFF]);
+    }
+
+    #[test]
+    fn distance_and_bearing() {
+        let a = LatLon::new(46.15, 9.35);
+        let b = destination(a, 90.0, 1000.0);
+        assert!((distance_m(a, b) - 1000.0).abs() < 0.01);
+        assert!((bearing_deg(a, b) - 90.0).abs() < 0.1);
+        let n = destination(a, 0.0, 500.0);
+        assert!(bearing_deg(a, n) < 0.01 || bearing_deg(a, n) > 359.99);
+        assert!((bearing_deg(n, a) - 180.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn circle_contains() {
+        let z = Circle::new(46.152, 9.330, 120.0);
+        assert!(z.contains(destination(z.center, 45.0, 119.0)));
+        assert!(!z.contains(destination(z.center, 45.0, 121.0)));
+    }
+}

@@ -1,0 +1,668 @@
+//! Test-vector generator (spec 6.6).
+//!
+//! Writes `spec/test-vectors/v0.json` (over-the-air frames) and
+//! `spec/test-vectors/modem-v0.json` (modem serial protocol). Both `core`
+//! and the station codec must pass every case in CI.
+//!
+//! Usage: `vecgen [--out-dir spec/test-vectors] [--check]`
+//! `--check` regenerates in memory and fails if the committed files differ.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use beacon_core::crypto::{Keys, parse_hex_key};
+use beacon_core::frame::{self, Flags, Frame, Header, MsgType, Position, Seen, units};
+use beacon_core::geo;
+use beacon_core::modem_proto::{self, HostMsg, ModemMsg, RejectReason, Status};
+use beacon_core::params::RadioConfig;
+use serde_json::{Value, json};
+
+const KEY_HEX: &str = "000102030405060708090a0b0c0d0e0f";
+
+/// A position given in engineering units, as a tag would produce it.
+struct PosInput {
+    lat_deg: f64,
+    lon_deg: f64,
+    speed_mps: f64,
+    course_deg: f64,
+    state: u8,
+    flags: u8,
+    battery: u8,
+    fix_age_s: u64,
+    h_acc_m: u64,
+    state_age_s: u64,
+}
+
+impl PosInput {
+    fn to_position(&self) -> Position {
+        Position {
+            lat: geo::lat_to_i24(self.lat_deg),
+            lon: geo::lon_to_i24(self.lon_deg),
+            speed: units::speed_from_mps(self.speed_mps),
+            course: units::course_from_deg(self.course_deg),
+            state: self.state,
+            flags: Flags(self.flags),
+            battery: self.battery,
+            fix_age: units::sat_u8(self.fix_age_s),
+            h_acc: units::sat_u8(self.h_acc_m),
+            state_age: units::sat_u8(self.state_age_s / 10),
+        }
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "lat_deg": self.lat_deg,
+            "lon_deg": self.lon_deg,
+            "speed_mps": self.speed_mps,
+            "course_deg": self.course_deg,
+            "state": self.state,
+            "flags": self.flags,
+            "battery": self.battery,
+            "fix_age_s": self.fix_age_s,
+            "h_acc_m": self.h_acc_m,
+            "state_age_s": self.state_age_s,
+        })
+    }
+}
+
+fn position_fields(p: &Position) -> Value {
+    json!({
+        "lat": p.lat,
+        "lon": p.lon,
+        "speed": p.speed,
+        "course": p.course,
+        "state": p.state,
+        "flags": p.flags.0,
+        "battery": p.battery,
+        "fix_age": p.fix_age,
+        "h_acc": p.h_acc,
+        "state_age": p.state_age,
+    })
+}
+
+fn type_name(t: MsgType) -> &'static str {
+    match t {
+        MsgType::Beacon => "BEACON",
+        MsgType::Sos => "SOS",
+        MsgType::Seen => "SEEN",
+        MsgType::Relay => "RELAY",
+    }
+}
+
+fn position_case(
+    keys: &Keys,
+    name: &str,
+    desc: &str,
+    t: MsgType,
+    src: u32,
+    seq: u32,
+    input: PosInput,
+) -> Value {
+    let pos = input.to_position();
+    let f = match t {
+        MsgType::Sos => Frame::sos(src, seq, pos),
+        _ => Frame::beacon(src, seq, pos),
+    };
+    let fb = frame::encode(keys, &f).expect("encode");
+    assert_eq!(frame::decode(keys, fb.as_slice()).expect("decode"), f);
+    json!({
+        "name": name,
+        "description": desc,
+        "type": type_name(t),
+        "src_id": src,
+        "seq": seq,
+        "input": input.json(),
+        "fields": position_fields(&pos),
+        "frame_hex": hex::encode(fb.as_slice()),
+    })
+}
+
+fn seen_case(keys: &Keys, name: &str, src: u32, seq: u32, s: Seen) -> Value {
+    let f = Frame::seen(src, seq, s);
+    let fb = frame::encode(keys, &f).expect("encode");
+    assert_eq!(frame::decode(keys, fb.as_slice()).expect("decode"), f);
+    json!({
+        "name": name,
+        "description": format!("SEEN level {} from {:#08x}", s.level, src),
+        "type": "SEEN",
+        "src_id": src,
+        "seq": seq,
+        "fields": {
+            "target_id": s.target_id,
+            "target_seq": s.target_seq,
+            "level": s.level,
+            "responder_kind": s.responder_kind,
+        },
+        "frame_hex": hex::encode(fb.as_slice()),
+    })
+}
+
+fn error_case(keys: &Keys, name: &str, desc: &str, bytes: &[u8], error: &str) -> Value {
+    let got = frame::decode(keys, bytes).expect_err("must fail");
+    let expected = match error {
+        "too_short" => frame::FrameError::TooShort,
+        "bad_length" => frame::FrameError::BadLength,
+        "unsupported_version" => frame::FrameError::UnsupportedVersion,
+        "unknown_type" => frame::FrameError::UnknownType,
+        "bad_mic" => frame::FrameError::BadMic,
+        "reserved_id" => frame::FrameError::ReservedId,
+        other => panic!("unknown error name {other}"),
+    };
+    assert_eq!(got, expected, "{name}");
+    json!({ "name": name, "description": desc, "frame_hex": hex::encode(bytes), "error": error })
+}
+
+/// Builds a frame by hand (bypassing encode's checks) with a valid MIC.
+fn raw_frame(keys: &Keys, header: [u8; 7], plain_body: &[u8]) -> Vec<u8> {
+    let mut body = plain_body.to_vec();
+    keys.apply_ctr(&header, &mut body);
+    let mic = keys.mic(&header, &body);
+    [&header[..], &body, &mic].concat()
+}
+
+fn ota_vectors() -> Value {
+    let key = parse_hex_key(KEY_HEX).expect("key");
+    let keys = Keys::derive(&key);
+    let fix = Flags::FIX_VALID;
+    let tag = 0x000123;
+
+    let mut frames = vec![
+        position_case(
+            &keys,
+            "beacon_normal",
+            "Riding wing rider on upper Lake Como",
+            MsgType::Beacon,
+            tag,
+            1000,
+            PosInput {
+                lat_deg: 46.1501,
+                lon_deg: 9.3502,
+                speed_mps: 8.54,
+                course_deg: 200.0,
+                state: 1,
+                flags: fix,
+                battery: 87,
+                fix_age_s: 0,
+                h_acc_m: 3,
+                state_age_s: 125,
+            },
+        ),
+        position_case(
+            &keys,
+            "beacon_no_fix",
+            "Last known position, fix_valid = 0, growing fix_age",
+            MsgType::Beacon,
+            tag,
+            1001,
+            PosInput {
+                lat_deg: 46.1501,
+                lon_deg: 9.3502,
+                speed_mps: 0.0,
+                course_deg: 0.0,
+                state: 2,
+                flags: 0,
+                battery: 86,
+                fix_age_s: 47,
+                h_acc_m: 3,
+                state_age_s: 40,
+            },
+        ),
+        position_case(
+            &keys,
+            "beacon_never_fixed",
+            "No fix since boot: 0/0, fix_age and h_acc 255, battery unknown",
+            MsgType::Beacon,
+            tag,
+            0,
+            PosInput {
+                lat_deg: 0.0,
+                lon_deg: 0.0,
+                speed_mps: 0.0,
+                course_deg: 0.0,
+                state: 0,
+                flags: 0,
+                battery: 255,
+                fix_age_s: 255,
+                h_acc_m: 255,
+                state_age_s: 0,
+            },
+        ),
+        position_case(
+            &keys,
+            "sos",
+            "Manual SOS, seen and responder flags set",
+            MsgType::Sos,
+            0x0FFFFF,
+            0x00FFFFFE,
+            PosInput {
+                lat_deg: 46.16,
+                lon_deg: 9.33,
+                speed_mps: 0.3,
+                course_deg: 90.0,
+                state: 5,
+                flags: fix | Flags::SEEN_RECEIVED | Flags::RESPONDER_COMING,
+                battery: 40,
+                fix_age_s: 1,
+                h_acc_m: 5,
+                state_age_s: 30,
+            },
+        ),
+        position_case(
+            &keys,
+            "alert_impact_low_battery",
+            "ALERT after impact, low battery, test mode",
+            MsgType::Beacon,
+            0x000001,
+            7,
+            PosInput {
+                lat_deg: -33.9,
+                lon_deg: 18.4,
+                speed_mps: 0.1,
+                course_deg: 359.9,
+                state: 4,
+                flags: fix | Flags::LOW_BATTERY | Flags::IMPACT_DETECTED | Flags::TEST_MODE,
+                battery: 4,
+                fix_age_s: 2,
+                h_acc_m: 8,
+                state_age_s: 600,
+            },
+        ),
+        position_case(
+            &keys,
+            "latlon_zero",
+            "lat = lon = 0",
+            MsgType::Beacon,
+            tag,
+            2000,
+            PosInput {
+                lat_deg: 0.0,
+                lon_deg: 0.0,
+                speed_mps: 1.0,
+                course_deg: 45.0,
+                state: 1,
+                flags: fix,
+                battery: 50,
+                fix_age_s: 0,
+                h_acc_m: 1,
+                state_age_s: 0,
+            },
+        ),
+        position_case(
+            &keys,
+            "latlon_max",
+            "lat = +90, lon = +180 clamp to the i24 maximum",
+            MsgType::Beacon,
+            tag,
+            2001,
+            PosInput {
+                lat_deg: 90.0,
+                lon_deg: 180.0,
+                speed_mps: 1.0,
+                course_deg: 180.0,
+                state: 1,
+                flags: fix,
+                battery: 50,
+                fix_age_s: 0,
+                h_acc_m: 1,
+                state_age_s: 0,
+            },
+        ),
+        position_case(
+            &keys,
+            "latlon_min",
+            "lat = -90, lon = -180 hit the i24 minimum",
+            MsgType::Beacon,
+            tag,
+            2002,
+            PosInput {
+                lat_deg: -90.0,
+                lon_deg: -180.0,
+                speed_mps: 1.0,
+                course_deg: 270.0,
+                state: 1,
+                flags: fix,
+                battery: 50,
+                fix_age_s: 0,
+                h_acc_m: 1,
+                state_age_s: 0,
+            },
+        ),
+        position_case(
+            &keys,
+            "saturation",
+            "speed, fix_age, h_acc and state_age saturate at 255",
+            MsgType::Beacon,
+            tag,
+            2003,
+            PosInput {
+                lat_deg: 46.0,
+                lon_deg: 9.0,
+                speed_mps: 31.0,
+                course_deg: 10.0,
+                state: 2,
+                flags: 0,
+                battery: 100,
+                fix_age_s: 4000,
+                h_acc_m: 900,
+                state_age_s: 3000,
+            },
+        ),
+    ];
+    for level in 1..=3u8 {
+        let (src, kind) = if level == 2 {
+            (0xF10001, 2)
+        } else {
+            (0xF00001, 1)
+        };
+        frames.push(seen_case(
+            &keys,
+            &format!("seen_level_{level}"),
+            src,
+            40 + u32::from(level),
+            Seen {
+                target_id: tag,
+                target_seq: 1000,
+                level,
+                responder_kind: kind,
+            },
+        ));
+    }
+
+    let good = frame::encode(
+        &keys,
+        &Frame::beacon(
+            tag,
+            1000,
+            PosInput {
+                lat_deg: 46.1501,
+                lon_deg: 9.3502,
+                speed_mps: 8.54,
+                course_deg: 200.0,
+                state: 1,
+                flags: fix,
+                battery: 87,
+                fix_age_s: 0,
+                h_acc_m: 3,
+                state_age_s: 125,
+            }
+            .to_position(),
+        ),
+    )
+    .expect("encode");
+    let g = good.as_slice();
+    let mut bad_mic = g.to_vec();
+    bad_mic[24] ^= 0x01;
+    let mut bad_body = g.to_vec();
+    bad_body[10] ^= 0x80;
+    let mut v1 = g.to_vec();
+    v1[0] = 0x11;
+    let mut t5 = g.to_vec();
+    t5[0] = 0x05;
+    let foreign = frame::encode(
+        &Keys::derive(&[0xAA; 16]),
+        &Frame::beacon(tag, 1000, Position::default()),
+    )
+    .expect("encode");
+    let reserved = raw_frame(
+        &keys,
+        Header {
+            msg_type: MsgType::Beacon,
+            src_id: 0,
+            seq: 5,
+        }
+        .to_bytes(),
+        &[0u8; 14],
+    );
+    let errors = vec![
+        error_case(
+            &keys,
+            "bad_mic",
+            "beacon_normal with the last MIC byte flipped",
+            &bad_mic,
+            "bad_mic",
+        ),
+        error_case(
+            &keys,
+            "bad_mic_body_flip",
+            "beacon_normal with a ciphertext bit flipped",
+            &bad_body,
+            "bad_mic",
+        ),
+        error_case(
+            &keys,
+            "foreign_key",
+            "Valid frame under another community key",
+            foreign.as_slice(),
+            "bad_mic",
+        ),
+        error_case(
+            &keys,
+            "truncated",
+            "beacon_normal without its last byte",
+            &g[..24],
+            "bad_length",
+        ),
+        error_case(
+            &keys,
+            "too_short",
+            "Shorter than header + MIC",
+            &g[..10],
+            "too_short",
+        ),
+        error_case(
+            &keys,
+            "unsupported_version",
+            "Version nibble 1",
+            &v1,
+            "unsupported_version",
+        ),
+        error_case(
+            &keys,
+            "unknown_type",
+            "Reserved message type 0x5",
+            &t5,
+            "unknown_type",
+        ),
+        error_case(
+            &keys,
+            "reserved_src_id",
+            "Valid MIC but src_id 0x000000",
+            &reserved,
+            "reserved_id",
+        ),
+    ];
+
+    let geo_cases: Vec<Value> = [0.0, 0.5, -0.5, 46.1501, -33.9, 89.99999, 90.0, -90.0, 179.99999, 180.0, -180.0, 1e-7, -1e-7]
+        .iter()
+        .map(|d: &f64| json!({ "deg": d, "lat_i24": geo::lat_to_i24(*d), "lon_i24": geo::lon_to_i24(*d) }))
+        .collect();
+
+    json!({
+        "description": "Over-the-air protocol v0 test vectors (docs/spec/06-over-the-air-protocol-v0.md). Generated by `just vectors`; do not edit.",
+        "protocol_version": frame::PROTOCOL_VERSION,
+        "key": KEY_HEX,
+        "k_enc": hex::encode(keys.k_enc()),
+        "k_mic": hex::encode(keys.k_mic()),
+        "frames": frames,
+        "errors": errors,
+        "geo": geo_cases,
+    })
+}
+
+fn modem_case(name: &str, dir: &str, fields: Value, raw: &[u8], wire: &[u8]) -> Value {
+    json!({ "name": name, "direction": dir, "fields": fields, "raw_hex": hex::encode(raw), "wire_hex": hex::encode(wire) })
+}
+
+fn modem_vectors() -> Value {
+    let frame = hex::decode("0123010000e80300112233445566778899aabbccddeeff0011").expect("hex");
+    let mut cases = Vec::new();
+    let mut push_host = |name: &str, m: HostMsg<'_>, fields: Value| {
+        let mut raw = [0u8; modem_proto::MAX_RAW];
+        let n = m.write_raw(&mut raw).expect("raw");
+        let mut wire = [0u8; modem_proto::MAX_ENCODED];
+        let w = m.encode(&mut wire).expect("wire");
+        cases.push(modem_case(
+            name,
+            "host_to_modem",
+            fields,
+            &raw[..n],
+            &wire[..w],
+        ));
+    };
+    let c = RadioConfig::station_v0();
+    push_host(
+        "config",
+        HostMsg::Config(c),
+        json!({ "freq_hz": c.freq_hz, "sf": c.sf, "bw_khz": c.bw_khz, "cr": c.cr, "preamble": c.preamble, "sync_word": c.sync_word, "tx_power_dbm": c.tx_power_dbm }),
+    );
+    push_host(
+        "tx_scheduled",
+        HostMsg::Tx {
+            tx_at_us: 12_345_678_901,
+            frame: &frame,
+        },
+        json!({ "tx_at_us": 12_345_678_901u64, "frame_hex": hex::encode(&frame) }),
+    );
+    push_host(
+        "tx_asap",
+        HostMsg::Tx {
+            tx_at_us: 0,
+            frame: &frame[..19],
+        },
+        json!({ "tx_at_us": 0, "frame_hex": hex::encode(&frame[..19]) }),
+    );
+    push_host(
+        "ping",
+        HostMsg::Ping { token: 0xDEADBEEF },
+        json!({ "token": 0xDEADBEEFu32 }),
+    );
+    push_host("get_status", HostMsg::GetStatus, json!({}));
+
+    let mut push_modem = |name: &str, m: ModemMsg<'_>, fields: Value| {
+        let mut raw = [0u8; modem_proto::MAX_RAW];
+        let n = m.write_raw(&mut raw).expect("raw");
+        let mut wire = [0u8; modem_proto::MAX_ENCODED];
+        let w = m.encode(&mut wire).expect("wire");
+        cases.push(modem_case(
+            name,
+            "modem_to_host",
+            fields,
+            &raw[..n],
+            &wire[..w],
+        ));
+    };
+    push_modem(
+        "rx",
+        ModemMsg::Rx {
+            rx_done_us: 987_654_321,
+            rssi_dbm_x10: -1123,
+            snr_db_x10: -45,
+            frame: &frame,
+        },
+        json!({ "rx_done_us": 987_654_321u64, "rssi_dbm_x10": -1123, "snr_db_x10": -45, "frame_hex": hex::encode(&frame) }),
+    );
+    push_modem(
+        "tx_done",
+        ModemMsg::TxDone {
+            tx_end_us: 1_000_051_456,
+            airtime_us: 51_456,
+        },
+        json!({ "tx_end_us": 1_000_051_456u64, "airtime_us": 51_456 }),
+    );
+    push_modem(
+        "tx_rejected_too_late",
+        ModemMsg::TxRejected {
+            reason: RejectReason::TooLate,
+        },
+        json!({ "reason": 2 }),
+    );
+    push_modem(
+        "pong",
+        ModemMsg::Pong {
+            token: 0xDEADBEEF,
+            modem_now_us: 5_000_000,
+        },
+        json!({ "token": 0xDEADBEEFu32, "modem_now_us": 5_000_000 }),
+    );
+    let st = Status {
+        fw_version: 0x0000_0100,
+        uptime_s: 3600,
+        duty_used_ms_last_hour: 1234,
+        rx_count: 99,
+        crc_error_count: 3,
+        config: RadioConfig::tag_v0(),
+    };
+    push_modem(
+        "status",
+        ModemMsg::Status(st),
+        json!({ "fw_version": st.fw_version, "uptime_s": 3600, "duty_used_ms_last_hour": 1234, "rx_count": 99, "crc_error_count": 3,
+        "config": { "freq_hz": st.config.freq_hz, "sf": 7, "bw_khz": 125, "cr": 5, "preamble": 8, "sync_word": 0x12, "tx_power_dbm": 22 } }),
+    );
+    push_modem(
+        "log",
+        ModemMsg::Log {
+            level: 2,
+            text: "radio ok",
+        },
+        json!({ "level": 2, "text": "radio ok" }),
+    );
+    push_modem(
+        "hello",
+        ModemMsg::Hello {
+            protocol_version: 0,
+            fw_version: 0x0000_0100,
+            radio_chip: modem_proto::RADIO_SX1262,
+        },
+        json!({ "protocol_version": 0, "fw_version": 256, "radio_chip": 1 }),
+    );
+
+    json!({
+        "description": "Modem serial protocol v0 test vectors (docs/spec/08-radio-modem-serial-protocol.md). raw = type ‖ payload; wire = COBS(raw ‖ crc16 LE) ‖ 0x00. Generated by `just vectors`; do not edit.",
+        "crc16_check": { "input_ascii": "123456789", "crc": modem_proto::crc16_ccitt_false(b"123456789") },
+        "messages": cases,
+    })
+}
+
+fn main() -> ExitCode {
+    let mut out_dir = PathBuf::from("spec/test-vectors");
+    let mut check = false;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--out-dir" => out_dir = args.next().map(PathBuf::from).unwrap_or(out_dir),
+            "--check" => check = true,
+            _ => {
+                eprintln!("usage: vecgen [--out-dir DIR] [--check]");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let files = [
+        ("v0.json", ota_vectors()),
+        ("modem-v0.json", modem_vectors()),
+    ];
+    let mut ok = true;
+    for (name, v) in files {
+        let text = serde_json::to_string_pretty(&v).expect("json") + "\n";
+        let path = out_dir.join(name);
+        if check {
+            let current = std::fs::read_to_string(&path).unwrap_or_default();
+            if current != text {
+                eprintln!(
+                    "{} is out of date; run `just vectors` (and bump the version if bytes changed)",
+                    path.display()
+                );
+                ok = false;
+            }
+        } else {
+            std::fs::create_dir_all(&out_dir).expect("mkdir");
+            std::fs::write(&path, text).expect("write");
+            println!("wrote {}", path.display());
+        }
+    }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}

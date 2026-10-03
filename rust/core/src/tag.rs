@@ -1,0 +1,508 @@
+//! `TagApp`: the tag's whole application as events in, actions out (spec 9).
+//!
+//! Synchronous and pure so the simulator can run hundreds of tags without an
+//! async runtime each. The firmware maps hardware events to [`Event`] and
+//! executes every [`Action`] in order (a `Persist` always precedes the
+//! `Transmit` that needs it).
+//!
+//! Call [`TagApp::handle`] at least once per second (a GNSS `Fix`/`NoFix`
+//! counts) and at [`TagApp::next_tx_at`].
+
+use rand_core::Rng;
+
+use crate::airtime;
+use crate::buf::ArrayVec;
+use crate::crypto::Keys;
+use crate::duty::DutyLedger;
+use crate::error::CoreError;
+use crate::frame::{
+    self, BATTERY_UNKNOWN, Flags, FrameBuf, IdKind, MsgType, POSITION_FRAME_LEN, Position,
+    SEQ_LIMIT, SeenLevel, units,
+};
+use crate::geo::{self, LatLon};
+use crate::params::TagConfig;
+use crate::replay::ReplayTable;
+use crate::sched;
+use crate::state::{Cause, Effect, Effects, Inputs, Machine, Pattern, Press, SpeedFilter, State};
+use crate::time::{Duration, Instant};
+
+/// Sequence numbers reserved per flash write (6.5).
+pub const SEQ_RESERVE_STEP: u32 = 1024;
+
+/// A GNSS fix as delivered by u-blox NAV-PVT (only valid fixes).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Fix {
+    pub lat_e7: i32,
+    pub lon_e7: i32,
+    /// Horizontal accuracy estimate, mm.
+    pub h_acc_mm: u32,
+    /// Ground speed, mm/s.
+    pub speed_mmps: u32,
+    /// Speed accuracy estimate, mm/s.
+    pub speed_acc_mmps: u32,
+    /// Heading of motion, 1e-5 degrees.
+    pub course_e5: i32,
+}
+
+impl Fix {
+    pub fn latlon(&self) -> LatLon {
+        LatLon::from_e7(self.lat_e7, self.lon_e7)
+    }
+}
+
+/// A frame received during an RX window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RxFrame<'a> {
+    pub bytes: &'a [u8],
+    pub rssi_dbm_x10: i16,
+    pub snr_db_x10: i16,
+}
+
+/// Inputs to the tag application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event<'a> {
+    Tick,
+    Fix(Fix),
+    NoFix,
+    Impact {
+        g: u8,
+    },
+    Button(Press),
+    /// Battery percentage from the SAADC task; 255 = unknown.
+    Battery {
+        percent: u8,
+    },
+    Rx(RxFrame<'a>),
+    TxDone {
+        end: Instant,
+    },
+}
+
+/// New `seq_reserved` value to write to flash before transmitting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SeqReserve(pub u32);
+
+/// Outputs of the tag application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Transmit `frame` at `at` (always "now" in v0).
+    Transmit {
+        frame: FrameBuf,
+        at: Instant,
+        airtime_us: u32,
+        msg_type: MsgType,
+        seq: u32,
+    },
+    /// Listen for SEEN between `from` and `until`.
+    OpenRx {
+        from: Instant,
+        until: Instant,
+    },
+    Buzz(Pattern),
+    /// Persist `seq_reserved`; must complete before the next `Transmit`.
+    Persist(SeqReserve),
+    /// Informational, for logs and the simulator.
+    StateChanged {
+        from: State,
+        to: State,
+        cause: Cause,
+    },
+    /// Informational: a SEEN addressed to this tag was accepted.
+    SeenAccepted {
+        level: SeenLevel,
+        from_id: u32,
+    },
+}
+
+/// Actions produced by one `handle` call.
+pub type ActionBuf = ArrayVec<Action, 12>;
+
+/// Counters for diagnostics and simulation metrics.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TagStats {
+    pub tx_frames: u32,
+    pub tx_airtime_us: u64,
+    pub tx_deferred_duty: u32,
+    pub rx_frames: u32,
+    pub rx_rejected: u32,
+    pub seen_accepted: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LastFix {
+    at: Instant,
+    fix: Fix,
+}
+
+/// The tag application.
+#[derive(Clone, Debug)]
+pub struct TagApp {
+    cfg: TagConfig,
+    keys: Keys,
+    machine: Machine,
+    speed: SpeedFilter,
+    last_fix: Option<LastFix>,
+    battery: u8,
+    seq: u32,
+    seq_reserved: u32,
+    ledger: DutyLedger,
+    next_tx_at: Option<Instant>,
+    last_tx_at: Option<Instant>,
+    pending_now: bool,
+    last_tx_emergency: bool,
+    next_low_battery_beep: Option<Instant>,
+    replay: ReplayTable<4>,
+    stats: TagStats,
+}
+
+impl TagApp {
+    /// `seq_reserved` is the value read from flash at boot (0 when fresh).
+    pub fn new(cfg: TagConfig, keys: Keys, seq_reserved: u32) -> Result<Self, CoreError> {
+        if IdKind::of(cfg.id) != IdKind::Tag {
+            return Err(CoreError::InvalidConfig);
+        }
+        let s = &cfg.sched;
+        let ledger = DutyLedger::new(
+            s.duty_window.as_millis() * 1000,
+            s.duty_budget.as_millis() * 1000,
+        );
+        Ok(Self {
+            cfg,
+            keys,
+            machine: Machine::new(Instant::ZERO),
+            speed: SpeedFilter::default(),
+            last_fix: None,
+            battery: BATTERY_UNKNOWN,
+            seq: seq_reserved,
+            seq_reserved,
+            ledger,
+            next_tx_at: None,
+            last_tx_at: None,
+            pending_now: false,
+            last_tx_emergency: false,
+            next_low_battery_beep: None,
+            replay: ReplayTable::default(),
+            stats: TagStats::default(),
+        })
+    }
+
+    pub fn state(&self) -> State {
+        self.machine.state()
+    }
+
+    pub fn machine(&self) -> &Machine {
+        &self.machine
+    }
+
+    pub fn config(&self) -> &TagConfig {
+        &self.cfg
+    }
+
+    pub fn id(&self) -> u32 {
+        self.cfg.id
+    }
+
+    /// Next sequence number to be used.
+    pub fn seq(&self) -> u32 {
+        self.seq
+    }
+
+    pub fn stats(&self) -> &TagStats {
+        &self.stats
+    }
+
+    /// When the next scheduled transmission is due.
+    pub fn next_tx_at(&self) -> Option<Instant> {
+        self.next_tx_at
+    }
+
+    pub fn set_test_mode(&mut self, on: bool) {
+        self.cfg.test_mode = on;
+    }
+
+    /// Filtered speed the state machine currently sees.
+    pub fn speed_mmps(&self, now: Instant) -> u32 {
+        self.speed.current(now, self.cfg.params.fix_timeout)
+    }
+
+    /// Duty-cycle airtime used in the current window, µs.
+    pub fn duty_used_us(&self, now: Instant) -> u64 {
+        self.ledger.used_us(now.as_micros())
+    }
+
+    /// Processes one event and appends the resulting actions to `out`.
+    ///
+    /// Returns `Err(SeqExhausted)` when a transmission was due but the
+    /// sequence space is used up (6.5); other actions are still valid.
+    pub fn handle(
+        &mut self,
+        now: Instant,
+        ev: Event<'_>,
+        rng: &mut impl Rng,
+        out: &mut ActionBuf,
+    ) -> Result<(), CoreError> {
+        let p = self.cfg.params;
+        let mut inp = Inputs {
+            now,
+            ..Inputs::default()
+        };
+        match ev {
+            Event::Tick | Event::NoFix => {}
+            Event::Fix(f) => {
+                if f.speed_acc_mmps <= p.speed_acc_max_mmps {
+                    self.speed.push(now, f.speed_mmps, p.fix_timeout);
+                }
+                self.last_fix = Some(LastFix { at: now, fix: f });
+            }
+            Event::Impact { g } => inp.impact_g = Some(g),
+            Event::Button(press) => inp.press = Some(press),
+            Event::Battery { percent } => {
+                self.battery = if percent > 100 {
+                    BATTERY_UNKNOWN
+                } else {
+                    percent
+                };
+            }
+            Event::Rx(rx) => {
+                self.stats.rx_frames = self.stats.rx_frames.saturating_add(1);
+                match self.vet_seen(rx.bytes) {
+                    Some((level, from_id)) => {
+                        self.stats.seen_accepted = self.stats.seen_accepted.saturating_add(1);
+                        inp.seen = Some(level);
+                        push(out, Action::SeenAccepted { level, from_id })?;
+                    }
+                    None => self.stats.rx_rejected = self.stats.rx_rejected.saturating_add(1),
+                }
+            }
+            Event::TxDone { end } => {
+                if self.last_tx_emergency {
+                    let (from, until) = sched::rx_window(end, &self.cfg.sched);
+                    push(out, Action::OpenRx { from, until })?;
+                }
+            }
+        }
+        inp.speed_mmps = self.speed.current(now, p.fix_timeout);
+        inp.in_launch_zone = self.in_launch_zone(now);
+
+        let mut fx = Effects::new();
+        self.machine.step(&inp, &p, &mut fx);
+        let mut changed = false;
+        for e in fx.drain() {
+            match e {
+                Effect::Transition { from, to, cause } => {
+                    changed = true;
+                    push(out, Action::StateChanged { from, to, cause })?;
+                }
+                Effect::Buzz(pattern) => push(out, Action::Buzz(pattern))?,
+                Effect::TransmitNow => self.pending_now = true,
+            }
+        }
+        if changed && !self.pending_now {
+            self.reschedule_after_state_change(now, rng);
+        }
+        self.low_battery_beep(now, out)?;
+        self.maybe_transmit(now, rng, out)
+    }
+
+    fn low_battery(&self) -> bool {
+        self.battery != BATTERY_UNKNOWN && self.battery <= self.cfg.params.low_battery_pct
+    }
+
+    fn low_battery_beep(&mut self, now: Instant, out: &mut ActionBuf) -> Result<(), CoreError> {
+        if !self.low_battery() {
+            self.next_low_battery_beep = None;
+            return Ok(());
+        }
+        let due = self.next_low_battery_beep.is_none_or(|t| now >= t);
+        if due {
+            self.next_low_battery_beep = Some(now + self.cfg.params.low_battery_beep_period);
+            push(out, Action::Buzz(Pattern::LowBattery))?;
+        }
+        Ok(())
+    }
+
+    fn in_launch_zone(&self, now: Instant) -> bool {
+        match self.last_fix {
+            Some(lf) if now.saturating_since(lf.at) <= self.cfg.params.fix_timeout => {
+                let here = lf.fix.latlon();
+                self.cfg.zones().any(|z| z.contains(here))
+            }
+            _ => false,
+        }
+    }
+
+    fn interval(&self) -> Duration {
+        sched::base_interval(
+            self.state(),
+            self.battery,
+            self.cfg.params.critical_battery_pct,
+            self.cfg.test_mode,
+            &self.cfg.sched,
+        )
+    }
+
+    fn reschedule_after_state_change(&mut self, now: Instant, rng: &mut impl Rng) {
+        let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
+        let candidate = self.last_tx_at.map_or(now + iv, |t| (t + iv).max(now));
+        if self.next_tx_at.is_none_or(|t| candidate < t) {
+            self.next_tx_at = Some(candidate);
+        }
+    }
+
+    fn maybe_transmit(
+        &mut self,
+        now: Instant,
+        rng: &mut impl Rng,
+        out: &mut ActionBuf,
+    ) -> Result<(), CoreError> {
+        let Some(next) = self.next_tx_at else {
+            if !self.pending_now {
+                // First transmission at a random phase so tags booted
+                // together do not stay synchronised.
+                self.next_tx_at = Some(now + sched::uniform(self.interval(), rng));
+                return Ok(());
+            }
+            return self.transmit(now, rng, out);
+        };
+        if self.pending_now || now >= next {
+            self.transmit(now, rng, out)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn transmit(
+        &mut self,
+        now: Instant,
+        rng: &mut impl Rng,
+        out: &mut ActionBuf,
+    ) -> Result<(), CoreError> {
+        if self.seq >= SEQ_LIMIT {
+            self.pending_now = false;
+            self.next_tx_at = Some(now + self.interval());
+            return Err(CoreError::SeqExhausted);
+        }
+        let airtime_us = airtime::airtime_us(&self.cfg.radio.modulation(), POSITION_FRAME_LEN);
+        let now_us = now.as_micros();
+        if !self.ledger.can_transmit(now_us, u64::from(airtime_us)) {
+            self.stats.tx_deferred_duty = self.stats.tx_deferred_duty.saturating_add(1);
+            let next_us = self
+                .ledger
+                .next_allowed(now_us, u64::from(airtime_us))
+                .unwrap_or(now_us + 3_600_000_000);
+            self.next_tx_at = Some(Instant::from_millis(next_us.div_ceil(1000)));
+            return Ok(());
+        }
+        if self.seq >= self.seq_reserved {
+            self.seq_reserved = self.seq.saturating_add(SEQ_RESERVE_STEP).min(SEQ_LIMIT);
+            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
+        }
+        let state = self.state();
+        let msg_type = if state == State::Sos {
+            MsgType::Sos
+        } else {
+            MsgType::Beacon
+        };
+        let pos = self.position(now);
+        let frame = match msg_type {
+            MsgType::Sos => frame::Frame::sos(self.cfg.id, self.seq, pos),
+            _ => frame::Frame::beacon(self.cfg.id, self.seq, pos),
+        };
+        let buf = frame::encode(&self.keys, &frame)?;
+        push(
+            out,
+            Action::Transmit {
+                frame: buf,
+                at: now,
+                airtime_us,
+                msg_type,
+                seq: self.seq,
+            },
+        )?;
+        self.ledger.record(now_us, u64::from(airtime_us));
+        self.stats.tx_frames = self.stats.tx_frames.saturating_add(1);
+        self.stats.tx_airtime_us = self
+            .stats
+            .tx_airtime_us
+            .saturating_add(u64::from(airtime_us));
+        self.seq += 1;
+        self.last_tx_at = Some(now);
+        self.last_tx_emergency = state.is_emergency();
+        self.pending_now = false;
+        let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
+        self.next_tx_at = Some(now + iv);
+        Ok(())
+    }
+
+    /// The position body the tag would send now.
+    pub fn position(&self, now: Instant) -> Position {
+        let p = &self.cfg.params;
+        let mut flags = Flags::default();
+        let (lat, lon, h_acc, course, fix_age) = match self.last_fix {
+            Some(lf) => {
+                let age = now.saturating_since(lf.at);
+                flags.set(Flags::FIX_VALID, age <= p.fix_valid_max_age);
+                (
+                    geo::lat_to_i24(f64::from(lf.fix.lat_e7) / 1e7),
+                    geo::lon_to_i24(f64::from(lf.fix.lon_e7) / 1e7),
+                    units::sat_u8(u64::from(lf.fix.h_acc_mm).div_ceil(1000)),
+                    units::course_from_deg(f64::from(lf.fix.course_e5) / 1e5),
+                    units::sat_u8(age.as_secs()),
+                )
+            }
+            None => (0, 0, u8::MAX, 0, u8::MAX),
+        };
+        flags.set(Flags::LOW_BATTERY, self.low_battery());
+        flags.set(Flags::IMPACT_DETECTED, self.machine.impact_detected());
+        flags.set(Flags::SEEN_RECEIVED, self.machine.seen_received());
+        flags.set(Flags::RESPONDER_COMING, self.machine.responder_coming());
+        flags.set(Flags::TEST_MODE, self.cfg.test_mode);
+        Position {
+            lat,
+            lon,
+            speed: units::speed_from_mmps(self.speed.current(now, p.fix_timeout)),
+            course,
+            state: self.state() as u8,
+            flags,
+            battery: self.battery,
+            fix_age,
+            h_acc,
+            state_age: units::sat_u8(self.machine.time_in_state(now).as_secs() / 10),
+        }
+    }
+
+    /// Accepts a SEEN addressed to this tag that acknowledges one of its
+    /// recent frames and is not a replay (ADR 0003).
+    fn vet_seen(&mut self, bytes: &[u8]) -> Option<(SeenLevel, u32)> {
+        let f = frame::decode(&self.keys, bytes).ok()?;
+        let seen = f.seen_body()?;
+        if seen.target_id != self.cfg.id {
+            return None;
+        }
+        let level = seen.level()?;
+        if !matches!(
+            IdKind::of(f.header.src_id),
+            IdKind::Station | IdKind::Mobile
+        ) {
+            return None;
+        }
+        let last_sent = self.seq.checked_sub(1)?;
+        if self.last_tx_at.is_none()
+            || seen.target_seq > last_sent
+            || last_sent - seen.target_seq >= self.cfg.sched.seen_seq_window
+        {
+            return None;
+        }
+        self.replay
+            .accept(f.header.src_id, f.header.seq)
+            .is_accept()
+            .then_some((level, f.header.src_id))
+    }
+}
+
+fn push(out: &mut ActionBuf, a: Action) -> Result<(), CoreError> {
+    out.push(a).map_err(|_| CoreError::BufferFull)
+}

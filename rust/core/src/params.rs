@@ -1,0 +1,330 @@
+//! Sport profiles and runtime configuration (sections 5, 7.3, 7.6).
+//!
+//! Every value marked *initial guess* in the spec lives here as data, so the
+//! simulator, replay tool and provisioning can override it. Nothing in the
+//! state machine or scheduler hard-codes these numbers.
+
+use crate::airtime::LoraModulation;
+use crate::geo::Circle;
+use crate::time::Duration;
+
+/// Sport profile (7.3). Wing is the default first profile (ADR 0002).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+pub enum SportProfile {
+    #[default]
+    Wing,
+    Kite,
+}
+
+/// State-machine thresholds (7.3, 7.4, 7.5). Speeds in mm/s, accelerations in g.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct Params {
+    /// Speed at or above which the rider counts as riding.
+    pub v_ride_mmps: u32,
+    /// Speed below which the rider counts as stopped.
+    pub v_stop_mmps: u32,
+    pub t_ride_confirm: Duration,
+    pub t_stop_confirm: Duration,
+    /// STOPPED → PRE_ALERT after this long.
+    pub t_prealert: Duration,
+    /// PRE_ALERT → ALERT after this long without cancel.
+    pub t_cancel: Duration,
+    /// Cancel window when PRE_ALERT was entered via impact.
+    pub t_cancel_impact: Duration,
+    /// Impact threshold (LIS3DH high-g interrupt).
+    pub g_impact: u8,
+    /// Stillness after an impact must follow within this window.
+    pub t_impact_window: Duration,
+    /// ALERT auto-clears after sustained riding speed for this long (7.2).
+    pub t_alert_clear: Duration,
+    /// No valid fix for longer than this counts as stopped (7.4).
+    pub fix_timeout: Duration,
+    /// A fix older than this is sent with `fix_valid` = 0.
+    pub fix_valid_max_age: Duration,
+    /// Speed samples with worse accuracy are ignored (7.4).
+    pub speed_acc_max_mmps: u32,
+    /// Pre-alert buzz period (7.2, 7.5).
+    pub prealert_buzz_period: Duration,
+    /// `low_battery` flag at or below this percentage (ADR 0003).
+    pub low_battery_pct: u8,
+    /// Below this percentage intervals stretch (7.1).
+    pub critical_battery_pct: u8,
+    /// Low-battery beep period (7.5).
+    pub low_battery_beep_period: Duration,
+    /// Hold duration that cancels SOS (7.5), used to check the hold began in SOS.
+    pub sos_cancel_hold: Duration,
+}
+
+impl Params {
+    pub const fn wing() -> Self {
+        Self {
+            v_ride_mmps: 3000,
+            v_stop_mmps: 1000,
+            t_ride_confirm: Duration::from_secs(10),
+            t_stop_confirm: Duration::from_secs(20),
+            t_prealert: Duration::from_secs(300),
+            t_cancel: Duration::from_secs(60),
+            t_cancel_impact: Duration::from_secs(30),
+            g_impact: 6,
+            t_impact_window: Duration::from_secs(10),
+            t_alert_clear: Duration::from_secs(60),
+            fix_timeout: Duration::from_secs(30),
+            fix_valid_max_age: Duration::from_secs(3),
+            speed_acc_max_mmps: 1000,
+            prealert_buzz_period: Duration::from_secs(5),
+            low_battery_pct: 15,
+            critical_battery_pct: 5,
+            low_battery_beep_period: Duration::from_secs(60),
+            sos_cancel_hold: Duration::from_secs(10),
+        }
+    }
+
+    pub const fn kite() -> Self {
+        Self {
+            t_prealert: Duration::from_secs(480),
+            g_impact: 8,
+            ..Self::wing()
+        }
+    }
+
+    pub const fn for_profile(p: SportProfile) -> Self {
+        match p {
+            SportProfile::Wing => Self::wing(),
+            SportProfile::Kite => Self::kite(),
+        }
+    }
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self::wing()
+    }
+}
+
+/// Transmit scheduling and RX-window timing (7.1, 7.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct SchedParams {
+    /// Beacon interval per state value 0–5 (IDLE … SOS).
+    pub interval: [Duration; 6],
+    /// Uniform jitter, ± per mille of the interval.
+    pub jitter_permille: u16,
+    /// Interval floor below `critical_battery_pct`, all states but SOS.
+    pub critical_min_interval: Duration,
+    /// Interval floor below `critical_battery_pct` in SOS.
+    pub critical_min_interval_sos: Duration,
+    /// Test-mode beacon interval (10.1).
+    pub test_mode_interval: Duration,
+    /// Airtime budget per rolling window (360 s per hour = 10%).
+    pub duty_budget: Duration,
+    pub duty_window: Duration,
+    /// RX window after TX end, ALERT and SOS only.
+    pub rx_open_after: Duration,
+    pub rx_close_after: Duration,
+    /// Responder slots after the received frame's `rx_done`.
+    pub shore_slot: Duration,
+    pub mobile_slot: Duration,
+    /// ± jitter on responder slots.
+    pub slot_jitter: Duration,
+    /// A SEEN may acknowledge any of the last this-many frames.
+    pub seen_seq_window: u32,
+}
+
+impl SchedParams {
+    pub const fn v0() -> Self {
+        Self {
+            interval: [
+                Duration::from_secs(30),
+                Duration::from_secs(10),
+                Duration::from_secs(10),
+                Duration::from_secs(10),
+                Duration::from_secs(5),
+                Duration::from_secs(5),
+            ],
+            jitter_permille: 100,
+            critical_min_interval: Duration::from_secs(60),
+            critical_min_interval_sos: Duration::from_secs(10),
+            test_mode_interval: Duration::from_secs(2),
+            duty_budget: Duration::from_secs(360),
+            duty_window: Duration::from_secs(3600),
+            rx_open_after: Duration::from_millis(200),
+            rx_close_after: Duration::from_millis(1500),
+            shore_slot: Duration::from_millis(400),
+            mobile_slot: Duration::from_millis(900),
+            slot_jitter: Duration::from_millis(50),
+            seen_seq_window: 64,
+        }
+    }
+}
+
+impl Default for SchedParams {
+    fn default() -> Self {
+        Self::v0()
+    }
+}
+
+/// Radio configuration, mirrored by the modem CONFIG message (5, 8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct RadioConfig {
+    pub freq_hz: u32,
+    pub sf: u8,
+    pub bw_khz: u16,
+    /// Coding rate denominator, 5–8 for 4/5–4/8 (modem protocol encoding).
+    pub cr: u8,
+    pub preamble: u16,
+    /// Private sync word 0x12 (SX126x register value 0x1424).
+    pub sync_word: u8,
+    pub tx_power_dbm: i8,
+}
+
+impl RadioConfig {
+    /// Lower and upper edge of the EU 869.40–869.65 MHz sub-band.
+    pub const SUBBAND_MIN_HZ: u32 = 869_400_000;
+    pub const SUBBAND_MAX_HZ: u32 = 869_650_000;
+
+    pub const fn tag_v0() -> Self {
+        Self {
+            freq_hz: 869_525_000,
+            sf: 7,
+            bw_khz: 125,
+            cr: 5,
+            preamble: 8,
+            sync_word: 0x12,
+            tx_power_dbm: 22,
+        }
+    }
+
+    pub const fn station_v0() -> Self {
+        Self {
+            tx_power_dbm: 14,
+            ..Self::tag_v0()
+        }
+    }
+
+    pub const fn modulation(&self) -> LoraModulation {
+        LoraModulation {
+            sf: self.sf,
+            bw_hz: self.bw_khz as u32 * 1000,
+            cr: self.cr.saturating_sub(4),
+            preamble: self.preamble,
+            explicit_header: true,
+            crc: true,
+            ldro: None,
+        }
+    }
+
+    /// True when the whole channel sits inside the sub-band and fields are sane.
+    pub fn is_valid(&self) -> bool {
+        let half = u32::from(self.bw_khz) * 500;
+        let lo = self.freq_hz.saturating_sub(half);
+        let hi = self.freq_hz.saturating_add(half);
+        (5..=12).contains(&self.sf)
+            && (5..=8).contains(&self.cr)
+            && matches!(self.bw_khz, 125 | 250 | 500)
+            && lo >= Self::SUBBAND_MIN_HZ
+            && hi <= Self::SUBBAND_MAX_HZ
+            && self.tx_power_dbm <= 22
+    }
+}
+
+impl Default for RadioConfig {
+    fn default() -> Self {
+        Self::tag_v0()
+    }
+}
+
+/// Maximum number of launch zones held by a tag.
+pub const MAX_ZONES: usize = 8;
+
+/// Everything a tag needs besides its key and sequence counter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TagConfig {
+    pub id: u32,
+    pub profile: SportProfile,
+    pub params: Params,
+    pub sched: SchedParams,
+    pub radio: RadioConfig,
+    pub zones: [Option<Circle>; MAX_ZONES],
+    pub test_mode: bool,
+}
+
+impl TagConfig {
+    pub fn new(id: u32, profile: SportProfile) -> Self {
+        Self {
+            id,
+            profile,
+            params: Params::for_profile(profile),
+            sched: SchedParams::v0(),
+            radio: RadioConfig::tag_v0(),
+            zones: [None; MAX_ZONES],
+            test_mode: false,
+        }
+    }
+
+    /// Adds a launch zone; returns false when all slots are used.
+    pub fn add_zone(&mut self, zone: Circle) -> bool {
+        match self.zones.iter_mut().find(|z| z.is_none()) {
+            Some(slot) => {
+                *slot = Some(zone);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn zones(&self) -> impl Iterator<Item = &Circle> {
+        self.zones.iter().flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profiles_differ_only_where_spec_says() {
+        let w = Params::wing();
+        let k = Params::kite();
+        assert_eq!(w.t_prealert, Duration::from_secs(300));
+        assert_eq!(k.t_prealert, Duration::from_secs(480));
+        assert_eq!((w.g_impact, k.g_impact), (6, 8));
+        assert_eq!(
+            Params {
+                t_prealert: w.t_prealert,
+                g_impact: w.g_impact,
+                ..k
+            },
+            w
+        );
+    }
+
+    #[test]
+    fn default_radio_is_inside_subband() {
+        assert!(RadioConfig::tag_v0().is_valid());
+        assert!(RadioConfig::station_v0().is_valid());
+        let mut r = RadioConfig::tag_v0();
+        r.freq_hz = 869_600_000; // 869.5375–869.6625 MHz pokes out of the band
+        assert!(!r.is_valid());
+        r = RadioConfig::tag_v0();
+        r.bw_khz = 250; // 869.400–869.650 exactly fits
+        assert!(r.is_valid());
+    }
+
+    #[test]
+    fn zones_fill_up() {
+        let mut c = TagConfig::new(1, SportProfile::Wing);
+        for _ in 0..MAX_ZONES {
+            assert!(c.add_zone(Circle::new(46.0, 9.0, 100.0)));
+        }
+        assert!(!c.add_zone(Circle::new(46.0, 9.0, 100.0)));
+        assert_eq!(c.zones().count(), MAX_ZONES);
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "beacon-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+beacon-core = { workspace = true, features = ["std"] }
+hex = "0.4"
+serde_json = "1"
+
+[[bin]]
+name = "vecgen"
+path = "src/bin/vecgen.rs"

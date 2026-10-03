@@ -1,0 +1,9 @@
+[package]
+name = "beacon-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+beacon-core = { workspace = true, features = ["std"] }
