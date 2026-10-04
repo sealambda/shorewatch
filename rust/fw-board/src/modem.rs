@@ -88,6 +88,10 @@ pub fn admit_tx<const N: usize>(
 pub struct RadioSnoop {
     /// OR of every IRQ status read since the last `reset`.
     pub irq: u16,
+    /// The latest IRQ status read that carried RxDone: the verdict on the
+    /// frame lora-phy just returned. A header error from an earlier, aborted
+    /// reception (HeaderErr without RxDone) must not condemn it.
+    pub rx_done_irq: Option<u16>,
     /// Packet RSSI ×10 dBm from the last GetPacketStatus.
     pub rssi_x10: i16,
     /// Packet SNR ×10 dB from the last GetPacketStatus.
@@ -104,7 +108,11 @@ impl RadioSnoop {
     pub fn observe(&mut self, opcode: u8, data: &[u8]) {
         match (opcode, data) {
             (OP_GET_IRQ_STATUS, [hi, lo, ..]) => {
-                self.irq |= u16::from_be_bytes([*hi, *lo]);
+                let word = u16::from_be_bytes([*hi, *lo]);
+                self.irq |= word;
+                if word & IRQ_RX_DONE != 0 {
+                    self.rx_done_irq = Some(word);
+                }
             }
             // RssiPkt = -raw/2 dBm, SnrPkt = (raw as i8)/4 dB (datasheet §13.5.3).
             (OP_GET_PACKET_STATUS, [rssi, snr, ..]) => {
@@ -117,9 +125,10 @@ impl RadioSnoop {
         }
     }
 
-    /// The last reception completed with a valid CRC and header.
+    /// The last reception completed with a valid CRC and header. Judged on
+    /// the RxDone read when one was seen, else on every read (conservative).
     pub fn crc_ok(&self) -> bool {
-        self.irq & (IRQ_CRC_ERR | IRQ_HEADER_ERR) == 0
+        self.rx_done_irq.unwrap_or(self.irq) & (IRQ_CRC_ERR | IRQ_HEADER_ERR) == 0
     }
 }
 
@@ -218,5 +227,21 @@ mod tests {
         assert!(s.crc_ok() && !s.have_packet_status);
         s.observe(OP_GET_PACKET_STATUS, &[100, 37, 0]);
         assert_eq!((s.rssi_x10, s.snr_x10), (-500, 93));
+    }
+
+    #[test]
+    fn header_error_does_not_condemn_the_next_frame() {
+        // Continuous RX: a noise false-detect raises HeaderErr alone, lora-phy
+        // clears it and keeps waiting, then a good frame raises RxDone.
+        let mut s = RadioSnoop::default();
+        s.observe(OP_GET_IRQ_STATUS, &[0x00, 0x20]);
+        assert!(!s.crc_ok(), "no RxDone yet: judge every read");
+        s.observe(OP_GET_IRQ_STATUS, &[0x00, 0x02]);
+        assert!(s.crc_ok());
+        // A CRC error arrives together with RxDone.
+        s.reset();
+        s.observe(OP_GET_IRQ_STATUS, &[0x00, 0x20]);
+        s.observe(OP_GET_IRQ_STATUS, &[0x00, 0x42]);
+        assert!(!s.crc_ok());
     }
 }

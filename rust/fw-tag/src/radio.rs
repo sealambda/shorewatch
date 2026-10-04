@@ -175,7 +175,13 @@ async fn rx_window(
     None
 }
 
+/// SetSleep is only valid from STDBY (SX1262 datasheet §13.1.1), and after an
+/// RX window the chip is still receiving, so go through standby first
+/// (Meshtastic does the same).
 async fn sleep(lora: &mut Radio<'_>) {
+    if let Err(e) = lora.enter_standby().await {
+        defmt::warn!("radio standby: {}", e);
+    }
     if let Err(e) = lora.sleep(true).await {
         defmt::warn!("radio sleep: {}", e);
     }

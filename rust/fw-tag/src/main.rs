@@ -53,7 +53,7 @@ macro_rules! spawn {
 bind_interrupts!(struct Irqs {
     USBD => nrf_usb::InterruptHandler<peripherals::USBD>;
     CLOCK_POWER => nrf_usb::vbus_detect::InterruptHandler;
-    SPIM3 => spim::InterruptHandler<peripherals::SPI3>;
+    SPI2 => spim::InterruptHandler<peripherals::SPI2>;
     TWISPI0 => twim::InterruptHandler<peripherals::TWISPI0>;
     SAADC => saadc::InterruptHandler;
 });
@@ -73,6 +73,10 @@ async fn main(spawner: Spawner) {
 
     let mut wdt_cfg = wdt::Config::default();
     wdt_cfg.timeout_ticks = 10 * 32_768;
+    // Pause while the debugger halts the core: with embassy-nrf's default
+    // (Run) a breakpoint or a probe-rs re-flash over a running image resets
+    // the board mid-session.
+    wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
     let wdt_handle = match Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
         Ok((_wdt, [h])) => Some(h),
         Err(_) => None,
@@ -88,11 +92,12 @@ async fn main(spawner: Spawner) {
         Err(e) => defmt::error!("storage init: {}", e),
     }
 
-    // SX1262 (see fw-modem/src/main.rs and fw_board::rak4631 for sources).
+    // SX1262 (see fw-modem/src/main.rs and fw_board::rak4631 for sources),
+    // on SPIM2 because of nRF52840 erratum 198 (see fw-modem/src/main.rs).
     let mut spi_cfg = spim::Config::default();
     spi_cfg.frequency = spim::Frequency::M8;
     let radio_hw = RadioHw {
-        spim: spim::Spim::new(p.SPI3, Irqs, p.P1_11, p.P1_13, p.P1_12, spi_cfg),
+        spim: spim::Spim::new(p.SPI2, Irqs, p.P1_11, p.P1_13, p.P1_12, spi_cfg),
         nss: Output::new(p.P1_10, Level::High, OutputDrive::Standard),
         reset: Output::new(p.P1_06, Level::High, OutputDrive::Standard),
         dio1: Input::new(p.P1_15, Pull::Down),

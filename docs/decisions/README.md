@@ -27,6 +27,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
 | [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
+| [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 
 ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration).

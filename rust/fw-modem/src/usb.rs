@@ -9,7 +9,7 @@ use beacon_core::modem_proto::{
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
 use embassy_usb::UsbDevice;
-use embassy_usb::class::cdc_acm::{Receiver, Sender};
+use embassy_usb::class::cdc_acm::{ControlChanged, Receiver, Sender};
 use fw_board::FW_VERSION;
 
 use crate::shared::{self, CONFIG, OUT, RADIO_CMD, RadioCmd};
@@ -24,6 +24,32 @@ pub async fn usb_device(mut dev: UsbDevice<'static, UsbDriver>) -> ! {
     dev.run().await
 }
 
+/// Sends HELLO each time the host opens the port (DTR rises), so the host
+/// re-sends CONFIG (spec 8, ADR 0031). USB enumeration alone is not an open:
+/// the endpoint is enabled once per enumeration, while a host can close and
+/// re-open the port many times. Output queued while the port was closed is
+/// stale (old RX frames) and is dropped.
+#[embassy_executor::task]
+pub async fn usb_control(ctrl: ControlChanged<'static>) -> ! {
+    let mut open = false;
+    loop {
+        ctrl.control_changed().await;
+        let dtr = ctrl.dtr();
+        if dtr && !open {
+            defmt::info!("host opened the port");
+            OUT.clear();
+            shared::send(&ModemMsg::Hello {
+                protocol_version: PROTOCOL_VERSION,
+                fw_version: FW_VERSION,
+                radio_chip: RADIO_SX1262,
+            });
+        } else if !dtr && open {
+            defmt::info!("host closed the port");
+        }
+        open = dtr;
+    }
+}
+
 /// Reads host messages, answers PING/GET_STATUS directly and forwards
 /// CONFIG/TX to the radio task.
 #[embassy_executor::task]
@@ -31,13 +57,7 @@ pub async fn usb_reader(mut rx: Receiver<'static, UsbDriver>) -> ! {
     let mut pkt = [0u8; PACKET];
     loop {
         rx.wait_connection().await;
-        defmt::info!("host connected");
-        // HELLO on every (re)connection; the host re-sends CONFIG (spec 8, ADR 0031).
-        shared::send(&ModemMsg::Hello {
-            protocol_version: PROTOCOL_VERSION,
-            fw_version: FW_VERSION,
-            radio_chip: RADIO_SX1262,
-        });
+        defmt::info!("usb configured");
         let mut deframer: Deframer = Deframer::default();
         loop {
             let n = match rx.read_packet(&mut pkt).await {

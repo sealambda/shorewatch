@@ -52,6 +52,13 @@ impl ButtonClassifier {
         }
     }
 
+    /// The raw level last fed to `sample`: the button task waits for the
+    /// opposite level, so an edge that settles between sampling and arming
+    /// the wait is not missed.
+    pub fn raw_pressed(&self) -> bool {
+        self.raw
+    }
+
     /// `pressed` is the raw (active) level at `now_ms`.
     pub fn sample(&mut self, now_ms: u64, pressed: bool) -> Option<Press> {
         if pressed != self.raw {

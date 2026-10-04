@@ -12,6 +12,7 @@ use fw_board::console::{self, Command, HELP, Line, LineBuf, Outcome};
 use fw_board::text::TextBuf;
 
 use crate::shared::{RELOAD, STORAGE};
+use crate::storage::StorageError;
 
 pub type UsbDriver = Driver<'static, HardwareVbusDetect>;
 
@@ -67,13 +68,22 @@ async fn handle_line(text: &str, reply: &mut TextBuf<640>) {
         let _ = reply.write_str("err storage unavailable\r\n");
         return;
     };
-    let mut cfg = match storage.load_config().await {
-        Ok(c) => c,
+    // A corrupt or newer-version config record must not lock the console:
+    // start from an unprovisioned config so re-provisioning over USB can
+    // overwrite it (the alternative is an SWD chip erase). The separate
+    // `seq_reserved` record is untouched (ADR 0033).
+    let (mut cfg, unreadable) = match storage.load_config().await {
+        Ok(c) => (c, false),
+        Err(StorageError::Corrupt) => (fw_board::config::Provisioned::default(), true),
         Err(_) => {
-            let _ = reply.write_str("err stored config unreadable\r\n");
+            let _ = reply.write_str("err flash read failed\r\n");
             return;
         }
     };
+    if unreadable {
+        let _ = reply
+            .write_str("warn stored config UNREADABLE: set id, key, profile and zones again\r\n");
+    }
     let old_key = cfg.key;
     match console::apply(cmd, &mut cfg) {
         Outcome::Unchanged => {

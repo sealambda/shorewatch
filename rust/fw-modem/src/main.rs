@@ -42,7 +42,7 @@ macro_rules! spawn {
 bind_interrupts!(struct Irqs {
     USBD => nrf_usb::InterruptHandler<peripherals::USBD>;
     CLOCK_POWER => nrf_usb::vbus_detect::InterruptHandler;
-    SPIM3 => spim::InterruptHandler<peripherals::SPI3>;
+    SPI2 => spim::InterruptHandler<peripherals::SPI2>;
 });
 
 /// pid.codes test VID/PID (<https://pid.codes/1209/0001/>); a real PID is
@@ -66,6 +66,10 @@ async fn main(spawner: Spawner) {
     // Watchdog first, so a hang during bring-up also resets the modem.
     let mut wdt_cfg = wdt::Config::default();
     wdt_cfg.timeout_ticks = 5 * 32_768;
+    // Pause while the debugger halts the core: with embassy-nrf's default
+    // (Run) a breakpoint or a probe-rs re-flash over a running image resets
+    // the board mid-session.
+    wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
     let handle = match Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
         Ok((_wdt, [h])) => Some(h),
         Err(_) => {
@@ -74,13 +78,16 @@ async fn main(spawner: Spawner) {
         }
     };
 
-    // SX1262 on SPIM3: SCK P1.11, MISO P1.13, MOSI P1.12, NSS P1.10,
+    // SX1262 on SPIM2: SCK P1.11, MISO P1.13, MOSI P1.12, NSS P1.10,
     // NRESET P1.06, BUSY P1.14, DIO1 P1.15, RF-switch power P1.05.
     // Sources: RAK4631 datasheet pin table and Meshtastic variant.h
     // (see fw_board::rak4631). P1.07 is deliberately left untouched.
     let mut spi_cfg = spim::Config::default();
     spi_cfg.frequency = spim::Frequency::M8;
-    let spim = spim::Spim::new(p.SPI3, Irqs, p.P1_11, p.P1_13, p.P1_12, spi_cfg);
+    // SPIM2, not SPIM3: nRF52840 erratum 198 (SPIM3 TX data can be corrupted
+    // when another bus master uses the same RAM block) has no workaround in
+    // embassy-nrf. SPIM0–2 also run at 8 MHz.
+    let spim = spim::Spim::new(p.SPI2, Irqs, p.P1_11, p.P1_13, p.P1_12, spi_cfg);
     let hw = RadioHw {
         spim,
         nss: Output::new(p.P1_10, Level::High, OutputDrive::Standard),
@@ -117,12 +124,13 @@ async fn main(spawner: Spawner) {
         CONTROL_BUF.init([0; 128]),
     );
     let class = CdcAcmClass::new(&mut builder, CDC_STATE.init(State::new()), 64);
-    let (tx, rx) = class.split();
+    let (tx, rx, ctrl) = class.split_with_control();
     let device = builder.build();
 
     spawn!(spawner, usb::usb_device(device));
     spawn!(spawner, usb::usb_reader(rx));
     spawn!(spawner, usb::usb_writer(tx));
+    spawn!(spawner, usb::usb_control(ctrl));
     spawn!(spawner, radio::radio_task(hw));
     spawn!(spawner, leds(green, blue));
     spawn!(spawner, watchdog(handle));
