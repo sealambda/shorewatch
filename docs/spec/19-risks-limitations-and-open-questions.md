@@ -18,8 +18,8 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 
 - [ ] Candidate station sites on upper Lake Como: coordinates, mounting height, power available
 - [ ] Sample GPX/FIT sessions and one phone sensor log from a ride
-- [ ] Which sport profile comes first (wing or kite)?
-- [ ] Repository host and CI: GitHub under the Sealambda organisation?
-- [ ] License: open source or closed?
-- [ ] Product name to replace the `beacon` codename
+- [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
+- [x] Repository host and CI: local only for now; the workflow is host-agnostic (ADR 0002)
+- [x] License: closed for now; decide before any paid pilot (ADR 0002)
+- [x] Product name to replace the `beacon` codename: keep `beacon` for now (ADR 0002)
 - [ ] Acceptable false-alarm targets (sections 13 and 16)
