@@ -46,7 +46,7 @@ Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT 
 3. **Responding** sends SEEN level 2, so the rider hears "help coming".
 4. **Resolved** sends SEEN level 3 and closes the alert.
 
-Without operator action, the station automatically answers every SOS or ALERT frame with SEEN level 1. The modem's duty-cycle cap bounds this.
+Without operator action, the station automatically answers SOS and ALERT frames with SEEN level 1 **until the tag's frames carry `seen_received`**. After Responding it answers with level 2 until the frames carry `responder_coming`, and after Resolved with level 3 until the tag leaves SOS/ALERT. Mobile responders follow the same rule. Answering only until acknowledged keeps SEENs from crowding the channel in a mass event, and the modem's duty-cycle cap is the backstop (ADR 0009).
 
 ### 14.4 UI
 
@@ -85,7 +85,7 @@ Without operator action, the station automatically answers every SOS or ALERT fr
 - **Codec backends.** `Station.Codec` has two interchangeable backends: the Rustler NIF around `beacon-core` (default) and pure Elixir on `:crypto` (`BEACON_CODEC=pure`, the Nerves fallback). `mix test` runs both against `spec/test-vectors/v0.json` and `modem-v0.json` (ADR 0022).
 - **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020).
 - **Rule clock.** Station rules run on `Station.Clock`, scaled by `BEACON_TIME_SCALE` to match `sim twin --speed`. SEEN timing uses only the modem clock (`tx_at_us = rx_done_us + 400 ms ± 50 ms`). Wall-clock UTC timestamps are written to the database for logs (ADR 0023).
-- **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each frame gets level 1. The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
+- **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
 - **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt.
 - **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
 - **Drifting** needs at least 5 samples spanning ≥ 80% of the 5-minute window. "Heading within ±30°" means every reported course is within 30° of the window's circular mean.

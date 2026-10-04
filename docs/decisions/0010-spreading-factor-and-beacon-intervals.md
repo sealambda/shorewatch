@@ -1,6 +1,6 @@
 # 0010 — Spreading factor and beacon intervals (M2)
 
-Date: 2026-10-03 · Status: **Proposed — revisit after M8 calibration** (needs Giorgio's decision on the delivery target)
+Date: 2026-10-03 · Status: **Accepted** 2026-10-04 by Giorgio (15 s interval, delivery target ≥ 85%); revisit after M8 calibration
 
 ## Context
 
@@ -54,7 +54,13 @@ SOS detection improves with longer RIDING intervals because the SOS frames compe
    - Time to the first station alert after a crash is p50 345 s instead of about 40 s.
    - Candidate fixes for M4, to decide on real data: count "no fix" as stillness inside the impact window, measure the window from the first loss of fix, or lengthen `t_impact_window`.
 
-## Decision (proposed)
+## Decision
+
+Accepted 2026-10-04: SF7, RIDING/STOPPED/PRE_ALERT 15 s, spec 16 delivery row ≥ 85% at 30 riders and 15 s, "answer until acknowledged" (ADR 0009), impact-window fix (ADR 0008). Applied to spec 7.1, 14.3 and 16, `SchedParams::v0`, the simulator defaults and the station.
+
+**The delivery margin is thin.** At 5× the nightly run count (100 runs) the delivery ratio is 0.8508, so the ≥ 0.85 row has about 0.001 of headroom. Treat it as a tripwire: any change to the channel model, the capture rule or the interval can flip it, and the M8 calibration will move it either way. With these defaults the nightly `sim regress` passes every spec 16 row: delivery 0.853 (≥ 0.85), SOS decoded within 15 s 0.998 over 2000 runs, SEEN round trip within 30 s 0.9985, lost-contact false alarms 0.007 per rider-hour, virtual RIB 20/20.
+
+Original proposal:
 
 - **SF7** for all v0 traffic. This confirms the spec 5 default.
 - **RIDING / STOPPED / PRE_ALERT interval 15 s** (spec 7.1 has 10 s). IDLE stays at 30 s and ALERT / SOS at 5 s.
@@ -64,7 +70,7 @@ SOS detection improves with longer RIDING intervals because the SOS frames compe
 - **Adopt "answer until acknowledged"** for station and mobile responders (spec 14.3, 7.6).
 - **Re-examine the impact window** in M4 replay tuning.
 
-None of these is applied to `beacon-core` or the spec defaults yet. The nightly `sim regress` keeps the spec values, so it currently reports `station_delivery_ratio` (0.785) and `sos_detection_15s` (0.985) as FAIL. That is the honest signal until Giorgio decides.
+Before the decision the nightly `sim regress` reported `station_delivery_ratio` 0.785 and `sos_detection_15s` 0.9895 (2000 runs) as FAIL at the old 10 s interval.
 
 ## Consequences
 

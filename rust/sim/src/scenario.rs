@@ -462,12 +462,13 @@ impl Default for Gnss {
 pub struct StationRules {
     pub lost_contact_watch_s: f64,
     pub lost_contact_alert_s: f64,
-    /// Answer every SOS/ALERT frame with SEEN level 1 (spec 14.3).
+    /// Answer SOS/ALERT frames with SEEN level 1 (spec 14.3).
     pub auto_seen: bool,
     /// Simulated operator presses "Responding" this long after an alert.
     pub operator_responding_after_s: Option<f64>,
-    /// Experimental (not in spec 14.3): stop answering once the tag's frames
-    /// carry `seen_received` / `responder_coming` for the level being sent.
+    /// Stop answering once the tag's frames carry `seen_received` /
+    /// `responder_coming` for the level being sent (spec 14.3, ADR 0009).
+    /// Set false to reproduce the original "every frame" rule.
     pub seen_until_acknowledged: bool,
 }
 
@@ -478,7 +479,7 @@ impl Default for StationRules {
             lost_contact_alert_s: 300.0,
             auto_seen: true,
             operator_responding_after_s: None,
-            seen_until_acknowledged: false,
+            seen_until_acknowledged: true,
         }
     }
 }
@@ -490,6 +491,9 @@ pub struct TagOverrides {
     /// Beacon interval per state IDLE…SOS, seconds.
     pub interval_s: Option<[f64; 6]>,
     pub test_mode: bool,
+    /// Override `Params::speed_stale_after` (ADR 0008), seconds. A very large
+    /// value restores the pre-ADR-0008 behaviour, for comparisons.
+    pub speed_stale_after_s: Option<f64>,
 }
 
 impl Scenario {

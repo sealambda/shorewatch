@@ -8,7 +8,7 @@ default:
     @just --list
 
 # Full local CI: every job that runs on push.
-ci: rust-host conformance
+ci: rust-host conformance fw-build station-test analysis-test e2e
 
 # Format check, clippy and tests for the host workspace (core, sim, tools).
 rust-host:
@@ -21,6 +21,8 @@ rust-host:
 conformance: vectors-check
     cargo test {{m}} -p beacon-core --test vectors
     uv run --python 3.12 spec/test-vectors/check_vectors.py
+    just _mix-bootstrap
+    cd station && mix deps.get --quiet && mix test test/station/codec_conformance_test.exs
 
 # Regenerate spec/test-vectors/*.json (bump the protocol version if bytes change).
 vectors:
@@ -38,3 +40,111 @@ test-core:
 # Format all Rust code.
 fmt:
     cargo fmt {{m}} --all
+
+# --- Firmware (M6) ---------------------------------------------------------
+
+# Host tests and lint for hardware-independent firmware logic.
+fw-test:
+    cd rust/fw-board && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
+
+# Build and lint both RAK4631 firmwares (thumbv7em-none-eabihf).
+fw-build: fw-test
+    cd rust/fw-modem && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
+    cd rust/fw-tag && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
+
+# Flash the modem over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
+fw-flash-modem:
+    cd rust/fw-modem && cargo run --release
+
+# Flash a tag over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
+fw-flash-tag:
+    cd rust/fw-tag && cargo run --release
+
+# --- Station (M5) ----------------------------------------------------------
+
+# Station: deps, DB, assets (build-time downloads only).
+station-setup: _mix-bootstrap
+    cd station && mix setup
+
+# Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView.
+station-test: _mix-bootstrap
+    cd station && mix deps.get --quiet && mix test
+
+# Station against the Python fake twin on a real pty (needs uv).
+station-test-pty:
+    cd station && mix test --include fake_twin
+
+# Run the station dashboard (BEACON_MODEM=<port> to attach a modem).
+station:
+    cd station && mix phx.server
+
+# M5 demo: offline dashboard at http://localhost:4000 vs `sim twin` at 20x; type `sos 7`, `kill 12`, `wind_drop`.
+twin scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="20":
+    cd station && mix station.twin ../{{scenario}} --speed {{speed}}
+
+# End to end (spec 16): station vs the real twin at 20x (SOS round trip, lost contact, drifting, RIB).
+e2e: _mix-bootstrap
+    cargo build -q --release --manifest-path rust/Cargo.toml -p beacon-sim
+    cd station && mix deps.get --quiet && mix test.e2e
+
+# Fresh Elixir installs have no Hex/rebar; install them without prompting.
+_mix-bootstrap:
+    mix local.hex --force --if-missing >/dev/null
+    mix local.rebar --force --if-missing >/dev/null
+
+# --- Analysis (M3, M4 labelling, M8 calibration) ----------------------------
+
+# Python analysis tests (offline).
+analysis-test:
+    cd analysis && uv run pytest -q
+
+# Download and mosaic the Copernicus DEM for the spot (internet, once).
+dem:
+    cd analysis && uv run python -m coverage.fetch_dem --config coverage/coverage.toml
+
+# Coverage rasters, overlays, KML and summary (placeholder sites until the real list arrives).
+coverage: dem
+    cd analysis && uv run python -m coverage.run
+
+# Regenerate the synthetic raster fixtures used by the simulator's raster reader.
+coverage-fixtures:
+    cd analysis && uv run python -m coverage.make_fixture
+
+# --- Simulator (M2, M4 replay, M5 twin) -------------------------------------
+
+# Simulator and tools tests (channel, collisions, ALOHA, twin, rib-cli, replay, HIL, provisioning).
+sim-test:
+    cargo test --manifest-path rust/Cargo.toml -p beacon-sim -p beacon-tools
+
+# Monte Carlo batch: per-run JSON + summary (spec 11.3).
+sim-batch scenario="scenarios/upper-como-30-riders-wind-drop.toml" runs="200":
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- batch {{scenario}} --runs {{runs}} --out results/batch
+
+# M2 demo: capacity sweep (riders x interval x SF) to CSV, plus capacity curves.
+sweep:
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- sweep --out results/sweep.csv
+    uv run --python 3.12 analysis/plots.py results/sweep.csv --out results/capacity.html
+
+# Nightly scenario regression against the spec 16 thresholds (fixed seeds).
+regression:
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- regress --json results/regress.json
+
+# Twin only (no station): prints pty paths and the control URL.
+twin-sim scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="1.0":
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- twin {{scenario}} --speed {{speed}} --log
+
+# Virtual RIB attached to a twin RIB pty (spec 11.4, 15).
+rib pty control id="0xF10001":
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-tools --bin rib-cli -- --pty {{pty}} --control {{control}} --id {{id}} --auto
+
+# Replay GPX/FIT sessions through the real state machine (spec 13).
+replay tracks labels="":
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- replay --tracks {{tracks}} {{ if labels != "" { "--labels " + labels } else { "" } }}
+
+# Synthetic GPX sessions + labels for replay development.
+gen-tracks:
+    cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- gen-tracks --out results/synthetic-tracks
+
+# Provisioning: registry + tag console (spec 6.1, 10.3). `just provision --help`.
+provision *args:
+    cargo run -q --manifest-path rust/Cargo.toml -p beacon-tools --bin beacon-provision -- {{args}}

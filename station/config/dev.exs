@@ -23,6 +23,7 @@ config :station, StationWeb.Endpoint,
   secret_key_base: "1ka2X1OBAZ/nS7oeJ1iTdC+qFo0NFhTI43+NaUR/mpo+RHl23VljLt+bxd/eR4gZ",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:station, ~w(--sourcemap=inline --watch)]},
+    maplibre_worker: {Esbuild, :install_and_run, [:maplibre_worker, []]},
     tailwind: {Tailwind, :install_and_run, [:station, ~w(--watch)]}
   ]
 

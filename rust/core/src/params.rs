@@ -39,6 +39,10 @@ pub struct Params {
     pub g_impact: u8,
     /// Stillness after an impact must follow within this window.
     pub t_impact_window: Duration,
+    /// A speed sample older than this is stale: it never confirms riding, and
+    /// inside the impact window its absence counts as stillness because the
+    /// rider has probably gone under (ADR 0008).
+    pub speed_stale_after: Duration,
     /// ALERT auto-clears after sustained riding speed for this long (7.2).
     pub t_alert_clear: Duration,
     /// No valid fix for longer than this counts as stopped (7.4).
@@ -71,6 +75,7 @@ impl Params {
             t_cancel_impact: Duration::from_secs(30),
             g_impact: 6,
             t_impact_window: Duration::from_secs(10),
+            speed_stale_after: Duration::from_secs(3),
             t_alert_clear: Duration::from_secs(60),
             fix_timeout: Duration::from_secs(30),
             fix_valid_max_age: Duration::from_secs(3),
@@ -138,11 +143,12 @@ pub struct SchedParams {
 impl SchedParams {
     pub const fn v0() -> Self {
         Self {
+            // RIDING/STOPPED/PRE_ALERT at 15 s from the M2 capacity sweep (ADR 0010).
             interval: [
                 Duration::from_secs(30),
-                Duration::from_secs(10),
-                Duration::from_secs(10),
-                Duration::from_secs(10),
+                Duration::from_secs(15),
+                Duration::from_secs(15),
+                Duration::from_secs(15),
                 Duration::from_secs(5),
                 Duration::from_secs(5),
             ],

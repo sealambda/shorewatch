@@ -36,7 +36,7 @@ pub struct Responder {
     sched: SchedParams,
     /// Answer SOS/ALERT frames with SEEN level 2.
     pub auto_seen: bool,
-    /// Experimental: stop answering once the tag reports `responder_coming`.
+    /// Stop answering once the tag reports `responder_coming` (ADR 0009).
     pub until_acknowledged: bool,
 }
 
@@ -50,7 +50,7 @@ impl Responder {
             targets: BTreeMap::new(),
             sched: SchedParams::v0(),
             auto_seen: true,
-            until_acknowledged: false,
+            until_acknowledged: true,
         }
     }
 

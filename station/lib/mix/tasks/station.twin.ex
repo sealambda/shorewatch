@@ -61,6 +61,18 @@ defmodule Mix.Tasks.Station.Twin do
       "Dashboard: http://localhost:#{opts[:port] || 4000}  · control: #{twin.control}"
     )
 
+    # config/runtime.exs reads PORT when the app starts, overriding put_env.
+    System.put_env("PORT", to_string(opts[:port] || 4000))
+
+    # Every twin run is a new simulated world whose tags start their seqs from
+    # zero, so a database from an earlier run would reject them all as replays
+    # (spec 6.5). Use a fresh database unless BEACON_DB is set explicitly.
+    unless System.get_env("BEACON_DB") do
+      db = Path.join(Mix.Project.build_path(), "station_twin.db")
+      for f <- [db, db <> "-wal", db <> "-shm"], do: File.rm(f)
+      System.put_env("BEACON_DB", db)
+    end
+
     Mix.Task.run("app.start")
 
     Task.start(fn -> relay_stdin(twin) end)

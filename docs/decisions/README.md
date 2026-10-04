@@ -11,5 +11,19 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0005](0005-core-api-and-dependencies.md) | Core API shape, time base and pinned crates | Accepted |
 | [0006](0006-twin-interface-contract.md) | Digital-twin interface contract | Accepted |
 | [0007](0007-coverage-raster-contract.md) | Coverage raster contract | Accepted |
+| [0008](0008-impact-then-lost-fix-is-stillness.md) | Impact followed by loss of fix counts as stillness | Accepted |
+| [0009](0009-responders-answer-until-acknowledged.md) | Responders answer until acknowledged | Accepted |
+| [0010](0010-spreading-factor-and-beacon-intervals.md) | Spreading factor and beacon intervals (M2) | Accepted |
+| [0011](0011-simulator-modelling-assumptions.md) | Simulator modelling assumptions | Accepted |
+| [0012](0012-twin-rib-cli-and-hil-implementation.md) | Twin, rib-cli and HIL bridge implementation | Accepted |
+| [0020](0020-station-serial-transport.md) | Station serial transport (circuits_uart, smoke test) | Accepted |
+| [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
+| [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |
+| [0023](0023-station-clock-and-persistence.md) | Station clock scaling and write batching | Accepted |
+| [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
+| [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
+| [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |
+| [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
+| [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 
 ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration).

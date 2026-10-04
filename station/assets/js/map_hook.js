@@ -7,6 +7,10 @@ import "maplibre-gl/dist/maplibre-gl.css"
 
 let protocolAdded = false
 
+// The worker is bundled separately (config :esbuild, :maplibre_worker) and
+// served locally; MapLibre's default URL points at a file esbuild never emits.
+maplibregl.setWorkerUrl("/assets/js/maplibre-gl-worker.js")
+
 const LEVEL_COLORS = {
   sos: "#ff1744",
   alert: "#ff9100",

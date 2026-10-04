@@ -285,6 +285,10 @@ impl TagApp {
             }
         }
         inp.speed_mmps = self.speed.current(now, p.fix_timeout);
+        inp.no_speed_for = self
+            .speed
+            .last_at()
+            .map_or(Duration::from_millis(u64::MAX), |t| now.saturating_since(t));
         inp.in_launch_zone = self.in_launch_zone(now);
 
         let mut fx = Effects::new();

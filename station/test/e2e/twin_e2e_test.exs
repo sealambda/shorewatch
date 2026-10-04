@@ -20,11 +20,13 @@ defmodule Station.E2E.TwinTest do
 
   @speed 20
   @scenario Path.expand("../../../scenarios/upper-como-30-riders-wind-drop.toml", __DIR__)
+  # No RIB: its own level-2 SEEN would otherwise mask the station's.
+  @no_rib Path.expand("../../../scenarios/e2e/upper-como-30-riders-no-rib.toml", __DIR__)
 
   # A fresh twin per test: the scenarios change the shared world (wind drop,
   # dead tags), so tests must not depend on each other's order.
-  setup do
-    scenario = System.get_env("BEACON_E2E_SCENARIO", @scenario)
+  setup tags do
+    scenario = tags[:scenario] || System.get_env("BEACON_E2E_SCENARIO", @scenario)
 
     {:ok, twin} =
       Twin.start(
@@ -52,7 +54,11 @@ defmodule Station.E2E.TwinTest do
     %{twin: twin}
   end
 
+  @tag scenario: @no_rib
   test "SOS → automatic SEEN 1 → operator Responding → responder_coming visible", %{twin: twin} do
+    # The scenario has no RIB, so the only responder on air is this station:
+    # responder_coming can only come from the operator's level-2 SEEN going
+    # station → twin modem → RF → tag.
     rider = 7
     {:ok, _} = Twin.command(twin, "sos #{rider}")
 
@@ -64,7 +70,14 @@ defmodule Station.E2E.TwinTest do
            ),
            "tag reports seen_received after the automatic SEEN level 1"
 
+    refute Tracker.get(rider).frame.flags.responder_coming,
+           "nobody has sent level 2 yet"
+
+    {:ok, st} = Twin.state(twin)
+    assert Enum.find(st["tags"], &(&1["rider"] == rider))["seen_level"] == 1
+
     [alert] = Enum.filter(Alerts.open_for(rider), &(&1.rule == "sos"))
+    sent_before = Station.Responder.status().sent
     {:ok, _} = Alerts.responding(alert.id, "e2e")
 
     assert wait_for(
@@ -75,8 +88,10 @@ defmodule Station.E2E.TwinTest do
 
     {:ok, state} = Twin.state(twin)
     t = Enum.find(state["tags"], &(&1["rider"] == rider))
-    assert t["seen_level"] >= 2
-    assert Station.Responder.status().rejected == %{}, "no SEEN arrived too late at #{@speed}×"
+    assert t["seen_level"] == 2, "the tag accepted the station's level-2 SEEN over RF"
+    status = Station.Responder.status()
+    assert status.sent > sent_before
+    assert status.rejected == %{}, "no SEEN arrived too late at #{@speed}×"
   end
 
   test "virtual RIB dispatched on SOS reaches the rider using RF frames only", %{twin: twin} do

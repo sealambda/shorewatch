@@ -60,7 +60,12 @@ defmodule Station.Responder do
   def handle_cast({:frame, frame, meta}, s) do
     if Frame.emergency?(frame) do
       level = Map.get(s.levels, frame.src_id, 1)
-      {:noreply, send_seen(s, frame, level, meta)}
+
+      if acknowledged?(frame, level) do
+        {:noreply, s}
+      else
+        {:noreply, send_seen(s, frame, level, meta)}
+      end
     else
       # The tag left its emergency: forget any operator level.
       {:noreply, %{s | levels: Map.delete(s.levels, frame.src_id)}}
@@ -85,6 +90,19 @@ defmodule Station.Responder do
     Logger.warning("SEEN rejected by modem: #{reason} #{inspect(info)}")
     Events.log(:seen_rejected, Map.put(info, :reason, reason))
     {:noreply, %{s | rejected: Map.update(s.rejected, reason, 1, &(&1 + 1))}}
+  end
+
+  # Answer only until the tag's own flags acknowledge the level (spec 14.3,
+  # ADR 0009): level 1 until `seen_received`, level 2 until
+  # `responder_coming`; level 3 until the tag leaves SOS/ALERT, which ends the
+  # emergency frames anyway. `until_acknowledged: false` restores "every frame".
+  defp acknowledged?(frame, level) do
+    Keyword.get(cfg(), :until_acknowledged, true) and
+      case level do
+        1 -> frame.flags.seen_received
+        2 -> frame.flags.responder_coming
+        _ -> false
+      end
   end
 
   defp send_seen(%{exhausted: true} = s, _frame, _level, _meta), do: s

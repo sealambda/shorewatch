@@ -2,7 +2,8 @@
 //!
 //! It decodes with `beacon-core`, keeps a replay window per tag, raises
 //! SOS / ALERT / WATCH alerts and lost-contact alerts (14.2), and answers
-//! every SOS or ALERT frame with SEEN level 1 in the shore slot (14.3). The
+//! SOS and ALERT frames with SEEN level 1 in the shore slot until the tag
+//! acknowledges it (14.3, ADR 0009). The
 //! real station (Elixir) implements the full rule set; this model exists so
 //! batch runs can measure detection and SEEN round trips without it.
 

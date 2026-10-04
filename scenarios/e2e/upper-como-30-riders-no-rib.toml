@@ -1,0 +1,41 @@
+# End-to-end scenario for the station's own SEEN round trip: the spec 11.2
+# example without the RIB (whose level-2 SEEN would mask the station's) and
+# without scheduled events. PLACEHOLDER coordinates for upper Lake Como;
+# Giorgio supplies real sites and launch zones (spec 19).
+name = "e2e-30-riders-no-rib"
+seed = 42
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }                       # placeholder
+water_polygon = "scenarios/upper-como/water.geojson"      # placeholder outline
+launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]  # placeholder
+wind_from_deg = 200
+
+[radio]
+freq_hz = 869525000
+sf = 7
+bw_khz = 125
+tag_tx_power_dbm = 22
+
+[channel]
+model = "log_distance"
+n = 2.8
+sigma_db = 6.0
+mount_loss_db = 3.0
+submerged = "drop"
+capture_db = 6.0
+background_rate_hz = 0.0
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.16, lon = 9.33 }                           # placeholder
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+# coverage_raster = "analysis/out/site-a-h1.0.tif"
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+tracks = "synthetic"            # or a directory of GPX files

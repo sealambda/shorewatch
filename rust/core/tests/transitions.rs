@@ -92,6 +92,15 @@ impl Rig {
         })
     }
 
+    /// A step where no usable speed sample has arrived for `secs` (fix lost).
+    fn no_fix(&mut self, last_mmps: u32, secs: u64) -> Vec<Effect> {
+        self.step_with(Inputs {
+            speed_mmps: last_mmps,
+            no_speed_for: Duration::from_secs(secs),
+            ..Inputs::default()
+        })
+    }
+
     fn in_zone(&mut self, mmps: u32) -> Vec<Effect> {
         self.step_with(Inputs {
             speed_mmps: mmps,
@@ -421,6 +430,70 @@ fn row10_riding_impact_then_stillness() {
     r.speed(STILL);
     assert_eq!(r.state(), State::Alert);
     assert!(r.m.impact_detected(), "flag stays until next RIDING");
+}
+
+#[test]
+fn row10_impact_then_lost_fix_counts_as_stillness() {
+    // ADR 0008: the rider goes under, the fix is lost and the median filter
+    // still reports riding speed; losing the fix > 3 s inside the window counts.
+    let mut r = Rig::new();
+    r.riding();
+    r.impact(RIDE, 9);
+    r.no_fix(RIDE, 1);
+    r.no_fix(RIDE, 2);
+    r.no_fix(RIDE, 3);
+    assert_eq!(
+        r.state(),
+        State::Riding,
+        "3 s is not more than speed_stale_after"
+    );
+    let fx = r.no_fix(RIDE, 4);
+    assert_eq!(
+        transition(&fx),
+        Some((State::Riding, State::PreAlert, Cause::ImpactStillness))
+    );
+    assert_eq!(r.m.cancel_timeout(), Duration::from_secs(30));
+    assert!(r.m.impact_detected());
+}
+
+#[test]
+fn row10_lost_fix_after_the_window_does_not_trigger() {
+    let mut r = Rig::new();
+    r.riding();
+    r.impact(RIDE, 9);
+    r.hold(RIDE, 11); // window expires while still riding
+    for s in 1..=25 {
+        r.no_fix(RIDE, s);
+    }
+    assert_eq!(r.state(), State::Riding);
+}
+
+#[test]
+fn row10_lost_fix_without_impact_does_not_trigger() {
+    let mut r = Rig::new();
+    r.riding();
+    for s in 1..=25 {
+        r.no_fix(RIDE, s);
+    }
+    assert_eq!(r.state(), State::Riding);
+}
+
+#[test]
+fn stale_speed_never_confirms_riding() {
+    // ADR 0008: the median filter holds the last speed while the fix is lost;
+    // that must not confirm RIDING (rows 4, 8, 12).
+    let mut r = Rig::new();
+    r.stopped();
+    for s in 4..=30 {
+        r.no_fix(RIDE, s);
+    }
+    assert_eq!(r.state(), State::Stopped);
+    let mut r = Rig::new();
+    r.alert();
+    for s in 4..=90 {
+        r.no_fix(RIDE, s);
+    }
+    assert_eq!(r.state(), State::Alert, "no auto-clear on stale speed");
 }
 
 #[test]

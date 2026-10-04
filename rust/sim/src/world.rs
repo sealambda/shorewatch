@@ -292,6 +292,9 @@ impl World {
                 }
             }
             cfg.test_mode = sc.tag.test_mode;
+            if let Some(s) = sc.tag.speed_stale_after_s {
+                cfg.params.speed_stale_after = Duration::from_millis((s * 1000.0) as u64);
+            }
             let app = TagApp::new(cfg, keys.clone(), 0).map_err(|e| e.to_string())?;
             let battery = rng::range(&mut r, sc.riders.battery_pct);
             tags.push(TagSim {

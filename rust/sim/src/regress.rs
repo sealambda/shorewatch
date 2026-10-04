@@ -33,7 +33,8 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     let n = |base: usize| ((base as f64 * scale).ceil() as usize).max(2);
     let mut out = Vec::new();
 
-    // Row 1: station delivery ratio ≥ 90% (riding tags within 3 km).
+    // Row 1: station delivery ratio ≥ 85% (riding tags within 3 km, 15 s
+    // interval; ADR 0010 revised the original 90% at 10 s).
     let sc = load(dir, "delivery-30-riders.toml")?;
     let runs = batch::run_many(&sc, n(20), threads)?;
     let pdr = Summary::of(&runs).station_pdr_riding_3km;
@@ -41,15 +42,17 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         name: "station_delivery_ratio",
         scenario: sc.name.clone(),
         runs: runs.len(),
-        threshold: ">= 0.90".into(),
+        threshold: ">= 0.85".into(),
         value: pdr,
-        pass: pdr.is_some_and(|v| v >= 0.90),
+        pass: pdr.is_some_and(|v| v >= 0.85),
     });
 
     // Rows 2 and 3: SOS detection within 15 s in ≥ 99% of runs; SEEN within
     // 30 s in ≥ 95% of runs. Episodes that stayed submerged are excluded.
+    // 2000 runs: at n = 200 the 95% interval around 0.99 is ±0.014, too wide
+    // to tell a pass from a fail (5000 runs at spec defaults give 0.990).
     let sc = load(dir, "sos-los.toml")?;
-    let runs = batch::run_many(&sc, n(200), threads)?;
+    let runs = batch::run_many(&sc, n(2000), threads)?;
     let eps: Vec<_> = runs
         .iter()
         .flat_map(|r| r.sos.first())

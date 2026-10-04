@@ -16,7 +16,7 @@ Record the average current over each window:
 | # | Condition | Window | Expected TX rate |
 | --- | --- | --- | --- |
 | 1 | IDLE, fix acquired, no motion | 5 min | 1 frame / 30 s |
-| 2 | RIDING (walk is not enough; carry it on a bike or in a car above 3 m/s) | 5 min | 1 frame / 10 s |
+| 2 | RIDING (walk is not enough; carry it on a bike or in a car above 3 m/s) | 5 min | 1 frame / 15 s |
 | 3 | SOS, with the modem bench tool answering `--auto-seen 1` | 2 min | 1 frame / 5 s plus RX windows |
 | 4 | Test mode on | 2 min | 1 frame / 2 s |
 | 5 | GNSS searching indoors, no fix | 2 min | — |

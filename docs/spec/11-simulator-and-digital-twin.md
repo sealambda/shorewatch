@@ -154,7 +154,7 @@ kind = "wind_drop"
 
 - SOS, tag ALERT and tag PRE_ALERT alerts;
 - lost contact: WATCH at 120 s, ALERT at 300 s, for non-IDLE tags outside launch zones;
-- SEEN level 1 for every SOS or ALERT frame in the shore slot, capped by the 10% duty ledger.
+- SEEN level 1 for SOS and ALERT frames in the shore slot until the tag's frames carry `seen_received` (14.3, ADR 0009; `station_rules.seen_until_acknowledged = false` restores "every frame"), capped by the 10% duty ledger.
 
 The full rule set lives in the Elixir station.
 

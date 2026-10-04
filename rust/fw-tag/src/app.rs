@@ -189,12 +189,14 @@ async fn execute(action: Action) {
 }
 
 /// Writes `seq_reserved` before the transmission that needs it (spec 6.5).
-/// A persistent flash failure is logged and transmission continues: staying
-/// silent in an emergency is worse than a possible seq reuse (ADR 0033).
+/// A persistent flash failure is logged, the rider hears the low-battery
+/// warning beep, and transmission continues: staying silent in an emergency is
+/// worse than a possible seq reuse (ADR 0033, confirmed 2026-10-04).
 async fn persist(v: u32) {
     let mut guard = STORAGE.lock().await;
     let Some(storage) = guard.as_mut() else {
         defmt::error!("no storage for seq_reserved {}", v);
+        buzz(Pattern::LowBattery);
         return;
     };
     for attempt in 1..=PERSIST_ATTEMPTS {
@@ -203,6 +205,7 @@ async fn persist(v: u32) {
             Err(e) => defmt::error!("persist seq_reserved {} attempt {}: {}", v, attempt, e),
         }
     }
+    buzz(Pattern::LowBattery);
 }
 
 fn buzz(p: Pattern) {

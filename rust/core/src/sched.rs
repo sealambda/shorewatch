@@ -102,7 +102,7 @@ mod tests {
                 i(State::Alert),
                 i(State::Sos)
             ],
-            [30, 10, 10, 10, 5, 5]
+            [30, 15, 15, 15, 5, 5]
         );
     }
 
@@ -113,10 +113,10 @@ mod tests {
         assert_eq!(base_interval(State::Alert, 4, 5, false, &p).as_secs(), 60);
         assert_eq!(base_interval(State::Sos, 4, 5, false, &p).as_secs(), 10);
         // 5% is not below 5%; unknown battery never stretches.
-        assert_eq!(base_interval(State::Riding, 5, 5, false, &p).as_secs(), 10);
+        assert_eq!(base_interval(State::Riding, 5, 5, false, &p).as_secs(), 15);
         assert_eq!(
             base_interval(State::Riding, 255, 5, false, &p).as_secs(),
-            10
+            15
         );
     }
 

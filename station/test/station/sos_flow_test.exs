@@ -70,6 +70,9 @@ defmodule Station.SosFlowTest do
       assert tag.frame.flags.responder_coming
       assert tag.seen_sent.level == 2
 
+      # Level 2 is acknowledged, so that frame is not answered (ADR 0009).
+      assert length(seen_txs(fake)) == 2
+
       # Resolved closes the alert and answers the next frame with level 3.
       {:ok, resolved} = Alerts.resolve(alert.id, "anna", "picked up by RIB")
       assert resolved.resolved_at
@@ -83,7 +86,7 @@ defmodule Station.SosFlowTest do
 
       # Tag leaves SOS: no more SEEN, no new alert.
       receive_frame(fake, position_frame(@tag_id, 104, state: :stopped), 30_000_000)
-      assert length(seen_txs(fake)) == 4
+      assert length(seen_txs(fake)) == 3
       assert Alerts.list_open() == []
 
       kinds = Station.Events.recent(50) |> Enum.map(& &1.kind)
@@ -101,6 +104,26 @@ defmodule Station.SosFlowTest do
     receive_frame(fake, position_frame(0x42, 2, state: :alert), 2_000_000)
     assert [%{seen: %{level: 1, target_seq: 2}}] = seen_txs(fake)
     assert [%{rule: "tag_alert", level: "alert"}] = Alerts.list_open()
+  end
+
+  test "automatic level 1 stops once the tag reports seen_received (ADR 0009)", %{fake: fake} do
+    receive_frame(fake, position_frame(0x44, 1, state: :sos), 1_000_000)
+    assert [%{seen: %{level: 1, target_seq: 1}}] = seen_txs(fake)
+
+    # A lost SEEN: the next frame is still unacknowledged, so it is answered again.
+    receive_frame(fake, position_frame(0x44, 2, state: :sos), 6_000_000)
+    assert length(seen_txs(fake)) == 2
+
+    # Acknowledged: no more automatic SEENs for this emergency.
+    for seq <- 3..6 do
+      receive_frame(
+        fake,
+        position_frame(0x44, seq, state: :sos, flags: [fix_valid: true, seen_received: true]),
+        seq * 5_000_000
+      )
+    end
+
+    assert length(seen_txs(fake)) == 2
   end
 
   test "duplicates and replays are dropped and never answered", %{fake: fake} do

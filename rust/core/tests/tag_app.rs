@@ -354,6 +354,37 @@ fn full_escalation_from_riding_to_alert() {
 }
 
 #[test]
+fn submerging_crash_alarms_within_a_minute() {
+    // ADR 0008: impact, then the tag goes under and loses its fix.
+    let mut r = Rig::new();
+    r.run(20, Some(8000));
+    assert_eq!(r.app.state(), State::Riding);
+    let t0 = r.now;
+    r.handle(Event::Impact { g: 9 }).unwrap();
+    r.run(5, None);
+    assert_eq!(
+        r.app.state(),
+        State::PreAlert,
+        "pre-alert a few seconds after the impact"
+    );
+    r.run(31, None);
+    assert_eq!(r.app.state(), State::Alert);
+    let alert_at = r
+        .actions
+        .iter()
+        .find_map(|(t, a)| match a {
+            Action::StateChanged {
+                to: State::Alert, ..
+            } => Some(*t),
+            _ => None,
+        })
+        .unwrap();
+    assert!((alert_at - t0).as_secs() <= 40, "{:?}", alert_at - t0);
+    let p = r.last_tx().1.position_body().copied().unwrap();
+    assert!(p.flags.impact_detected() && !p.flags.fix_valid());
+}
+
+#[test]
 fn lost_fix_while_riding_counts_as_stopped() {
     let mut r = Rig::new();
     r.run(20, Some(8000));

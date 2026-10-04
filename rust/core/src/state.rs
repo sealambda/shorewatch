@@ -110,7 +110,7 @@ pub enum Cause {
     RiderCancel,
     /// PRE_ALERT → ALERT: time in state ≥ T_cancel (or T_cancel_impact).
     CancelTimeout,
-    /// RIDING, STOPPED → PRE_ALERT: impact then stillness.
+    /// RIDING, STOPPED → PRE_ALERT: impact then stillness (or loss of fix, ADR 0008).
     ImpactStillness,
     /// ALERT → STOPPED: short press, rider reports OK.
     RiderOk,
@@ -144,6 +144,10 @@ pub struct Inputs {
     /// Filtered ground speed; 0 when there has been no usable fix for
     /// longer than `fix_timeout` (7.4).
     pub speed_mmps: u32,
+    /// Time since the last usable speed sample (zero = fresh). Older than
+    /// `speed_stale_after`, the speed never confirms riding, and inside the
+    /// impact window it counts as stillness (ADR 0008).
+    pub no_speed_for: Duration,
     /// Last fresh position lies inside a launch zone.
     pub in_launch_zone: bool,
     pub press: Option<Press>,
@@ -272,9 +276,11 @@ impl Machine {
         let now = inp.now;
         let speed = inp.speed_mmps;
         let stopped = speed < p.v_stop_mmps;
+        let speed_stale = inp.no_speed_for > p.speed_stale_after;
 
         // Speed runs (7.4): when did the current above/below streak start?
-        if speed >= p.v_ride_mmps {
+        // A stale speed (fix lost) is no evidence of riding (ADR 0008).
+        if speed >= p.v_ride_mmps && !speed_stale {
             self.above_ride_since.get_or_insert(now);
         } else {
             self.above_ride_since = None;
@@ -375,7 +381,8 @@ impl Machine {
     fn automatic(&mut self, inp: &Inputs, stopped: bool, p: &Params, fx: &mut Effects) {
         let now = inp.now;
         let ride_confirmed = Self::held_for(self.above_ride_since, now, p.t_ride_confirm);
-        let impact_still = stopped && self.impact_armed_until.is_some();
+        let speed_stale = inp.no_speed_for > p.speed_stale_after;
+        let impact_still = (stopped || speed_stale) && self.impact_armed_until.is_some();
         match self.state {
             State::Idle => {
                 if ride_confirmed {

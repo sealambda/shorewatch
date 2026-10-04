@@ -1,5 +1,5 @@
 # Rust
-/rust/target/
+/rust/target*/
 /rust/fw-*/target/
 # Elixir
 /station/_build/

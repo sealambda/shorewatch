@@ -7,13 +7,13 @@ The tag escalates from riding to stopped to a local pre-alert the rider can canc
 | Value | State | Meaning | Beacon interval |
 | --- | --- | --- | --- |
 | 0 | IDLE | Powered, not yet riding, or inside a launch zone | 30 s |
-| 1 | RIDING | Speed ≥ v\_ride sustained | 10 s |
-| 2 | STOPPED | Speed < v\_stop sustained, outside launch zones | 10 s |
-| 3 | PRE\_ALERT | Stopped too long; buzzer warns the rider, who can cancel | 10 s |
+| 1 | RIDING | Speed ≥ v\_ride sustained | 15 s |
+| 2 | STOPPED | Speed < v\_stop sustained, outside launch zones | 15 s |
+| 3 | PRE\_ALERT | Stopped too long; buzzer warns the rider, who can cancel | 15 s |
 | 4 | ALERT | Pre-alert not cancelled, or impact followed by stillness | 5 s |
 | 5 | SOS | Manual SOS | 5 s |
 
-Low battery is a flag, not a state. Below 5% battery every interval becomes at least 60 s, except SOS, which drops only to 10 s.
+RIDING, STOPPED and PRE\_ALERT were 10 s in the first draft; the M2 capacity sweep moved them to 15 s (ADR 0010). Low battery is a flag, not a state. Below 5% battery every interval becomes at least 60 s, except SOS, which drops only to 10 s.
 
 ### 7.2 Transitions
 
@@ -74,7 +74,7 @@ IDLE never escalates on its own. Hard landings at speed do not trigger: speed st
 - The scheduler enforces the duty-cycle ledger (360 s of airtime per rolling hour). In normal operation tags stay below 1.5%.
 - **RX window:** after every transmission in ALERT or SOS, the tag listens from TX end + 200 ms to TX end + 1500 ms.
 - **Responder slots:** the shore station transmits SEEN at its RX timestamp + 400 ms, mobile responders at + 900 ms, each with ±50 ms jitter, so both fit in one window without colliding.
-- On receiving SEEN, the tag sets `seen_received` (level ≥ 1) or `responder_coming` (level 2) in its following frames, which tells the station the loop is closed. It keeps transmitting at the SOS or ALERT rate so rescuers keep getting positions.
+- On receiving SEEN, the tag sets `seen_received` (level ≥ 1) or `responder_coming` (level 2) in its following frames, which tells the station the loop is closed: responders stop repeating a level once the tag's frames acknowledge it (14.3, ADR 0009). It keeps transmitting at the SOS or ALERT rate so rescuers keep getting positions.
 - GNSS runs continuously at 1 Hz during a session; power-save modes come after M6 measurements.
 
 ### 7.8 Clarifications (v0 decisions, ADR 0003)
@@ -85,10 +85,11 @@ The 7.2 table leaves some behaviour open. These rules are normative for v0 and a
 - **SOS cancel hold.** The button task emits `Hold3s` after 3 s and `Hold10s` after 10 s of one continuous hold. `Hold10s` cancels SOS only if SOS was entered at least 10 s before it, i.e. the hold began while already in SOS. One long press therefore cannot raise and immediately cancel SOS. `Hold3s` while in SOS does nothing.
 - **Short press** acts only in PRE\_ALERT (cancel) and ALERT (rider OK). Elsewhere it is ignored.
 - **SEEN handling.** The tag accepts a SEEN only if it decodes under the community key, is addressed to the tag's own ID, comes from a shore-station or mobile-responder ID, acknowledges one of the tag's last 64 transmitted seqs, and passes a per-sender replay window. Levels 1 and 2 count only in SOS or ALERT; level 3 resolves only SOS or ALERT. SEEN in other states is ignored.
-- **SEEN buzz.** The level-1 or level-2 buzz plays only when the acknowledged level rises within the current emergency. The station answers every SOS or ALERT frame with level 1 (14.3), so repeating the buzz each time would be noise.
+- **SEEN buzz.** The level-1 or level-2 buzz plays only when the acknowledged level rises within the current emergency. Responders repeat a level until the tag's frames acknowledge it (14.3), so repeating the buzz each time would be noise.
 - **`seen_received` / `responder_coming` lifetime.** Set on SEEN level ≥ 1 / level 2 while in SOS or ALERT. They survive ALERT → SOS, and are cleared on entering IDLE, RIDING or STOPPED. Level 2 implies `seen_received`.
 - **Resolved** (SEEN level 3) plays the chirp but does not force an immediate transmission; the next scheduled beacon reports the new state.
-- **Impact.** An `Impact` with g ≥ G\_impact arms a t\_impact\_window window only in RIDING or STOPPED. If the filtered speed is < v\_stop at any step inside the window, the tag enters PRE\_ALERT with T\_cancel\_impact and sets `impact_detected` until it next enters RIDING. A tag already STOPPED therefore goes to PRE\_ALERT at once.
+- **Impact.** An `Impact` with g ≥ G\_impact arms a t\_impact\_window window only in RIDING or STOPPED. If, at any step inside the window, the filtered speed is < v\_stop **or no usable speed sample has arrived for more than `speed_stale_after` (3 s, initial guess)**, the tag enters PRE\_ALERT with T\_cancel\_impact and sets `impact_detected` until it next enters RIDING. A tag already STOPPED therefore goes to PRE\_ALERT at once. Losing the fix right after an impact usually means the rider went under, so it counts as stillness (ADR 0008): without this, a submerged crash only alarmed through the stop timer after about 6 minutes.
+- **Stale speed never confirms riding.** The median filter keeps reporting the last speed for up to 30 s without a fix (7.4). A speed sample older than `speed_stale_after` (3 s) does not count towards "speed ≥ v\_ride for t\_ride\_confirm" (or the 60 s ALERT auto-clear), so a submerged rider cannot be confirmed as riding by their last known speed (ADR 0008).
 - **Launch zones** use the last fix only while it is fresher than the 30 s fix timeout. Without a fresh fix the zone rule does not apply. In STOPPED and PRE\_ALERT the zone rule takes precedence over the stop timer and impact rules.
 - **`low_battery` flag** is set at or below 15% (`low_battery_pct`, initial guess), separate from the 5% interval-stretch rule (`critical_battery_pct`). The low-battery beep plays every 60 s while the flag is set. Battery 255 (unknown) never sets the flag or stretches intervals.
 - **Test mode** overrides the interval to 2 s in every state; the critical-battery floor still applies.

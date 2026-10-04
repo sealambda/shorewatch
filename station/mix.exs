@@ -91,10 +91,16 @@ defmodule Station.MixProject do
         "esbuild.install --if-missing",
         "cmd --cd assets npm ci --no-audit --no-fund"
       ],
-      "assets.build": ["compile", "tailwind station", "esbuild station"],
+      "assets.build": [
+        "compile",
+        "tailwind station",
+        "esbuild station",
+        "esbuild maplibre_worker"
+      ],
       "assets.deploy": [
         "tailwind station --minify",
         "esbuild station --minify",
+        "esbuild maplibre_worker --minify",
         "phx.digest"
       ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
