@@ -89,10 +89,14 @@ defmodule Station.Store do
           )
         end
       end)
-    rescue
-      e -> Logger.error("store flush failed: #{Exception.message(e)}")
-    end
 
-    %{s | frames: [], positions: [], windows: %{}}
+      %{s | frames: [], positions: [], windows: %{}}
+    rescue
+      e ->
+        # Keep the replay windows for the next flush (latest value wins, so the
+        # map stays small); drop the bulk rows so memory stays bounded.
+        Logger.error("store flush failed: #{Exception.message(e)}")
+        %{s | frames: [], positions: []}
+    end
   end
 end

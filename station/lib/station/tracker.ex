@@ -9,6 +9,7 @@ defmodule Station.Tracker do
   """
   use GenServer
   import Ecto.Query
+  require Logger
 
   alias Station.{Clock, Frame, ReplayWindow, Store}
 
@@ -30,14 +31,24 @@ defmodule Station.Tracker do
               duplicates: 0,
               gaps: 0,
               seen_by: %{},
-              seen_sent: nil
+              seen_sent: nil,
+              replay_rejected: 0
 
     def delivery_ratio(%__MODULE__{window: w, first_seq: f}),
       do: Station.ReplayWindow.recent_delivery(w, f)
 
-    def position(%__MODULE__{frame: %{lat: lat, lon: lon}}), do: {lat, lon}
-    def position(%__MODULE__{track: [%{lat: lat, lon: lon} | _]}), do: {lat, lon}
-    def position(_), do: nil
+    @doc """
+    Best known position: the last frame's, or for a frame without a position
+    (no fix since boot, spec 6.2) the newest track point; nil if none.
+    """
+    def position(%__MODULE__{frame: %Station.Frame{lat: lat, lon: lon} = f} = tag) do
+      if Station.Frame.position?(f), do: {lat, lon}, else: track_position(tag)
+    end
+
+    def position(tag), do: track_position(tag)
+
+    defp track_position(%__MODULE__{track: [%{lat: lat, lon: lon} | _]}), do: {lat, lon}
+    defp track_position(_), do: nil
   end
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -54,6 +65,23 @@ defmodule Station.Tracker do
 
   @doc "Notes that this station sent SEEN `level` to `id`."
   def note_seen_sent(id, level), do: GenServer.cast(__MODULE__, {:seen_sent, id, level})
+
+  @doc """
+  Deaf time (ADR 0025): the station could not hear from `since_ms` for
+  `deaf_ms` of rule time. Every tag last heard at or before `since_ms` has its
+  silence clock moved forward by `deaf_ms`, so the outage does not count
+  towards lost contact.
+  """
+  def discount_deaf(since_ms, deaf_ms) when deaf_ms > 0,
+    do: GenServer.call(__MODULE__, {:discount_deaf, since_ms, deaf_ms})
+
+  def discount_deaf(_since_ms, _deaf_ms), do: :ok
+
+  @doc """
+  Forgets a device's replay window (spec 6.5), in memory and in `devices`:
+  the recovery path after a tag is re-keyed or its sequence rewinds (ADR 0033).
+  """
+  def reset_window(id), do: GenServer.call(__MODULE__, {:reset_window, id})
 
   def get(id) do
     case :ets.lookup(@table, id) do
@@ -77,7 +105,109 @@ defmodule Station.Tracker do
   def init(_opts) do
     :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
     load_windows()
+    restore_frames()
     {:ok, %{}}
+  end
+
+  # Restart recovery (ADR 0024): rebuild the last frame and track of every tag
+  # heard within the track window before the station went deaf. Stored
+  # wall-clock times map onto the rule clock as if the station had never been
+  # down: only listening time counts as silence. Older tags stay without a
+  # frame, so they keep any open alert but raise nothing new.
+  defp restore_frames do
+    window_s = Application.get_env(:station, __MODULE__, [])[:track_window_s] || 1800
+
+    if deaf_since = deaf_since() do
+      cutoff = DateTime.add(deaf_since, -window_s, :second)
+      now_ms = Clock.now_ms()
+      scale = Clock.time_scale()
+
+      to_rule_ms = fn ts ->
+        now_ms - round(DateTime.diff(deaf_since, ts, :millisecond) * scale)
+      end
+
+      Station.Repo.all(
+        from f in Station.Schema.FrameRow,
+          where: f.type in ["beacon", "sos"] and f.received_at >= ^cutoff,
+          order_by: [asc: f.received_at, asc: f.id]
+      )
+      |> Enum.group_by(& &1.device_id)
+      |> Enum.each(fn {id, rows} -> restore_tag(id, rows, to_rule_ms) end)
+    end
+
+    :ok
+  rescue
+    e -> Logger.error("tracker restore failed: #{Exception.message(e)}")
+  catch
+    :exit, reason -> Logger.error("tracker restore failed: #{inspect(reason)}")
+  end
+
+  defp restore_tag(id, rows, to_rule_ms) do
+    frames =
+      for row <- rows, frame = row_to_frame(row), frame != nil do
+        {frame, row, to_rule_ms.(row.received_at)}
+      end
+
+    case List.last(frames) do
+      nil ->
+        :ok
+
+      {frame, row, t_ms} ->
+        tag = get(id) || %Tag{id: id, kind: Station.Roster.kind_for_id(id)}
+
+        track =
+          for {f, _row, t} <- Enum.reverse(frames), Frame.position?(f), do: track_point(f, t)
+
+        :ets.insert(
+          @table,
+          {id,
+           %{
+             tag
+             | frame: frame,
+               last_seen_ms: t_ms,
+               last_seen_at: row.received_at,
+               rssi: row.rssi,
+               snr: row.snr,
+               track: track
+           }}
+        )
+    end
+  end
+
+  # `decoded.raw` holds the wire fields (spec 6.2) as stored by `persist/3`.
+  defp row_to_frame(%{decoded: %{"raw" => raw}, type: type, device_id: id, seq: seq})
+       when is_map(raw) do
+    fields = Map.new(raw, fn {k, v} -> {String.to_existing_atom(k), v} end)
+    Frame.new(String.to_existing_atom(type), id, seq, fields)
+  rescue
+    _ -> nil
+  end
+
+  defp row_to_frame(_), do: nil
+
+  # The last moment the station is known to have been listening: the newest
+  # frame or listening heartbeat (`Station.Rules`), whichever is later.
+  defp deaf_since do
+    if Process.whereis(Store), do: Store.flush()
+
+    last_frame =
+      Station.Repo.one(from f in Station.Schema.FrameRow, select: max(f.received_at))
+
+    heartbeat =
+      case Station.Config.get("listening_at") do
+        ts when is_binary(ts) ->
+          case DateTime.from_iso8601(ts) do
+            {:ok, dt, _} -> dt
+            _ -> nil
+          end
+
+        _ ->
+          nil
+      end
+
+    [last_frame, heartbeat]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(DateTime, fn -> nil end)
   end
 
   defp load_windows do
@@ -117,8 +247,37 @@ defmodule Station.Tracker do
         {:reply, {:duplicate, tag}, state}
 
       {reason, _} ->
+        # Authentic but outside the replay window: count it per device so
+        # Setup can show it and offer a reset (spec 14.7).
+        :ets.insert(@table, {id, %{tag | replay_rejected: tag.replay_rejected + 1}})
+        Phoenix.PubSub.broadcast(Station.PubSub, "tags", {:tag, get(id)})
         {:reply, {:rejected, reason}, state}
     end
+  end
+
+  def handle_call({:discount_deaf, since_ms, deaf_ms}, _from, state) do
+    for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table), t != nil, t <= since_ms do
+      :ets.insert(@table, {id, %{tag | last_seen_ms: t + deaf_ms}})
+    end
+
+    {:reply, :ok, state}
+  end
+
+  def handle_call({:reset_window, id}, _from, state) do
+    if tag = get(id) do
+      :ets.insert(
+        @table,
+        {id, %{tag | window: %ReplayWindow{}, first_seq: nil, replay_rejected: 0}}
+      )
+    end
+
+    Station.Repo.update_all(
+      from(d in Station.Schema.Device, where: d.id == ^id),
+      set: [last_seq: nil, seq_bitmap: nil]
+    )
+
+    Station.Events.log(:replay_window_reset, %{device_id: id})
+    {:reply, :ok, state}
   end
 
   def handle_call({:seen, frame, meta}, _from, state) do
@@ -171,23 +330,15 @@ defmodule Station.Tracker do
   defp accept(tag, frame, meta, window, gap, now_ms) do
     window_ms = Application.get_env(:station, __MODULE__, [])[:track_window_s] * 1000
 
-    point = %{
-      t_ms: now_ms,
-      lat: frame.lat,
-      lon: frame.lon,
-      speed_mps: frame.speed_mps,
-      course_deg: frame.course_deg,
-      state: frame.state,
-      fix_valid: frame.flags.fix_valid
-    }
-
-    track = [point | Enum.take_while(tag.track, &(now_ms - &1.t_ms <= window_ms))]
+    recent = Enum.take_while(tag.track, &(now_ms - &1.t_ms <= window_ms))
+    # A frame without a position (spec 6.2) adds no track point.
+    track = if Frame.position?(frame), do: [track_point(frame, now_ms) | recent], else: recent
 
     %{
       tag
       | frame: frame,
         last_seen_ms: now_ms,
-        last_seen_at: meta[:received_at] || DateTime.utc_now(),
+        last_seen_at: meta[:received_at] || Clock.utc_now(),
         rssi: meta[:rssi],
         snr: meta[:snr],
         track: track,
@@ -200,8 +351,20 @@ defmodule Station.Tracker do
     }
   end
 
+  defp track_point(frame, t_ms) do
+    %{
+      t_ms: t_ms,
+      lat: frame.lat,
+      lon: frame.lon,
+      speed_mps: frame.speed_mps,
+      course_deg: frame.course_deg,
+      state: frame.state,
+      fix_valid: frame.flags.fix_valid
+    }
+  end
+
   defp persist(tag, frame, meta) do
-    ts = meta[:received_at] || DateTime.utc_now()
+    ts = meta[:received_at] || Clock.utc_now()
 
     Store.frame(%{
       device_id: frame.src_id,
@@ -214,15 +377,17 @@ defmodule Station.Tracker do
       receiver_id: meta[:receiver_id]
     })
 
-    Store.position(%{
-      device_id: frame.src_id,
-      ts: ts,
-      lat: frame.lat,
-      lon: frame.lon,
-      speed: frame.speed_mps,
-      course: frame.course_deg,
-      state: Atom.to_string(frame.state)
-    })
+    if Frame.position?(frame) do
+      Store.position(%{
+        device_id: frame.src_id,
+        ts: ts,
+        lat: frame.lat,
+        lon: frame.lon,
+        speed: frame.speed_mps,
+        course: frame.course_deg,
+        state: Atom.to_string(frame.state)
+      })
+    end
 
     Store.window(tag.id, tag.kind, tag.window.highest, tag.window.bitmap)
   end

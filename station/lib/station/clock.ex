@@ -44,6 +44,25 @@ defmodule Station.Clock do
   @doc "Wall-clock milliseconds that correspond to `ms` of rule time."
   def wall_ms(ms), do: max(1, round(ms / time_scale()))
 
+  @doc """
+  UTC timestamp for the database. In manual mode it follows the rule clock
+  from a fixed epoch, so persisted times and rule time agree in tests (restart
+  recovery maps one onto the other, ADR 0024).
+  """
+  def utc_now do
+    case :persistent_term.get(@key, nil) do
+      {:manual, _base, scale, ref} ->
+        DateTime.add(
+          ~U[2026-01-01 00:00:00.000000Z],
+          round(:atomics.get(ref, 1) / scale),
+          :millisecond
+        )
+
+      _ ->
+        DateTime.utc_now()
+    end
+  end
+
   def manual?, do: match?({:manual, _, _, _}, :persistent_term.get(@key, nil))
 
   @doc "Manual mode only: set the time."

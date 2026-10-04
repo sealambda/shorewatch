@@ -176,7 +176,11 @@ defmodule StationWeb.MapLive do
                 {Present.fmt_distance(@sel.distance_m)} · {Present.fmt_bearing(@sel.bearing_deg)}
               </dd>
               <dt>Fix</dt><dd>
-                {if @sel.fix_valid, do: "valid", else: "last known (#{@sel.fix_age_s} s)"}
+                {cond do
+                  @sel.fix_valid -> "valid"
+                  not @sel.has_position -> "no fix since boot"
+                  true -> "last known (#{@sel.fix_age_s} s)"
+                end}
               </dd>
               <dt>Delivery</dt><dd>{Present.fmt_pct(@sel.delivery)}</dd>
             </dl>

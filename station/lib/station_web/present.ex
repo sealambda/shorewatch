@@ -59,6 +59,8 @@ defmodule StationWeb.Present do
       battery: f && f.battery,
       low_battery: f && f.flags.low_battery,
       fix_valid: f && f.flags.fix_valid,
+      has_position: f != nil and Station.Frame.position?(f),
+      replay_rejected: tag.replay_rejected,
       fix_age_s: f && f.fix_age_s,
       speed_mps: f && f.speed_mps,
       seen_received: f && f.flags.seen_received,
@@ -123,7 +125,8 @@ defmodule StationWeb.Present do
     "drifting" => "Drifting",
     "outside_boundary" => "Outside boundary",
     "low_battery" => "Low battery",
-    "ashore" => "Ashore"
+    "ashore" => "Ashore",
+    "radio_down" => "Radio down: the station cannot hear"
   }
 
   def rule_name(rule), do: Map.get(@rule_names, rule, rule)

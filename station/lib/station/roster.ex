@@ -69,7 +69,11 @@ defmodule Station.Roster do
 
   @doc "Display name for a device: rider name if checked in, else label, else hex ID."
   def display_name(id) do
-    Map.get(names(), id) || format_id(id)
+    Map.get(names(), id) || default_name(id)
+  end
+
+  defp default_name(id) do
+    if id == Station.Config.station_id(), do: "Station " <> format_id(id), else: format_id(id)
   end
 
   def rider_name(id), do: Map.get(names(), id)

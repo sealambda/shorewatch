@@ -20,6 +20,9 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
 | [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |
 | [0023](0023-station-clock-and-persistence.md) | Station clock scaling and write batching | Accepted |
+| [0024](0024-station-restart-recovery.md) | Station restart recovery and listening-time lost contact | Accepted |
+| [0025](0025-radio-down-alert.md) | Radio-down alert and deaf time | Accepted |
+| [0026](0026-frames-without-position.md) | Frames without a position (no fix since boot) | Accepted |
 | [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
 | [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |

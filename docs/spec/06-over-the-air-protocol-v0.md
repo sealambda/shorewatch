@@ -37,6 +37,8 @@ Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-
 
 Without a current fix, the tag still transmits its last known position with `fix_valid` = 0 and a growing `fix_age`. A submerged rider must keep sending whatever gets through.
 
+**No fix since boot.** A tag that has never had a fix sends `lat` = `lon` = 0 with `fix_valid` = 0, `fix_age` = 255 and `h_acc` = 255. Receivers treat a position body with `fix_valid` = 0 and `lat` = `lon` = 0 as carrying **no position**: they keep the sender's last known position, if any, and never plot, range or steer to 0°N 0°E. The state, flags and battery fields stay valid. This is a reading rule, not a format change (ADR 0026).
+
 ### 6.3 SEEN body (8 bytes)
 
 | Offset | Size | Field | Encoding |

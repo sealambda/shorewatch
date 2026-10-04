@@ -86,6 +86,17 @@ defmodule Station.Frame do
     Enum.reduce(@flag_bits, 0, fn {k, bit}, acc -> if flags[k], do: bor(acc, bit), else: acc end)
   end
 
+  @doc """
+  False for a position frame from a tag with no fix since boot (spec 6.2,
+  ADR 0026): `fix_valid` = 0 with lat = lon = 0 carries no position.
+  """
+  def position?(%__MODULE__{type: t, fields: %{lat: 0, lon: 0}, flags: %{fix_valid: false}})
+      when t in [:beacon, :sos],
+      do: false
+
+  def position?(%__MODULE__{type: t}) when t in [:beacon, :sos], do: true
+  def position?(_), do: false
+
   @doc "True for SOS frames and position frames in ALERT or SOS state."
   def emergency?(%__MODULE__{type: :sos}), do: true
   def emergency?(%__MODULE__{type: :beacon, state: s}), do: s in [:alert, :sos]

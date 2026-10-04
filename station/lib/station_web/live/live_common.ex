@@ -89,7 +89,7 @@ defmodule StationWeb.LiveCommon do
           Seen
         </button>
         <button
-          :if={is_nil(@alert.responding_at)}
+          :if={is_nil(@alert.responding_at) and @alert.rule != "radio_down"}
           phx-click="responding"
           phx-value-id={@alert.id}
           disabled={not @can_act}

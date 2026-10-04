@@ -34,6 +34,16 @@ defmodule Station.Radio do
 
   def status, do: GenServer.call(__MODULE__, :status)
 
+  @doc """
+  Link health for the radio-down rule (spec 14.2, ADR 0025):
+
+  * `configured`: a modem device is set or has been connected in this run;
+  * `link_up`: the serial link is open;
+  * `link_down_since_ms`: rule-clock time the link closed (nil while up);
+  * `pong_age_ms`: wall-clock ms since the last PONG (nil before the first).
+  """
+  def health(timeout \\ 1_000), do: GenServer.call(__MODULE__, :health, timeout)
+
   @doc "Estimated current modem clock in µs, or nil before the first PONG."
   def modem_now_us, do: GenServer.call(__MODULE__, :modem_now_us)
 
@@ -64,7 +74,11 @@ defmodule Station.Radio do
       tx_count: 0,
       rejected: 0,
       last_error: nil,
-      next_token: 1
+      next_token: 1,
+      ever_connected: false,
+      link_down_since_ms: Clock.now_ms(),
+      last_pong_mono: nil,
+      ping_timer: nil
     }
 
     case Keyword.get(opts, :device, Application.get_env(:station, :modem_device)) do
@@ -103,6 +117,19 @@ defmodule Station.Radio do
 
   def handle_call(:modem_now_us, _from, s), do: {:reply, estimate_modem_now(s), s}
 
+  def handle_call(:health, _from, s) do
+    pong_age =
+      s.last_pong_mono && System.monotonic_time(:millisecond) - s.last_pong_mono
+
+    {:reply,
+     %{
+       configured: s.ever_connected or s.device != nil,
+       link_up: s.status == :connected,
+       link_down_since_ms: if(s.status == :connected, do: nil, else: s.link_down_since_ms),
+       pong_age_ms: pong_age
+     }, s}
+  end
+
   @impl true
   def handle_cast({:tx, frame, tx_at_us, info, owner}, s) do
     case send_msg(s, {:tx, tx_at_us, frame}) do
@@ -122,10 +149,11 @@ defmodule Station.Radio do
   end
 
   @impl true
-  def handle_info(:ping, s) do
-    Process.send_after(self(), :ping, ping_interval())
-    {:noreply, ping(s)}
+  def handle_info(:ping, %{status: :connected} = s) do
+    {:noreply, s |> schedule_ping() |> ping()}
   end
+
+  def handle_info(:ping, s), do: {:noreply, %{s | ping_timer: nil}}
 
   def handle_info({:reconnect, device}, %{status: :disconnected, device: device} = s)
       when device != nil,
@@ -177,15 +205,19 @@ defmodule Station.Radio do
             device: device,
             status: :connected,
             buf: "",
-            last_error: nil
+            last_error: nil,
+            ever_connected: true,
+            link_down_since_ms: nil,
+            # The PONG clock starts at connect: a modem that never answers
+            # its first PING still counts as unresponsive (ADR 0025).
+            last_pong_mono: System.monotonic_time(:millisecond)
         }
 
         # The modem may have said HELLO before we opened the port: configure now.
         send_msg(s, {:config, Config.radio()})
         s = ping(s)
         send_msg(s, :get_status)
-        Process.send_after(self(), :ping, ping_interval())
-        s
+        schedule_ping(s)
 
       {:error, reason} ->
         Logger.warning("cannot open modem #{format_device(device)}: #{inspect(reason)}")
@@ -201,7 +233,28 @@ defmodule Station.Radio do
 
   defp close(s) do
     s.transport.close(s.handle)
-    %{s | transport: nil, handle: nil, status: :disconnected, buf: ""}
+    s = fail_pending(s, :not_connected)
+
+    %{
+      s
+      | transport: nil,
+        handle: nil,
+        status: :disconnected,
+        buf: "",
+        link_down_since_ms: Clock.now_ms()
+    }
+  end
+
+  # One PING timer per link: reconnects must not multiply it.
+  defp schedule_ping(s) do
+    if s.ping_timer, do: Process.cancel_timer(s.ping_timer)
+    %{s | ping_timer: Process.send_after(self(), :ping, ping_interval())}
+  end
+
+  # TX requests the modem can no longer answer (link closed, modem rebooted).
+  defp fail_pending(s, reason) do
+    for p <- s.pending, do: send(p.owner, {:radio_tx, {:rejected, reason}, p.info})
+    %{s | pending: []}
   end
 
   defp format_device({:fake, pid}), do: "fake:#{inspect(pid)}"
@@ -253,7 +306,7 @@ defmodule Station.Radio do
       rx_done_us: rx_done_us,
       rssi: rssi_x10 / 10,
       snr: snr_x10 / 10,
-      received_at: DateTime.utc_now(),
+      received_at: Clock.utc_now(),
       host_ms: Clock.now_ms(),
       receiver_id: Config.station_id()
     }
@@ -265,7 +318,10 @@ defmodule Station.Radio do
   defp handle_modem({:hello, pv, fw, chip}, s) do
     Logger.info("modem HELLO protocol=#{pv} fw=#{fw} chip=#{chip}")
     Events.log(:modem_hello, %{protocol_version: pv, fw_version: fw, radio_chip: chip})
+    # A HELLO means the modem rebooted: its TX queue is gone (spec 8, 14.7).
+    s = fail_pending(s, :modem_rebooted)
     send_msg(s, {:config, Config.radio()})
+    send_msg(s, :get_status)
     s = ping(s)
     %{s | hello: %{protocol_version: pv, fw_version: fw, radio_chip: chip}}
   end
@@ -283,7 +339,8 @@ defmodule Station.Radio do
         %{
           s
           | pings: pings,
-            sync: %{host_us: mid, modem_us: modem_now, rtt_us: now - sent, rate: rate}
+            sync: %{host_us: mid, modem_us: modem_now, rtt_us: now - sent, rate: rate},
+            last_pong_mono: System.monotonic_time(:millisecond)
         }
     end
   end

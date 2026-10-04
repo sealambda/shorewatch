@@ -36,6 +36,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Outside boundary | Outside the boundary polygon for 60 s | WATCH |
 | Low battery | `low_battery` flag while on the water | INFO |
 | Ashore | Inside a launch zone, speed < 1 m/s for 2 min | INFO; suppresses the rules above |
+| Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025) |
 
 Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser.
 
@@ -103,3 +104,14 @@ Without operator action, the station automatically answers SOS and ALERT frames 
 - **Operator identity.** Each browser session records an operator name, logged as the alert `actor`. With a PIN configured, actions need a session unlocked with the current PIN, and changing the PIN locks every session.
 - **Persistence batching.** `frames`, `positions` and device replay windows are written in 0.5 s batches. After a crash, at most the last half-second of replay-window updates is lost.
 - **Appliance boot.** The station creates and migrates its SQLite database at startup.
+- **Restart recovery.** After a reboot or a crash of any pipeline process, the station resumes where it was (ADR 0024):
+  - the tracker restores each tag's last frame and 30-minute track from `frames`;
+  - open alerts stay open with their acknowledgement, the alarm re-sounds for unacknowledged ALERT and SOS alerts, and an operator's Responding (SEEN level 2) is re-applied;
+  - a tag with no restored frame never resolves or raises alerts until it is heard again.
+
+  The receive pipeline runs under its own supervisor, `rest_for_one` in start order, so a crashed process restarts everything that depends on it while the dashboard stays up.
+- **Deaf time.** Lost contact counts only time during which the station could hear. Time the station was down (restart) or deaf (radio down, 14.2) pauses every tag's silence clock, so an outage never turns into a burst of lost-contact alerts, and a tag that was already silent before the outage resumes from where it was (ADR 0024, 0025).
+- **Radio down** is one alert for the station's own ID, rule `radio_down`, level ALERT. It sounds the alarm and auto-resolves ("radio restored") when frames arrive again. While it is open, per-tag lost contact is held.
+- **Frames without a position** (6.2: `fix_valid` = 0, lat = lon = 0) update state, flags and link statistics but add no track point, and the tag keeps its last known position. Such a tag counts as outside launch zones (ADR 0026).
+- **Spot validation.** A spot GeoJSON with malformed geometry (water, boundary, launch zone or station) is rejected on upload. A stored spot is loaded leniently at boot: invalid features are logged and dropped, so a bad polygon cannot crash-loop the rules.
+- **Replay rejections** (6.5: too old, too far ahead) are counted per device and shown in Setup with a per-device "reset replay window" action, the recovery path after a tag is re-keyed or loses its sequence (ADR 0033).

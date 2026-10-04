@@ -26,7 +26,12 @@ defmodule Station.Alarm do
   defp impl, do: Application.get_env(:station, :alarm, Station.Alarm.Console)
 
   @impl true
-  def init(_opts), do: {:ok, %{level: nil}}
+  def init(_opts) do
+    # Start from a known output state: after a crash the relay may still be
+    # on, and `Station.Alerts` re-sounds whatever is open (ADR 0024).
+    impl().silence()
+    {:ok, %{level: nil}}
+  end
 
   @impl true
   def handle_cast({:refresh, alerts}, s) do

@@ -52,6 +52,10 @@ config :station, Station.Rules,
   outside_boundary_s: 60,
   ashore_max_mps: 1.0,
   ashore_s: 120,
+  # radio down (spec 14.2, ADR 0025; initial guesses)
+  radio_down_after_s: 30,
+  radio_silent_after_s: 60,
+  radio_silent_min_active: 3,
   tick_ms: 1000
 
 config :station, Station.Responder,

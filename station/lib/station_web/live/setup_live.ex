@@ -76,6 +76,18 @@ defmodule StationWeb.SetupLive do
     end)
   end
 
+  def handle_event("reset_window", %{"id" => id}, socket) do
+    OperatorAuth.guarded(socket, fn ->
+      id = String.to_integer(id)
+      :ok = Station.Tracker.reset_window(id)
+
+      {:noreply,
+       socket
+       |> put_flash(:info, "Replay window reset for #{Roster.format_id(id)}")
+       |> assign_all()}
+    end)
+  end
+
   def handle_event("validate_spot", _params, socket), do: {:noreply, socket}
 
   def handle_event("save_spot", params, socket) do
@@ -230,7 +242,7 @@ defmodule StationWeb.SetupLive do
         <table class="w-full text-left mb-2">
           <thead class="border-b-2 border-white">
             <tr>
-              <th>ID</th><th>Kind</th><th>Label</th><th>Profile</th><th></th>
+              <th>ID</th><th>Kind</th><th>Label</th><th>Profile</th><th>Replay rejected</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -239,6 +251,17 @@ defmodule StationWeb.SetupLive do
               <td>{d.kind}</td>
               <td>{d.label}</td>
               <td>{d.profile}</td>
+              <td class={replay_rejected(d.id) > 0 && "text-yellow-300 font-bold"}>
+                {replay_rejected(d.id)}
+                <button
+                  :if={d.last_seq != nil}
+                  phx-click="reset_window"
+                  phx-value-id={d.id}
+                  disabled={not @can_act}
+                  data-confirm="Forget this device's sequence window? Only after re-keying the tag or if its frames are being rejected."
+                  class="underline ml-1"
+                >reset</button>
+              </td>
               <td>
                 <button
                   phx-click="delete_device"
@@ -348,5 +371,12 @@ defmodule StationWeb.SetupLive do
       </section>
     </Layouts.app>
     """
+  end
+
+  defp replay_rejected(id) do
+    case Station.Tracker.get(id) do
+      %{replay_rejected: n} -> n
+      _ -> 0
+    end
   end
 end

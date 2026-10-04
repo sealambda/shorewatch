@@ -60,6 +60,13 @@ defmodule Station.Alerts do
 
     state = %{open: open, suppressed: %{}}
     Alarm.refresh(Map.values(open))
+
+    # Restart recovery (ADR 0024): an operator's Responding lives in the
+    # Responder's memory; re-apply it so level 2 still reaches the tag.
+    for a <- Map.values(open), emergency?(a), a.responding_at != nil do
+      Responder.set_level(a.device_id, 2)
+    end
+
     {:ok, state}
   end
 
@@ -81,7 +88,7 @@ defmodule Station.Alerts do
     s =
       Enum.reduce(cleared, s, fn {key, a}, s ->
         note = clear_note(a.rule, ctx)
-        a = update!(a, resolved_at: now(), actor: a.actor || "auto", notes: append(a.notes, note))
+        a = update!(a, resolved_at: now(), actor: "auto", notes: append(a.notes, note))
 
         Events.log(:alert_cleared, %{
           alert_id: a.id,
@@ -248,6 +255,7 @@ defmodule Station.Alerts do
   defp clear_note("tag_pre_alert", %{state: :stopped}), do: "rider cancelled pre-alert"
   defp clear_note("tag_pre_alert", %{state: :alert}), do: "escalated to tag ALERT"
   defp clear_note("lost_contact", _), do: "contact restored"
+  defp clear_note("radio_down", _), do: "radio restored"
   defp clear_note(_rule, %{state: s}) when not is_nil(s), do: "condition cleared (tag #{s})"
   defp clear_note(_rule, _), do: "condition cleared"
 

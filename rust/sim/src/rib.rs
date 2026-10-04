@@ -88,10 +88,12 @@ impl Responder {
             return None;
         }
         let prev = self.targets.get(&id).map(|t| t.pos);
-        let p = if pos.flags.fix_valid() || prev.is_none() {
-            pos.latlon()
-        } else {
-            prev.unwrap_or_default()
+        // Keep the last known position when the fix is stale or absent; a tag
+        // that has never had a fix gives nothing to steer to (ADR 0026).
+        let p = match prev {
+            Some(prev) if !pos.flags.fix_valid() || !pos.has_position() => prev,
+            None if !pos.has_position() => return None,
+            _ => pos.latlon(),
         };
         self.targets.insert(
             id,
@@ -148,5 +150,46 @@ impl Responder {
         self.targets
             .values()
             .min_by(|a, b| geo::distance_m(here, a.pos).total_cmp(&geo::distance_m(here, b.pos)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beacon_core::frame::{Flags, Position};
+
+    fn sos(seq: u32, lat: f64, lon: f64, fix_valid: bool) -> Vec<u8> {
+        let p = Position {
+            lat: geo::lat_to_i24(lat),
+            lon: geo::lon_to_i24(lon),
+            state: State::Sos as u8,
+            flags: Flags(if fix_valid { Flags::FIX_VALID } else { 0 }),
+            fix_age: if fix_valid { 0 } else { 255 },
+            ..Position::default()
+        };
+        frame::encode(&Keys::derive(&[7; 16]), &Frame::sos(0x07, seq, p))
+            .map(|f| f.as_slice().to_vec())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn never_fixed_sos_is_not_a_target_until_it_has_a_position() {
+        // ADR 0026: lat = lon = 0 without fix_valid is no position, not 0°N 0°E.
+        let mut r = Responder::new(0xF10001, Keys::derive(&[7; 16]), 0);
+        let mut rng = crate::rng::stream(1, 1);
+        assert!(
+            r.on_frame(1_000, &sos(1, 0.0, 0.0, false), &mut rng)
+                .is_none()
+        );
+        assert!(r.nearest(LatLon::new(46.15, 9.35)).is_none());
+
+        assert!(
+            r.on_frame(6_000, &sos(2, 46.16, 9.34, true), &mut rng)
+                .is_some()
+        );
+        // The fix is lost again: keep steering to the last known position.
+        r.on_frame(11_000, &sos(3, 0.0, 0.0, false), &mut rng);
+        let t = r.nearest(LatLon::new(46.15, 9.35)).map(|t| t.pos);
+        assert!(t.is_some_and(|p| (p.lat - 46.16).abs() < 1e-4), "{t:?}");
     }
 }

@@ -188,6 +188,12 @@ impl Position {
     pub fn latlon(&self) -> geo::LatLon {
         geo::LatLon::new(self.lat_deg(), self.lon_deg())
     }
+    /// False for a tag with no fix since boot (spec 6.2, ADR 0026):
+    /// `fix_valid` = 0 with lat = lon = 0 carries no position, and receivers
+    /// must not plot, range or steer to 0°N 0°E.
+    pub fn has_position(&self) -> bool {
+        self.flags.fix_valid() || self.lat != 0 || self.lon != 0
+    }
     pub fn speed_mps(&self) -> f64 {
         f64::from(self.speed) / 10.0
     }
@@ -679,6 +685,22 @@ mod tests {
         assert_eq!(IdKind::of(0xF00001), IdKind::Station);
         assert_eq!(IdKind::of(0xF10001), IdKind::Mobile);
         assert_eq!(IdKind::of(0xFFFFFF), IdKind::Reserved);
+    }
+
+    #[test]
+    fn never_fixed_frames_carry_no_position() {
+        let mut p = pos();
+        assert!(p.has_position());
+        p.flags = Flags(0);
+        assert!(
+            p.has_position(),
+            "a stale fix keeps its last known position"
+        );
+        p.lat = 0;
+        p.lon = 0;
+        assert!(!p.has_position(), "no fix since boot (ADR 0026)");
+        p.flags = Flags(Flags::FIX_VALID);
+        assert!(p.has_position(), "a real fix at 0,0 is a position");
     }
 
     #[test]

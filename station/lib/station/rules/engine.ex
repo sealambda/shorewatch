@@ -14,6 +14,9 @@ defmodule Station.Rules.Engine do
   | `:low_battery`    | `low_battery` flag while on the water                       | INFO         |
   | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
 
+  The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
+  owns the radio health and deaf time (ADR 0025).
+
   Ashore never suppresses SOS or the tag's own ALERT / PRE_ALERT (spec 14.2
   clarification, ADR 0021).
   """
@@ -35,8 +38,10 @@ defmodule Station.Rules.Engine do
 
   def evaluate(%Tag{frame: f} = tag, now_ms, cfg, spot) do
     cfg = Map.new(cfg)
-    pos = {f.lat, f.lon}
-    in_zone = Geo.in_circles?(pos, spot.launch_zones)
+    # A frame without a position (spec 6.2) keeps the last known one; a tag
+    # with no position at all counts as outside launch zones (ADR 0026).
+    pos = Tag.position(tag)
+    in_zone = pos != nil and Geo.in_circles?(pos, spot.launch_zones)
     ashore = ashore?(tag, now_ms, cfg, spot)
 
     tag_conditions =
@@ -65,9 +70,14 @@ defmodule Station.Rules.Engine do
   defp put_level(map, _rule, nil), do: map
   defp put_level(map, rule, level), do: Map.put(map, rule, level)
 
-  @doc "Lost contact level, or nil."
+  @doc """
+  Lost contact level, or nil. Silence counts only listening time: while the
+  station is deaf (`cfg.deaf_since_ms`, ADR 0025) it is frozen at the start of
+  the deaf period.
+  """
   def lost_contact(%Tag{frame: f, last_seen_ms: seen}, now_ms, in_zone, cfg) do
-    silent_s = (now_ms - seen) / 1000
+    heard_until = min(now_ms, Map.get(cfg, :deaf_since_ms) || now_ms)
+    silent_s = (heard_until - seen) / 1000
 
     cond do
       f.state == :idle or in_zone -> nil

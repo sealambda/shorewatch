@@ -9,6 +9,7 @@ defmodule Station.Config do
   the `config` table and cached in `:persistent_term` for the hot paths.
   """
   use GenServer
+  require Logger
 
   alias Station.Repo
   alias Station.Schema.ConfigEntry
@@ -64,6 +65,79 @@ defmodule Station.Config do
 
   def parse_spot(%{"type" => "FeatureCollection", "features" => features} = fc)
       when is_list(features) do
+    case Enum.reject(features, &valid_feature?/1) do
+      [] ->
+        build_spot(fc, features)
+
+      [bad | _] ->
+        role = get_in(bad, ["properties", "role"]) || "unknown"
+        {:error, "invalid geometry in feature with role #{inspect(role)}"}
+    end
+  end
+
+  def parse_spot(_), do: {:error, "expected a GeoJSON FeatureCollection"}
+
+  @doc """
+  Like `parse_spot/1`, but drops features with invalid geometry instead of
+  failing (used at boot for a stored spot, spec 14.7): a bad polygon must not
+  crash-loop the rules.
+  """
+  def parse_spot_lenient(%{"type" => "FeatureCollection", "features" => features} = fc)
+      when is_list(features) do
+    {good, bad} = Enum.split_with(features, &valid_feature?/1)
+
+    for f <- bad do
+      Logger.error("spot: ignoring feature with invalid geometry: #{inspect(f["properties"])}")
+    end
+
+    build_spot(fc, good)
+  end
+
+  def parse_spot_lenient(other), do: parse_spot(other)
+
+  # Geometry checks for the roles the station uses; other roles pass through.
+  defp valid_feature?(%{"properties" => %{"role" => role}, "geometry" => g})
+       when role in ["water", "boundary"],
+       do: valid_area?(g)
+
+  defp valid_feature?(%{"properties" => %{"role" => role} = props, "geometry" => g})
+       when role in ["launch_zone", "station"] do
+    match?(%{"type" => "Point", "coordinates" => c} when is_list(c), g) and
+      position?(g["coordinates"]) and
+      (role != "launch_zone" or radius?(Map.get(props, "radius_m")))
+  end
+
+  defp valid_feature?(%{"properties" => %{"role" => role}})
+       when role in ~w(water boundary launch_zone station),
+       do: false
+
+  defp valid_feature?(_), do: true
+
+  defp radius?(nil), do: true
+  defp radius?(r), do: is_number(r) and r > 0
+
+  defp valid_area?(%{"type" => "Polygon", "coordinates" => rings}), do: polygon?(rings)
+
+  defp valid_area?(%{"type" => "MultiPolygon", "coordinates" => polys}) when is_list(polys),
+    do: polys != [] and Enum.all?(polys, &polygon?/1)
+
+  defp valid_area?(_), do: false
+
+  defp polygon?(rings) when is_list(rings) and rings != [],
+    do:
+      Enum.all?(
+        rings,
+        &(is_list(&1) and length(&1) >= 4 and Enum.all?(&1, fn p -> position?(p) end))
+      )
+
+  defp polygon?(_), do: false
+
+  defp position?([lon, lat | _]) when is_number(lon) and is_number(lat),
+    do: lat >= -90 and lat <= 90 and lon >= -180 and lon <= 180
+
+  defp position?(_), do: false
+
+  defp build_spot(fc, features) do
     by_role = Enum.group_by(features, &get_in(&1, ["properties", "role"]))
 
     zones =
@@ -109,8 +183,6 @@ defmodule Station.Config do
        geojson: fc
      }}
   end
-
-  def parse_spot(_), do: {:error, "expected a GeoJSON FeatureCollection"}
 
   defp parse_spot!(json) do
     {:ok, s} = parse_spot(json)
@@ -178,7 +250,7 @@ defmodule Station.Config do
     spot =
       case safe_get("spot") do
         %{} = stored ->
-          case parse_spot(stored) do
+          case parse_spot_lenient(stored) do
             {:ok, s} -> s
             _ -> parse_spot!(default_spot_geojson())
           end

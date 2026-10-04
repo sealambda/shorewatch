@@ -26,7 +26,10 @@ defmodule Station.Application do
     :ok
   end
 
-  @doc "The receive/alert pipeline, in start order (tests start it per test)."
+  @doc """
+  The receive/alert pipeline, in start order. `Station.Pipeline` supervises it
+  `rest_for_one`; tests start the children per test.
+  """
   def pipeline_children do
     [
       Station.Config,
@@ -43,7 +46,7 @@ defmodule Station.Application do
   end
 
   defp pipeline do
-    if Application.get_env(:station, :start_pipeline, true), do: pipeline_children(), else: []
+    if Application.get_env(:station, :start_pipeline, true), do: [Station.Pipeline], else: []
   end
 
   # The station is an offline appliance: it creates and migrates its SQLite

@@ -120,7 +120,7 @@ impl StationModel {
         }
         t.last_seen_ms = rx_done_ms;
         t.state = pos.state;
-        if pos.flags.fix_valid() || t.pos == LatLon::default() {
+        if pos.has_position() && (pos.flags.fix_valid() || t.pos == LatLon::default()) {
             t.pos = pos.latlon();
         }
         t.lost_watch = false;
