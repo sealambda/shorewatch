@@ -601,7 +601,8 @@ pub fn generate_sessions(
         std::fs::read_to_string(repo_root().join("scenarios/upper-como/water.geojson"))
             .map_err(|e| e.to_string())?;
     let water = Polygon::from_geojson(&water_text, &proj)?;
-    let home = proj.to_xy(LatLon::new(46.152, 9.330));
+    // The launch zone of scenarios/upper-como/spot.placeholder.toml.
+    let home = proj.to_xy(LatLon::new(46.149109, 9.333255));
     let b = Behaviour::default();
     let t_base = 1_780_300_800.0; // 2026-06-01T08:00:00Z
     for k in 0..n {
@@ -611,7 +612,7 @@ pub fn generate_sessions(
             1,
             profile,
             home,
-            120.0,
+            70.0,
             30.0,
             session_end,
             rng::stream(seed, 9500 + k as u64),

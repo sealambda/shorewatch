@@ -24,10 +24,10 @@ duration_s = 3600
 [spot]
 origin = {{ lat = 46.15, lon = 9.35 }}
 water_polygon = "scenarios/upper-como/water.geojson"
-launch_zones = [{{ lat = 46.152, lon = 9.330, radius_m = 120 }}]
+launch_zones = [{{ lat = 46.149109, lon = 9.333255, radius_m = 70 }}]
 [[station]]
 id = 0xF00001
-pos = {{ lat = 46.16, lon = 9.33 }}
+pos = {{ lat = 46.148633, lon = 9.330871 }}
 [riders]
 count = 8
 start_on_water = true

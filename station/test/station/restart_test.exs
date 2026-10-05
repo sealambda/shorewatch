@@ -32,7 +32,7 @@ defmodule Station.RestartTest do
   # A in SOS keeps transmitting every 5 s; B rides off and goes silent.
   defp sos_and_silent_rider(fake) do
     receive_frame(fake, position_frame(@a, 1, [state: :sos] ++ @on_water), 1_000_000)
-    receive_frame(fake, position_frame(@b, 1, state: :riding, lat: 46.155, lon: 9.34), 1_100_000)
+    receive_frame(fake, position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345), 1_100_000)
 
     for k <- 2..27 do
       advance(5_000)
@@ -122,7 +122,7 @@ defmodule Station.RestartTest do
     test "a closed modem link raises one station ALERT and holds lost contact", %{fake: fake} do
       receive_frame(
         fake,
-        position_frame(@b, 1, state: :riding, lat: 46.155, lon: 9.34),
+        position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345),
         1_000_000
       )
 

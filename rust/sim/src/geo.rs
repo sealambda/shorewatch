@@ -208,15 +208,21 @@ mod tests {
     }
 
     #[test]
-    fn loads_placeholder_water() {
+    fn loads_spot_water() {
         let path = crate::scenario::repo_root().join("scenarios/upper-como/water.geojson");
         let text = std::fs::read_to_string(path).unwrap();
         let pr = Proj::new(LatLon::new(46.15, 9.35));
         let w = Polygon::from_geojson(&text, &pr).unwrap();
-        assert!(w.contains(pr.to_xy(LatLon::new(46.14, 9.34))));
-        assert!(
-            !w.contains(pr.to_xy(LatLon::new(46.16, 9.33))),
-            "station site is on land"
-        );
+        assert!(w.contains(pr.to_xy(LatLon::new(46.14, 9.355))), "mid-lake");
+        for (lat, lon, what) in [
+            (46.148633, 9.330871, "station site"),
+            (46.1525, 9.329, "Domaso"),
+            (46.12407, 9.33303, "Piona abbey"),
+        ] {
+            assert!(
+                !w.contains(pr.to_xy(LatLon::new(lat, lon))),
+                "{what} is on land"
+            );
+        }
     }
 }

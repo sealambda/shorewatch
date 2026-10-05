@@ -18,4 +18,4 @@ For each candidate station site, precompute a terrain-aware path-loss raster ove
 - **Configuration.** `analysis/coverage/coverage.toml` holds frequency, rider heights, grid, link budget and ground constants (initial guesses from sections 5 and 11.1). Candidate sites live in a separate TOML.
 - **Raster format.** ADR 0007: float32 EPSG:4326 strips, NaN nodata, JSON sidecar. The value excludes antenna gains, cable, mount loss and Xσ, which the simulator adds.
 - **Summary threshold.** Sensitivity = −174 + 10 log10(125 kHz) + 6 dB NF − 7.5 dB (SF7) = −124.5 dBm; covered means RSSI ≥ −109.5 dBm. RSSI at the station = 22 dBm + tag gain + station gain − cable − mount loss − path loss.
-- **Status.** The pipeline runs end to end on the real Copernicus DEM, but only with **placeholder** sites and a **placeholder** water polygon. No site ranking until Giorgio's candidate sites arrive.
+- **Status.** The pipeline runs end to end on the real Copernicus DEM and on Lake Como's water from the basemap (ADR 0014). `site-a` is the simulation station site; the other sites are **placeholders**. No site ranking until Giorgio's candidate sites arrive.

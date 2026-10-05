@@ -243,5 +243,5 @@ fn reads_zones_from_the_placeholder_spot() {
         .join("../../scenarios/upper-como/spot.placeholder.toml");
     let z = zones_from_spot(&spot).unwrap();
     assert_eq!(z.len(), 1);
-    assert_eq!(z[0].radius_m, 120.0);
+    assert_eq!(z[0].radius_m, 70.0);
 }

@@ -17,6 +17,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0011](0011-simulator-modelling-assumptions.md) | Simulator modelling assumptions | Accepted |
 | [0012](0012-twin-rib-cli-and-hil-implementation.md) | Twin, rib-cli and HIL bridge implementation | Accepted |
 | [0013](0013-position-age-gates-regression.md) | Position age gates the delivery regression | Accepted |
+| [0014](0014-spot-water-from-the-basemap.md) | Spot water from the basemap | Proposed |
 | [0020](0020-station-serial-transport.md) | Station serial transport (circuits_uart, smoke test) | Accepted |
 | [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
 | [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |
@@ -25,8 +26,8 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0025](0025-radio-down-alert.md) | Radio-down alert and deaf time | Accepted |
 | [0026](0026-frames-without-position.md) | Frames without a position (no fix since boot) | Accepted |
 | [0027](0027-drifting-from-positions.md) | Drifting is computed from positions | Accepted |
-| [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0028](0028-offline-basemap.md) | Offline basemap | Proposed |
+| [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
 | [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |

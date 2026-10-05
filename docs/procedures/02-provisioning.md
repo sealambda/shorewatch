@@ -15,7 +15,7 @@ The console grammar is normative in spec 10.3. Until `beacon-provision` exists, 
    id 000042
    key 000102030405060708090a0b0c0d0e0f
    profile wing
-   zone add 46.1520 9.3300 120
+   zone add 46.1491 9.3333 70
    test off
    show
    ```

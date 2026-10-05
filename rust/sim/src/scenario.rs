@@ -580,9 +580,9 @@ seed = 42
 duration_s = 7200
 
 [spot]
-origin = { lat = 46.15, lon = 9.35 }                       # placeholder
+origin = { lat = 46.15, lon = 9.35 }  # projection origin
 water_polygon = "scenarios/upper-como/water.geojson"
-launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]  # placeholder
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]  # beach (spot.placeholder.toml)
 wind_from_deg = 200
 
 [radio]
@@ -602,7 +602,7 @@ background_rate_hz = 0.0
 
 [[station]]
 id = 0xF00001
-pos = { lat = 46.16, lon = 9.33 }                           # placeholder
+pos = { lat = 46.148633, lon = 9.330871 }  # site-a (spot.placeholder.toml)
 antenna_height_m = 12
 antenna_gain_dbi = 3
 cable_loss_db = 1.5
@@ -610,7 +610,7 @@ cable_loss_db = 1.5
 
 [[rib]]
 id = 0xF10001
-start = { lat = 46.152, lon = 9.330 }
+start = { lat = 46.149109, lon = 9.333255 }
 speed_mps = 8
 behaviour = "dispatch_on_alert"
 

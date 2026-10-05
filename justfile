@@ -110,6 +110,10 @@ dem:
 coverage: dem
     cd analysis && uv run python -m coverage.run
 
+# Spot geometry: water from the basemap (needs `just basemap`), plus the station spot file (ADR 0014).
+spot file="scenarios/upper-como/spot.placeholder.toml":
+    cd analysis && uv run python spot.py ../{{file}}
+
 # Regenerate the synthetic raster fixtures used by the simulator's raster reader.
 coverage-fixtures:
     cd analysis && uv run python -m coverage.make_fixture

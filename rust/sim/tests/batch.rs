@@ -16,7 +16,7 @@ duration_s = 900
 [spot]
 origin = {{ lat = 46.15, lon = 9.35 }}
 water_polygon = "scenarios/upper-como/water.geojson"
-launch_zones = [{{ lat = 46.152, lon = 9.330, radius_m = 120 }}]
+launch_zones = [{{ lat = 46.149109, lon = 9.333255, radius_m = 70 }}]
 [riders]
 count = 10
 start_on_water = true
@@ -27,7 +27,7 @@ max_distance_m = 2000
     Scenario::from_toml(&text).unwrap()
 }
 
-const STATION: &str = "[[station]]\nid = 0xF00001\npos = { lat = 46.16, lon = 9.33 }\n";
+const STATION: &str = "[[station]]\nid = 0xF00001\npos = { lat = 46.148633, lon = 9.330871 }\n";
 
 #[test]
 fn runs_are_deterministic_per_seed() {
@@ -98,7 +98,7 @@ fn raster_model_samples_the_coverage_file() {
         let r = free_space_fixture(centre, 0.05, 60, 869.525e6);
         r.write(std::fs::File::create(&path).unwrap()).unwrap();
         let st = format!(
-            "[[station]]\nid = 0xF00001\npos = {{ lat = 46.16, lon = 9.33 }}\nmodel = \"raster\"\ncoverage_raster = \"{}\"\n",
+            "[[station]]\nid = 0xF00001\npos = {{ lat = 46.148633, lon = 9.330871 }}\nmodel = \"raster\"\ncoverage_raster = \"{}\"\n",
             path.display()
         );
         let m = World::new(base(&st), 3, Mode::Batch).unwrap().run();
@@ -109,7 +109,7 @@ fn raster_model_samples_the_coverage_file() {
         )
     };
     // Raster centred on the station covers the whole spot: free-space links decode.
-    let (sent, dec) = run(LatLon::new(46.16, 9.33));
+    let (sent, dec) = run(LatLon::new(46.148633, 9.330871));
     assert!(sent > 0 && dec as f64 > 0.7 * sent as f64, "{dec}/{sent}");
     // Raster somewhere else: every pixel lookup is outside, so no link at all.
     let (sent, dec) = run(LatLon::new(47.5, 9.33));

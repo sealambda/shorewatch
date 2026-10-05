@@ -6,10 +6,10 @@ placeholder = true
 
 [[site]]
 name = "site-a"
-lat = 46.16
-lon = 9.33
+lat = 46.148633
+lon = 9.330871
 antenna_height_m = 12.0
-note = "placeholder: same point as scenarios/upper-como/spot.placeholder.toml"
+note = "simulation station site (Giorgio, 2026-10-05); same point as scenarios/upper-como/spot.placeholder.toml"
 
 [[site]]
 name = "placeholder-b"

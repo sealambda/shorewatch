@@ -1,7 +1,7 @@
 # Spec 16 regression row "Station position age": 30 riders, 15 s interval
 # (the SchedParams default, ADR 0010), SF7, riding tags within 3 km. Gate: a
 # station position younger than 30 s for ≥ 95% of riding time (ADR 0013);
-# per-frame delivery is reported only. PLACEHOLDER spot geometry.
+# per-frame delivery is reported only. Spot: upper-como (ADR 0014).
 name = "regression-delivery-30-riders"
 seed = 1601
 duration_s = 1800
@@ -9,7 +9,7 @@ duration_s = 1800
 [spot]
 origin = { lat = 46.15, lon = 9.35 }
 water_polygon = "../upper-como/water.geojson"
-launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
 wind_from_deg = 200
 
 [radio]
@@ -17,7 +17,7 @@ sf = 7
 
 [[station]]
 id = 0xF00001
-pos = { lat = 46.16, lon = 9.33 }
+pos = { lat = 46.148633, lon = 9.330871 }
 antenna_height_m = 12
 antenna_gain_dbi = 3
 cable_loss_db = 1.5

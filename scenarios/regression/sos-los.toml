@@ -1,7 +1,7 @@
 # Spec 16 regression rows "SOS detection" and "SEEN round trip": SOS from a
 # tag in line of sight (log-distance channel, ≤ 2 km), not continuously
 # submerged. Thresholds: decoded within 15 s in ≥ 99% of runs; SEEN delivered
-# within 30 s of the SOS in ≥ 95% of runs. PLACEHOLDER spot geometry.
+# within 30 s of the SOS in ≥ 95% of runs. Spot: upper-como (ADR 0014).
 name = "regression-sos-los"
 seed = 1602
 duration_s = 660
@@ -9,12 +9,12 @@ duration_s = 660
 [spot]
 origin = { lat = 46.15, lon = 9.35 }
 water_polygon = "../upper-como/water.geojson"
-launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
 wind_from_deg = 200
 
 [[station]]
 id = 0xF00001
-pos = { lat = 46.16, lon = 9.33 }
+pos = { lat = 46.148633, lon = 9.330871 }
 antenna_height_m = 12
 antenna_gain_dbi = 3
 cable_loss_db = 1.5

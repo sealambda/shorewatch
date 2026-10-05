@@ -1,6 +1,6 @@
 # Spec 16 regression row "Virtual RIB": crash scenario with dispatch. The RIB
 # must reach within 20 m of the crashed rider using RF frames only.
-# PLACEHOLDER spot geometry.
+# Spot: upper-como (ADR 0014).
 name = "regression-crash-dispatch"
 seed = 1605
 duration_s = 1800
@@ -8,19 +8,19 @@ duration_s = 1800
 [spot]
 origin = { lat = 46.15, lon = 9.35 }
 water_polygon = "../upper-como/water.geojson"
-launch_zones = [{ lat = 46.152, lon = 9.330, radius_m = 120 }]
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
 wind_from_deg = 200
 
 [[station]]
 id = 0xF00001
-pos = { lat = 46.16, lon = 9.33 }
+pos = { lat = 46.148633, lon = 9.330871 }
 antenna_height_m = 12
 antenna_gain_dbi = 3
 cable_loss_db = 1.5
 
 [[rib]]
 id = 0xF10001
-start = { lat = 46.152, lon = 9.330 }
+start = { lat = 46.149109, lon = 9.333255 }
 speed_mps = 8
 behaviour = "dispatch_on_alert"
 
