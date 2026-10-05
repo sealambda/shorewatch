@@ -89,7 +89,11 @@ Without operator action, the station automatically answers SOS and ALERT frames 
 - **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
 - **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt.
 - **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
-- **Drifting** needs at least 5 samples spanning ≥ 80% of the 5-minute window. "Heading within ±30°" means every reported course is within 30° of the window's circular mean.
+- **Drifting** is computed from positions, not from reported speed and course (ADR 0027). It needs at least 5 valid fixes spanning ≥ 80% of the 5-minute window:
+  - "mean speed" is the net displacement between the oldest and newest fix divided by the time between them;
+  - "heading within ±30°" means every 60 s segment of the track heads within 30° of the net bearing.
+
+  GNSS heading of motion scatters by tens of degrees at drift speeds, while a few metres of position noise are small against 60–240 m of drift.
 - **Outside boundary** uses only frames with `fix_valid`. When the spot has no `boundary` feature, the water polygon is the boundary.
 - **Alert identity.** There is one open alert per (device, rule). Lost contact escalates the same alert from WATCH to ALERT; escalation clears the acknowledgement so the alarm sounds again.
 - **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "cleared by motion" (ALERT → RIDING, spec 7.2), "rider reported OK", "contact restored".

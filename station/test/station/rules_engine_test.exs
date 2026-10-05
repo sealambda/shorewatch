@@ -108,21 +108,58 @@ defmodule Station.Rules.EngineTest do
              nil
   end
 
-  test "drifting: slow, steady heading, not riding, over 5 min → WATCH" do
-    t = tag(state: :stopped, speed: 0.5, course: 30.0, secs: 300)
-    assert eval(t)[:drifting] == :watch
+  # A track that moves `speed` m/s along `heading` (degrees, or a function of
+  # the age in seconds) with GNSS position jitter, one point per 15 s, newest
+  # first. The reported course is random noise: the rule must not use it.
+  defp drift_tag(opts) do
+    :rand.seed(:exsss, {7, 7, 7})
+    now = 1_000_000
+    speed = Keyword.get(opts, :speed, 0.5)
+    heading = Keyword.get(opts, :heading, 30.0)
+    secs = Keyword.get(opts, :secs, 300)
+    jitter = Keyword.get(opts, :jitter_m, 3.0)
+    state = Keyword.get(opts, :state, :stopped)
+    t = tag(state: state, speed: speed, course: 0.0, secs: 0, now: now)
+
+    {track, _} =
+      Enum.map_reduce(secs..0//-15, @on_water, fn age, here ->
+        h = if is_function(heading), do: heading.(age), else: heading
+        next = Geo.destination(here, h, speed * 15)
+        {lat, lon} = Geo.destination(here, :rand.uniform() * 360, abs(:rand.normal()) * jitter)
+
+        point = %{
+          t_ms: now - age * 1000,
+          lat: lat,
+          lon: lon,
+          speed_mps: speed + :rand.normal() * 0.3,
+          course_deg: :rand.uniform() * 360,
+          state: state,
+          fix_valid: true
+        }
+
+        {point, next}
+      end)
+
+    %{t | track: Enum.reverse(track)}
   end
 
-  test "drifting needs the speed band, a steady heading, enough history and no RIDING" do
-    refute eval(tag(state: :stopped, speed: 0.1, course: 30.0, secs: 300))[:drifting]
-    refute eval(tag(state: :stopped, speed: 1.5, course: 30.0, secs: 300))[:drifting]
-    refute eval(tag(state: :riding, speed: 0.5, course: 30.0, secs: 300))[:drifting]
-    refute eval(tag(state: :stopped, speed: 0.5, course: 30.0, secs: 120))[:drifting]
-    wobbly = fn t -> if rem(div(t, 10), 2) == 0, do: 0.0, else: 90.0 end
-    refute eval(tag(state: :stopped, speed: 0.5, course: wobbly, secs: 300))[:drifting]
-    # ±30° holds across north (350°..20°).
-    north = fn t -> if rem(div(t, 10), 2) == 0, do: 350.0, else: 15.0 end
-    assert eval(tag(state: :stopped, speed: 0.5, course: north, secs: 300))[:drifting] == :watch
+  test "drifting from positions: a steady 0.3–0.8 m/s drift with noisy GNSS → WATCH" do
+    for v <- [0.3, 0.5, 0.8] do
+      assert eval(drift_tag(speed: v))[:drifting] == :watch, "#{v} m/s"
+    end
+
+    # ±30° holds across north.
+    assert eval(drift_tag(heading: 355.0))[:drifting] == :watch
+  end
+
+  test "drifting needs the speed band, a straight track, enough history and no RIDING" do
+    refute eval(drift_tag(speed: 0.0))[:drifting], "at rest, GNSS jitter only"
+    refute eval(drift_tag(speed: 1.5))[:drifting], "too fast"
+    refute eval(drift_tag(speed: 0.5, state: :riding))[:drifting]
+    refute eval(drift_tag(speed: 0.5, secs: 120))[:drifting], "not enough history"
+    # Paddling a square: each minute a new leg, net movement not one way.
+    square = fn age -> div(age, 60) * 90.0 end
+    refute eval(drift_tag(speed: 0.5, heading: square))[:drifting]
   end
 
   test "outside boundary for 60 s → WATCH" do

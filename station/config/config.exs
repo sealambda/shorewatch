@@ -48,6 +48,8 @@ config :station, Station.Rules,
   drift_min_mps: 0.2,
   drift_max_mps: 1.0,
   drift_heading_tol_deg: 30,
+  # drifting heading is checked per track segment of this length (ADR 0027)
+  drift_segment_s: 60,
   drift_min_samples: 5,
   outside_boundary_s: 60,
   ashore_max_mps: 1.0,

@@ -9,7 +9,7 @@ defmodule Station.Rules.Engine do
   | `:tag_alert`      | state ALERT                                                 | ALERT        |
   | `:tag_pre_alert`  | state PRE_ALERT                                             | WATCH        |
   | `:lost_contact`   | silent ≥ 120 s, last state ≠ IDLE, outside launch zones     | WATCH → ALERT at 300 s |
-  | `:drifting`       | over 5 min: mean speed 0.2–1.0 m/s, heading ±30°, not RIDING | WATCH        |
+  | `:drifting`       | over 5 min, from positions: 0.2–1.0 m/s, heading ±30°, not RIDING | WATCH  |
   | `:outside_boundary` | outside the boundary polygon for 60 s                    | WATCH        |
   | `:low_battery`    | `low_battery` flag while on the water                       | INFO         |
   | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
@@ -107,29 +107,56 @@ defmodule Station.Rules.Engine do
   end
 
   @doc """
-  Drifting (spec 14.2): over the last `drift_window_s`, mean speed within
-  [drift_min_mps, drift_max_mps], every course within ±`drift_heading_tol_deg`
-  of the circular mean, latest state not RIDING, and enough samples to span
-  most of the window.
+  Drifting (spec 14.2, 14.7, ADR 0027), computed from positions: over the
+  last `drift_window_s`, the net displacement speed lies within
+  [drift_min_mps, drift_max_mps] and every `drift_segment_s` segment of the
+  track heads within ±`drift_heading_tol_deg` of the net bearing. Valid fixes
+  only, latest state not RIDING, and enough samples to span most of the window.
+
+  Reported speed and course are not used: at drift speeds GNSS heading of
+  motion scatters by tens of degrees, and wave motion swamps it, while a few
+  metres of position noise vanish against 60–240 m of drift.
   """
   def drifting?(%Tag{frame: f, track: track}, now_ms, cfg) do
     window_ms = cfg.drift_window_s * 1000
-    pts = Enum.take_while(track, &(now_ms - &1.t_ms <= window_ms))
+
+    pts =
+      track
+      |> Enum.take_while(&(now_ms - &1.t_ms <= window_ms))
+      |> Enum.filter(& &1.fix_valid)
+      |> Enum.reverse()
 
     with false <- f.state == :riding,
          true <- length(pts) >= cfg.drift_min_samples,
-         oldest = List.last(pts),
-         true <- now_ms - oldest.t_ms >= 0.8 * window_ms do
-      mean_speed = Enum.sum_by(pts, & &1.speed_mps) / length(pts)
-      courses = Enum.map(pts, & &1.course_deg)
-      mean_course = Geo.circular_mean(courses)
+         [first | _] = pts,
+         last = List.last(pts),
+         span_ms = last.t_ms - first.t_ms,
+         true <- span_ms >= 0.8 * window_ms do
+      a = {first.lat, first.lon}
+      b = {last.lat, last.lon}
+      net_mps = Geo.distance_m(a, b) / (span_ms / 1000)
+      net_bearing = Geo.bearing_deg(a, b)
+      segs = segments(pts, Map.get(cfg, :drift_segment_s, 60) * 1000)
 
-      mean_speed >= cfg.drift_min_mps and mean_speed <= cfg.drift_max_mps and
-        Enum.all?(courses, &(Geo.angle_diff(&1, mean_course) <= cfg.drift_heading_tol_deg))
+      net_mps >= cfg.drift_min_mps and net_mps <= cfg.drift_max_mps and segs != [] and
+        Enum.all?(segs, fn {p, q} ->
+          Geo.angle_diff(Geo.bearing_deg({p.lat, p.lon}, {q.lat, q.lon}), net_bearing) <=
+            cfg.drift_heading_tol_deg
+        end)
     else
       _ -> false
     end
   end
+
+  # Consecutive track segments at least `min_ms` long, oldest first.
+  defp segments([p | rest], min_ms) do
+    case Enum.drop_while(rest, &(&1.t_ms - p.t_ms < min_ms)) do
+      [q | _] = tail -> [{p, q} | segments(tail, min_ms)]
+      [] -> []
+    end
+  end
+
+  defp segments([], _min_ms), do: []
 
   # Timestamp of the oldest point in the newest-first run satisfying `pred`.
   defp since(track, pred) do
