@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::air::Outcome;
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 /// Packet outcomes binned by distance.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bins {
@@ -98,6 +102,9 @@ pub struct Episode {
     pub true_incident: bool,
     /// The tag was submerged for the whole episode (excluded from LOS checks).
     pub continuously_submerged: bool,
+    /// A visiting tag (ADR 0015); excluded from the home-rider summary.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub visitor: bool,
 }
 
 impl Episode {
@@ -113,10 +120,16 @@ impl Episode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AlertRecord {
     pub t_s: f64,
+    /// Rider number; 0 when the tag ID is not a simulated tag.
     pub rider: u32,
+    /// Tag ID the station alerted on.
+    #[serde(default)]
+    pub id: u32,
     pub rule: String,
     pub level: String,
     pub true_incident: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub visitor: bool,
 }
 
 /// An injected incident and how long the station took to raise an alert.
@@ -128,6 +141,8 @@ pub struct Incident {
     pub first_alert_s: Option<f64>,
     pub first_alert_rule: Option<String>,
     pub first_alert_level: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub visitor: bool,
 }
 
 impl Incident {
@@ -139,7 +154,12 @@ impl Incident {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RibRecord {
     pub id: u32,
+    /// Rider number of the first target; `None` for a tag that is not
+    /// simulated (a real HIL tag).
     pub target_rider: Option<u32>,
+    /// Tag ID of the first target.
+    #[serde(default)]
+    pub target_id: Option<u32>,
     pub dispatched_s: Option<f64>,
     pub reached_s: Option<f64>,
     pub min_distance_m: Option<f64>,
@@ -176,12 +196,34 @@ pub struct RunMetrics {
     pub incidents: Vec<Incident>,
     /// PRE_ALERT entries by cause (StopTimer, ImpactStillness).
     pub prealert_causes: BTreeMap<String, u64>,
+    /// PRE_ALERT entries while the rider was ashore (ADR 0015).
+    #[serde(default)]
+    pub prealert_ashore: u64,
+    /// Visiting tags (ADR 0015). Every other field covers home riders only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visitors: Option<VisitorMetrics>,
     /// Age of the newest station-decoded position of each riding tag within
     /// 3 km, sampled every second: bucket `i` counts samples aged `i` s,
     /// the last bucket ≥ `POSITION_AGE_MAX_S` or never heard. The operator's
     /// view of where riders are (ADR 0010 proposal; spec 16 candidate).
     #[serde(default)]
     pub position_age_hist: Vec<u64>,
+}
+
+/// What visiting tags did in one run (ADR 0015).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VisitorMetrics {
+    pub riders: u32,
+    pub rider_hours: f64,
+    pub frames_sent: u64,
+    /// Visitor frames decoded by a station radio, summed over stations.
+    pub station_decoded: u64,
+    /// Visitor frames a station authenticated and accepted, summed over
+    /// stations. Zero for tags under a foreign key.
+    pub station_accepted: u64,
+    pub prealert_causes: BTreeMap<String, u64>,
+    pub prealert_ashore: u64,
+    pub false_alerts_per_rider_hour: BTreeMap<String, f64>,
 }
 
 /// Position ages at or above this land in the last histogram bucket.
@@ -201,10 +243,17 @@ impl RunMetrics {
     }
 
     pub fn finalize_rates(&mut self) {
+        if let Some(v) = self.visitors.as_mut() {
+            v.false_alerts_per_rider_hour = false_alert_rates(&self.alerts, true, v.rider_hours);
+        }
         let rh = self.rider_hours.max(1e-9);
         let mut by_rule: BTreeMap<String, f64> = BTreeMap::new();
         let mut lc_watch = 0.0;
-        for a in self.alerts.iter().filter(|a| !a.true_incident) {
+        for a in self
+            .alerts
+            .iter()
+            .filter(|a| !a.true_incident && !a.visitor)
+        {
             *by_rule.entry(a.rule.clone()).or_default() += 1.0;
             if a.rule == "lost_contact" && a.level == "WATCH" {
                 lc_watch += 1.0;
@@ -229,6 +278,41 @@ impl RunMetrics {
         b.bin_m = self.receivers.first().map_or(250.0, |r| r.all.bin_m);
         b.pdr_within(max_m)
     }
+}
+
+/// False alerts by rule per rider-hour, over home riders or visitors.
+fn false_alert_rates<'a>(
+    alerts: impl IntoIterator<Item = &'a AlertRecord>,
+    visitor: bool,
+    rider_hours: f64,
+) -> BTreeMap<String, f64> {
+    let mut by_rule: BTreeMap<String, f64> = BTreeMap::new();
+    for a in alerts
+        .into_iter()
+        .filter(|a| !a.true_incident && a.visitor == visitor)
+    {
+        *by_rule.entry(a.rule.clone()).or_default() += 1.0;
+    }
+    let rh = rider_hours.max(1e-9);
+    by_rule.into_iter().map(|(k, v)| (k, v / rh)).collect()
+}
+
+/// Incident → first WATCH-or-higher alert, by incident kind.
+fn time_to_alarm<'a>(
+    incidents: impl IntoIterator<Item = &'a Incident>,
+    visitor: bool,
+) -> BTreeMap<String, Latency> {
+    let mut by_kind: BTreeMap<String, Vec<Option<f64>>> = BTreeMap::new();
+    for i in incidents.into_iter().filter(|i| i.visitor == visitor) {
+        by_kind
+            .entry(i.kind.clone())
+            .or_default()
+            .push(i.time_to_alarm());
+    }
+    by_kind
+        .into_iter()
+        .map(|(k, v)| (k, Latency::of(v)))
+        .collect()
 }
 
 /// Percentiles of a latency sample where misses count as +∞.
@@ -306,8 +390,61 @@ pub struct Summary {
     /// Injected incident → first station WATCH-or-higher alert, by kind.
     pub time_to_alarm_s: BTreeMap<String, Latency>,
     pub prealert_causes: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub prealert_ashore: u64,
     pub seen_sent: u64,
     pub seen_dropped_duty: u64,
+    /// Visiting tags (ADR 0015); every other field covers home riders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visitors: Option<VisitorSummary>,
+}
+
+/// Visiting tags over many runs (ADR 0015).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VisitorSummary {
+    pub rider_hours: f64,
+    pub frames_sent: u64,
+    pub station_decoded: u64,
+    pub station_accepted: u64,
+    pub sos_detection_s: Latency,
+    pub alert_detection_s: Latency,
+    pub false_alerts_per_rider_hour: BTreeMap<String, f64>,
+    pub time_to_alarm_s: BTreeMap<String, Latency>,
+    pub prealert_causes: BTreeMap<String, u64>,
+    pub prealert_ashore: u64,
+}
+
+impl VisitorSummary {
+    fn of(runs: &[RunMetrics]) -> Option<Self> {
+        let groups: Vec<&VisitorMetrics> =
+            runs.iter().filter_map(|r| r.visitors.as_ref()).collect();
+        if groups.is_empty() {
+            return None;
+        }
+        let mut s = VisitorSummary::default();
+        for v in &groups {
+            s.rider_hours += v.rider_hours;
+            s.frames_sent += v.frames_sent;
+            s.station_decoded += v.station_decoded;
+            s.station_accepted += v.station_accepted;
+            s.prealert_ashore += v.prealert_ashore;
+            for (k, n) in &v.prealert_causes {
+                *s.prealert_causes.entry(k.clone()).or_default() += n;
+            }
+        }
+        let visiting = |eps: &[Episode]| -> Vec<Option<f64>> {
+            eps.iter()
+                .filter(|e| e.visitor)
+                .map(Episode::detect_latency)
+                .collect()
+        };
+        s.sos_detection_s = Latency::of(runs.iter().flat_map(|r| visiting(&r.sos)));
+        s.alert_detection_s = Latency::of(runs.iter().flat_map(|r| visiting(&r.alert)));
+        s.false_alerts_per_rider_hour =
+            false_alert_rates(runs.iter().flat_map(|r| &r.alerts), true, s.rider_hours);
+        s.time_to_alarm_s = time_to_alarm(runs.iter().flat_map(|r| &r.incidents), true);
+        Some(s)
+    }
 }
 
 impl Summary {
@@ -402,29 +539,28 @@ impl Summary {
         s.false_alerts_per_rider_hour =
             false_counts.into_iter().map(|(k, v)| (k, v / rh)).collect();
         s.lost_contact_false_watch_per_rider_hour = lc / rh;
-        let sos: Vec<&Episode> = runs.iter().flat_map(|r| &r.sos).collect();
-        let alert: Vec<&Episode> = runs.iter().flat_map(|r| &r.alert).collect();
+        let sos: Vec<&Episode> = runs
+            .iter()
+            .flat_map(|r| &r.sos)
+            .filter(|e| !e.visitor)
+            .collect();
+        let alert: Vec<&Episode> = runs
+            .iter()
+            .flat_map(|r| &r.alert)
+            .filter(|e| !e.visitor)
+            .collect();
         s.sos_detection_s = Latency::of(sos.iter().map(|e| e.detect_latency()));
         s.alert_detection_s = Latency::of(alert.iter().map(|e| e.detect_latency()));
         let em: Vec<&&Episode> = sos.iter().chain(alert.iter()).collect();
         s.seen_round_trip_s = Latency::of(em.iter().map(|e| e.seen_latency()));
         s.seen_success_rate = (!em.is_empty())
             .then(|| em.iter().filter(|e| e.seen_s.is_some()).count() as f64 / em.len() as f64);
-        let mut by_kind: BTreeMap<String, Vec<Option<f64>>> = BTreeMap::new();
-        for i in runs.iter().flat_map(|r| &r.incidents) {
-            by_kind
-                .entry(i.kind.clone())
-                .or_default()
-                .push(i.time_to_alarm());
-        }
-        s.time_to_alarm_s = by_kind
-            .into_iter()
-            .map(|(k, v)| (k, Latency::of(v)))
-            .collect();
+        s.time_to_alarm_s = time_to_alarm(runs.iter().flat_map(|r| &r.incidents), false);
         for r in runs {
             for (k, v) in &r.prealert_causes {
                 *s.prealert_causes.entry(k.clone()).or_default() += v;
             }
+            s.prealert_ashore += r.prealert_ashore;
             s.seen_sent += r.seen_sent;
             s.seen_dropped_duty += r.seen_dropped_duty;
         }
@@ -436,6 +572,7 @@ impl Summary {
         s.rib_reached_rate = (!ribs.is_empty()).then(|| {
             ribs.iter().filter(|r| r.reached_s.is_some()).count() as f64 / ribs.len() as f64
         });
+        s.visitors = VisitorSummary::of(runs);
         s
     }
 }
@@ -455,6 +592,189 @@ mod tests {
             Latency::share_within(&[Some(1.0), Some(20.0), None], 15.0),
             Some(1.0 / 3.0)
         );
+    }
+
+    fn episode(rider: u32, detected: Option<f64>, visitor: bool) -> Episode {
+        Episode {
+            rider,
+            start_s: 10.0,
+            detected_s: detected,
+            seen_s: detected.map(|d| d + 1.0),
+            seen_level: 1,
+            true_incident: true,
+            continuously_submerged: false,
+            visitor,
+        }
+    }
+
+    fn alert(rider: u32, rule: &str, truth: bool, visitor: bool) -> AlertRecord {
+        AlertRecord {
+            t_s: 1.0,
+            rider,
+            id: rider + 0x100,
+            rule: rule.into(),
+            level: "WATCH".into(),
+            true_incident: truth,
+            visitor,
+        }
+    }
+
+    fn incident(rider: u32, alarm: Option<f64>, visitor: bool) -> Incident {
+        Incident {
+            rider,
+            kind: "sos".into(),
+            t_s: 10.0,
+            first_alert_s: alarm,
+            first_alert_rule: alarm.map(|_| "sos".into()),
+            first_alert_level: alarm.map(|_| "SOS".into()),
+            visitor,
+        }
+    }
+
+    /// One run: home rider 1 and visitor rider 2, each with an SOS; the
+    /// visitor's is never heard (foreign key).
+    fn mixed_run() -> RunMetrics {
+        let mut r = RunMetrics {
+            rider_hours: 2.0,
+            sos: vec![episode(1, Some(12.0), false), episode(2, None, true)],
+            alerts: vec![
+                alert(1, "sos", true, false),
+                alert(1, "lost_contact", false, false),
+                alert(2, "tag_prealert", false, true),
+                alert(2, "tag_prealert", false, true),
+                alert(2, "tag_alert", false, true),
+                alert(2, "lost_contact", false, true),
+            ],
+            incidents: vec![incident(1, Some(12.0), false), incident(2, None, true)],
+            prealert_causes: [("StopTimer".to_string(), 1)].into(),
+            prealert_ashore: 0,
+            visitors: Some(VisitorMetrics {
+                riders: 1,
+                rider_hours: 0.5,
+                frames_sent: 40,
+                station_decoded: 30,
+                station_accepted: 0,
+                prealert_causes: [("StopTimer".to_string(), 3)].into(),
+                prealert_ashore: 3,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        r.finalize_rates();
+        r
+    }
+
+    #[test]
+    fn visitors_are_kept_out_of_home_rates() {
+        let r = mixed_run();
+        assert_eq!(
+            r.false_alerts_per_rider_hour,
+            [("lost_contact".to_string(), 0.5)].into()
+        );
+        // Rider 1's lost-contact WATCH counts; rider 2's (a visitor) does not.
+        assert_eq!(r.lost_contact_false_watch_per_rider_hour, 0.5);
+        let v = r.visitors.as_ref().unwrap();
+        assert_eq!(
+            v.false_alerts_per_rider_hour,
+            [
+                ("lost_contact".to_string(), 2.0),
+                ("tag_alert".to_string(), 2.0),
+                ("tag_prealert".to_string(), 4.0)
+            ]
+            .into()
+        );
+    }
+
+    #[test]
+    fn summary_splits_home_riders_from_visitors() {
+        let runs = [mixed_run(), mixed_run()];
+        let s = Summary::of(&runs);
+        // Home: one detected SOS per run.
+        assert_eq!(s.sos_detection_s.n, 2);
+        assert_eq!(s.sos_detection_s.detected, 2);
+        assert_eq!(s.sos_detection_s.p99, Some(2.0));
+        assert_eq!(s.seen_success_rate, Some(1.0));
+        assert_eq!(s.time_to_alarm_s["sos"].detected, 2);
+        assert_eq!(s.time_to_alarm_s["sos"].n, 2);
+        assert_eq!(s.prealert_causes["StopTimer"], 2);
+        assert_eq!(s.prealert_ashore, 0);
+        assert_eq!(s.rider_hours, 4.0);
+        assert_eq!(s.false_alerts_per_rider_hour["lost_contact"], 0.5);
+        assert_eq!(s.lost_contact_false_watch_per_rider_hour, 0.5);
+        // Visitors: SOS never detected, beach pre-alerts.
+        let v = s.visitors.unwrap();
+        assert_eq!(v.rider_hours, 1.0);
+        assert_eq!(
+            (v.frames_sent, v.station_decoded, v.station_accepted),
+            (80, 60, 0)
+        );
+        assert_eq!(v.sos_detection_s.n, 2);
+        assert_eq!(v.sos_detection_s.detected, 0);
+        assert_eq!(v.alert_detection_s.n, 0);
+        assert_eq!(v.time_to_alarm_s["sos"].detected, 0);
+        assert_eq!(v.prealert_causes["StopTimer"], 6);
+        assert_eq!(v.prealert_ashore, 6);
+        assert_eq!(v.false_alerts_per_rider_hour["tag_prealert"], 4.0);
+        assert_eq!(v.false_alerts_per_rider_hour["tag_alert"], 2.0);
+    }
+
+    #[test]
+    fn no_visitors_no_visitor_summary() {
+        let mut r = mixed_run();
+        r.visitors = None;
+        assert_eq!(Summary::of(&[r]).visitors, None);
+        assert_eq!(Summary::of(&[]).visitors, None);
+    }
+
+    #[test]
+    fn json_shape_without_visitors_is_unchanged() {
+        // Runs without visitors serialise exactly the fields they had before
+        // ADR 0015, plus `prealert_ashore`, alert `id` and RIB `target_id`.
+        let mut r = mixed_run();
+        r.visitors = None;
+        for e in &mut r.sos {
+            e.visitor = false;
+        }
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v.get("visitors").is_none());
+        assert!(v["sos"][1].get("visitor").is_none());
+        assert_eq!(v["prealert_ashore"], 0);
+        assert_eq!(v["alerts"][0]["id"], 0x101);
+        assert!(v["alerts"][2]["visitor"].as_bool().unwrap());
+        let s = serde_json::to_value(Summary::of(&[r])).unwrap();
+        assert!(s.get("visitors").is_none());
+    }
+
+    #[test]
+    fn older_json_still_parses() {
+        // A run file written before ADR 0015 has none of the new fields.
+        let mut v = serde_json::to_value(mixed_run()).unwrap();
+        let o = v.as_object_mut().unwrap();
+        o.remove("visitors");
+        o.remove("prealert_ashore");
+        for a in o["alerts"].as_array_mut().unwrap() {
+            let a = a.as_object_mut().unwrap();
+            a.remove("id");
+            a.remove("visitor");
+        }
+        let r: RunMetrics = serde_json::from_value(v).unwrap();
+        assert_eq!(r.prealert_ashore, 0);
+        assert!(r.visitors.is_none());
+        assert!(r.alerts.iter().all(|a| a.id == 0 && !a.visitor));
+        let rib: RibRecord = serde_json::from_str(
+            r#"{"id":15794177,"target_rider":5,"dispatched_s":1.0,"reached_s":null,"min_distance_m":null,"seen_sent":0}"#,
+        )
+        .unwrap();
+        assert_eq!(rib.target_id, None);
+        let s: Summary = serde_json::from_value({
+            let mut s = serde_json::to_value(Summary::of(&[mixed_run()])).unwrap();
+            let o = s.as_object_mut().unwrap();
+            o.remove("visitors");
+            o.remove("prealert_ashore");
+            s
+        })
+        .unwrap();
+        assert!(s.visitors.is_none());
     }
 
     #[test]

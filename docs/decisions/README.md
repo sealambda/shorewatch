@@ -18,6 +18,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0012](0012-twin-rib-cli-and-hil-implementation.md) | Twin, rib-cli and HIL bridge implementation | Accepted |
 | [0013](0013-position-age-gates-regression.md) | Position age gates the delivery regression | Accepted |
 | [0014](0014-spot-water-from-the-basemap.md) | Spot water from the basemap | Proposed |
+| [0015](0015-global-tag-ids-and-visitors-in-the-simulator.md) | Global tag IDs and visiting tags in the simulator | Proposed |
 | [0020](0020-station-serial-transport.md) | Station serial transport (circuits_uart, smoke test) | Accepted |
 | [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
 | [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |

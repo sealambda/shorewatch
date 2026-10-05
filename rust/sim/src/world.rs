@@ -6,7 +6,7 @@
 //! channel resolved with capture, half-duplex and SNR thresholds (spec 11.1).
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::{BTreeSet, BinaryHeap, HashMap};
 
 use beacon_core::airtime::{self, LoraModulation};
 use beacon_core::crypto::Keys;
@@ -24,13 +24,16 @@ use crate::channel::{self, Budget};
 use crate::geo::{Polygon, Proj, advance, bearing, dist};
 use crate::metrics::{
     AlertRecord, Bins, DutyStats, Episode, Incident, ReceiverMetrics, RibRecord, RunMetrics,
+    VisitorMetrics,
 };
 use crate::modem::{ModemEvent, VirtualModem};
 use crate::raster::Raster;
 use crate::rib::Responder;
-use crate::rider::{Condition, Env, GnssSim, Rider};
+use crate::rider::{Activity, Condition, Env, GnssSim, Rider};
 use crate::rng::{self, SimRng};
-use crate::scenario::{EventKind, EventSpec, PathLossModel, RibBehaviour, Scenario, Submerged};
+use crate::scenario::{
+    EventKind, EventSpec, PathLossModel, RibBehaviour, Scenario, Submerged, VisitorZones,
+};
 use crate::station::{StationModel, StationOut};
 
 /// Distance bins for PDR (spec 11.3).
@@ -123,6 +126,12 @@ impl PartialOrd for QItem {
 }
 
 pub struct TagSim {
+    /// Tag ID on air (ADR 0015); `rider.number` is the rider number.
+    pub id: u32,
+    /// A visiting tag from another deployment (ADR 0015).
+    pub visitor: bool,
+    /// The key this tag was provisioned with.
+    keys: Keys,
     pub rider: Rider,
     pub app: TagApp,
     rng: SimRng,
@@ -183,6 +192,8 @@ pub struct World {
     queue: BinaryHeap<Reverse<QItem>>,
     qseq: u64,
     pub tags: Vec<TagSim>,
+    /// Tag ID → index into `tags`.
+    tag_index: HashMap<u32, usize>,
     pub stations: Vec<StationSim>,
     pub ribs: Vec<RibSim>,
     air: Vec<Tx>,
@@ -195,6 +206,7 @@ pub struct World {
     bg_rng: SimRng,
     pub metrics: RunMetrics,
     rider_seconds: f64,
+    visitor_seconds: f64,
     pub paused: bool,
     /// Late-TX tolerance for virtual modems (ms of simulation time).
     pub tx_late_tolerance_ms: u64,
@@ -246,10 +258,12 @@ impl World {
         let end = sc.duration_s * 1000;
 
         let mut tags = Vec::new();
+        let mut tag_index = HashMap::new();
         let wing_share = sc.riders.profile_mix.wing
             / (sc.riders.profile_mix.wing + sc.riders.profile_mix.kite).max(1e-9);
-        for n in 1..=sc.riders.count {
-            let mut r = rng::stream(seed, 2000 + u64::from(n));
+        for spec in sc.roster()? {
+            let n = spec.rider;
+            let mut r = rng::stream(seed, rng::rider_label(2000, n));
             let profile = if rng::chance(&mut r, wing_share) {
                 SportProfile::Wing
             } else {
@@ -275,7 +289,7 @@ impl World {
                 radius,
                 start_at,
                 session_end,
-                rng::stream(seed, 3000 + u64::from(n)),
+                rng::stream(seed, rng::rider_label(3000, n)),
                 &sc.behaviour,
             );
             if sc.riders.start_on_water {
@@ -293,9 +307,21 @@ impl World {
                 );
                 rider.start_riding_at(p);
             }
-            let mut cfg = TagConfig::new(n, profile);
+            // A visitor holds its home deployment's key and, unless it
+            // checked in, no zone covering this spot (ADR 0051).
+            let (tag_keys, tag_zones): (Keys, &[Circle]) = match spec.visitor {
+                None => (keys.clone(), zones.as_slice()),
+                Some(g) => (
+                    Keys::derive(&sc.visitor_key(g)?),
+                    match sc.visitors[g].zones {
+                        VisitorZones::None => &[],
+                        VisitorZones::Spot => zones.as_slice(),
+                    },
+                ),
+            };
+            let mut cfg = TagConfig::new(spec.id, profile);
             cfg.radio = radio;
-            for z in &zones {
+            for z in tag_zones {
                 cfg.add_zone(*z);
             }
             if let Some(iv) = sc.tag.interval_s {
@@ -307,15 +333,19 @@ impl World {
             if let Some(s) = sc.tag.speed_stale_after_s {
                 cfg.params.speed_stale_after = Duration::from_millis((s * 1000.0) as u64);
             }
-            let app = TagApp::new(cfg, keys.clone(), 0).map_err(|e| e.to_string())?;
+            let app = TagApp::new(cfg, tag_keys.clone(), 0).map_err(|e| e.to_string())?;
             let battery = rng::range(&mut r, sc.riders.battery_pct);
+            tag_index.insert(spec.id, tags.len());
             tags.push(TagSim {
+                id: spec.id,
+                visitor: spec.visitor.is_some(),
+                keys: tag_keys,
                 rider,
                 app,
-                rng: rng::stream(seed, 1000 + u64::from(n)),
+                rng: rng::stream(seed, rng::rider_label(1000, n)),
                 gnss: GnssSim {
-                    rng: rng::stream(seed, 4000 + u64::from(n)),
-                    vel_rng: rng::stream(seed, 8000 + u64::from(n)),
+                    rng: rng::stream(seed, rng::rider_label(4000, n)),
+                    vel_rng: rng::stream(seed, rng::rider_label(8000, n)),
                 },
                 alive: true,
                 rx_windows: Vec::new(),
@@ -393,6 +423,7 @@ impl World {
                 record: RibRecord {
                     id: r.id,
                     target_rider: None,
+                    target_id: None,
                     dispatched_s: None,
                     reached_s: None,
                     min_distance_m: None,
@@ -401,11 +432,16 @@ impl World {
             });
         }
 
+        let visitors = tags.iter().filter(|t| t.visitor).count() as u32;
         let mut metrics = RunMetrics {
             scenario: sc.name.clone(),
             seed,
             duration_s: sc.duration_s as f64,
             riders: sc.riders.count,
+            visitors: (!sc.visitors.is_empty()).then(|| VisitorMetrics {
+                riders: visitors,
+                ..Default::default()
+            }),
             ..Default::default()
         };
         for s in &stations {
@@ -437,6 +473,7 @@ impl World {
             queue: BinaryHeap::new(),
             qseq: 0,
             tags,
+            tag_index,
             stations,
             ribs,
             air: Vec::new(),
@@ -448,6 +485,7 @@ impl World {
             bg_rng: rng::stream(seed, 7000),
             metrics,
             rider_seconds: 0.0,
+            visitor_seconds: 0.0,
             paused: false,
             tx_late_tolerance_ms: 0,
             log: Vec::new(),
@@ -536,6 +574,7 @@ impl World {
         let duty: Vec<f64> = self
             .tags
             .iter()
+            .filter(|t| !t.visitor)
             .map(|t| t.app.stats().tx_airtime_us as f64 / dur_us)
             .collect();
         self.metrics.duty_cycle = DutyStats {
@@ -543,6 +582,9 @@ impl World {
             max: duty.iter().copied().fold(0.0, f64::max),
         };
         self.metrics.rider_hours = self.rider_seconds / 3600.0;
+        if let Some(v) = self.metrics.visitors.as_mut() {
+            v.rider_hours = self.visitor_seconds / 3600.0;
+        }
         let (mut c, mut d) = (0u64, 0u64);
         for r in self
             .metrics
@@ -624,7 +666,11 @@ impl World {
                     tag.rider.step(t, 1.0, &env);
                 }
                 if tag.rider.on_water() {
-                    self.rider_seconds += 1.0;
+                    if tag.visitor {
+                        self.visitor_seconds += 1.0;
+                    } else {
+                        self.rider_seconds += 1.0;
+                    }
                 }
                 let fix = tag.gnss.fix(&tag.rider, t, &self.sc.gnss, &self.proj);
                 if !tag.rider.submerged(t) {
@@ -676,7 +722,11 @@ impl World {
         }
         for i in 0..self.tags.len() {
             let t = &self.tags[i];
-            if !t.alive || t.app.state() != State::Riding || t.app.stats().tx_frames == 0 {
+            if t.visitor
+                || !t.alive
+                || t.app.state() != State::Riding
+                || t.app.stats().tx_frames == 0
+            {
                 continue;
             }
             let near = self
@@ -713,10 +763,12 @@ impl World {
                     .map(|tg| (tg.id, self.proj.to_xy(tg.pos)));
                 let speed = self.ribs[k].cfg.speed_mps;
                 if let Some((id, xy)) = target {
+                    let rider = self.tag_index.get(&id).map(|&i| self.tags[i].rider.number);
                     let rec = &mut self.ribs[k].record;
                     if rec.dispatched_s.is_none() {
                         rec.dispatched_s = Some(t);
-                        rec.target_rider = Some(id);
+                        rec.target_rider = rider;
+                        rec.target_id = Some(id);
                     }
                     self.ribs[k].steer = Some((xy, speed));
                 }
@@ -738,7 +790,7 @@ impl World {
             }
             // Ground-truth distance to the rider it is heading for.
             if let Some(rider) = rib.record.target_rider
-                && let Some(tag) = self.tags.get(rider as usize - 1)
+                && let Some(tag) = rider.checked_sub(1).and_then(|i| self.tags.get(i as usize))
             {
                 let d = dist(rib.pos, tag.rider.pos);
                 let rec = &mut rib.record;
@@ -842,7 +894,7 @@ impl World {
                 frame, airtime_us, ..
             } => {
                 let bytes = frame.as_slice().to_vec();
-                let decoded = frame::decode(&self.keys, &bytes).ok();
+                let decoded = frame::decode(&self.tags[i].keys, &bytes).ok();
                 let state = decoded.and_then(|f| f.position_body().map(|p| p.state));
                 if let Some(f) = decoded
                     && let Some(p) = f.position_body()
@@ -861,7 +913,10 @@ impl World {
                     airtime_us,
                     channel,
                 );
-                self.metrics.tag_frames_sent += 1;
+                match self.metrics.visitors.as_mut() {
+                    Some(v) if self.tags[i].visitor => v.frames_sent += 1,
+                    _ => self.metrics.tag_frames_sent += 1,
+                }
             }
             Action::OpenRx { from, until } => self.tags[i]
                 .rx_windows
@@ -887,11 +942,16 @@ impl World {
                     tag.cancel_pending = false;
                 }
                 if to == State::PreAlert {
-                    *self
-                        .metrics
-                        .prealert_causes
-                        .entry(format!("{cause:?}"))
-                        .or_default() += 1;
+                    let ashore = u64::from(tag.rider.activity == Activity::Ashore);
+                    let (causes, on_beach) = match self.metrics.visitors.as_mut() {
+                        Some(v) if tag.visitor => (&mut v.prealert_causes, &mut v.prealert_ashore),
+                        _ => (
+                            &mut self.metrics.prealert_causes,
+                            &mut self.metrics.prealert_ashore,
+                        ),
+                    };
+                    *causes.entry(format!("{cause:?}")).or_default() += 1;
+                    *on_beach += ashore;
                 }
                 if to == State::Sos && tag.rider.condition == Condition::Normal {
                     // A manual SOS is an incident by definition.
@@ -906,8 +966,10 @@ impl World {
                     seen_level: 0,
                     true_incident,
                     continuously_submerged: tag.rider.submerged(t),
+                    visitor: tag.visitor,
                 };
-                let rider = i as u32 + 1;
+                let rider = tag.rider.number;
+                let id = tag.id;
                 if to == State::Sos && from != State::Sos {
                     tag.open_sos = Some(self.metrics.sos.len());
                     self.metrics.sos.push(ep(rider));
@@ -925,7 +987,7 @@ impl World {
                 if !to.is_emergency() {
                     tag.seen_level = 0;
                 }
-                self.log_event(json!({"event": "state", "t_ms": self.now, "rider": rider, "from": from.name(), "to": to.name(), "cause": format!("{cause:?}")}));
+                self.log_event(json!({"event": "state", "t_ms": self.now, "rider": rider, "id": id, "from": from.name(), "to": to.name(), "cause": format!("{cause:?}")}));
             }
             Action::SeenAccepted { level, from_id } => {
                 let t = self.now_s();
@@ -939,7 +1001,8 @@ impl World {
                     e.seen_s.get_or_insert(t);
                     e.seen_level = e.seen_level.max(level as u8);
                 }
-                self.log_event(json!({"event": "seen", "t_ms": self.now, "rider": i + 1, "level": level as u8, "from": from_id}));
+                let (rider, id) = (tag.rider.number, tag.id);
+                self.log_event(json!({"event": "seen", "t_ms": self.now, "rider": rider, "id": id, "level": level as u8, "from": from_id}));
             }
         }
     }
@@ -1079,6 +1142,7 @@ impl World {
             return;
         }
         let from_tag = matches!(tx.src, Node::Tag(_));
+        let from_visitor = matches!(tx.src, Node::Tag(i) if self.tags[i].visitor);
         // Stations and RIBs hear everything.
         let mut receivers: Vec<Node> = (0..self.stations.len()).map(Node::Station).collect();
         receivers.extend((0..self.ribs.len()).map(Node::Rib));
@@ -1087,7 +1151,10 @@ impl World {
                 continue;
             }
             let (outcome, rssi, snr) = self.receive(&tx, rx);
-            if from_tag && let Some(src_ep) = tx.ep {
+            if from_tag
+                && !from_visitor
+                && let Some(src_ep) = tx.ep
+            {
                 let d = dist(src_ep.pos, self.ep(rx).map_or(src_ep.pos, |e| e.pos));
                 let idx = match rx {
                     Node::Station(j) => j,
@@ -1105,6 +1172,11 @@ impl World {
                     && let Some(t) = self.tags.get_mut(i)
                 {
                     t.station_heard_ms = Some(tx.end);
+                    if t.visitor
+                        && let Some(v) = self.metrics.visitors.as_mut()
+                    {
+                        v.station_decoded += 1;
+                    }
                 }
                 self.deliver(rx, &tx, rssi, snr);
             }
@@ -1214,14 +1286,11 @@ impl World {
         for o in outs {
             match o {
                 StationOut::Alert { tag, rule, level } => {
-                    let rider = tag;
-                    let truth = self
-                        .tags
-                        .get(rider as usize - 1)
-                        .is_some_and(|tg| tg.incident_since.is_some_and(|s| s <= t));
-                    if let Some(inc) = self
-                        .tags
-                        .get(rider as usize - 1)
+                    let tg = self.tag_index.get(&tag).and_then(|&i| self.tags.get(i));
+                    let rider = tg.map_or(0, |tg| tg.rider.number);
+                    let visitor = tg.is_some_and(|tg| tg.visitor);
+                    let truth = tg.is_some_and(|tg| tg.incident_since.is_some_and(|s| s <= t));
+                    if let Some(inc) = tg
                         .and_then(|tg| tg.incident_idx)
                         .and_then(|k| self.metrics.incidents.get_mut(k))
                         && inc.first_alert_s.is_none()
@@ -1234,9 +1303,11 @@ impl World {
                     self.metrics.alerts.push(AlertRecord {
                         t_s: t,
                         rider,
+                        id: tag,
                         rule: rule.into(),
                         level: level.name().into(),
                         true_incident: truth,
+                        visitor,
                     });
                 }
                 StationOut::Send { at_ms, bytes } => {
@@ -1248,9 +1319,14 @@ impl World {
                     msg_type,
                     state,
                 } => {
-                    let Some(tg) = self.tags.get(tag as usize - 1) else {
+                    let Some(tg) = self.tag_index.get(&tag).and_then(|&i| self.tags.get(i)) else {
                         continue;
                     };
+                    if tg.visitor
+                        && let Some(v) = self.metrics.visitors.as_mut()
+                    {
+                        v.station_accepted += 1;
+                    }
                     if msg_type == MsgType::Sos
                         && let Some(e) = tg.open_sos.and_then(|i| self.metrics.sos.get_mut(i))
                     {
@@ -1337,12 +1413,13 @@ impl World {
         }
         self.tags[i].incident_idx = Some(self.metrics.incidents.len());
         self.metrics.incidents.push(Incident {
-            rider: i as u32 + 1,
+            rider: self.tags[i].rider.number,
             kind: kind.into(),
             t_s: t,
             first_alert_s: None,
             first_alert_rule: None,
             first_alert_level: None,
+            visitor: self.tags[i].visitor,
         });
     }
 
@@ -1487,13 +1564,13 @@ impl World {
         let tags: Vec<Value> = self
             .tags
             .iter()
-            .enumerate()
-            .map(|(i, tg)| {
+            .map(|tg| {
                 let ll = self.proj.to_latlon(tg.rider.pos);
                 let flags = tg.last_frame.map(|(_, p)| p.flags);
                 json!({
-                    "rider": i + 1,
-                    "id": i + 1,
+                    "rider": tg.rider.number,
+                    "id": tg.id,
+                    "visitor": tg.visitor,
                     "lat": ll.lat,
                     "lon": ll.lon,
                     "state": tg.app.state().name(),
@@ -1647,9 +1724,9 @@ impl World {
         if IdKind::of(id) != IdKind::Tag {
             return Err(format!("{id:#08x} is not a tag"));
         }
-        if self.is_tag(id) {
+        if let Some(rider) = self.rider_of(id) {
             return Err(format!(
-                "real tag {id:#08x} clashes with a virtual rider; use IDs above the rider count"
+                "real tag {id:#08x} has the same ID as virtual rider {rider}; give the virtual riders other IDs (riders.first_id or riders.ids)"
             ));
         }
         self.hil_tags.insert(id);
@@ -1726,9 +1803,14 @@ impl World {
         self.sc.keys.community_key.clone()
     }
 
-    /// True when `id` identifies a tag in this world.
+    /// True when `id` is the tag ID of a simulated rider or visitor.
     pub fn is_tag(&self, id: u32) -> bool {
-        IdKind::of(id) == IdKind::Tag && (id as usize) <= self.tags.len()
+        self.tag_index.contains_key(&id)
+    }
+
+    /// Rider number of a simulated tag ID.
+    pub fn rider_of(&self, id: u32) -> Option<u32> {
+        self.tag_index.get(&id).map(|&i| self.tags[i].rider.number)
     }
 
     /// Airtime of a SEEN at the scenario modulation, µs.

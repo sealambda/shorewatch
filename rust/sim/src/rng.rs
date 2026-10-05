@@ -24,6 +24,18 @@ pub fn stream(seed: u64, label: u64) -> SimRng {
     SimRng::seed_from_u64(hash(&[seed, label]))
 }
 
+/// Label of rider `n`'s stream of kind `base` (1000, 2000, … 8000). Below
+/// rider 1000 it is the historical `base + n`, so results do not move;
+/// from 1000 on that would collide with the next kind's labels, so those
+/// riders take labels from a disjoint range (ADR 0015).
+pub fn rider_label(base: u64, n: u32) -> u64 {
+    if n < 1000 {
+        base + u64::from(n)
+    } else {
+        (1 << 40) | (base << 24) | u64::from(n)
+    }
+}
+
 /// Uniform in [0, 1).
 pub fn unit(rng: &mut impl Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
@@ -101,6 +113,38 @@ mod tests {
         let mean = xs.iter().sum::<f64>() / n as f64;
         let sd = (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
         assert!(mean.abs() < 0.02 && (sd - 1.0).abs() < 0.02, "{mean} {sd}");
+    }
+
+    /// Per-rider kinds used by the engine (`world.rs`).
+    const KINDS: [u64; 5] = [1000, 2000, 3000, 4000, 8000];
+
+    #[test]
+    fn rider_labels_below_1000_are_unchanged() {
+        for base in KINDS {
+            for n in [1, 7, 500, 999] {
+                assert_eq!(rider_label(base, n), base + u64::from(n));
+            }
+        }
+    }
+
+    #[test]
+    fn rider_labels_never_collide() {
+        // With `base + n` alone, rider 1001's tag stream (1000 + 1001) was
+        // rider 1's profile stream (2000 + 1).
+        let mut seen = std::collections::HashSet::new();
+        // Fixed labels of the other streams: stations, RIBs, background,
+        // replay.
+        let fixed = (0..100).flat_map(|j| [5000 + j, 6000 + j, 9000 + j, 9500 + j]);
+        for l in fixed.chain([7000]) {
+            assert!(seen.insert(l), "fixed label {l} repeats");
+        }
+        let riders = (1..=3000).chain([0x0F_FFFE, 0x0F_FFFF]);
+        for n in riders {
+            for base in KINDS {
+                let l = rider_label(base, n);
+                assert!(seen.insert(l), "rider {n} kind {base}: label {l} collides");
+            }
+        }
     }
 
     #[test]

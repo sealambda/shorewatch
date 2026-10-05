@@ -114,7 +114,7 @@ kind = "wind_drop"
 - Collision and capture logic have unit tests.
 - A pure-ALOHA sanity scenario (N tags, no fading, offered load G) gives throughput within ±5% of G·e^(−2G).
 
-### 11.7 As implemented (`beacon-sim`, ADRs 0010–0012)
+### 11.7 As implemented (`beacon-sim`, ADRs 0010–0015)
 
 **Commands** (binary `sim`, crate `rust/sim`):
 
@@ -136,6 +136,8 @@ kind = "wind_drop"
 - `[station_rules]`: lost-contact times, auto-SEEN, a simulated operator, the experimental `seen_until_acknowledged` rule
 - `[tag] interval_s`: interval overrides per state
 - `riders.start_on_water`, `riders.max_distance_m`, `riders.session_s`, `riders.battery_pct`
+- `riders.first_id` or `riders.ids`: tag IDs from the global registry (ADR 0051, 0015). By default, tag ID = rider number.
+- `[[visitors]]`: tags provisioned by another deployment, riding at this spot (ADR 0051, 0015). Each group has a `count`, IDs (`first_id` or `ids`), the zones its tags hold (`zones = "none"`, the default, or `"spot"`) and an optional `community_key` (default: this deployment's key). Visitors are numbered after the home riders, launch from this spot's launch zones and share the `[riders]` distributions.
 - per station: `model`, `coverage_raster(s)`, `tx_power_dbm`
 - per RIB: `antenna_height_m`, `antenna_gain_dbi`, `cable_loss_db`, `tx_power_dbm`
 - RIB `behaviour`: `dispatch_on_alert`, `external` or `idle`
@@ -161,7 +163,20 @@ The full rule set lives in the Elixir station.
 **Metrics.** Everything listed in 11.3, plus:
 
 - per-incident time to the first station alert of WATCH or higher (`time_to_alarm_s`);
-- PRE_ALERT entries by cause;
+- PRE_ALERT entries by cause, and those entered while the rider is ashore (`prealert_ashore`);
 - SEENs sent and dropped at the duty cap.
+
+**Visitors.** Rider metrics cover the deployment's own tags: frames sent, delivery, position age, episodes, alerts, incidents, rider-hours, duty cycle and PRE_ALERT counts. Visiting tags still load the channel. They are reported separately under `visitors`, with:
+
+- rider-hours;
+- frames sent, decoded by a station radio, and accepted by a station;
+- SOS and ALERT detection;
+- false alerts per visitor rider-hour;
+- time to alarm;
+- PRE_ALERT entries, in total and while ashore.
+
+These measure the two roaming risks of ADR 0051. A visitor under a foreign key is never accepted, so its SOS goes unheard. A visitor without the spot's zones pre-alerts on the beach after its session.
+
+**Identities.** Rider numbers (`1..=riders.count`, then visitors) address riders in scenario events, control commands and metrics. Tag IDs are what goes on air. The twin's `GET /state` reports both, plus `visitor` (ADR 0015, amending ADR 0006).
 
 **Ground truth.** Injected crash, SOS, kill and wind-drop riders (and manual SOS presses) are true incidents from their event time. Every other station alert counts as a false alert.

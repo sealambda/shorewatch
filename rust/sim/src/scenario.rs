@@ -36,6 +36,9 @@ pub struct Scenario {
     #[serde(default, rename = "rib")]
     pub ribs: Vec<Rib>,
     pub riders: Riders,
+    /// Tags provisioned by other deployments, riding here (ADR 0051, 0015).
+    #[serde(default)]
+    pub visitors: Vec<Visitors>,
     #[serde(default)]
     pub events: Vec<EventSpec>,
     #[serde(default)]
@@ -328,6 +331,88 @@ pub struct Riders {
     /// Maximum distance from the first station for `start_on_water` placement.
     #[serde(default)]
     pub max_distance_m: Option<f64>,
+    /// Tag ID of rider 1; riders get consecutive IDs (ADR 0015). Without
+    /// this or `ids`, tag ID = rider number (ADR 0006).
+    #[serde(default)]
+    pub first_id: Option<u32>,
+    /// Tag ID of each rider, in rider order (ADR 0015).
+    #[serde(default)]
+    pub ids: Option<Vec<u32>>,
+}
+
+/// Launch zones a visiting tag holds (ADR 0051).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VisitorZones {
+    /// None that covers this spot: provisioned for its home deployment.
+    #[default]
+    None,
+    /// This spot's zones, as if loaded at check-in (the v1 fix).
+    Spot,
+}
+
+/// A group of visiting tags (ADR 0051, 0015). Visitors are numbered after
+/// the home riders and share the `[riders]` distributions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Visitors {
+    pub count: u32,
+    /// Tag ID of the group's first visitor; consecutive after that. Without
+    /// this or `ids`, tag ID = rider number.
+    #[serde(default)]
+    pub first_id: Option<u32>,
+    #[serde(default)]
+    pub ids: Option<Vec<u32>>,
+    #[serde(default)]
+    pub zones: VisitorZones,
+    /// The home deployment's key; `None` means this deployment's key.
+    #[serde(default)]
+    pub community_key: Option<String>,
+}
+
+/// One simulated tag: who rides it and what it sends on air.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagSpec {
+    /// Rider number, `1..=` total riders: the handle in events and metrics.
+    pub rider: u32,
+    /// Tag ID from the global registry (ADR 0051).
+    pub id: u32,
+    /// Index into `Scenario::visitors`, or `None` for a home rider.
+    pub visitor: Option<usize>,
+}
+
+/// Tag IDs for `count` riders from `first_id` or `ids`; rider numbers from
+/// `first_rider` when neither is given.
+fn allocate_ids(
+    what: &str,
+    count: u32,
+    first_rider: u32,
+    first_id: Option<u32>,
+    ids: Option<&[u32]>,
+) -> Result<Vec<u32>, String> {
+    use beacon_core::frame::IdKind;
+    let v: Vec<u64> = match (first_id, ids) {
+        (Some(_), Some(_)) => return Err(format!("{what}: set first_id or ids, not both")),
+        (None, Some(ids)) => {
+            if ids.len() != count as usize {
+                return Err(format!(
+                    "{what}.ids has {} entries but {what}.count is {count}",
+                    ids.len()
+                ));
+            }
+            ids.iter().map(|&i| u64::from(i)).collect()
+        }
+        (Some(f), None) => (0..u64::from(count)).map(|k| u64::from(f) + k).collect(),
+        (None, None) => (0..u64::from(count))
+            .map(|k| u64::from(first_rider) + k)
+            .collect(),
+    };
+    v.into_iter()
+        .map(|id| match u32::try_from(id) {
+            Ok(id) if IdKind::of(id) == IdKind::Tag => Ok(id),
+            _ => Err(format!("{what}: tag id {id:#x} outside 0x000001–0x0FFFFF")),
+        })
+        .collect()
 }
 
 fn d_tracks() -> String {
@@ -529,11 +614,85 @@ impl Scenario {
             .ok_or_else(|| "keys.community_key must be 32 hex characters".to_string())
     }
 
+    /// The key a visitor group's tags hold: their home deployment's, or ours.
+    pub fn visitor_key(&self, group: usize) -> Result<[u8; 16], String> {
+        match self
+            .visitors
+            .get(group)
+            .and_then(|v| v.community_key.as_ref())
+        {
+            Some(k) => beacon_core::crypto::parse_hex_key(k).ok_or_else(|| {
+                format!("visitors[{group}].community_key must be 32 hex characters")
+            }),
+            None => self.community_key(),
+        }
+    }
+
+    /// Home riders plus visitors.
+    pub fn total_riders(&self) -> u64 {
+        u64::from(self.riders.count)
+            + self
+                .visitors
+                .iter()
+                .map(|v| u64::from(v.count))
+                .sum::<u64>()
+    }
+
+    /// Every simulated tag in rider order: home riders `1..=riders.count`,
+    /// then each visitor group. Checks that tag IDs are valid and unique.
+    pub fn roster(&self) -> Result<Vec<TagSpec>, String> {
+        if self.total_riders() > 0x0F_FFFF {
+            return Err("riders plus visitors must be at most 1048575".into());
+        }
+        let mut out = Vec::new();
+        let ids = allocate_ids(
+            "riders",
+            self.riders.count,
+            1,
+            self.riders.first_id,
+            self.riders.ids.as_deref(),
+        )?;
+        for (k, id) in ids.into_iter().enumerate() {
+            out.push(TagSpec {
+                rider: k as u32 + 1,
+                id,
+                visitor: None,
+            });
+        }
+        for (g, v) in self.visitors.iter().enumerate() {
+            let first_rider = out.len() as u32 + 1;
+            let what = format!("visitors[{g}]");
+            let ids = allocate_ids(&what, v.count, first_rider, v.first_id, v.ids.as_deref())?;
+            for (k, id) in ids.into_iter().enumerate() {
+                out.push(TagSpec {
+                    rider: first_rider + k as u32,
+                    id,
+                    visitor: Some(g),
+                });
+            }
+        }
+        let mut seen = std::collections::HashMap::new();
+        for t in &out {
+            if let Some(other) = seen.insert(t.id, t.rider) {
+                return Err(format!(
+                    "tag id {:#08x} given to riders {other} and {}",
+                    t.id, t.rider
+                ));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         use beacon_core::frame::IdKind;
         if self.riders.count == 0 || self.riders.count > 0x0F_FFFF {
             return Err("riders.count must be 1..=1048575".into());
         }
+        self.roster()?;
+        for g in 0..self.visitors.len() {
+            self.visitor_key(g)?;
+        }
+        let total = self.total_riders();
         for s in &self.stations {
             if IdKind::of(s.id) != IdKind::Station {
                 return Err(format!("station id {:#x} outside 0xF00000–0xF0FFFF", s.id));
@@ -548,8 +707,8 @@ impl Scenario {
             let needs_rider = !matches!(e.kind, EventKind::WindDrop);
             match (needs_rider, e.rider) {
                 (true, None) => return Err(format!("{:?} event needs a rider", e.kind)),
-                (true, Some(r)) if r == 0 || r > self.riders.count => {
-                    return Err(format!("event rider {r} out of 1..={}", self.riders.count));
+                (true, Some(r)) if r == 0 || u64::from(r) > total => {
+                    return Err(format!("event rider {r} out of 1..={total}"));
                 }
                 _ => {}
             }
@@ -636,6 +795,167 @@ kind = "wind_drop"
         assert_eq!(s.events.len(), 2);
         assert_eq!(s.channel.model, PathLossModel::LogDistance);
         assert_eq!(s.keys.community_key, DEFAULT_KEY_HEX);
+    }
+
+    /// A minimal scenario with `extra` appended (riders table open).
+    fn minimal(extra: &str) -> Result<Scenario, String> {
+        Scenario::from_toml(&format!(
+            "name='x'\nduration_s=1\n[spot]\norigin={{lat=0,lon=0}}\n[riders]\ncount=3\n{extra}"
+        ))
+    }
+
+    fn ids(s: &Scenario) -> Vec<(u32, u32, Option<usize>)> {
+        s.roster()
+            .unwrap()
+            .into_iter()
+            .map(|t| (t.rider, t.id, t.visitor))
+            .collect()
+    }
+
+    fn invalid(extra: &str) -> String {
+        let s = minimal(extra).unwrap();
+        s.validate().expect_err(extra)
+    }
+
+    #[test]
+    fn tag_id_defaults_to_the_rider_number() {
+        let s = minimal("").unwrap();
+        s.validate().unwrap();
+        assert_eq!(ids(&s), vec![(1, 1, None), (2, 2, None), (3, 3, None)]);
+        assert_eq!(s.total_riders(), 3);
+    }
+
+    #[test]
+    fn first_id_gives_a_contiguous_block() {
+        let s = minimal("first_id = 0x0A0000").unwrap();
+        s.validate().unwrap();
+        assert_eq!(
+            ids(&s),
+            vec![
+                (1, 0x0A0000, None),
+                (2, 0x0A0001, None),
+                (3, 0x0A0002, None)
+            ]
+        );
+        // The very top of the tag range is usable.
+        let s = minimal("first_id = 0x0FFFFD").unwrap();
+        assert_eq!(ids(&s).last().unwrap().1, 0x0F_FFFF);
+    }
+
+    #[test]
+    fn ids_are_used_in_rider_order() {
+        let s = minimal("ids = [0x0B0007, 0x000042, 0x0A0000]").unwrap();
+        s.validate().unwrap();
+        assert_eq!(
+            ids(&s),
+            vec![(1, 0x0B0007, None), (2, 0x42, None), (3, 0x0A0000, None)]
+        );
+    }
+
+    #[test]
+    fn rejects_bad_tag_ids() {
+        for (extra, msg) in [
+            ("first_id = 1\nids = [1, 2, 3]", "not both"),
+            ("ids = [1, 2]", "ids has 2 entries but riders.count is 3"),
+            ("ids = [1, 2, 3, 4]", "ids has 4 entries"),
+            ("first_id = 0", "0x0 outside"),
+            ("first_id = 0x0FFFFE", "0x100000 outside"),
+            ("ids = [1, 0, 2]", "0x0 outside"),
+            ("ids = [1, 0xF00001, 2]", "0xf00001 outside"),
+            ("ids = [1, 0xF10001, 2]", "0xf10001 outside"),
+            ("ids = [1, 0x1000000, 2]", "0x1000000 outside"),
+            ("first_id = 0xFFFFFFFF", "outside"),
+            ("ids = [5, 6, 5]", "given to riders 1 and 3"),
+        ] {
+            let e = invalid(extra);
+            assert!(e.contains(msg), "{extra}: {e}");
+        }
+    }
+
+    #[test]
+    fn visitors_are_numbered_after_home_riders() {
+        let s = minimal(
+            "first_id = 0x100\n\
+             [[visitors]]\ncount = 2\n\
+             [[visitors]]\ncount = 1\nfirst_id = 0x0A0000\nzones = \"spot\"\n\
+             [[visitors]]\ncount = 0\n\
+             [[visitors]]\ncount = 2\nids = [0x0B0002, 0x0B0001]\n\
+             community_key = \"ffeeddccbbaa99887766554433221100\"",
+        )
+        .unwrap();
+        s.validate().unwrap();
+        assert_eq!(s.total_riders(), 8);
+        assert_eq!(
+            ids(&s),
+            vec![
+                (1, 0x100, None),
+                (2, 0x101, None),
+                (3, 0x102, None),
+                // Without first_id or ids, a visitor's tag ID is its rider number.
+                (4, 4, Some(0)),
+                (5, 5, Some(0)),
+                (6, 0x0A0000, Some(1)),
+                (7, 0x0B0002, Some(3)),
+                (8, 0x0B0001, Some(3)),
+            ]
+        );
+        assert_eq!(s.visitors[0].zones, VisitorZones::None, "default");
+        assert_eq!(s.visitors[1].zones, VisitorZones::Spot);
+        assert_eq!(s.visitor_key(0).unwrap(), s.community_key().unwrap());
+        assert_eq!(s.visitor_key(3).unwrap()[0], 0xFF);
+        assert_eq!(s.visitor_key(9).unwrap(), s.community_key().unwrap());
+    }
+
+    #[test]
+    fn rejects_bad_visitors() {
+        for (extra, msg) in [
+            // Default visitor IDs (rider numbers 4, 5) collide with home ids.
+            (
+                "ids = [4, 5, 6]\n[[visitors]]\ncount = 2",
+                "given to riders 1 and 4",
+            ),
+            (
+                "[[visitors]]\ncount = 1\nfirst_id = 2",
+                "given to riders 2 and 4",
+            ),
+            (
+                "[[visitors]]\ncount = 2\nids = [9]",
+                "visitors[0].ids has 1 entries",
+            ),
+            (
+                "[[visitors]]\ncount = 1\nfirst_id = 0xF00000",
+                "visitors[0]: tag id 0xf00000 outside",
+            ),
+            (
+                "[[visitors]]\ncount = 1\ncommunity_key = \"abc\"",
+                "visitors[0].community_key must be 32 hex",
+            ),
+            (
+                "[[visitors]]\ncount = 1048573\nfirst_id = 0x10",
+                "riders plus visitors must be at most 1048575",
+            ),
+        ] {
+            let e = invalid(extra);
+            assert!(e.contains(msg), "{extra}: {e}");
+        }
+        assert!(minimal("[[visitors]]\ncount = 1\nzones = \"home\"").is_err());
+        assert!(minimal("[[visitors]]\ncount = 1\nkey = \"x\"").is_err());
+        assert!(
+            minimal("[[visitors]]\nzones = \"spot\"").is_err(),
+            "count is required"
+        );
+    }
+
+    #[test]
+    fn events_may_name_visitors() {
+        let ev = |r: u32| {
+            format!("[[visitors]]\ncount = 2\n[[events]]\nat_s = 1\nkind = \"sos\"\nrider = {r}")
+        };
+        minimal(&ev(5)).unwrap().validate().unwrap();
+        let e = invalid(&ev(6));
+        assert!(e.contains("event rider 6 out of 1..=5"), "{e}");
+        let e = invalid(&ev(0));
+        assert!(e.contains("out of 1..=5"), "{e}");
     }
 
     #[test]

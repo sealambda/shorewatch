@@ -36,7 +36,7 @@ On stdout the twin prints JSON lines. Consumers ignore unknown `event` values.
 
 ### Identities and key
 
-- Riders are numbered `1..=count` and **tag ID = rider number** (0x000001 …). Station and RIB IDs come from the scenario.
+- Riders are numbered `1..=count` and **tag ID = rider number** (0x000001 …). Station and RIB IDs come from the scenario. (Amended 2026-10-06 by ADR 0015: tag IDs may come from the scenario, `riders.first_id` or `riders.ids`. Rider numbers still address riders, and `/state` reports both, plus `visitor`. Tag ID = rider number remains the default.)
 - Scenario `[keys] community_key = "<32 hex>"` sets the key. The default is the test-vector key `000102030405060708090a0b0c0d0e0f`, for development only.
 
 ### Control interface
@@ -52,7 +52,7 @@ The same command grammar works on stdin and over HTTP/1.1 at the `control` addre
   - `press <rider> short|hold3|hold10`
   - `pause`, `resume`
 - `GET /state` returns the world state:
-  `{"t_ms", "tags":[{"rider","id","lat","lon","state","seq","alive","submerged","flags":{…},"seen_level"}], "ribs":[{"id","lat","lon","heading_deg","speed_mps","target"}]}`.
+  `{"t_ms", "tags":[{"rider","id","visitor","lat","lon","state","seq","alive","submerged","flags":{…},"seen_level"}], "ribs":[{"id","lat","lon","heading_deg","speed_mps","target"}]}`. (`visitor` added by ADR 0015.)
   - `seen_level` is the highest SEEN level the tag accepted in its current emergency.
 - `GET /rib/<id>` returns that RIB's own GNSS: `{"lat","lon","heading_deg","speed_mps"}`.
 - `POST /rib/<id>/steer` takes `{"lat","lon","speed_mps"}` or `{"stop":true}`. This is the helm.

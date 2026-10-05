@@ -1,0 +1,59 @@
+# The roaming risks of ADR 0051, measured (ADR 0015). A school's 30 tags
+# ride a 2 h afternoon with two groups of visiting tags:
+#   - riders 31–33: provisioned by another deployment, under its key;
+#   - riders 34–36: under this deployment's key (a working v1 key scheme).
+# Neither group holds a launch zone for this beach.
+# Spot: scenarios/upper-como/spot.placeholder.toml (ADR 0014).
+name = "upper-como-visitors"
+seed = 51
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }  # projection origin
+water_polygon = "scenarios/upper-como/water.geojson"  # Lake Como from the basemap (just spot)
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]  # beach (spot.placeholder.toml)
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }  # site-a (spot.placeholder.toml)
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[[rib]]
+id = 0xF10001
+start = { lat = 46.149109, lon = 9.333255 }
+speed_mps = 8
+behaviour = "dispatch_on_alert"
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+first_id = 0x000101          # the school's fleet: one block from the global registry
+session_s = [3600, 5400]     # everyone is back on the beach before the end
+
+[[visitors]]
+count = 3
+ids = [0x0A1234, 0x0B0042, 0x0C0007]  # rider-owned tags, bought at different times
+community_key = "0f0e0d0c0b0a09080706050403020100"  # their home deployment's key (development value)
+
+[[visitors]]
+count = 3
+first_id = 0x0D0000
+zones = "none"  # "spot" stands for zones loaded at check-in
+
+[[events]]
+at_s = 1800
+kind = "sos"
+rider = 31  # visitor under a foreign key
+
+[[events]]
+at_s = 2400
+kind = "sos"
+rider = 34  # visitor under this deployment's key
+
+[[events]]
+at_s = 3000
+kind = "sos"
+rider = 7   # home rider

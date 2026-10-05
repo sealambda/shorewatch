@@ -39,6 +39,8 @@ After `just station-setup` (and one build of each Rust crate) everything runs wi
 
 Provisioning a tag: `just provision --help` (registry + USB console, spec 10.3).
 
+Roaming tags (ADR 0051, 0015): `just sim-batch scenarios/upper-como-visitors.toml 20` puts visiting tags on the spot and reports them under `visitors` in `results/batch/summary.json`.
+
 ## Layout
 
 ```

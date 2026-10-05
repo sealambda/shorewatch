@@ -288,3 +288,59 @@ fn a_modem_on_the_wrong_channel_hears_nothing() {
     });
     assert!(heard.is_some(), "back on SF7 the tags are heard again");
 }
+
+#[test]
+fn registry_ids_and_visitor_keys_go_on_air() {
+    // ADR 0015: rider numbers address riders, tag IDs go on air, and a
+    // visitor's frames are sealed under its home deployment's key.
+    let foreign = "ffeeddccbbaa99887766554433221100";
+    let h = twin::start(
+        scenario(&format!(
+            "first_id = 0x0A0000\n[[visitors]]\ncount = 1\nfirst_id = 0x0B0000\ncommunity_key = \"{foreign}\""
+        )),
+        TwinOpts {
+            speed: 20.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let port = open_serial(&h.receivers[0].pty).unwrap();
+    let (tx, rx) = mpsc::channel();
+    spawn_modem_reader(port, tx);
+    let keys = Keys::derive(&parse_hex_key(DEFAULT_KEY_HEX).unwrap());
+    let visitor_keys = Keys::derive(&parse_hex_key(foreign).unwrap());
+
+    let (code, state) = http(&h.control_url, "GET", "/state", "");
+    assert_eq!(code, 200);
+    let tags = state["tags"].as_array().unwrap();
+    assert_eq!(tags.len(), 9);
+    assert_eq!(tags[2]["rider"], 3);
+    assert_eq!(tags[2]["id"], 0x0A0002);
+    assert_eq!(tags[2]["visitor"], false);
+    assert_eq!(tags[8]["rider"], 9);
+    assert_eq!(tags[8]["id"], 0x0B0000);
+    assert_eq!(tags[8]["visitor"], true);
+
+    h.command("sos 3").unwrap();
+    h.command("sos 9").unwrap();
+    let home = wait_for(&rx, Duration::from_secs(5), |m| match m {
+        ModemOwned::Rx { frame, .. } => frame::decode(&keys, frame)
+            .is_ok_and(|f| f.header.src_id == 0x0A0002 && f.header.msg_type == frame::MsgType::Sos),
+        _ => false,
+    });
+    assert!(home.is_some(), "rider 3's SOS under tag ID 0x0A0002");
+    let visitor = wait_for(&rx, Duration::from_secs(5), |m| match m {
+        ModemOwned::Rx { frame, .. } => {
+            frame::peek_header(frame).is_ok_and(|hd| hd.src_id == 0x0B0000)
+                && frame::decode(&keys, frame).is_err()
+                && frame::decode(&visitor_keys, frame)
+                    .is_ok_and(|f| f.header.msg_type == frame::MsgType::Sos)
+        }
+        _ => false,
+    });
+    assert!(
+        visitor.is_some(),
+        "the visitor's SOS reaches the radio, sealed under its own key"
+    );
+    h.stop();
+}
