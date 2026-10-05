@@ -74,7 +74,7 @@ station-test: _mix-bootstrap
 station-test-pty:
     cd station && mix test --include fake_twin
 
-# Offline map assets: basemap extract, glyphs, sprites, nautical overlay (online, once; ADR 0028).
+# Offline map assets: basemap extract, glyphs and sprites (online, once; ADR 0028).
 basemap *args:
     cd station && scripts/fetch_basemap.sh {{args}}
 
