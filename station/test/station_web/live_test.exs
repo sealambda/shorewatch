@@ -10,8 +10,16 @@ defmodule StationWeb.LiveTest do
   @endpoint StationWeb.Endpoint
 
   setup do
-    on_exit(fn -> Application.delete_env(:station, :basemap_path) end)
-    %{conn: build_conn()}
+    # Point at an empty directory so a local `just basemap` cannot leak in.
+    dir = Path.join(System.tmp_dir!(), "basemap-#{System.unique_integer([:positive])}")
+    Application.put_env(:station, :basemap_path, Path.join(dir, "spot.pmtiles"))
+
+    on_exit(fn ->
+      Application.delete_env(:station, :basemap_path)
+      File.rm_rf(dir)
+    end)
+
+    %{conn: build_conn(), basemap_dir: dir}
   end
 
   test "map shows open alerts and the operator flow works from the UI", %{conn: conn, fake: fake} do
@@ -150,11 +158,11 @@ defmodule StationWeb.LiveTest do
     refute Alerts.get(a.id).responding_at
   end
 
-  test "basemap is served with HTTP Range support", %{conn: conn} do
+  test "basemap is served with HTTP Range support", %{conn: conn, basemap_dir: dir} do
     assert conn |> get(~p"/basemap/spot.pmtiles") |> response(404)
-    path = Path.join(System.tmp_dir!(), "basemap-#{System.unique_integer([:positive])}.pmtiles")
+    path = Path.join(dir, "spot.pmtiles")
+    File.mkdir_p!(dir)
     File.write!(path, "0123456789")
-    Application.put_env(:station, :basemap_path, path)
 
     r = build_conn() |> put_req_header("range", "bytes=2-5") |> get(~p"/basemap/spot.pmtiles")
     assert r.status == 206
@@ -166,6 +174,35 @@ defmodule StationWeb.LiveTest do
     r = build_conn() |> put_req_header("range", "bytes=20-30") |> get(~p"/basemap/spot.pmtiles")
     assert r.status == 416
     assert build_conn() |> get(~p"/basemap/spot.pmtiles") |> response(200) == "0123456789"
-    File.rm(path)
+  end
+
+  test "map assets are optional and served only from the basemap directory",
+       %{conn: conn, basemap_dir: dir} do
+    {:ok, _view, html} = live(conn, ~p"/")
+    refute html =~ "data-basemap="
+    refute html =~ "data-glyphs="
+    assert build_conn() |> get("/basemap/assets/sprites/dark.json") |> response(404)
+
+    File.mkdir_p!(Path.join(dir, "fonts/Noto Sans Regular"))
+    File.write!(Path.join(dir, "fonts/Noto Sans Regular/0-255.pbf"), "glyphs")
+    File.mkdir_p!(Path.join(dir, "sprites"))
+    File.write!(Path.join(dir, "sprites/dark.json"), "{}")
+    File.write!(Path.join(dir, "notes.txt"), "not a map asset")
+
+    {:ok, _view, html} = live(build_conn(), ~p"/")
+    refute html =~ "data-basemap="
+    assert html =~ ~s(data-glyphs="/basemap/assets/fonts")
+    assert html =~ ~s(data-sprite="/basemap/assets/sprites/dark")
+
+    r = build_conn() |> get("/basemap/assets/fonts/Noto%20Sans%20Regular/0-255.pbf")
+    assert r.status == 200
+    assert r.resp_body == "glyphs"
+    assert get_resp_header(r, "content-type") == ["application/x-protobuf"]
+
+    r = build_conn() |> get("/basemap/assets/sprites/dark.json")
+    assert get_resp_header(r, "content-type") == ["application/json"]
+    assert build_conn() |> get("/basemap/assets/notes.txt") |> response(404)
+    assert build_conn() |> get("/basemap/assets/..%2Fspot.pmtiles") |> response(404)
+    assert build_conn() |> get("/basemap/assets/fonts/..%2F..%2Fnotes.txt") |> response(404)
   end
 end

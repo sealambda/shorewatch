@@ -21,7 +21,7 @@ just ci              # everything CI runs on push
 just --list          # all recipes
 ```
 
-After `just station-setup` (and one build of each Rust crate) everything runs with the network unplugged, including the `just twin` demo.
+After `just station-setup` (and one build of each Rust crate) everything runs with the network unplugged, including the `just twin` demo. For a real map under the dashboard, run `just basemap` once while online. It fetches an OpenStreetMap basemap (ADR 0028), and without it the map falls back to a plain background.
 
 ## Milestone demos
 

@@ -1,8 +1,10 @@
-// Live map (spec 14.4). MapLibre GL and pmtiles are bundled by esbuild; the
-// only tiles ever loaded are the local extract at /basemap/spot.pmtiles, and
-// the map still works (plain background + spot polygons) without it.
+// Live map (spec 14.4). MapLibre GL, pmtiles and the Protomaps style are
+// bundled by esbuild; the only files ever loaded are the local basemap assets
+// under /basemap (ADR 0028), and the map still works (plain background + spot
+// polygons) without any of them.
 import * as maplibregl from "maplibre-gl"
 import {Protocol} from "pmtiles"
+import {layers as protomapsLayers, namedFlavor} from "@protomaps/basemaps"
 import "maplibre-gl/dist/maplibre-gl.css"
 
 let protocolAdded = false
@@ -20,33 +22,30 @@ const LEVEL_COLORS = {
   idle: "#9e9e9e",
 }
 
-// Minimal Protomaps-basemap style without text (no glyphs needed offline).
-function basemapLayers() {
-  return [
-    {id: "earth", type: "fill", source: "basemap", "source-layer": "earth", paint: {"fill-color": "#1b1b1b"}},
-    {id: "landuse", type: "fill", source: "basemap", "source-layer": "landuse", paint: {"fill-color": "#232a23", "fill-opacity": 0.6}},
-    {id: "water", type: "fill", source: "basemap", "source-layer": "water", paint: {"fill-color": "#0d2a4a"}},
-    {id: "roads", type: "line", source: "basemap", "source-layer": "roads", paint: {"line-color": "#4a4a4a", "line-width": 1}},
-    {id: "buildings", type: "fill", source: "basemap", "source-layer": "buildings", paint: {"fill-color": "#333", "fill-opacity": 0.8}},
-  ]
-}
+// Protomaps dark flavour; its water is grey, so tint it navy to read as water.
+const FLAVOR = {...namedFlavor("dark"), water: "#0d2a4a"}
 
-function style(basemapUrl) {
-  const sources = {}
-  const layers = [{id: "background", type: "background", paint: {"background-color": "#111"}}]
-  if (basemapUrl) {
+function style({basemap, glyphs, sprite}) {
+  const origin = location.origin
+  const s = {version: 8, sources: {}, layers: [{id: "background", type: "background", paint: {"background-color": "#111"}}]}
+  if (glyphs) s.glyphs = `${origin}${glyphs}/{fontstack}/{range}.pbf`
+  if (sprite) s.sprite = `${origin}${sprite}`
+  if (basemap) {
     if (!protocolAdded) {
       maplibregl.addProtocol("pmtiles", new Protocol().tile)
       protocolAdded = true
     }
-    sources.basemap = {
+    s.sources.basemap = {
       type: "vector",
-      url: `pmtiles://${location.origin}${basemapUrl}`,
+      url: `pmtiles://${origin}${basemap}`,
       attribution: "© OpenStreetMap contributors, Protomaps",
     }
-    layers.push(...basemapLayers())
+    // No points of interest (marinas, shops…): only riders should catch the eye.
+    // Drop the layers that would request glyphs or sprites we do not have.
+    s.layers = protomapsLayers("basemap", FLAVOR, {lang: "it"}).filter(l => l.id !== "pois" &&
+      (glyphs || l.type !== "symbol") && (sprite || !(l.layout && l.layout["icon-image"])))
   }
-  return {version: 8, sources, layers}
+  return s
 }
 
 const emptyFC = () => ({type: "FeatureCollection", features: []})
@@ -54,13 +53,18 @@ const emptyFC = () => ({type: "FeatureCollection", features: []})
 export const MapHook = {
   mounted() {
     const spot = JSON.parse(this.el.dataset.spot)
-    const basemap = this.el.dataset.basemap || null
+    const assets = {
+      basemap: this.el.dataset.basemap || null,
+      glyphs: this.el.dataset.glyphs || null,
+      sprite: this.el.dataset.sprite || null,
+    }
+    const basemap = assets.basemap
     this.tags = new Map()
     this.selected = null
 
     this.map = new maplibregl.Map({
       container: this.el,
-      style: style(basemap),
+      style: style(assets),
       center: spot.center,
       zoom: spot.zoom || 13,
       attributionControl: basemap ? {compact: false} : false,
@@ -69,15 +73,18 @@ export const MapHook = {
     this.map.addControl(new maplibregl.ScaleControl({unit: "metric"}), "bottom-left")
 
     this.map.on("load", () => {
+      // Spot layers go under the basemap labels so place names stay readable.
+      const labels = this.map.getStyle().layers.find(l => l.type === "symbol")
+      const under = layer => this.map.addLayer(layer, labels && labels.id)
       this.map.addSource("spot", {type: "geojson", data: spot.features})
-      this.map.addLayer({id: "spot-water", type: "fill", source: "spot", filter: ["==", ["get", "role"], "water"],
-        paint: {"fill-color": "#0b3d6e", "fill-opacity": basemap ? 0.25 : 0.9}})
-      this.map.addLayer({id: "spot-boundary", type: "line", source: "spot", filter: ["==", ["get", "role"], "boundary"],
-        paint: {"line-color": "#ffffff", "line-width": 1.5, "line-dasharray": [2, 2]}})
-      this.map.addLayer({id: "spot-zones", type: "fill", source: "spot", filter: ["==", ["get", "role"], "launch_zone"],
+      // The basemap already shows the water; draw the spot's own only without it.
+      if (!basemap) under({id: "spot-water", type: "fill", source: "spot", filter: ["==", ["get", "role"], "water"],
+        paint: {"fill-color": "#0b3d6e", "fill-opacity": 0.9}})
+      under({id: "spot-zones", type: "fill", source: "spot", filter: ["==", ["get", "role"], "launch_zone"],
         paint: {"fill-color": "#00e676", "fill-opacity": 0.18}})
-      this.map.addLayer({id: "spot-zones-outline", type: "line", source: "spot", filter: ["==", ["get", "role"], "launch_zone"],
+      under({id: "spot-zones-outline", type: "line", source: "spot", filter: ["==", ["get", "role"], "launch_zone"],
         paint: {"line-color": "#00e676", "line-width": 2}})
+
       this.map.addLayer({id: "station", type: "circle", source: "spot", filter: ["==", ["get", "role"], "station"],
         paint: {"circle-radius": 9, "circle-color": "#ffffff", "circle-stroke-color": "#000", "circle-stroke-width": 3}})
 

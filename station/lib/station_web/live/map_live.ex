@@ -18,7 +18,7 @@ defmodule StationWeb.MapLive do
       socket
       |> assign(:page_title, "Map")
       |> assign(:spot_json, Jason.encode!(Present.spot_for_map(Config.spot())))
-      |> assign(:basemap, if(BasemapController.available?(), do: ~p"/basemap/spot.pmtiles"))
+      |> assign(:map_assets, BasemapController.assets())
       |> assign(:selected, nil)
       |> assign(:dirty, MapSet.new())
       |> assign(:flush_pending, false)
@@ -146,7 +146,9 @@ defmodule StationWeb.MapLive do
           phx-hook="Map"
           phx-update="ignore"
           data-spot={@spot_json}
-          data-basemap={@basemap}
+          data-basemap={@map_assets.basemap}
+          data-glyphs={@map_assets.glyphs}
+          data-sprite={@map_assets.sprite}
           class="h-[55vh] lg:h-full lg:flex-1 bg-neutral-900"
         >
         </div>
@@ -215,8 +217,8 @@ defmodule StationWeb.MapLive do
               <span class="ml-auto text-sm">{Present.fmt_age(r.last_seen_s)}</span>
             </button>
           </section>
-          <p :if={@basemap} class="text-xs text-white/60">
-            Basemap © OpenStreetMap contributors, Protomaps.
+          <p :if={@map_assets.basemap} class="text-xs text-white/60">
+            Map data © OpenStreetMap contributors (ODbL), Protomaps.
           </p>
         </aside>
       </div>

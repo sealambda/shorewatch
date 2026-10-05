@@ -142,7 +142,10 @@ defmodule StationWeb.Present do
     end
   end
 
-  @doc "Spot features for the map: water, boundary, launch zones as polygons, station."
+  @doc """
+  Spot features for the map: water (drawn only without a basemap), launch
+  zones as polygons, station.
+  """
   def spot_for_map(spot) do
     zones =
       for z <- spot.launch_zones do
@@ -161,13 +164,7 @@ defmodule StationWeb.Present do
         else: []
 
     features =
-      [
-        spot.water && feature(spot.water, "water", "water"),
-        spot.boundary && feature(boundary_line(spot.boundary), "boundary", "boundary")
-      ]
-      |> Enum.reject(&is_nil/1)
-      |> Kernel.++(zones)
-      |> Kernel.++(station)
+      if(spot.water, do: [feature(spot.water, "water", "water")], else: []) ++ zones ++ station
 
     center =
       cond do
@@ -189,12 +186,4 @@ defmodule StationWeb.Present do
       "geometry" => geometry,
       "properties" => %{"role" => role, "name" => name}
     }
-
-  defp boundary_line(%{"type" => "Polygon", "coordinates" => rings}),
-    do: %{"type" => "MultiLineString", "coordinates" => rings}
-
-  defp boundary_line(%{"type" => "MultiPolygon", "coordinates" => polys}),
-    do: %{"type" => "MultiLineString", "coordinates" => Enum.concat(polys)}
-
-  defp boundary_line(other), do: other
 end

@@ -74,6 +74,10 @@ station-test: _mix-bootstrap
 station-test-pty:
     cd station && mix test --include fake_twin
 
+# Offline map assets: basemap extract, glyphs, sprites, nautical overlay (online, once; ADR 0028).
+basemap *args:
+    cd station && scripts/fetch_basemap.sh {{args}}
+
 # Run the station dashboard (BEACON_MODEM=<port> to attach a modem).
 station:
     cd station && mix phx.server

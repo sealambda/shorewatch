@@ -1,18 +1,51 @@
 defmodule StationWeb.BasemapController do
   @moduledoc """
-  Serves the local PMTiles basemap (`priv/static/basemap/spot.pmtiles`) with
-  HTTP Range support, which the pmtiles client needs. The file is optional and
-  produced at build time by `scripts/fetch_basemap.sh`; nothing is fetched at
-  runtime.
+  Serves the local PMTiles basemap (`priv/basemap/spot.pmtiles`) with
+  HTTP Range support, which the pmtiles client needs, and the glyphs and
+  sprites next to it under `/basemap/assets/` (ADR 0028). Every
+  file is optional and produced at build time by `scripts/fetch_basemap.sh`;
+  nothing is fetched at runtime.
   """
   use StationWeb, :controller
+
+  @types %{
+    ".pbf" => "application/x-protobuf",
+    ".json" => "application/json",
+    ".png" => "image/png"
+  }
 
   def path,
     do:
       Application.get_env(:station, :basemap_path) ||
-        Application.app_dir(:station, "priv/static/basemap/spot.pmtiles")
+        Application.app_dir(:station, "priv/basemap/spot.pmtiles")
 
   def available?, do: File.regular?(path())
+
+  @doc "URLs of the map assets that exist, `nil` for the missing ones."
+  def assets do
+    dir = Path.dirname(path())
+    url = fn rel, present? -> if present?, do: "/basemap/assets/" <> rel end
+
+    %{
+      basemap: if(available?(), do: "/basemap/spot.pmtiles"),
+      glyphs: url.("fonts", File.dir?(Path.join(dir, "fonts/Noto Sans Regular"))),
+      sprite: url.("sprites/dark", File.regular?(Path.join(dir, "sprites/dark.json")))
+    }
+  end
+
+  def asset(conn, %{"path" => parts}) do
+    with {:ok, rel} <- Path.safe_relative(Path.join(parts)),
+         type when is_binary(type) <- @types[Path.extname(rel)],
+         file = Path.join(Path.dirname(path()), rel),
+         true <- File.regular?(file) do
+      conn
+      |> put_resp_content_type(type, nil)
+      |> put_resp_header("cache-control", "public, max-age=86400")
+      |> send_file(200, file)
+    else
+      _ -> send_resp(conn, 404, "not found")
+    end
+  end
 
   def show(conn, _params) do
     case File.stat(path()) do

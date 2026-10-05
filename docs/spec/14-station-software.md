@@ -69,7 +69,12 @@ Without operator action, the station automatically answers SOS and ALERT frames 
 | `events` | id (ULID), ts, kind, payload (JSON); append-only audit log and future sync outbox (`synced_at` null) |
 | `config` | key, value (JSON), including the responder's `seq_reserved` |
 
-**Offline maps:** a script cuts a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap and stores it in `priv/static`. Show OpenStreetMap attribution.
+**Offline maps:** `just basemap` runs online, once, at build time and stores everything the map draws apart from live data under `priv/basemap` (ADR 0028):
+
+- a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap, drawn with the pinned `@protomaps/basemaps` dark flavour;
+- the glyphs and sprites that style needs, from a pinned `protomaps/basemaps-assets` commit.
+
+On the basemap the station draws only the launch zones, the station and the tags; the basemap already shows the water. Each file is optional: without them the map draws the spot's water polygon on a plain background instead. Show OpenStreetMap and Protomaps attribution.
 
 ### 14.6 Nerves appliance (M8)
 

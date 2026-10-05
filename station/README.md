@@ -58,10 +58,15 @@ Elixir API for tests: `Station.Twin.start/1`, `apply_station_env/2`, `command/2`
 ## Offline basemap
 
 ```sh
-scripts/fetch_basemap.sh [min_lon,min_lat,max_lon,max_lat]
+just basemap [min_lon,min_lat,max_lon,max_lat]   # or scripts/fetch_basemap.sh
 ```
 
-This cuts a Protomaps PMTiles extract into `priv/static/basemap/spot.pmtiles`. It is a build-time step and needs the `pmtiles` CLI. Without the file, the map shows the spot polygons on a plain background. With it, OpenStreetMap attribution is shown.
+This is a build-time step that needs internet once and the `pmtiles` CLI (pinned in `.tool-versions`, `mise install`). It writes into `priv/basemap/` (ADR 0028):
+
+- `spot.pmtiles`: a Protomaps OpenStreetMap extract of the bounding box, drawn in the Protomaps dark style;
+- `fonts/` and `sprites/`: the glyphs and icons that style needs.
+
+Every file is optional. Without them, the map shows the spot's water on a plain background. With them, the map draws only the launch zones, the station and the tags on top, and shows OpenStreetMap and Protomaps attribution.
 
 ## Spot configuration
 

@@ -29,7 +29,7 @@ beacon/
 | --- | --- | --- |
 | Rust host | Current stable, pinned in `rust-toolchain.toml` | `cargo test`, clippy, proptest |
 | Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
-| Station | Current stable Elixir/OTP pinned in `.tool-versions`, Phoenix + LiveView, Rustler | No CDN: JS and map assets bundled with esbuild |
+| Station | Current stable Elixir/OTP pinned in `.tool-versions`, Phoenix + LiveView, Rustler; the `pmtiles` CLI for the build-time basemap is pinned there too | No CDN: JS bundled with esbuild, map assets cut locally by `just basemap` (ADR 0028) |
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
 | Coverage tools | Docker image | Signal-Server or the Python fallback (section 12) |
 | Nerves | Added in M8 | Poncho layout: `station_fw` depends on `station` |

@@ -45,4 +45,4 @@ npm-debug.log
 /native/*/target/
 
 # Optional offline basemap, produced by scripts/fetch_basemap.sh (large, regenerable).
-/priv/static/basemap/
+/priv/basemap/

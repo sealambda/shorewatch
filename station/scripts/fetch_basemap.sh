@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Cut an offline basemap for the spot (spec 14.5 "Offline maps").
+# Cut the offline basemap for the spot (spec 14.5 "Offline maps", ADR 0028).
 #
-# BUILD-TIME ONLY: needs internet once and the `pmtiles` CLI
-# (https://github.com/protomaps/go-pmtiles/releases). The station never
-# fetches tiles at runtime; without the file the map shows the spot polygons
-# on a plain background.
+# BUILD-TIME ONLY: needs internet once and the `pmtiles` CLI (pinned in
+# .tool-versions, `mise install`). The station never fetches anything at
+# runtime; without these files the map shows the spot polygons on a plain
+# background. Writes into priv/basemap/, outside priv/static because the
+# basemap controller serves it (ADR 0028):
+#
+#   spot.pmtiles       Protomaps OpenStreetMap extract of BBOX (zoom <= 15)
+#   fonts/, sprites/   glyphs and sprites for the @protomaps/basemaps style
 #
 # Usage: scripts/fetch_basemap.sh [BBOX] [SOURCE]
 #   BBOX    min_lon,min_lat,max_lon,max_lat (default: upper Lake Como placeholder)
@@ -15,11 +19,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 BBOX="${1:-9.25,46.08,9.42,46.19}"
 SOURCE="${2:-https://build.protomaps.com/$(date -u -v-1d +%Y%m%d 2>/dev/null || date -u -d yesterday +%Y%m%d).pmtiles}"
-OUT="priv/static/basemap/spot.pmtiles"
+OUT="priv/basemap"
+# protomaps/basemaps-assets, pinned (ADR 0028).
+ASSETS="https://raw.githubusercontent.com/protomaps/basemaps-assets/028c18f713baecad011301ff7a69acc39bcc2ae7"
+# Latin script and general punctuation; enough for Italian place names.
+FONTS=("Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic")
+RANGES=(0-255 256-511 8192-8447)
 
-command -v pmtiles >/dev/null || { echo "pmtiles CLI not found: install go-pmtiles first" >&2; exit 1; }
-mkdir -p "$(dirname "$OUT")"
-echo "Extracting $BBOX from $SOURCE (zoom ≤ 15) into $OUT"
-pmtiles extract "$SOURCE" "$OUT" --bbox="$BBOX" --maxzoom=15
-ls -lh "$OUT"
+command -v pmtiles >/dev/null || { echo "pmtiles CLI not found: run 'mise install' (pinned in .tool-versions)" >&2; exit 1; }
+mkdir -p "$OUT"
+
+echo "Extracting $BBOX from $SOURCE (zoom ≤ 15) into $OUT/spot.pmtiles"
+pmtiles extract "$SOURCE" "$OUT/spot.pmtiles" --bbox="$BBOX" --maxzoom=15
+
+echo "Fetching glyphs and sprites from protomaps/basemaps-assets"
+for font in "${FONTS[@]}"; do
+  mkdir -p "$OUT/fonts/$font"
+  for r in "${RANGES[@]}"; do
+    curl -fsSL "$ASSETS/fonts/${font// /%20}/$r.pbf" -o "$OUT/fonts/$font/$r.pbf"
+  done
+done
+curl -fsSL "$ASSETS/fonts/OFL.txt" -o "$OUT/fonts/OFL.txt"
+mkdir -p "$OUT/sprites"
+for f in dark.json dark.png dark@2x.json dark@2x.png; do
+  curl -fsSL "$ASSETS/sprites/v4/$f" -o "$OUT/sprites/$f"
+done
+
+ls -lh "$OUT" "$OUT/spot.pmtiles"
 echo "Basemap © OpenStreetMap contributors (ODbL), Protomaps. Attribution is shown on the map."

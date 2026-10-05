@@ -3,6 +3,7 @@
   "private": true,
   "description": "Bundled with esbuild into priv/static; nothing is fetched from a CDN at runtime (spec 14).",
   "dependencies": {
+    "@protomaps/basemaps": "5.7.2",
     "maplibre-gl": "6.11.2",
     "pmtiles": "4.5.0"
   }
