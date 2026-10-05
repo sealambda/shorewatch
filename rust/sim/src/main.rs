@@ -408,7 +408,7 @@ fn main() -> ExitCode {
                             serde_json::to_vec_pretty(&checks).unwrap_or_default(),
                         );
                     }
-                    if checks.iter().all(|c| c.pass) {
+                    if checks.iter().all(|c| c.pass || !c.gating) {
                         Ok(())
                     } else {
                         Err("regression thresholds not met".into())

@@ -411,6 +411,9 @@ fn angle_diff(a: f64, b: f64) -> f64 {
 #[derive(Clone, Debug)]
 pub struct GnssSim {
     pub rng: SimRng,
+    /// Velocity noise, on its own stream so the vector model does not
+    /// reshuffle the position draws (ADR 0011).
+    pub vel_rng: SimRng,
 }
 
 impl GnssSim {
@@ -428,21 +431,62 @@ impl GnssSim {
             rider.pos.1 + rng::normal(r, 0.0, cfg.h_sigma_m),
         );
         let ll = proj.to_latlon(p);
-        let speed = (rider.speed + rng::normal(r, 0.0, cfg.speed_sigma_mps)).max(0.0);
+        // NAV-PVT speed and heading of motion come from one Doppler velocity
+        // vector with noise on each axis: a resting rider reads ~0.2 m/s at a
+        // random heading, and heading scatter grows as speed falls (ADR 0011).
+        let (speed, course) = noisy_velocity(
+            rider.speed,
+            rider.heading,
+            cfg.speed_sigma_mps,
+            &mut self.vel_rng,
+        );
+        let r = &mut self.rng;
         Some(Fix {
             lat_e7: (ll.lat * 1e7).round() as i32,
             lon_e7: (ll.lon * 1e7).round() as i32,
             h_acc_mm: (rng::range(r, cfg.h_acc_m) * 1000.0) as u32,
             speed_mmps: (speed * 1000.0) as u32,
             speed_acc_mmps: (rng::range(r, cfg.speed_acc_mps) * 1000.0) as u32,
-            course_e5: (rider.heading * 1e5) as i32,
+            course_e5: (course * 1e5) as i32,
         })
     }
+}
+
+/// Ground speed (m/s) and course (degrees, 0–360) of a velocity vector with
+/// independent N(0, σ) noise on the north and east axes.
+pub fn noisy_velocity(speed: f64, heading_deg: f64, sigma: f64, r: &mut SimRng) -> (f64, f64) {
+    let h = heading_deg.to_radians();
+    let vn = speed * h.cos() + rng::normal(r, 0.0, sigma);
+    let ve = speed * h.sin() + rng::normal(r, 0.0, sigma);
+    (vn.hypot(ve), ve.atan2(vn).to_degrees().rem_euclid(360.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn velocity_noise_is_rayleigh_at_rest_and_scatters_heading_when_slow() {
+        let mut r = rng::stream(5, 5);
+        let n = 20_000;
+        let stats = |v: f64, r: &mut SimRng| {
+            let (mut sum_v, mut sum_d2) = (0.0, 0.0);
+            for _ in 0..n {
+                let (s, c) = noisy_velocity(v, 90.0, 0.15, r);
+                sum_v += s;
+                sum_d2 += angle_diff(c, 90.0).powi(2);
+            }
+            (sum_v / n as f64, (sum_d2 / n as f64).sqrt())
+        };
+        let (rest_v, _) = stats(0.0, &mut r);
+        // Rayleigh mean σ·√(π/2) ≈ 0.188 m/s for σ = 0.15.
+        assert!((rest_v - 0.188).abs() < 0.01, "{rest_v}");
+        let (_, slow) = stats(0.5, &mut r);
+        let (_, fast) = stats(8.0, &mut r);
+        // atan(0.15 / 0.5) ≈ 17°; at 8 m/s about 1°.
+        assert!((14.0..22.0).contains(&slow), "{slow}");
+        assert!(fast < 2.0, "{fast}");
+    }
 
     fn square() -> Polygon {
         Polygon {

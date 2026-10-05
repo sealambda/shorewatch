@@ -143,3 +143,32 @@ fn background_traffic_and_partial_submersion() {
         "partial loss keeps some submerged frames"
     );
 }
+
+#[test]
+fn engine_matches_pure_aloha_without_capture_or_fading() {
+    // Spec 11.6 on the whole engine (event loop, ms rounding, receive path,
+    // TagApp scheduling), not only `air::resolve`: no capture, no shadowing,
+    // every tag on a 5 s interval, riders within 2 km (no weak-signal loss).
+    let sc = base(&format!(
+        "{STATION}[channel]\ncapture_db = 100.0\nsigma_db = 0.0\n\
+         [station_rules]\nauto_seen = false\n\
+         [tag]\ninterval_s = [5.0, 5.0, 5.0, 5.0, 5.0, 5.0]\n"
+    ));
+    let mut sc = sc;
+    sc.riders.count = 30;
+    let runs = batch::run_many(&sc, 4, 4).unwrap();
+    let airtime_s = 0.061_696; // 25 bytes, SF7/BW125 (spec 5)
+    let (mut sent, mut secs) = (0u64, 0.0);
+    for r in &runs {
+        sent += r.tag_frames_sent;
+        secs += r.duration_s;
+    }
+    let g = sent as f64 * airtime_s / secs;
+    let theory = (-2.0 * g).exp();
+    let pdr = Summary::of(&runs).station_pdr.unwrap();
+    assert!(g > 0.3, "offered load {g}");
+    assert!(
+        (pdr - theory).abs() <= 0.05 * theory,
+        "G = {g:.3}: engine {pdr:.3} vs e^(-2G) {theory:.3}"
+    );
+}

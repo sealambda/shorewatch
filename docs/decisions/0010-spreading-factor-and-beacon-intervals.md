@@ -58,7 +58,7 @@ SOS detection improves with longer RIDING intervals because the SOS frames compe
 
 Accepted 2026-10-04: SF7, RIDING/STOPPED/PRE_ALERT 15 s, spec 16 delivery row ≥ 85% at 30 riders and 15 s, "answer until acknowledged" (ADR 0009), impact-window fix (ADR 0008). Applied to spec 7.1, 14.3 and 16, `SchedParams::v0`, the simulator defaults and the station.
 
-**The delivery margin is thin.** At 5× the nightly run count (100 runs) the delivery ratio is 0.8508, so the ≥ 0.85 row has about 0.001 of headroom. Treat it as a tripwire: any change to the channel model, the capture rule or the interval can flip it, and the M8 calibration will move it either way. With these defaults the nightly `sim regress` passes every spec 16 row: delivery 0.853 (≥ 0.85), SOS decoded within 15 s 0.998 over 2000 runs, SEEN round trip within 30 s 0.9985, lost-contact false alarms 0.007 per rider-hour, virtual RIB 20/20.
+**The delivery margin is thin** (superseded 2026-10-05: ADR 0013 gates the row on position age instead). At 5× the nightly run count (100 runs) the delivery ratio is 0.8508, so the ≥ 0.85 row has about 0.001 of headroom. Treat it as a tripwire: any change to the channel model, the capture rule or the interval can flip it, and the M8 calibration will move it either way. With these defaults the nightly `sim regress` passes every spec 16 row: delivery 0.853 (≥ 0.85), SOS decoded within 15 s 0.998 over 2000 runs, SEEN round trip within 30 s 0.9985, lost-contact false alarms 0.007 per rider-hour, virtual RIB 20/20.
 
 Original proposal:
 

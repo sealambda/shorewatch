@@ -246,3 +246,40 @@ fn pause_freezes_the_modem_clock() {
     assert!(h.command("bogus").is_err());
     h.stop();
 }
+
+#[test]
+fn a_modem_on_the_wrong_channel_hears_nothing() {
+    // The twin honours the host's CONFIG on air, so the end-to-end test can
+    // catch a station that configures the wrong SF or sync word.
+    let h = twin::start(
+        scenario(""),
+        TwinOpts {
+            speed: 20.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let port = open_serial(&h.receivers[0].pty).unwrap();
+    let mut w = port.try_clone().unwrap();
+    let (tx, rx) = mpsc::channel();
+    spawn_modem_reader(port, tx);
+    let sf8 = RadioConfig {
+        sf: 8,
+        ..RadioConfig::station_v0()
+    };
+    w.write_all(&HostOwned::Config(sf8).encode()).unwrap();
+    // Let anything already in flight drain, then listen: SF7 tags are deaf to SF8.
+    std::thread::sleep(Duration::from_millis(300));
+    while rx.try_recv().is_ok() {}
+    let heard = wait_for(&rx, Duration::from_secs(3), |m| {
+        matches!(m, ModemOwned::Rx { .. })
+    });
+    assert!(heard.is_none(), "an SF8 modem must not hear SF7 tags");
+
+    w.write_all(&HostOwned::Config(RadioConfig::station_v0()).encode())
+        .unwrap();
+    let heard = wait_for(&rx, Duration::from_secs(5), |m| {
+        matches!(m, ModemOwned::Rx { .. })
+    });
+    assert!(heard.is_some(), "back on SF7 the tags are heard again");
+}

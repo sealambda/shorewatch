@@ -15,7 +15,7 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 | Check | Scenario | Threshold |
 | --- | --- | --- |
-| Station delivery ratio | 30 riders, 15 s interval, SF7, riding tags within 3 km | ≥ 85% (ADR 0010) |
+| Station position age | 30 riders, 15 s interval, SF7, riding tags within 3 km | The station holds a position younger than 30 s for ≥ 95% of riding time (ADR 0013). Per-frame delivery is reported, not gated (it was ≥ 85%, ADR 0010) |
 | SOS detection | SOS from a tag in line of sight, not continuously submerged | Decoded within 15 s in ≥ 99% of runs |
 | SEEN round trip | Same | Delivered to the tag within 30 s of the SOS in ≥ 95% of runs |
 | Lost-contact false alarms | Baseline scenario, no incidents | ≤ 1 WATCH per 10 rider-hours |

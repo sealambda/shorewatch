@@ -17,6 +17,8 @@ pub struct Check {
     pub threshold: String,
     pub value: Option<f64>,
     pub pass: bool,
+    /// False for report-only lines, which never fail the run.
+    pub gating: bool,
 }
 
 fn load(dir: &Path, f: &str) -> Result<Scenario, String> {
@@ -33,18 +35,32 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     let n = |base: usize| ((base as f64 * scale).ceil() as usize).max(2);
     let mut out = Vec::new();
 
-    // Row 1: station delivery ratio ≥ 85% (riding tags within 3 km, 15 s
-    // interval; ADR 0010 revised the original 90% at 10 s).
+    // Row 1: position age (ADR 0013). For riding tags within 3 km, the
+    // station holds a position younger than 30 s for ≥ 95% of the time.
+    // Per-frame delivery is reported but does not gate: its mean sits on the
+    // old 0.85 threshold and flips with the seed.
     let sc = load(dir, "delivery-30-riders.toml")?;
     let runs = batch::run_many(&sc, n(20), threads)?;
-    let pdr = Summary::of(&runs).station_pdr_riding_3km;
+    let summary = Summary::of(&runs);
+    let fresh = summary.position_fresh.get("30s").copied();
     out.push(Check {
-        name: "station_delivery_ratio",
+        name: "position_fresh_30s",
+        gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
-        threshold: ">= 0.85".into(),
+        threshold: ">= 0.95 of riding time".into(),
+        value: fresh,
+        pass: fresh.is_some_and(|v| v >= 0.95),
+    });
+    let pdr = summary.station_pdr_riding_3km;
+    out.push(Check {
+        name: "station_delivery_ratio",
+        gating: false,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: "report only (was >= 0.85)".into(),
         value: pdr,
-        pass: pdr.is_some_and(|v| v >= 0.85),
+        pass: true,
     });
 
     // Rows 2 and 3: SOS detection within 15 s in ≥ 99% of runs; SEEN within
@@ -63,6 +79,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     let d = Latency::share_within(&det, 15.0);
     out.push(Check {
         name: "sos_detection_15s",
+        gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
         threshold: ">= 0.99 of runs".into(),
@@ -72,6 +89,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     let s = Latency::share_within(&seen, 30.0);
     out.push(Check {
         name: "seen_round_trip_30s",
+        gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
         threshold: ">= 0.95 of runs".into(),
@@ -85,6 +103,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     let lc = Summary::of(&runs).lost_contact_false_watch_per_rider_hour;
     out.push(Check {
         name: "lost_contact_false_alarms",
+        gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
         threshold: "<= 0.1 WATCH per rider-hour".into(),
@@ -106,6 +125,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         / runs.len() as f64;
     out.push(Check {
         name: "virtual_rib_reaches_target",
+        gating: true,
         scenario: sc.name,
         runs: runs.len(),
         threshold: "every run within 20 m".into(),
@@ -121,7 +141,11 @@ pub fn report(checks: &[Check]) -> String {
     for c in checks {
         s.push_str(&format!(
             "{} {:<28} {:<40} runs={:<4} value={:<8} threshold {}\n",
-            if c.pass { "PASS" } else { "FAIL" },
+            match (c.gating, c.pass) {
+                (false, _) => "INFO",
+                (true, true) => "PASS",
+                (true, false) => "FAIL",
+            },
             c.name,
             c.scenario,
             c.runs,

@@ -78,6 +78,14 @@ struct Tx {
     /// State byte of a tag frame (for riding-only PDR).
     tag_state: Option<u8>,
     airtime_us: u32,
+    /// Frequency, SF, bandwidth and sync word it went out on: a receiver
+    /// configured differently does not hear it (twin CONFIG fidelity).
+    channel: RadioConfig,
+}
+
+/// Same LoRa channel: a receiver hears a frame only if these all match.
+fn same_channel(a: &RadioConfig, b: &RadioConfig) -> bool {
+    a.freq_hz == b.freq_hz && a.sf == b.sf && a.bw_khz == b.bw_khz && a.sync_word == b.sync_word
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,6 +135,8 @@ pub struct TagSim {
     pub incident_since: Option<f64>,
     incident_idx: Option<usize>,
     pub last_frame: Option<(MsgType, Position)>,
+    /// When any station last decoded a frame from this tag (ms).
+    pub station_heard_ms: Option<u64>,
     pub seen_level: u8,
     open_sos: Option<usize>,
     open_alert: Option<usize>,
@@ -180,6 +190,8 @@ pub struct World {
     noise_dbm: f64,
     snr_thr: f64,
     modulation: LoraModulation,
+    /// The scenario's air configuration (tags and batch-mode receivers).
+    radio: RadioConfig,
     bg_rng: SimRng,
     pub metrics: RunMetrics,
     rider_seconds: f64,
@@ -303,12 +315,14 @@ impl World {
                 rng: rng::stream(seed, 1000 + u64::from(n)),
                 gnss: GnssSim {
                     rng: rng::stream(seed, 4000 + u64::from(n)),
+                    vel_rng: rng::stream(seed, 8000 + u64::from(n)),
                 },
                 alive: true,
                 rx_windows: Vec::new(),
                 wake_at: None,
                 battery,
                 cancel_pending: false,
+                station_heard_ms: None,
                 incident_since: None,
                 incident_idx: None,
                 last_frame: None,
@@ -430,6 +444,7 @@ impl World {
             noise_dbm,
             snr_thr,
             modulation,
+            radio,
             bg_rng: rng::stream(seed, 7000),
             metrics,
             rider_seconds: 0.0,
@@ -569,6 +584,7 @@ impl World {
             }
             Ev::Background => {
                 let air = self.sc.channel.background_airtime_ms;
+                let channel = self.radio;
                 self.start_tx(
                     Node::Foreign,
                     Vec::new(),
@@ -576,6 +592,7 @@ impl World {
                     None,
                     None,
                     (air * 1000) as u32,
+                    channel,
                 );
                 let dt = rng::exponential(&mut self.bg_rng, self.sc.channel.background_rate_hz);
                 let t = self.now + (dt * 1000.0).max(1.0) as u64;
@@ -638,6 +655,7 @@ impl World {
             }
             self.move_ribs(1.0);
             self.station_ticks();
+            self.sample_position_age();
         }
         self.air.retain(|tx| tx.end + AIR_RETENTION_MS > self.now);
         for t in self.tags.iter_mut() {
@@ -647,6 +665,31 @@ impl World {
         if self.now + 1000 <= self.end || self.mode == Mode::Twin {
             let next = self.now + 1000;
             self.push(next, Ev::Second);
+        }
+    }
+
+    /// Operator's view: how old is the newest station position of each
+    /// riding tag within 3 km of a station, once it has transmitted.
+    fn sample_position_age(&mut self) {
+        if self.stations.is_empty() {
+            return;
+        }
+        for i in 0..self.tags.len() {
+            let t = &self.tags[i];
+            if !t.alive || t.app.state() != State::Riding || t.app.stats().tx_frames == 0 {
+                continue;
+            }
+            let near = self
+                .stations
+                .iter()
+                .any(|s| dist(s.pos, t.rider.pos) <= 3000.0);
+            if !near {
+                continue;
+            }
+            let age = t
+                .station_heard_ms
+                .map(|h| self.now.saturating_sub(h) as f64 / 1000.0);
+            self.metrics.record_position_age(age);
         }
     }
 
@@ -808,7 +851,16 @@ impl World {
                 }
                 let ep = self.tag_ep(i);
                 let power = f64::from(self.sc.radio.tag_tx_power_dbm);
-                self.start_tx(Node::Tag(i), bytes, power, Some(ep), state, airtime_us);
+                let channel = self.radio;
+                self.start_tx(
+                    Node::Tag(i),
+                    bytes,
+                    power,
+                    Some(ep),
+                    state,
+                    airtime_us,
+                    channel,
+                );
                 self.metrics.tag_frames_sent += 1;
             }
             Action::OpenRx { from, until } => self.tags[i]
@@ -894,6 +946,7 @@ impl World {
 
     // ------------------------------------------------------------ air
 
+    #[allow(clippy::too_many_arguments)]
     fn start_tx(
         &mut self,
         src: Node,
@@ -902,6 +955,7 @@ impl World {
         ep: Option<Ep>,
         tag_state: Option<u8>,
         airtime_us: u32,
+        channel: RadioConfig,
     ) {
         let id = self.next_tx_id;
         self.next_tx_id += 1;
@@ -922,6 +976,7 @@ impl World {
             ep,
             tag_state,
             airtime_us,
+            channel,
         });
         self.push(end, Ev::TxEnd(id));
     }
@@ -1028,7 +1083,7 @@ impl World {
         let mut receivers: Vec<Node> = (0..self.stations.len()).map(Node::Station).collect();
         receivers.extend((0..self.ribs.len()).map(Node::Rib));
         for rx in receivers {
-            if rx == tx.src {
+            if rx == tx.src || !same_channel(&tx.channel, &self.rx_channel(rx)) {
                 continue;
             }
             let (outcome, rssi, snr) = self.receive(&tx, rx);
@@ -1046,11 +1101,16 @@ impl World {
                 }
             }
             if outcome == Outcome::Decoded {
+                if let (Node::Station(_), Node::Tag(i)) = (rx, tx.src)
+                    && let Some(t) = self.tags.get_mut(i)
+                {
+                    t.station_heard_ms = Some(tx.end);
+                }
                 self.deliver(rx, &tx, rssi, snr);
             }
         }
-        // Tags hear SEENs only inside an RX window.
-        if !from_tag {
+        // Tags hear SEENs only inside an RX window, on their fixed channel.
+        if !from_tag && same_channel(&tx.channel, &self.radio) {
             for i in 0..self.tags.len() {
                 let t = &self.tags[i];
                 if !t.alive
@@ -1097,6 +1157,17 @@ impl World {
             }
             _ => {}
         }
+    }
+
+    /// The channel a receiver listens on: a twin modem follows its host's
+    /// CONFIG, everything else the scenario's radio.
+    fn rx_channel(&self, rx: Node) -> RadioConfig {
+        let modem = match rx {
+            Node::Station(j) => self.stations.get(j).and_then(|s| s.modem.as_ref()),
+            Node::Rib(k) => self.ribs.get(k).and_then(|r| r.modem.as_ref()),
+            _ => None,
+        };
+        modem.map_or(self.radio, |m| m.config)
     }
 
     fn deliver(&mut self, rx: Node, tx: &Tx, rssi: f64, snr: f64) {
@@ -1196,7 +1267,14 @@ impl World {
     }
 
     fn node_tx(&mut self, node: Node, bytes: Vec<u8>, external: bool) {
-        let airtime = airtime::airtime_us(&self.modulation, bytes.len());
+        // A host-driven twin modem transmits with the CONFIG its host sent.
+        let modem_cfg = match node {
+            Node::Station(j) => self.stations[j].modem.as_ref().map(|m| m.config),
+            Node::Rib(k) => self.ribs[k].modem.as_ref().map(|m| m.config),
+            _ => None,
+        };
+        let channel = modem_cfg.filter(|_| external).unwrap_or(self.radio);
+        let airtime = airtime::airtime_us(&channel.modulation(), bytes.len());
         let now_us = self.now * 1000;
         let (power, ep) = match node {
             Node::Station(j) => {
@@ -1236,7 +1314,11 @@ impl World {
                 self.ribs[k].record.seen_sent += 1;
             }
         }
-        self.start_tx(node, bytes, power, Some(ep), None, airtime);
+        let power = match modem_cfg.filter(|_| external) {
+            Some(c) => f64::from(c.tx_power_dbm),
+            None => power,
+        };
+        self.start_tx(node, bytes, power, Some(ep), None, airtime, channel);
     }
 
     // ------------------------------------------------------------ events & control

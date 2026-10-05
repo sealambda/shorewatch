@@ -16,6 +16,7 @@ Date: 2026-10-03 · Status: Accepted (implements ADR 0006)
 - **Clock.** Simulation µs = wall time elapsed × speed. `pause` and `resume` freeze and rebase this clock: the twin stops entirely. PONG returns the clock's current µs.
 - **Virtual modem.**
   - CONFIG is validated with `RadioConfig::is_valid`, and invalid configs are logged and ignored.
+  - A valid CONFIG takes effect on air (2026-10-05): a twin modem hears only frames on its configured frequency, SF, bandwidth and sync word, and transmits with its configured modulation and power. A station that sends the wrong CONFIG therefore goes deaf in the e2e test, as it would on hardware (`tests/twin.rs::a_modem_on_the_wrong_channel_hears_nothing`).
   - TX is checked, in order, for too late (beyond the tolerance), bad config, busy (overlaps an already scheduled TX) and the duty cap (`beacon_core::duty`, charged when the request is accepted).
   - HELLO is queued at start-up; hosts must not wait for it (ADR 0006).
 - **rib-cli** is a separate binary in `rust/tools` that reuses `beacon_sim::rib::Responder` and the pty helpers.

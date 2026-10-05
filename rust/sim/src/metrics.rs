@@ -176,9 +176,30 @@ pub struct RunMetrics {
     pub incidents: Vec<Incident>,
     /// PRE_ALERT entries by cause (StopTimer, ImpactStillness).
     pub prealert_causes: BTreeMap<String, u64>,
+    /// Age of the newest station-decoded position of each riding tag within
+    /// 3 km, sampled every second: bucket `i` counts samples aged `i` s,
+    /// the last bucket ≥ `POSITION_AGE_MAX_S` or never heard. The operator's
+    /// view of where riders are (ADR 0010 proposal; spec 16 candidate).
+    #[serde(default)]
+    pub position_age_hist: Vec<u64>,
 }
 
+/// Position ages at or above this land in the last histogram bucket.
+pub const POSITION_AGE_MAX_S: usize = 300;
+
 impl RunMetrics {
+    pub fn record_position_age(&mut self, age_s: Option<f64>) {
+        if self.position_age_hist.len() != POSITION_AGE_MAX_S + 1 {
+            self.position_age_hist = vec![0; POSITION_AGE_MAX_S + 1];
+        }
+        let i = age_s.map_or(POSITION_AGE_MAX_S, |a| {
+            (a.max(0.0) as usize).min(POSITION_AGE_MAX_S)
+        });
+        if let Some(b) = self.position_age_hist.get_mut(i) {
+            *b += 1;
+        }
+    }
+
     pub fn finalize_rates(&mut self) {
         let rh = self.rider_hours.max(1e-9);
         let mut by_rule: BTreeMap<String, f64> = BTreeMap::new();
@@ -258,6 +279,14 @@ impl Latency {
 /// Aggregate over many runs (spec 11.3 summary).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
+    /// Share of riding-tag time (≤ 3 km) with a station position younger
+    /// than 15/30/45/60 s, keyed by the threshold.
+    #[serde(default)]
+    pub position_fresh: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub position_age_p95_s: Option<f64>,
+    #[serde(default)]
+    pub position_age_p99_s: Option<f64>,
     pub scenario: String,
     pub runs: usize,
     pub rider_hours: f64,
@@ -335,6 +364,30 @@ impl Summary {
         s.station_pdr_riding_3km = (!riding.sent.is_empty())
             .then(|| riding.pdr_within(3000.0))
             .flatten();
+        let mut ages = vec![0u64; POSITION_AGE_MAX_S + 1];
+        for r in runs {
+            for (a, b) in ages.iter_mut().zip(&r.position_age_hist) {
+                *a += b;
+            }
+        }
+        let total: u64 = ages.iter().sum();
+        if total > 0 {
+            for limit in [15usize, 30, 45, 60] {
+                let fresh: u64 = ages.iter().take(limit).sum();
+                s.position_fresh
+                    .insert(format!("{limit}s"), fresh as f64 / total as f64);
+            }
+            let quantile = |q: f64| {
+                let target = (q * total as f64).ceil() as u64;
+                let mut acc = 0;
+                ages.iter().enumerate().find_map(|(i, n)| {
+                    acc += n;
+                    (acc >= target).then_some(i as f64)
+                })
+            };
+            s.position_age_p95_s = quantile(0.95);
+            s.position_age_p99_s = quantile(0.99);
+        }
         s.collision_rate = if coll + dec > 0 {
             coll as f64 / (coll + dec) as f64
         } else {

@@ -37,3 +37,26 @@ Spec 11 fixes the shape of the channel and rider models but leaves details open.
 
 - Changing any of these alters the numbers in ADR 0010. Re-run `sim sweep` and `sim regress` after changes and update that ADR.
 - M8's `analysis/calibrate.py` should fit `n`, `sigma_db`, `mount_loss_db` and the submersion behaviour, and the scenario defaults then follow.
+
+## Amendment 2026-10-05: review of the channel model and metrics
+
+A code review found no bug in the channel engine: link budget, linear-sum capture, half-open overlap and half-duplex all hold. It did find modelling and metric gaps, now addressed or recorded:
+
+- **GNSS velocity is a noisy vector.** Speed and heading of motion come from one velocity with `speed_sigma_mps` of noise on each of the north and east axes, drawn from a separate stream (labels 8000+), so the other random draws and the ADR 0010 numbers do not move.
+  - Before, heading was the rider's true heading with no noise. That hid how badly the station's drifting rule ("every course within ±30°") behaves at drift speeds.
+  - A resting rider now reads about 0.19 m/s at a random heading, and heading scatter is about atan(σ / v): roughly 17° at 0.5 m/s.
+  - `sim regress` is unchanged to four decimals.
+- **Engine-level ALOHA check.** `tests/batch.rs::engine_matches_pure_aloha_without_capture_or_fading` runs the full engine with capture off, σ = 0 and a 5 s interval: G = 0.37 gives 0.484 against e^(−2G) = 0.477 (spec 11.6, ±5%). The older test exercised only `air::resolve`.
+- **Position age** (`Summary.position_fresh`, `position_age_p95_s` / `p99_s`) samples, once a second, how old the station's newest position of each riding tag within 3 km is. It measures the operator's view directly, and per-frame delivery only indirectly. In `regression/delivery-30-riders`, over 10 base seeds × 20 runs:
+
+  | Metric | Range over seeds |
+  | --- | --- |
+  | Delivery ratio (spec 16 row, ≥ 0.85) | 0.849–0.856: one seed of ten fails |
+  | Riding time with a station position < 30 s old | 0.969–0.971 |
+  | Riding time with a station position < 45 s old | 0.992–0.994 |
+  | p99 position age | 41–43 s |
+
+- **Still open:**
+  - **Shadowing is drawn per frame**, so stationary tags get independent retries. Mean delivery is unbiased, but run lengths, lost-contact false alarms and the position-age tail are optimistic. A spatially correlated slow component should replace part of σ once M8 survey data shows the split.
+  - **Capture is order-agnostic.** Delivery is 0.789 with capture off and 0.853 at 6 dB, so the capture model alone moves the delivery row by about six points. SX126x preamble lock is the M6/M8 question.
+  - **The incident flag is sticky** (`incident_since` never clears), so false alerts are only measurable in incident-free scenarios.
