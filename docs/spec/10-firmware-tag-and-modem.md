@@ -83,7 +83,7 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 | Slot | Module | Pins used |
 | --- | --- | --- |
 | A | RAK1904 accelerometer (LIS3DH, I2C 0x18) | INT1 → WB_IO1 = P0.17 |
-| B | RAK15001 2 MB SPI flash for session logs; fitted, idle in v0 | WisBlock SPI only (CS P0.26, SCK P0.03, MISO P0.29, MOSI P0.30, RAK BSP), always-on 3V3, no IO; left unconfigured in v0 (hardware fact H9) |
+| B | RAK15001 2 MB SPI flash for session logs; fitted, idle in v0 | WisBlock SPI only (CS P0.26, SCK P0.03, MISO P0.29, MOSI P0.30, from the RAK BSP `variant.h`; added to `rak4631.rs` when the logger lands), always-on 3V3, no IO; left unconfigured in v0 (hardware fact H9) |
 | C | RAK12500 GNSS (ZOE-M8Q, I2C 0x42; slot C is I2C only) | Power via 3V3_S (P1.02), power-cycled 1 s at boot; no reset line |
 | D | RAK18001 buzzer (4 kHz resonant) | WB_IO5 = P0.09 (NFC1, freed by UICR) |
 | J11 `AIN1` | IP67 SOS button to GND | P0.31, internal pull-up, active low |

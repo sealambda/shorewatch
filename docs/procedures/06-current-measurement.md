@@ -23,10 +23,13 @@ Record the average current over each window:
 
 Also capture the peak current during one TX (expect roughly 110–120 mA at 22 dBm for ~62 ms) and the sleep floor between frames.
 
+**Hardware fact H9 (RAK15001 in slot B).** Repeat case 1 with the RAK15001 removed from slot B, then compare it with the fitted reading. v0 firmware never drives the flash, so the two should match within measurement noise.
+
 ## Paste back
 
 - The table of averages.
 - The TX peak and the floor.
+- Case 1 with and without the RAK15001 (H9).
 - PPK2 screenshots or exported CSVs.
 
 If case 2 is above 40 mA, also note whether the GNSS was in continuous mode (it is, in v0). Power-save modes come after this measurement (spec 7.6).

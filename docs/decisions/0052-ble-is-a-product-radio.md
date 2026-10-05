@@ -11,7 +11,7 @@ Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05)
 
 ## Decision
 
-- **Scope.** BLE is part of the product, on tags, modems and the RIB, from the first unit that leaves the lab.
+- **Scope.** BLE is part of the product, on tags and on the RIB modem, from the first unit that leaves the lab. The station's modem talks USB to its host and does not need BLE.
 - **Uses.**
   - Provisioning and settings from a phone.
   - Check-in at the station.
