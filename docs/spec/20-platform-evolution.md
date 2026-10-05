@@ -1,0 +1,106 @@
+## 20. Platform evolution
+
+v0 is the safety core for one spot. The platform is meant to grow into a community of riders, schools and spots, with statistics, gamification and weather on top of the safety function. This section sets that direction and the constraints that v0 hardware and formats must keep, so growth never needs a hardware recall. Nothing here is built in v0 unless a milestone says so.
+
+### 20.1 Principles
+
+- **Two data paths (ADR 0050).** The LoRa channel carries only safety traffic: positions, state, alerts, acknowledgements and, later, a safety downlink (20.6). Community data is logged on the tag and uploaded on shore over USB (the dock) or BLE. That covers full-rate tracks, motion data and session statistics. None of it goes over LoRa, because the channel is already the capacity limit at about 30 riders (section 19).
+- **Safety first on every device.** On the tag, logging and BLE run below the safety loop, and a failed log write never delays a transmission. On the station, analytics run in their own supervision tree and their own SQLite file, never on the receive → rules → alert → SEEN path.
+- **Offline by design still holds.** A spot works with no uplink. Community and forecast features that need internet are mirrors and caches, never dependencies.
+- **Any spot, any tag (ADR 0051).** A tag works at every station, whoever owns it.
+
+### 20.2 Identity and ownership (ADR 0051)
+
+- The manufacturer allocates every device ID (tags, shore stations, mobile responders) from one global registry. IDs are never reused, and a device keeps its ID for life.
+- A tag may be bought by a rider or owned by a school that rents it out. Both are supported.
+  - The ID, and from v1 the device key, belong to the device.
+  - Who is riding it is bound at the station per session (`Station.Roster`).
+  - A rider-owned tag can also be linked to a rider profile, opt-in.
+- Roaming between deployments needs three things in v1:
+  - **Per-device keys**, under a key scheme in which a station that is offline still decodes an SOS from a tag it has never seen.
+  - **The spot's launch zones, supplied by the spot.** They are loaded at check-in over the dock or BLE, or sent over the downlink. The tag holds at most 8 zones (10.3), and without the local ones it would pre-alert on a foreign beach.
+  - **A split registry**: a global ID registry kept by the manufacturer, and per-deployment key and roster data.
+
+The v0 frame format already allows per-device keys. Receivers can pick the key by the cleartext `src_id`, and a SEEN can be sealed under the target tag's key, so a tag only ever needs its own.
+
+### 20.3 Radios (ADR 0052)
+
+The product has two radios:
+
+- **LoRa** at 869.525 MHz, for safety.
+- **BLE**, for shore use: provisioning and settings from a phone, check-in, session upload, firmware updates, the RIB modem's phone link (section 15) and an instructor app.
+
+BLE never carries safety traffic. v0 firmware has no BLE, but every unit that leaves the lab has BLE in its RED assessment scope.
+
+### 20.4 Field updates (ADR 0053)
+
+Every unit that leaves the lab, tag or modem, carries a bootloader. It installs signed images, keeps the previous image, and rolls back an image that does not confirm itself. Updates arrive over USB (the dock) first and BLE later, never over LoRa. The tag's storage region (10.6) never moves.
+
+### 20.5 Growth hardware (ADR 0054)
+
+Section 18 lists the parts:
+
+- **Standard tags.** Every tag from the bench on carries a 2 MB log flash in slot B, a BLE antenna and a sealed charge-and-data connector. All three stay idle in v0 firmware.
+- **Evaluation tag.** One tag carries the parts that do not fit the RAK19007 yet: a 6-axis IMU, a barometer and a vibration motor. Its data informs a later custom board.
+
+That custom board would use the RAK4630 stamp module, which is the module inside the RAK4631, so the firmware carries over. It could also use a u-blox M10 GNSS. Its datasheet gives under 25 mW while tracking, against about 29 mA quoted for the ZOE-M8Q, and GNSS is the largest consumer on paper. The M10 is configured through UBX-CFG-VALSET, so `core::ubx` would need a second configuration path. NAV-PVT parsing is unchanged.
+
+### 20.6 Planned features (not scheduled)
+
+**Safety from data already collected**
+
+- **Coverage from traffic.** Every frame is a coverage sample: position, RSSI and SNR, with seq gaps as misses. It keeps the section 12 model calibrated and shows where riders go against where the station hears them, which tells you where a second station belongs.
+- **Tuning labels.** Rider cancels of PRE\_ALERT and operator resolutions label events for section 13 tuning on real sessions.
+- **Fleet wind drop.** Many riders going RIDING → STOPPED in one area within minutes means the wind has died. The station raises a spot-wide WATCH before single drift alerts fire.
+
+**Downlink to riders.** Tags would open a short RX window after every beacon, not only in ALERT and SOS. The initial estimate is about 0.4 mA (about 5 mA for 1.3 s every 15 s). The station answers in the existing responder slots, so reaching 30 tags costs about 1.5 s of airtime. Uses:
+
+- a spot-wide recall (storm, wind front, fog);
+- an instructor's "come back" to one student;
+- wind-drop warnings;
+- the spot's launch zones for visiting tags.
+
+The downlink takes a reserved message type, so it needs a protocol version bump, new vectors and the twin first.
+
+**School**
+
+- Lesson groups with their own area, alerting that group's instructor.
+- Instructor phones as mobile responders (the RIB app).
+- Post-lesson replay through a QR code on the local Wi-Fi.
+- Hours on the water for lesson packages.
+- Incident reports built from the `events` log (timeline plus track).
+- Tags on rental gear: hours of use, unreturned gear and lost boards.
+
+**Weather**
+
+- **Local stations first.** Davis WeatherLink Live and Ecowitt gateways serve their data on the local network without internet. Otherwise build a pier node: a RAK4631 with a wired anemometer, sending one frame a minute under its own ID range and message type.
+- **Station sensors** (section 18). A pressure trend and a lightning sensor feed the recall.
+- **Forecasts** only when online (e.g. Open-Meteo). They are cached with their age and never required.
+- **Rideability history.** Over a season, wind readings, forecasts and the sessions actually ridden build a history for each spot. It could learn, for example, when upper Como's afternoon Breva starts and stops, and warn "wind expected to drop at 18:00, 6 riders more than 1 km out".
+
+**Community** (opt-in, through the cloud mirror fed by the `events` sync, 14.6)
+
+- Rider profiles across spots.
+- Per-spot leaderboards, challenges, badges and streaks.
+- "Who's out now" counts.
+- GPX/FIT export to the apps riders already use.
+
+**Capacity.** Growth hits the one-channel limit first. Section 19 lists the options.
+
+### 20.7 Guardrails
+
+- **Don't reward risk.** Open top-speed or distance-from-shore rankings push beginners beyond their level, which is wrong for a safety product. Reward time on the water, consistency and milestones such as a first foiling run or a first upwind return. Rank speed only within bounded categories. Rankings exclude data recorded outside the boundary or during an alert.
+- **Privacy.** This is continuous location data on identifiable people, many of them minors at schools, so GDPR and the Swiss FADP apply. Community features need opt-in, retention limits, pseudonymous IDs, and export and delete. Public views show aggregates only. Consent and retention are open questions (section 19).
+
+### 20.8 Before units leave the lab
+
+Before the first tag is sold or rented:
+
+- [ ] Field-update bootloader on tags and modems (ADR 0053)
+- [ ] BLE stack chosen and flash layout fixed (ADR 0052, 0053)
+- [ ] BLE in the RED assessment scope (ADR 0052, section 19)
+- [ ] Global ID registry split from per-deployment data (ADR 0051)
+- [ ] Registered USB VID:PID (ADR 0030)
+- [ ] nRF52840 access-port protection, so a lost tag does not give up its key (section 19)
+- [ ] Rider-data consent and retention decided (section 19)
+- [ ] Per-device keys, before any tag is used outside its home deployment (ADR 0051)

@@ -10,4 +10,4 @@ v0 does not build the RIB receiver. These seven rules keep it a drop-in later, a
 6. **RELAY reserved.** Message type 0x4 is held for a mobile rebroadcasting the latest frame of a tag the shore has lost; it is specified later.
 7. **ID range reserved.** Mobile responders use 0xF10000–0xF1FFFF.
 
-**Later hardware sketch:** the same RAK4631 plus BLE (Nordic SoftDevice S140 or an Embassy BLE stack, evaluated then), an external antenna 1–2 m up on the console or A-frame, 12 V supply, and a phone app that shows a bearing arrow and distance first, the map second.
+**Later hardware sketch:** the same RAK4631 plus BLE (Nordic SoftDevice S140 or an Embassy BLE stack, chosen before the first unit leaves the lab, ADR 0052), an external antenna 1–2 m up on the console or A-frame, 12 V supply, and a phone app that shows a bearing arrow and distance first, the map second.

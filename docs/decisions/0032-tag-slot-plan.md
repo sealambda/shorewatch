@@ -20,7 +20,7 @@ The RAK19007 has four sensor slots, A to D. Each module's interrupt or drive pin
 | D | RAK18001 | WB_IO5 = P0.09 |
 | J11 `AIN1` | External IP67 button to GND | P0.31, pull-up, active low |
 
-- Slot B stays empty because its IO is WB_IO2, the 3V3_S switch.
+- Slot B stays empty because its IO is WB_IO2, the 3V3_S switch. (Amended 2026-10-05: ADR 0054 puts a RAK15001 flash in slot B. It uses only the SPI pins and the always-on 3V3, not WB_IO2.)
 - P0.09 is an NFC pin. The tag firmware enables embassy-nrf `nfc-pins-as-gpio`, which writes UICR.NFCPINS at boot.
 - The button sits on the J11 analog header because WB_IO1/3/5 are taken by the modules above. Its exact position on the header is to be confirmed.
 

@@ -1,6 +1,6 @@
 ## 10. Firmware (tag and modem)
 
-Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for the radio, defmt logging, and probe-rs flashing over SWD. The factory UF2 bootloader is overwritten; document how to restore it. No SoftDevice and no BLE in v0.
+Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for the radio, defmt logging, and probe-rs flashing over SWD. The factory UF2 bootloader is overwritten; document how to restore it. No SoftDevice and no BLE in v0. BLE is part of the product from the first unit that leaves the lab (ADR 0052). Such units carry a field-update bootloader rather than relying on SWD (ADR 0053).
 
 **Board facts to verify** (from RAK documentation and the Meshtastic RAK4631 variant; cite sources in comments): SX1262 SPI pins, NSS, BUSY, DIO1, NRESET; RF switch control (DIO2) and antenna-switch power enable; TCXO voltage on DIO3; I2C pins per WisBlock slot; the switched 3V3\_S peripheral rail enable; RAK12500 interface, reset and enable pins; RAK1904 interrupt pin; RAK18001 buzzer pin; battery voltage divider ratio.
 
@@ -18,7 +18,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | `storage` | `seq_reserved` and config in internal flash (`sequential-storage` crate) |
 | `usb` | Provisioning console (below), active only when USB is connected |
 
-**Provisioning console** over USB CDC, line-based: `id <hex>`, `key <32 hex>`, `profile wing|kite`, `zone add <lat> <lon> <radius_m>`, `zone clear`, `test on|off`, `show`. `tools/beacon-provision` wraps it and reads IDs from the deployment registry. The key sits in plain internal flash in v0 (noted in section 19).
+**Provisioning console** over USB CDC, line-based: `id <hex>`, `key <32 hex>`, `profile wing|kite`, `zone add <lat> <lon> <radius_m>`, `zone clear`, `test on|off`, `show`. `tools/beacon-provision` wraps it and allocates IDs from the registry (6.1). The key sits in plain internal flash in v0 (noted in section 19).
 
 **Test mode** beacons every 2 s with `test_mode` set, for field surveys (3% duty cycle).
 
@@ -78,11 +78,12 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 | LEDs green / blue | P1.03 / P1.04, active high | BSP |
 | Battery divider | AIN3 (P0.05), 3.0 V range, ×1.73 | RAK4630 battery example |
 
-**Tag slot plan (ADR 0032).**
+**Tag slot plan (ADR 0032, 0054).**
 
 | Slot | Module | Pins used |
 | --- | --- | --- |
 | A | RAK1904 accelerometer (LIS3DH, I2C 0x18) | INT1 → WB_IO1 = P0.17 |
+| B | RAK15001 2 MB SPI flash for session logs; fitted, idle in v0 | WisBlock SPI only (CS P0.26, SCK P0.03, MISO P0.29, MOSI P0.30, RAK BSP), always-on 3V3, no IO; left unconfigured in v0 (hardware fact H9) |
 | C | RAK12500 GNSS (ZOE-M8Q, I2C 0x42; slot C is I2C only) | Power via 3V3_S (P1.02), power-cycled 1 s at boot; no reset line |
 | D | RAK18001 buzzer (4 kHz resonant) | WB_IO5 = P0.09 (NFC1, freed by UICR) |
 | J11 `AIN1` | IP67 SOS button to GND | P0.31, internal pull-up, active low |
@@ -104,7 +105,7 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 
 ### 10.6 Tag implementation notes (ADR 0033)
 
-- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds two `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). The application area in `memory.x` stops at 0xF8000.
+- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds two `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). The application area in `memory.x` stops at 0xF8000. The region never moves, including across firmware updates (ADR 0053).
 - **Persist before transmit.** Persist actions are written, with up to 3 attempts, before the next Transmit. If the flash keeps failing, the tag keeps transmitting: in an emergency, silence is worse than a possible seq reuse after the next reboot.
   - A `seq_reserved` record that exists but fails its CRC keeps the tag silent until re-provisioned.
 - **RX windows.** The radio sleeps between operations. RX windows are opened only on `OpenRx` actions, which follow TX in ALERT and SOS.

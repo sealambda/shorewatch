@@ -14,6 +14,8 @@ Riders on lakes and coasts are hard to see. Typical incidents are the wind shutt
 
 **Non-goals for v0:** a certified distress device; cloud or multi-site operation; the RIB receiver hardware and phone app (but v0 must stay compatible, section 15); a custom PCB; per-device key management; tags relaying for each other.
 
+**After v0** the platform grows into a community of riders, schools and spots, with statistics, gamification and weather (section 20). v0 hardware and formats keep that growth possible without a hardware recall.
+
 **Principles**
 
 - **Broadcast and stateless.** Tags only broadcast. Any receiver with the community key decodes every frame. There are no joins and no sessions.

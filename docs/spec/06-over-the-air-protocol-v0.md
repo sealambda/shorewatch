@@ -18,7 +18,7 @@ Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-
 | 0x4 | RELAY | Reserved for mobile responders (section 15) | To be specified |
 | 0x5–0xF | Reserved |  | Receivers drop unknown types |
 
-**ID ranges:** tags 0x000001–0x0FFFFF; shore stations 0xF00000–0xF0FFFF; mobile responders 0xF10000–0xF1FFFF. The provisioning tool allocates IDs from a per-deployment registry file.
+**ID ranges:** tags 0x000001–0x0FFFFF; shore stations 0xF00000–0xF0FFFF; mobile responders 0xF10000–0xF1FFFF. The manufacturer allocates every ID from one global registry and never reuses one, so a device keeps its ID for life and can roam between deployments (ADR 0051). In v0, with a single deployment, `beacon-provision`'s registry file is that registry.
 
 ### 6.2 Position body (BEACON and SOS, 14 bytes)
 
@@ -66,4 +66,4 @@ Without a current fix, the tag still transmits its last known position with `fix
 
 `tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
 
-**Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0; v1 adds per-device keys with a station-side key table.
+**Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0. v1 adds per-device keys with a station-side key table, under a scheme in which an offline station still decodes an SOS from a tag it has never seen (ADR 0051).

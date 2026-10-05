@@ -23,3 +23,4 @@ This directory is the authoritative copy of the spec, split per section (section
 17. [Milestones](17-milestones.md)
 18. [Hardware bill of materials](18-hardware-bill-of-materials.md)
 19. [Risks, limitations and open questions](19-risks-limitations-and-open-questions.md)
+20. [Platform evolution](20-platform-evolution.md)

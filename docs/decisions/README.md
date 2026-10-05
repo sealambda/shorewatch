@@ -33,5 +33,10 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
+| [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Proposed |
+| [0051](0051-global-ids-and-roaming-tags.md) | Manufacturer-allocated global IDs; tags work at any spot | Accepted |
+| [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
+| [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Proposed |
+| [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Accepted |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration).
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware).
