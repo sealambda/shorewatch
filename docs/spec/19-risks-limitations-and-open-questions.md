@@ -44,5 +44,5 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
 - [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
 - [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054)
-- [ ] Rider-data consent and retention: `positions` has no retention limit (14.5), and community features need an opt-in and retention policy, especially for minors (spec 20.7)
-- [ ] Confirm ADR 0050 (two data paths) and ADR 0053 (field-update bootloader)
+- [ ] Rider-data consent and retention: `positions` has no retention limit (14.5), and community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8)
+- [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)

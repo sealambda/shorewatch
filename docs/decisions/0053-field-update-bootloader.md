@@ -1,6 +1,6 @@
 # 0053 — Field-update bootloader and a fixed storage region
 
-Date: 2026-10-05 · Status: Proposed. Needed for the units Giorgio expects riders to buy or schools to rent (2026-10-05); Giorgio to confirm.
+Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05)
 
 ## Context
 

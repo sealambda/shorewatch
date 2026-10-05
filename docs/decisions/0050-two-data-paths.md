@@ -1,6 +1,6 @@
 # 0050 — Two data paths: LoRa for safety, the dock and BLE for the rest
 
-Date: 2026-10-05 · Status: Proposed. Follows from Giorgio's goal of a rider community (2026-10-05); Giorgio to confirm.
+Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05)
 
 ## Context
 
