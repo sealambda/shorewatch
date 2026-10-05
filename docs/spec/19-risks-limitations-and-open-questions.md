@@ -7,12 +7,26 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | Antenna at or under the water loses most frames | Core concept | M8 float test as early as possible; compare helmet, vest and board mounts; lost-contact rule as a backstop |
 | Shared community key allows forged frames | False alerts possible | Accepted for v0; per-device keys and a station key table in v1 |
 | Key stored in plain internal flash | Key extractable from a lost tag | Accepted for v0; nRF52840 access-port protection or a secure element later |
-| One channel limits capacity | Roughly tens of riders per spot | M2 sweep quantifies it; SX1302 concentrator and several channels later |
+| One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013) | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0 |
 | Sub-band shared with Meshtastic's EU default | Extra collisions | Background traffic in the simulator; check local traffic during M8 |
 | Rustler NIF cross-compiling for Nerves | Station build friction | Pure Elixir codec fallback validated by test vectors |
 | BLE maturity in embedded Rust | Delays the RIB receiver | Evaluate SoftDevice S140 against Embassy BLE at the RIB phase |
 | Own radio device needs RED conformity before sale | Cannot sell tags | Certified modules for testing; plan the RED assessment before any paid pilot units |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
+
+**Known issues (review of 2026-10-04, not yet fixed)**
+
+- **Station, M8 appliance config:** `prod.exs` forces SSL, the URL host defaults to `example.com`, and the default `check_origin` would reject the LiveView socket on `rescue.local`. Fix these when building `station_fw`.
+- **Station:** each SEEN writes an `events` row synchronously in `Station.Responder`, which delays the SEENs behind it. Move it off the hot path if SEEN timing tightens.
+- **Simulator:**
+  - shadowing is drawn per frame, which is optimistic for stationary tags;
+  - capture ignores arrival order;
+  - the incident flag is sticky;
+  - `regression/sos-los` never submerges the SOS rider, so it is the best case;
+  - HIL-injected frames bypass the air model.
+
+  All are in ADR 0011 or 0012.
+- **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
 **Open questions for Giorgio**
 

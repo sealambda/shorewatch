@@ -142,6 +142,12 @@ defmodule StationWeb.LiveTest do
     {:ok, view, _} = live(recycle(conn), ~p"/alerts")
     render_click(view, "ack", %{"id" => a.id})
     assert Alerts.get(a.id).actor == "Marco"
+
+    # Changing the PIN locks the open session at its next action (spec 14.7).
+    :ok = Station.Config.put_operator_pin("9999")
+    render_click(view, "responding", %{"id" => a.id})
+    assert render(view) =~ "Actions are locked"
+    refute Alerts.get(a.id).responding_at
   end
 
   test "basemap is served with HTTP Range support", %{conn: conn} do

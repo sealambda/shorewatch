@@ -30,4 +30,4 @@ In the same noise model this detects 0.3–0.8 m/s drift in about 100% of window
 
 - A rider slowly paddling or swimming their gear in a straight line also matches. It is a visual WATCH, and arguably someone worth watching.
 - At the 0.2 m/s lower edge a 60 s segment is only 12 m, so GNSS noise can break the heading test. Detection there is weaker by design.
-- Reported speed and course are no longer used by any station rule. Tests: `test/station/rules_engine_test.exs` (drifting tracks with GNSS jitter and random reported courses) and the e2e `wind_drop → Drifting`.
+- Drifting no longer uses reported speed or course. Ashore still uses reported speed below 1 m/s, which is safe: a rider at rest reads about 0.19 m/s. Tests: `test/station/rules_engine_test.exs` (drifting tracks with GNSS jitter and random reported courses) and the e2e `wind_drop → Drifting`.

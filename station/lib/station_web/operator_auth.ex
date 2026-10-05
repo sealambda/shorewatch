@@ -28,6 +28,7 @@ defmodule StationWeb.OperatorAuth do
     socket =
       socket
       |> assign(:operator, session["operator_name"])
+      |> assign(:operator_pin_fp, session["operator_pin_fp"])
       |> assign(:can_act, can_act?(session))
       |> assign(:pin_required, Station.Config.operator_pin() != nil)
 
@@ -36,10 +37,15 @@ defmodule StationWeb.OperatorAuth do
 
   @doc "Runs `fun` if the operator may act, else flashes an error."
   def guarded(socket, fun) do
-    if socket.assigns.can_act do
+    # Re-check against the current PIN on every action, so changing the PIN
+    # locks sessions that are already open (spec 14.7).
+    if can_act?(%{"operator_pin_fp" => socket.assigns[:operator_pin_fp]}) do
       fun.()
     else
-      {:noreply, put_flash(socket, :error, "Actions are locked: unlock with the operator PIN.")}
+      {:noreply,
+       socket
+       |> assign(:can_act, false)
+       |> put_flash(:error, "Actions are locked: unlock with the operator PIN.")}
     end
   end
 

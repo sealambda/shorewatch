@@ -60,3 +60,5 @@ A code review found no bug in the channel engine: link budget, linear-sum captur
   - **Shadowing is drawn per frame**, so stationary tags get independent retries. Mean delivery is unbiased, but run lengths, lost-contact false alarms and the position-age tail are optimistic. A spatially correlated slow component should replace part of σ once M8 survey data shows the split.
   - **Capture is order-agnostic.** Delivery is 0.789 with capture off and 0.853 at 6 dB, so the capture model alone moves the delivery row by about six points. SX126x preamble lock is the M6/M8 question.
   - **The incident flag is sticky** (`incident_since` never clears), so false alerts are only measurable in incident-free scenarios.
+  - **`regression/sos-los` is the best case.** The SOS rider is never submerged, and "≤ 2 km" applies only to the start position.
+  - **HIL frames bypass the air model.** Frames from the real modem enter the twin without colliding with, or being blocked by, virtual traffic. Autopilot SEENs are recorded for the real modem before the busy and duty checks.

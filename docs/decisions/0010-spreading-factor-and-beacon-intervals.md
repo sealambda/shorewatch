@@ -75,5 +75,5 @@ Before the decision the nightly `sim regress` reported `station_delivery_ratio` 
 ## Consequences
 
 - If accepted: change spec 7.1 intervals, spec 14.3 auto-SEEN and spec 16 thresholds, then `SchedParams::v0`. That is a behaviour change, not a frame-format change, so no vector bump.
-- Capacity beyond about 40 riders per spot needs more channels or a concentrator (spec 19 risk "One channel limits capacity"). The numbers above quantify that.
+- Capacity beyond about 40 riders per spot needs more channels or a concentrator (spec 19 risk "One channel limits capacity"). The numbers above quantify that. Giorgio confirmed on 2026-10-04 that v0 and the pilot target a school with ≤ 30 tags, so capacity work is post-v0.
 - Field calibration in M8 replaces n, σ and the mount and submersion losses. Capture behaviour on real SX1262 hardware is the biggest unknown for these numbers.

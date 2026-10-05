@@ -267,10 +267,15 @@ fn a_modem_on_the_wrong_channel_hears_nothing() {
         sf: 8,
         ..RadioConfig::station_v0()
     };
+    // CONFIG then PING: the modem answers in order, so everything queued
+    // before the new CONFIG took effect arrives before the PONG. After it,
+    // SF7 tags must be inaudible to an SF8 modem.
     w.write_all(&HostOwned::Config(sf8).encode()).unwrap();
-    // Let anything already in flight drain, then listen: SF7 tags are deaf to SF8.
-    std::thread::sleep(Duration::from_millis(300));
-    while rx.try_recv().is_ok() {}
+    w.write_all(&HostOwned::Ping { token: 7 }.encode()).unwrap();
+    wait_for(&rx, Duration::from_secs(5), |m| {
+        matches!(m, ModemOwned::Pong { token: 7, .. })
+    })
+    .expect("PONG after CONFIG");
     let heard = wait_for(&rx, Duration::from_secs(3), |m| {
         matches!(m, ModemOwned::Rx { .. })
     });
