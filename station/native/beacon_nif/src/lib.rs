@@ -6,11 +6,15 @@
 
 use beacon_core::airtime::{airtime_us as core_airtime, LoraModulation};
 use beacon_core::crypto::{Keys, KEY_LEN};
-use beacon_core::frame::{self, Body, Flags, Frame, FrameError, MsgType, Position, Seen};
+use beacon_core::frame::{
+    self, Body, Flags, Frame, FrameError, IdKind, MsgType, Position, ResponderKind, Seen,
+    SeenLevel, BATTERY_UNKNOWN, U24_MAX,
+};
 use beacon_core::modem_proto::{
     self, HostMsg, ModemMsg, ProtoError, RejectReason, Status, MAX_ENCODED, MAX_RAW,
 };
 use beacon_core::params::RadioConfig;
+use beacon_core::state::State;
 use rustler::types::map::map_new;
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, NifResult, Term};
 
@@ -84,10 +88,44 @@ fn err(env: Env<'_>, a: Atom) -> Term<'_> {
     (atoms::error(), a).encode(env)
 }
 
-fn get<'a, T: rustler::Decoder<'a>>(map: Term<'a>, key: Atom) -> Result<T, Atom> {
-    map.map_get(key)
-        .and_then(|v| v.decode::<T>())
-        .map_err(|_| atoms::bad_term())
+// Term checks (ADR 0022 amendment). Rustler's integer decoders truncate
+// (`300 as u8`), so wire fields go through `int`: a missing or non-integer
+// value is `bad_term`, an integer that does not fit its field `out_of_range`.
+// `Station.Codec.Pure` applies the same rules in the same order.
+
+fn int<T: TryFrom<i64> + TryFrom<u64>>(t: Term) -> Result<T, Atom> {
+    if let Ok(v) = t.decode::<i64>() {
+        return T::try_from(v).map_err(|_| atoms::out_of_range());
+    }
+    if let Ok(v) = t.decode::<u64>() {
+        return T::try_from(v).map_err(|_| atoms::out_of_range());
+    }
+    Err(if t.is_integer() { atoms::out_of_range() } else { atoms::bad_term() })
+}
+
+fn get<'a>(map: Term<'a>, key: Atom) -> Result<Term<'a>, Atom> {
+    map.map_get(key).map_err(|_| atoms::bad_term())
+}
+
+fn get_int<T: TryFrom<i64> + TryFrom<u64>>(map: Term, key: Atom) -> Result<T, Atom> {
+    int(get(map, key)?)
+}
+
+/// A value that fits its wire width but must also be one spec 6 defines.
+fn valid<T: Copy>(v: T, ok: impl Fn(T) -> bool) -> Result<T, Atom> {
+    if ok(v) { Ok(v) } else { Err(atoms::out_of_range()) }
+}
+
+fn i24(map: Term, key: Atom) -> Result<i32, Atom> {
+    valid(get_int(map, key)?, |v: i32| (-0x80_0000..=0x7F_FFFF).contains(&v))
+}
+
+fn u24(map: Term, key: Atom) -> Result<u32, Atom> {
+    valid(get_int(map, key)?, |v: u32| v <= U24_MAX)
+}
+
+fn bin<'a>(t: Term<'a>) -> Result<Binary<'a>, Atom> {
+    t.decode::<Binary>().map_err(|_| atoms::bad_term())
 }
 
 fn position_map<'a>(env: Env<'a>, p: &Position) -> NifResult<Term<'a>> {
@@ -132,51 +170,77 @@ fn frame_decode<'a>(env: Env<'a>, key: Binary<'a>, bytes: Binary<'a>) -> NifResu
     }
 }
 
-fn frame_from_terms(ty: Atom, src_id: u32, seq: u32, fields: Term) -> Result<Frame, Atom> {
-    if ty == atoms::seen() {
+/// Builds a frame from raw wire fields. Checks run in a fixed order (type,
+/// `src_id`, `seq`, then the body in wire order), so input with several faults
+/// gets the same atom from both backends. `beacon-core` checks only IDs and
+/// u24 widths; the spec 6 value ranges (SEEN level and responder kind, state,
+/// flags, battery) are checked here.
+fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<Frame, Atom> {
+    let msg_type = if ty == atoms::beacon() {
+        MsgType::Beacon
+    } else if ty == atoms::sos() {
+        MsgType::Sos
+    } else if ty == atoms::seen() {
+        MsgType::Seen
+    } else {
+        return Err(atoms::unknown_type());
+    };
+    let src_id: u32 = int(src_id).map_err(|a| {
+        if a == atoms::out_of_range() { atoms::reserved_id() } else { a }
+    })?;
+    if IdKind::of(src_id) == IdKind::Reserved {
+        return Err(atoms::reserved_id());
+    }
+    let seq: u32 = valid(int(seq)?, |s| s <= U24_MAX)?;
+    if msg_type == MsgType::Seen {
         let s = Seen {
-            target_id: get(fields, atoms::target_id())?,
-            target_seq: get(fields, atoms::target_seq())?,
-            level: get(fields, atoms::level())?,
-            responder_kind: get(fields, atoms::responder_kind())?,
+            target_id: u24(fields, atoms::target_id())?,
+            target_seq: u24(fields, atoms::target_seq())?,
+            level: valid(get_int(fields, atoms::level())?, |l| SeenLevel::from_u8(l).is_some())?,
+            responder_kind: valid(get_int(fields, atoms::responder_kind())?, |k| {
+                ResponderKind::from_u8(k).is_some()
+            })?,
         };
         return Ok(Frame::seen(src_id, seq, s));
     }
+    // Struct fields evaluate in source order: wire order.
     let p = Position {
-        lat: get(fields, atoms::lat())?,
-        lon: get(fields, atoms::lon())?,
-        speed: get(fields, atoms::speed())?,
-        course: get(fields, atoms::course())?,
-        state: get(fields, atoms::state())?,
-        flags: Flags(get(fields, atoms::flags())?),
-        battery: get(fields, atoms::battery())?,
-        fix_age: get(fields, atoms::fix_age())?,
-        h_acc: get(fields, atoms::h_acc())?,
-        state_age: get(fields, atoms::state_age())?,
+        lat: i24(fields, atoms::lat())?,
+        lon: i24(fields, atoms::lon())?,
+        speed: get_int(fields, atoms::speed())?,
+        course: get_int(fields, atoms::course())?,
+        state: valid(get_int(fields, atoms::state())?, |s| State::from_u8(s).is_some())?,
+        flags: Flags(valid(get_int(fields, atoms::flags())?, |f: u8| f & !Flags::DEFINED == 0)?),
+        battery: valid(get_int(fields, atoms::battery())?, |b| b <= 100 || b == BATTERY_UNKNOWN)?,
+        fix_age: get_int(fields, atoms::fix_age())?,
+        h_acc: get_int(fields, atoms::h_acc())?,
+        state_age: get_int(fields, atoms::state_age())?,
     };
-    if ty == atoms::sos() {
-        Ok(Frame::sos(src_id, seq, p))
-    } else if ty == atoms::beacon() {
-        Ok(Frame::beacon(src_id, seq, p))
+    Ok(if msg_type == MsgType::Sos {
+        Frame::sos(src_id, seq, p)
     } else {
-        Err(atoms::unknown_type())
-    }
+        Frame::beacon(src_id, seq, p)
+    })
 }
 
 /// `frame_encode(key, type, src_id, seq, fields)` → `{:ok, bytes}` | `{:error, reason}`.
 #[rustler::nif]
 fn frame_encode<'a>(
     env: Env<'a>,
-    key: Binary<'a>,
+    key: Term<'a>,
     ty: Atom,
-    src_id: u32,
-    seq: u32,
+    src_id: Term<'a>,
+    seq: Term<'a>,
     fields: Term<'a>,
 ) -> NifResult<Term<'a>> {
-    let result = keys_from(&key).and_then(|keys| {
-        let f = frame_from_terms(ty, src_id, seq, fields)?;
-        frame::encode(&keys, &f).map_err(frame_error)
-    });
+    let result = key
+        .decode::<Binary>()
+        .map_err(|_| atoms::bad_key())
+        .and_then(|k| keys_from(&k))
+        .and_then(|keys| {
+            let f = frame_from_terms(ty, src_id, seq, fields)?;
+            frame::encode(&keys, &f).map_err(frame_error)
+        });
     Ok(match result {
         Ok(fb) => ok(env, binary(env, fb.as_slice())),
         Err(a) => err(env, a),
@@ -185,13 +249,13 @@ fn frame_encode<'a>(
 
 fn config_from_term(t: Term) -> Result<RadioConfig, Atom> {
     Ok(RadioConfig {
-        freq_hz: get(t, atoms::freq_hz())?,
-        sf: get(t, atoms::sf())?,
-        bw_khz: get(t, atoms::bw_khz())?,
-        cr: get(t, atoms::cr())?,
-        preamble: get(t, atoms::preamble())?,
-        sync_word: get(t, atoms::sync_word())?,
-        tx_power_dbm: get(t, atoms::tx_power_dbm())?,
+        freq_hz: get_int(t, atoms::freq_hz())?,
+        sf: get_int(t, atoms::sf())?,
+        bw_khz: get_int(t, atoms::bw_khz())?,
+        cr: get_int(t, atoms::cr())?,
+        preamble: get_int(t, atoms::preamble())?,
+        sync_word: get_int(t, atoms::sync_word())?,
+        tx_power_dbm: get_int(t, atoms::tx_power_dbm())?,
     })
 }
 
@@ -206,116 +270,122 @@ fn config_map<'a>(env: Env<'a>, c: &RadioConfig) -> NifResult<Term<'a>> {
         .map_put(atoms::tx_power_dbm(), c.tx_power_dbm)
 }
 
+/// A message as `[tag | args]`; a bare atom such as `:get_status` has no args.
 fn tuple_elems(t: Term) -> Result<Vec<Term>, Atom> {
-    if let Ok(a) = t.decode::<Atom>() {
-        // Bare atom message, e.g. :get_status.
-        return Ok(vec![a.encode(t.get_env())]);
+    if t.decode::<Atom>().is_ok() {
+        return Ok(vec![t]);
     }
     rustler::types::tuple::get_tuple(t).map_err(|_| atoms::bad_term())
 }
 
-fn elem<'a, T: rustler::Decoder<'a>>(v: &[Term<'a>], i: usize) -> Result<T, Atom> {
-    v.get(i)
-        .ok_or(atoms::bad_term())?
-        .decode::<T>()
-        .map_err(|_| atoms::bad_term())
+/// The message tag, then its arguments once the tag is known: an unknown tag
+/// is `unknown_type`, a known one with the wrong number of arguments `bad_term`.
+fn tag_of(v: &[Term]) -> Result<Atom, Atom> {
+    v.first().ok_or(atoms::bad_term())?.decode::<Atom>().map_err(|_| atoms::bad_term())
 }
 
-fn encode_wire<'a>(env: Env<'a>, r: Result<usize, ProtoError>, buf: &[u8]) -> Term<'a> {
+fn msg_args<'a>(v: &[Term<'a>], n: usize) -> Result<Vec<Term<'a>>, Atom> {
+    if v.len() == n + 1 { Ok(v.iter().skip(1).copied().collect()) } else { Err(atoms::bad_term()) }
+}
+
+fn msg_arg<'a>(a: &[Term<'a>], i: usize) -> Result<Term<'a>, Atom> {
+    a.get(i).copied().ok_or(atoms::bad_term())
+}
+
+fn encode_wire<'a>(env: Env<'a>, r: Result<usize, Atom>, buf: &[u8]) -> Term<'a> {
     match r {
         Ok(n) => ok(env, binary(env, buf.get(..n).unwrap_or(&[]))),
-        Err(e) => err(env, proto_error(e)),
+        Err(a) => err(env, a),
     }
 }
 
 /// `modem_encode_host(msg)` → `{:ok, wire}`; wire = COBS(raw ‖ crc) ‖ 0x00.
 #[rustler::nif]
 fn modem_encode_host<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
-    let v = match tuple_elems(msg) {
-        Ok(v) => v,
-        Err(a) => return Ok(err(env, a)),
-    };
-    let tag: Atom = match elem(&v, 0) {
-        Ok(t) => t,
-        Err(a) => return Ok(err(env, a)),
-    };
     let mut wire = [0u8; MAX_ENCODED];
-    let frame_bin: Option<Binary> = if tag == atoms::tx() { elem(&v, 2).ok() } else { None };
-    let m: Result<HostMsg, Atom> = if tag == atoms::config() {
-        v.get(1).ok_or(atoms::bad_term()).and_then(|t| config_from_term(*t)).map(HostMsg::Config)
-    } else if tag == atoms::tx() {
-        match (elem::<u64>(&v, 1), frame_bin.as_ref()) {
-            (Ok(tx_at_us), Some(f)) => Ok(HostMsg::Tx { tx_at_us, frame: f.as_slice() }),
-            _ => Err(atoms::bad_term()),
-        }
-    } else if tag == atoms::ping() {
-        elem::<u32>(&v, 1).map(|token| HostMsg::Ping { token })
-    } else if tag == atoms::get_status() {
-        Ok(HostMsg::GetStatus)
-    } else {
-        Err(atoms::unknown_type())
-    };
-    Ok(match m {
-        Ok(m) => encode_wire(env, m.encode(&mut wire), &wire),
-        Err(a) => err(env, a),
-    })
+    let r = (|| {
+        let v = tuple_elems(msg)?;
+        let tag = tag_of(&v)?;
+        let m = if tag == atoms::config() {
+            HostMsg::Config(config_from_term(msg_arg(&msg_args(&v, 1)?, 0)?)?)
+        } else if tag == atoms::tx() {
+            let a = msg_args(&v, 2)?;
+            let tx_at_us = int(msg_arg(&a, 0)?)?;
+            let f = bin(msg_arg(&a, 1)?)?;
+            return HostMsg::Tx { tx_at_us, frame: f.as_slice() }
+                .encode(&mut wire)
+                .map_err(proto_error);
+        } else if tag == atoms::ping() {
+            HostMsg::Ping { token: int(msg_arg(&msg_args(&v, 1)?, 0)?)? }
+        } else if tag == atoms::get_status() {
+            msg_args(&v, 0)?;
+            HostMsg::GetStatus
+        } else {
+            return Err(atoms::unknown_type());
+        };
+        m.encode(&mut wire).map_err(proto_error)
+    })();
+    Ok(encode_wire(env, r, &wire))
 }
 
 /// `modem_encode_modem(msg)` → `{:ok, wire}` (used by the fake modem in tests).
 #[rustler::nif]
 fn modem_encode_modem<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
-    let v = match tuple_elems(msg) {
-        Ok(v) => v,
-        Err(a) => return Ok(err(env, a)),
-    };
-    let tag: Atom = match elem(&v, 0) {
-        Ok(t) => t,
-        Err(a) => return Ok(err(env, a)),
-    };
     let mut wire = [0u8; MAX_ENCODED];
-    let bin4: Option<Binary> = if tag == atoms::rx() { elem(&v, 4).ok() } else { None };
-    let text: Option<String> = if tag == atoms::log() { elem(&v, 2).ok() } else { None };
-    let m: Result<ModemMsg, Atom> = (|| {
-        if tag == atoms::rx() {
-            Ok(ModemMsg::Rx {
-                rx_done_us: elem(&v, 1)?,
-                rssi_dbm_x10: elem(&v, 2)?,
-                snr_db_x10: elem(&v, 3)?,
-                frame: bin4.as_ref().ok_or(atoms::bad_term())?.as_slice(),
-            })
+    let r = (|| {
+        let v = tuple_elems(msg)?;
+        let tag = tag_of(&v)?;
+        let m = if tag == atoms::rx() {
+            let a = msg_args(&v, 4)?;
+            let rx_done_us = int(msg_arg(&a, 0)?)?;
+            let rssi_dbm_x10 = int(msg_arg(&a, 1)?)?;
+            let snr_db_x10 = int(msg_arg(&a, 2)?)?;
+            let f = bin(msg_arg(&a, 3)?)?;
+            return ModemMsg::Rx { rx_done_us, rssi_dbm_x10, snr_db_x10, frame: f.as_slice() }
+                .encode(&mut wire)
+                .map_err(proto_error);
         } else if tag == atoms::tx_done() {
-            Ok(ModemMsg::TxDone { tx_end_us: elem(&v, 1)?, airtime_us: elem(&v, 2)? })
+            let a = msg_args(&v, 2)?;
+            ModemMsg::TxDone { tx_end_us: int(msg_arg(&a, 0)?)?, airtime_us: int(msg_arg(&a, 1)?)? }
         } else if tag == atoms::tx_rejected() {
-            let r: u8 = elem(&v, 1)?;
-            Ok(ModemMsg::TxRejected { reason: RejectReason::from_u8(r).ok_or(atoms::bad_value())? })
+            // Any reason outside 1–4 is `bad_value`, as when decoding (spec 8).
+            let reason = match int::<u8>(msg_arg(&msg_args(&v, 1)?, 0)?) {
+                Ok(r) => RejectReason::from_u8(r).ok_or(atoms::bad_value())?,
+                Err(a) if a == atoms::out_of_range() => return Err(atoms::bad_value()),
+                Err(a) => return Err(a),
+            };
+            ModemMsg::TxRejected { reason }
         } else if tag == atoms::pong() {
-            Ok(ModemMsg::Pong { token: elem(&v, 1)?, modem_now_us: elem(&v, 2)? })
+            let a = msg_args(&v, 2)?;
+            ModemMsg::Pong { token: int(msg_arg(&a, 0)?)?, modem_now_us: int(msg_arg(&a, 1)?)? }
         } else if tag == atoms::status() {
-            let t = *v.get(1).ok_or(atoms::bad_term())?;
-            Ok(ModemMsg::Status(Status {
-                fw_version: get(t, atoms::fw_version())?,
-                uptime_s: get(t, atoms::uptime_s())?,
-                duty_used_ms_last_hour: get(t, atoms::duty_used_ms_last_hour())?,
-                rx_count: get(t, atoms::rx_count())?,
-                crc_error_count: get(t, atoms::crc_error_count())?,
-                config: config_from_term(get::<Term>(t, atoms::config())?)?,
-            }))
-        } else if tag == atoms::log() {
-            Ok(ModemMsg::Log { level: elem(&v, 1)?, text: text.as_deref().ok_or(atoms::bad_term())? })
-        } else if tag == atoms::hello() {
-            Ok(ModemMsg::Hello {
-                protocol_version: elem(&v, 1)?,
-                fw_version: elem(&v, 2)?,
-                radio_chip: elem(&v, 3)?,
+            let t = msg_arg(&msg_args(&v, 1)?, 0)?;
+            ModemMsg::Status(Status {
+                fw_version: get_int(t, atoms::fw_version())?,
+                uptime_s: get_int(t, atoms::uptime_s())?,
+                duty_used_ms_last_hour: get_int(t, atoms::duty_used_ms_last_hour())?,
+                rx_count: get_int(t, atoms::rx_count())?,
+                crc_error_count: get_int(t, atoms::crc_error_count())?,
+                config: config_from_term(get(t, atoms::config())?)?,
             })
+        } else if tag == atoms::log() {
+            let a = msg_args(&v, 2)?;
+            let level = int(msg_arg(&a, 0)?)?;
+            let text: String = msg_arg(&a, 1)?.decode().map_err(|_| atoms::bad_term())?;
+            return ModemMsg::Log { level, text: &text }.encode(&mut wire).map_err(proto_error);
+        } else if tag == atoms::hello() {
+            let a = msg_args(&v, 3)?;
+            ModemMsg::Hello {
+                protocol_version: int(msg_arg(&a, 0)?)?,
+                fw_version: int(msg_arg(&a, 1)?)?,
+                radio_chip: int(msg_arg(&a, 2)?)?,
+            }
         } else {
-            Err(atoms::unknown_type())
-        }
+            return Err(atoms::unknown_type());
+        };
+        m.encode(&mut wire).map_err(proto_error)
     })();
-    Ok(match m {
-        Ok(m) => encode_wire(env, m.encode(&mut wire), &wire),
-        Err(a) => err(env, a),
-    })
+    Ok(encode_wire(env, r, &wire))
 }
 
 /// `modem_decode(block, direction)` where `block` is one COBS block without

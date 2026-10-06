@@ -9,13 +9,11 @@ import Config
 
 # ## Using releases
 #
-# If you use `mix release`, you need to explicitly enable the server
-# by passing the PHX_SERVER=true when you start it:
+# A prod release always starts the web server (the appliance, spec 14.6):
 #
-#     PHX_SERVER=true bin/station start
+#     DATABASE_PATH=/data/station.db SECRET_KEY_BASE=… bin/station start
 #
-# Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
-# script that automatically sets the env var above.
+# In other environments PHX_SERVER=true enables it.
 # --- Station overrides (ADR 0006, spec 14). Unset variables keep config.exs values.
 if dev = System.get_env("BEACON_MODEM") do
   config :station, modem_device: dev
@@ -106,50 +104,30 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # The station is an offline appliance reached at http://rescue.local or by
+  # the access point's IP (spec 14.6): plain HTTP, no TLS. PHX_HOST changes the
+  # URL host. The LiveView socket accepts the origin the page itself came from
+  # (`:conn`), so it works by name and by IP while other sites still cannot
+  # open it; PHX_CHECK_ORIGIN ("//rescue.local,//192.168.4.1") pins a list.
+  host = System.get_env("PHX_HOST") || "rescue.local"
+  port = String.to_integer(System.get_env("PORT", "4000"))
 
-  config :station, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+  check_origin =
+    case System.get_env("PHX_CHECK_ORIGIN") do
+      nil -> :conn
+      "" -> :conn
+      list -> list |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+    end
 
   config :station, StationWeb.Endpoint,
-    url: [host: host, port: 443, scheme: "https"],
+    url: [host: host, port: port, scheme: "http"],
+    check_origin: check_origin,
     http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      # Bind on every interface, IPv4 and IPv6 (Bandit options).
+      ip: {0, 0, 0, 0, 0, 0, 0, 0},
+      port: port
     ],
+    # The appliance serves the dashboard whenever it runs (no PHX_SERVER needed).
+    server: true,
     secret_key_base: secret_key_base
-
-  # ## SSL Support
-  #
-  # To get SSL working, you will need to add the `https` key
-  # to your endpoint configuration:
-  #
-  #     config :station, StationWeb.Endpoint,
-  #       https: [
-  #         ...,
-  #         port: 443,
-  #         cipher_suite: :strong,
-  #         keyfile: System.get_env("SOME_APP_SSL_KEY_PATH"),
-  #         certfile: System.get_env("SOME_APP_SSL_CERT_PATH")
-  #       ]
-  #
-  # The `cipher_suite` is set to `:strong` to support only the
-  # latest and more secure SSL ciphers. This means old browsers
-  # and clients may not be supported. You can set it to
-  # `:compatible` for wider support.
-  #
-  # `:keyfile` and `:certfile` expect an absolute path to the key
-  # and cert in disk or a relative path inside priv, for example
-  # "priv/ssl/server.key". For all supported SSL configuration
-  # options, see https://plug.hexdocs.pm/Plug.SSL.html#configure/1
-  #
-  # We also recommend setting `force_ssl` in your config/prod.exs,
-  # ensuring no data is ever sent via http, always redirecting to https:
-  #
-  #     config :station, StationWeb.Endpoint,
-  #       force_ssl: [hsts: true]
-  #
-  # Check `Plug.SSL` for all available options in `force_ssl`.
 end

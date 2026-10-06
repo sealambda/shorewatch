@@ -25,6 +25,12 @@ defmodule Station.Radio do
   @doc """
   Queues a LoRa frame for transmission at `tx_at_us` on the modem clock
   (0 = as soon as possible). The caller receives `{:radio_tx, :done | {:rejected, reason}, info}`.
+
+  Reasons: the modem's (`:duty_cycle`, `:too_late`, `:busy`, `:bad_config`),
+  `:modem_rebooted`, `:not_connected` when the link is closed or the write
+  fails, or the codec's error when the request cannot be framed at all, e.g.
+  `:too_long` for a frame over 255 bytes (spec 8, 14.7). Only link state feeds
+  radio down (ADR 0025), never these replies.
   """
   def transmit(frame, tx_at_us, info \\ %{}),
     do: GenServer.cast(__MODULE__, {:tx, frame, tx_at_us, info, self()})
@@ -132,10 +138,15 @@ defmodule Station.Radio do
 
   @impl true
   def handle_cast({:tx, frame, tx_at_us, info, owner}, s) do
-    case send_msg(s, {:tx, tx_at_us, frame}) do
-      :ok ->
-        {:noreply,
-         %{s | pending: s.pending ++ [%{info: info, owner: owner}], tx_count: s.tx_count + 1}}
+    with {:ok, wire} <- encode_tx(tx_at_us, frame),
+         :ok <- write(s, wire) do
+      {:noreply,
+       %{s | pending: s.pending ++ [%{info: info, owner: owner}], tx_count: s.tx_count + 1}}
+    else
+      {:unframeable, reason} ->
+        # Nothing was sent and the link is fine: report the frame's own fault.
+        send(owner, {:radio_tx, {:rejected, reason}, info})
+        {:noreply, s}
 
       {:error, reason} ->
         send(owner, {:radio_tx, {:rejected, :not_connected}, info})
@@ -268,6 +279,16 @@ defmodule Station.Radio do
       err -> err
     end
   end
+
+  defp encode_tx(tx_at_us, frame) do
+    case Codec.modem_encode_host({:tx, tx_at_us, frame}) do
+      {:ok, wire} -> {:ok, wire}
+      {:error, reason} -> {:unframeable, reason}
+    end
+  end
+
+  defp write(%{transport: nil}, _wire), do: {:error, :not_connected}
+  defp write(s, wire), do: s.transport.write(s.handle, wire)
 
   defp ping(s) do
     token = s.next_token

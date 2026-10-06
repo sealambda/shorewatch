@@ -1,7 +1,8 @@
 defmodule Station.Codec.Backend do
   @moduledoc """
   Codec backend contract (spec 14.1). Two implementations must agree byte for
-  byte and pass `spec/test-vectors/*.json`:
+  byte, return the same error atom for the same bad input (ADR 0022
+  amendment, `codec_parity_test.exs`) and pass `spec/test-vectors/*.json`:
 
     * `Station.Codec.Nif` wraps `beacon-core` through Rustler (default).
     * `Station.Codec.Pure` is pure Elixir on `:crypto`, the Nerves fallback (spec 19).

@@ -170,13 +170,27 @@ defmodule Station.RadioTest do
       assert_received {:radio_tx, :done, %{n: 1}}
     end
 
-    test "a frame the serial protocol cannot carry is refused, not sent", %{fake: fake} do
+    test "a frame the serial protocol cannot carry is refused as :too_long, not sent", %{
+      fake: fake
+    } do
       n = length(FakeModem.txs(fake))
+      before = Radio.status()
       Radio.transmit(:binary.copy(<<1>>, 256), 0, %{n: 1})
       settle()
-      assert_received {:radio_tx, {:rejected, _}, %{n: 1}}
+      assert_received {:radio_tx, {:rejected, :too_long}, %{n: 1}}
       assert length(FakeModem.txs(fake)) == n
-      assert %{status: :connected} = Radio.status()
+
+      # Not a link fault: the link, its error and the modem counters are untouched,
+      # so radio down (ADR 0025) cannot see it.
+      assert %{status: :connected, last_error: nil, rejected: r, tx_count: t} = Radio.status()
+      assert {r, t} == {before.rejected, before.tx_count}
+      assert %{link_up: true, link_down_since_ms: nil} = Radio.health()
+
+      # The same frame with the link closed is still the frame's fault.
+      :ok = Radio.disconnect()
+      Radio.transmit(:binary.copy(<<1>>, 256), 0, %{n: 2})
+      settle()
+      assert_received {:radio_tx, {:rejected, :too_long}, %{n: 2}}
     end
 
     test "a TX without request info is still answered", %{frame: frame} do

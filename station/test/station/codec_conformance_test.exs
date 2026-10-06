@@ -125,7 +125,8 @@ defmodule Station.CodecConformanceTest do
         course: Enum.random(0..255),
         state: Enum.random(0..5),
         flags: Enum.random(0..63),
-        battery: Enum.random(0..255),
+        # 0–100 %, or 255 = unknown (6.2)
+        battery: Enum.random([255 | Enum.to_list(0..100)]),
         fix_age: Enum.random(0..255),
         h_acc: Enum.random(0..255),
         state_age: Enum.random(0..255)

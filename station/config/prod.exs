@@ -7,17 +7,9 @@ import Config
 # before starting your production server.
 config :station, StationWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
-# Force using SSL in production. This also sets the "strict-security-transport" header,
-# known as HSTS. If you have a health check endpoint, you may want to exclude it below.
-# Note `:force_ssl` is required to be set at compile-time.
-config :station, StationWeb.Endpoint,
-  force_ssl: [
-    rewrite_on: [:x_forwarded_proto],
-    exclude: [
-      # paths: ["/health"],
-      hosts: ["localhost", "127.0.0.1"]
-    ]
-  ]
+# No `force_ssl`: the appliance serves plain HTTP on its own WPA2 access point,
+# where there is no certificate authority (spec 14.6). Host, origin checks and
+# the port are set at runtime in config/runtime.exs.
 
 # Do not print debug messages in production
 config :logger, level: :info

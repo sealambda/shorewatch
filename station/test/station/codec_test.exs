@@ -67,7 +67,8 @@ defmodule Station.CodecTest do
         assert {:error, :bad_term} =
                  @backend.frame_encode(@key, :beacon, 9, 1, %{@position | speed: 1.5})
 
-        assert {:error, _} = @backend.frame_encode(@key, :seen, 0xF00001, 1, %{target_id: 1})
+        assert {:error, :bad_term} =
+                 @backend.frame_encode(@key, :seen, 0xF00001, 1, %{target_id: 1})
       end
 
       test "host messages it cannot send" do
@@ -81,8 +82,10 @@ defmodule Station.CodecTest do
 
         assert {:error, :unknown_type} = @backend.modem_encode_host({:reboot})
         assert {:error, :unknown_type} = @backend.modem_encode_modem({:reboot})
-        assert {:error, _} = @backend.modem_encode_modem({:tx_rejected, 5})
-        assert {:error, _} = @backend.modem_encode_modem({:rx, 0, 0, 0, :binary.copy(<<1>>, 256)})
+        assert {:error, :bad_value} = @backend.modem_encode_modem({:tx_rejected, 5})
+
+        assert {:error, :too_long} =
+                 @backend.modem_encode_modem({:rx, 0, 0, 0, :binary.copy(<<1>>, 256)})
       end
 
       test "corrupt serial blocks" do
@@ -107,11 +110,11 @@ defmodule Station.CodecTest do
           assert {:error, ^reason} = @backend.modem_decode(block(raw), dir), inspect(raw)
         end
 
-        # Trailing bytes: rejected by both, with different reasons.
-        assert {:error, _} =
+        # Trailing bytes (ADR 0022 amendment; `codec_parity_test.exs` covers every type).
+        assert {:error, :too_long} =
                  @backend.modem_decode(block(<<0x84, 1::32, 2::64, 9>>), :modem_to_host)
 
-        assert {:error, _} = @backend.modem_decode(block(<<0x04, 1>>), :host_to_modem)
+        assert {:error, :too_long} = @backend.modem_decode(block(<<0x04, 1>>), :host_to_modem)
       end
     end
   end

@@ -86,11 +86,41 @@ defmodule Station.Codec.Pure do
     }
   end
 
+  # Encode checks follow `native/beacon_nif` (ADR 0022 amendment): a fixed
+  # order (key, type, src_id, seq, then fields in wire order), :bad_term for a
+  # missing or non-integer field and :out_of_range for a value outside its
+  # field, which spec 6 narrows for SEEN level and responder kind, state, flags
+  # and battery. Nothing is truncated.
+  @u8 0..255
+  @position_fields [
+    lat: -0x800000..0x7FFFFF,
+    lon: -0x800000..0x7FFFFF,
+    speed: @u8,
+    course: @u8,
+    # spec 7 states IDLE … SOS
+    state: 0..5,
+    # bits 6–7 zero (6.2)
+    flags: 0..0x3F,
+    # percent, or 255 = unknown
+    battery: Enum.to_list(0..100) ++ [255],
+    fix_age: @u8,
+    h_acc: @u8,
+    state_age: @u8
+  ]
+  @seen_fields [
+    target_id: 0..@u24_max,
+    target_seq: 0..@u24_max,
+    level: 1..3,
+    responder_kind: 1..3
+  ]
+
   @impl true
-  def frame_encode(<<key::binary-16>>, type, src, seq, fields) do
-    with :ok <- check_src(src),
-         :ok <- if(seq in 0..@u24_max, do: :ok, else: {:error, :out_of_range}),
-         {:ok, code, body} <- build_body(type, fields) do
+  def frame_encode(key, type, src, seq, fields) do
+    with {:ok, key} <- check_key(key),
+         {:ok, code} <- type_code(type),
+         :ok <- check_src(src),
+         {:ok, seq} <- int(seq, 0..@u24_max),
+         {:ok, body} <- build_body(type, fields) do
       {k_enc, k_mic} = derive_keys(key)
       header = <<0::4, code::4, src::little-24, seq::little-24>>
       ct = ctr(k_enc, header, body)
@@ -98,29 +128,50 @@ defmodule Station.Codec.Pure do
     end
   end
 
-  def frame_encode(_key, _type, _src, _seq, _fields), do: {:error, :bad_key}
+  defp check_key(<<_::binary-16>> = key), do: {:ok, key}
+  defp check_key(_), do: {:error, :bad_key}
+
+  defp type_code(:beacon), do: {:ok, 1}
+  defp type_code(:sos), do: {:ok, 2}
+  defp type_code(:seen), do: {:ok, 3}
+  defp type_code(_), do: {:error, :unknown_type}
 
   defp check_src(src) when is_integer(src) and src >= 1 and src < @u24_max, do: :ok
-  defp check_src(_), do: {:error, :reserved_id}
+  defp check_src(src) when is_integer(src), do: {:error, :reserved_id}
+  defp check_src(_), do: {:error, :bad_term}
 
-  defp build_body(:seen, %{target_id: t, target_seq: s, level: l, responder_kind: k})
-       when t in 0..@u24_max and s in 0..@u24_max do
-    {:ok, 3, <<t::little-24, s::little-24, l, k>>}
+  defp int(v, range) when is_integer(v),
+    do: if(v in range, do: {:ok, v}, else: {:error, :out_of_range})
+
+  defp int(_, _), do: {:error, :bad_term}
+
+  # Values of `specs` in order, or the first field's error.
+  defp take(map, specs) when is_map(map) do
+    Enum.reduce_while(specs, {:ok, []}, fn {k, range}, {:ok, acc} ->
+      case int(Map.get(map, k), range) do
+        {:ok, v} -> {:cont, {:ok, [v | acc]}}
+        err -> {:halt, err}
+      end
+    end)
+    |> case do
+      {:ok, vs} -> {:ok, Enum.reverse(vs)}
+      err -> err
+    end
   end
 
-  defp build_body(:seen, %{target_id: _, target_seq: _}), do: {:error, :out_of_range}
+  defp take(_, _), do: {:error, :bad_term}
 
-  defp build_body(type, f) when type in [:beacon, :sos] do
-    code = if type == :sos, do: 2, else: 1
-
-    {:ok, code,
-     <<f.lat::little-signed-24, f.lon::little-signed-24, f.speed, f.course, f.state,
-       band(f.flags, 0x3F), f.battery, f.fix_age, f.h_acc, f.state_age>>}
-  rescue
-    _ -> {:error, :bad_term}
+  defp build_body(:seen, fields) do
+    with {:ok, [t, s, l, k]} <- take(fields, @seen_fields) do
+      {:ok, <<t::little-24, s::little-24, l, k>>}
+    end
   end
 
-  defp build_body(_, _), do: {:error, :unknown_type}
+  defp build_body(_position, fields) do
+    with {:ok, [lat, lon | bytes]} <- take(fields, @position_fields) do
+      {:ok, <<lat::little-signed-24, lon::little-signed-24>> <> :binary.list_to_bin(bytes)}
+    end
+  end
 
   # ------------------------------------------------------------- modem (8)
 
@@ -178,54 +229,175 @@ defmodule Station.Codec.Pure do
     {:ok, cobs_encode(raw <> <<crc16(raw)::little-16>>) <> <<0>>}
   end
 
-  defp config_bin(c) do
-    <<c.freq_hz::little-32, c.sf, c.bw_khz::little-16, c.cr, c.preamble::little-16, c.sync_word,
-      c.tx_power_dbm::little-signed-8>>
+  # Modem messages are checked like frames (ADR 0022 amendment): a non-tuple or
+  # a non-atom tag is :bad_term, an unknown tag :unknown_type, a known tag with
+  # the wrong arity :bad_term; then each field in order, and a LoRa frame over
+  # 255 bytes is :too_long once every other field has passed.
+  @widths %{
+    u8: 0..255,
+    u16: 0..0xFFFF,
+    u32: 0..0xFFFFFFFF,
+    u64: 0..0xFFFFFFFFFFFFFFFF,
+    i8: -128..127,
+    i16: -32_768..32_767
+  }
+  @config_fields [
+    freq_hz: :u32,
+    sf: :u8,
+    bw_khz: :u16,
+    cr: :u8,
+    preamble: :u16,
+    sync_word: :u8,
+    tx_power_dbm: :i8
+  ]
+  @status_fields [
+    fw_version: :u32,
+    uptime_s: :u32,
+    duty_used_ms_last_hour: :u32,
+    rx_count: :u32,
+    crc_error_count: :u32
+  ]
+  @host_arity %{config: 1, tx: 2, ping: 1, get_status: 0}
+  @modem_arity %{rx: 4, tx_done: 2, tx_rejected: 1, pong: 2, status: 1, log: 2, hello: 3}
+
+  defp message(msg, arities) do
+    {tag, args} =
+      case msg do
+        t when is_atom(t) -> {t, []}
+        t when is_tuple(t) and tuple_size(t) > 0 -> {elem(t, 0), t |> Tuple.to_list() |> tl()}
+        _ -> {nil, nil}
+      end
+
+    cond do
+      not is_atom(tag) or args == nil -> {:error, :bad_term}
+      not Map.has_key?(arities, tag) -> {:error, :unknown_type}
+      length(args) != arities[tag] -> {:error, :bad_term}
+      true -> {:ok, tag, args}
+    end
   end
+
+  defp w(v, width), do: int(v, Map.fetch!(@widths, width))
+
+  defp ws(values, widths) do
+    Enum.zip(values, widths)
+    |> Enum.reduce_while({:ok, []}, fn {v, width}, {:ok, acc} ->
+      case w(v, width) do
+        {:ok, v} -> {:cont, {:ok, [v | acc]}}
+        err -> {:halt, err}
+      end
+    end)
+    |> case do
+      {:ok, vs} -> {:ok, Enum.reverse(vs)}
+      err -> err
+    end
+  end
+
+  defp lora_frame(f) when byte_size(f) <= 255, do: {:ok, f}
+  defp lora_frame(_), do: {:error, :too_long}
+
+  defp config_bin(c) when is_map(c) do
+    with {:ok, [freq, sf, bw, cr, pre, sync, pwr]} <-
+           ws(
+             Enum.map(@config_fields, fn {k, _} -> Map.get(c, k) end),
+             Keyword.values(@config_fields)
+           ) do
+      {:ok,
+       <<freq::little-32, sf, bw::little-16, cr, pre::little-16, sync, pwr::little-signed-8>>}
+    end
+  end
+
+  defp config_bin(_), do: {:error, :bad_term}
 
   @impl true
-  def modem_encode_host({:config, c}), do: frame_wire(<<0x01>> <> config_bin(c))
+  def modem_encode_host(msg) do
+    with {:ok, tag, args} <- message(msg, @host_arity) do
+      host_raw(tag, args)
+    end
+  end
 
-  def modem_encode_host({:tx, at, frame}) when byte_size(frame) <= 255,
-    do: frame_wire(<<0x02, at::little-64, byte_size(frame), frame::binary>>)
+  defp host_raw(:config, [c]),
+    do: with({:ok, cb} <- config_bin(c), do: frame_wire(<<0x01>> <> cb))
 
-  def modem_encode_host({:tx, _at, _frame}), do: {:error, :too_long}
-  def modem_encode_host({:ping, token}), do: frame_wire(<<0x03, token::little-32>>)
-  def modem_encode_host(:get_status), do: frame_wire(<<0x04>>)
-  def modem_encode_host({:get_status}), do: frame_wire(<<0x04>>)
-  def modem_encode_host(_), do: {:error, :unknown_type}
+  defp host_raw(:tx, [at, frame]) do
+    with {:ok, at} <- w(at, :u64),
+         {:ok, frame} <- bin(frame),
+         {:ok, frame} <- lora_frame(frame) do
+      frame_wire(<<0x02, at::little-64, byte_size(frame), frame::binary>>)
+    end
+  end
+
+  defp host_raw(:ping, [t]),
+    do: with({:ok, t} <- w(t, :u32), do: frame_wire(<<0x03, t::little-32>>))
+
+  defp host_raw(:get_status, []), do: frame_wire(<<0x04>>)
+
+  defp bin(b) when is_binary(b), do: {:ok, b}
+  defp bin(_), do: {:error, :bad_term}
 
   @impl true
-  def modem_encode_modem({:rx, done, rssi, snr, frame}) when byte_size(frame) <= 255 do
-    frame_wire(
-      <<0x81, done::little-64, rssi::little-signed-16, snr::little-signed-16, byte_size(frame),
-        frame::binary>>
-    )
+  def modem_encode_modem(msg) do
+    with {:ok, tag, args} <- message(msg, @modem_arity) do
+      modem_raw(tag, args)
+    end
   end
 
-  def modem_encode_modem({:tx_done, tx_end, air}),
-    do: frame_wire(<<0x82, tx_end::little-64, air::little-32>>)
-
-  def modem_encode_modem({:tx_rejected, reason}) when reason in 1..4,
-    do: frame_wire(<<0x83, reason>>)
-
-  def modem_encode_modem({:pong, token, now}),
-    do: frame_wire(<<0x84, token::little-32, now::little-64>>)
-
-  def modem_encode_modem({:status, s}) do
-    frame_wire(
-      <<0x85, s.fw_version::little-32, s.uptime_s::little-32, s.duty_used_ms_last_hour::little-32,
-        s.rx_count::little-32, s.crc_error_count::little-32>> <> config_bin(s.config)
-    )
+  defp modem_raw(:rx, [done, rssi, snr, frame]) do
+    with {:ok, [done, rssi, snr]} <- ws([done, rssi, snr], [:u64, :i16, :i16]),
+         {:ok, frame} <- bin(frame),
+         {:ok, frame} <- lora_frame(frame) do
+      frame_wire(
+        <<0x81, done::little-64, rssi::little-signed-16, snr::little-signed-16, byte_size(frame),
+          frame::binary>>
+      )
+    end
   end
 
-  def modem_encode_modem({:log, level, text}),
-    do: frame_wire(<<0x86, level>> <> truncate_utf8(text, 200))
+  defp modem_raw(:tx_done, args) do
+    with {:ok, [e, a]} <- ws(args, [:u64, :u32]),
+         do: frame_wire(<<0x82, e::little-64, a::little-32>>)
+  end
 
-  def modem_encode_modem({:hello, pv, fw, chip}),
-    do: frame_wire(<<0x87, pv, fw::little-32, chip>>)
+  # Any reason outside 1–4 is :bad_value, as when decoding (spec 8).
+  defp modem_raw(:tx_rejected, [r]) when r in 1..4, do: frame_wire(<<0x83, r>>)
+  defp modem_raw(:tx_rejected, [r]) when is_integer(r), do: {:error, :bad_value}
+  defp modem_raw(:tx_rejected, _), do: {:error, :bad_term}
 
-  def modem_encode_modem(_), do: {:error, :unknown_type}
+  defp modem_raw(:pong, args) do
+    with {:ok, [t, now]} <- ws(args, [:u32, :u64]),
+         do: frame_wire(<<0x84, t::little-32, now::little-64>>)
+  end
+
+  defp modem_raw(:status, [s]) when is_map(s) do
+    with {:ok, [fw, up, duty, rx, crc]} <-
+           ws(
+             Enum.map(@status_fields, fn {k, _} -> Map.get(s, k) end),
+             Keyword.values(@status_fields)
+           ),
+         {:ok, cb} <- config_bin(Map.get(s, :config)) do
+      frame_wire(
+        <<0x85, fw::little-32, up::little-32, duty::little-32, rx::little-32, crc::little-32>> <>
+          cb
+      )
+    end
+  end
+
+  defp modem_raw(:status, _), do: {:error, :bad_term}
+
+  defp modem_raw(:log, [level, text]) do
+    with {:ok, level} <- w(level, :u8),
+         {:ok, text} <- utf8(text),
+         do: frame_wire(<<0x86, level>> <> truncate_utf8(text, 200))
+  end
+
+  defp modem_raw(:hello, args) do
+    with {:ok, [pv, fw, chip]} <- ws(args, [:u8, :u32, :u8]),
+         do: frame_wire(<<0x87, pv, fw::little-32, chip>>)
+  end
+
+  defp utf8(t) when is_binary(t),
+    do: if(String.valid?(t), do: {:ok, t}, else: {:error, :bad_term})
+
+  defp utf8(_), do: {:error, :bad_term}
 
   defp truncate_utf8(text, max) when byte_size(text) <= max, do: text
 
@@ -259,55 +431,76 @@ defmodule Station.Codec.Pure do
     }
   end
 
-  defp parse_raw(:host_to_modem, <<0x01, c::binary-12>>), do: {:ok, {:config, parse_config(c)}}
+  # Mirrors beacon-core's sequential reader (spec 8): a payload that ends
+  # before its last field is :truncated, bytes left after it are :too_long.
+  defp parse_raw(:host_to_modem, <<0x01, rest::binary>>),
+    do: fixed(rest, 12, &{:config, parse_config(&1)})
 
-  defp parse_raw(:host_to_modem, <<0x02, at::little-64, len, f::binary-size(len)>>),
-    do: {:ok, {:tx, at, f}}
+  defp parse_raw(:host_to_modem, <<0x02, rest::binary>>),
+    do: prefixed(rest, 8, fn <<at::little-64>>, f -> {:tx, at, f} end)
 
-  defp parse_raw(:host_to_modem, <<0x03, t::little-32>>), do: {:ok, {:ping, t}}
-  defp parse_raw(:host_to_modem, <<0x04>>), do: {:ok, :get_status}
+  defp parse_raw(:host_to_modem, <<0x03, rest::binary>>),
+    do: fixed(rest, 4, fn <<t::little-32>> -> {:ping, t} end)
 
-  defp parse_raw(
-         :modem_to_host,
-         <<0x81, done::little-64, rssi::little-signed-16, snr::little-signed-16, len,
-           f::binary-size(len)>>
-       ),
-       do: {:ok, {:rx, done, rssi, snr, f}}
+  defp parse_raw(:host_to_modem, <<0x04, rest::binary>>),
+    do: fixed(rest, 0, fn _ -> :get_status end)
 
-  defp parse_raw(:modem_to_host, <<0x82, e::little-64, a::little-32>>),
-    do: {:ok, {:tx_done, e, a}}
-
-  defp parse_raw(:modem_to_host, <<0x83, r>>) when r in 1..4, do: {:ok, {:tx_rejected, r}}
-  defp parse_raw(:modem_to_host, <<0x83, _>>), do: {:error, :bad_value}
-
-  defp parse_raw(:modem_to_host, <<0x84, t::little-32, now::little-64>>),
-    do: {:ok, {:pong, t, now}}
-
-  defp parse_raw(
-         :modem_to_host,
-         <<0x85, fw::little-32, up::little-32, duty::little-32, rx::little-32, crc::little-32,
-           c::binary-12>>
-       ) do
-    {:ok,
-     {:status,
-      %{
-        fw_version: fw,
-        uptime_s: up,
-        duty_used_ms_last_hour: duty,
-        rx_count: rx,
-        crc_error_count: crc,
-        config: parse_config(c)
-      }}}
+  defp parse_raw(:modem_to_host, <<0x81, rest::binary>>) do
+    prefixed(rest, 12, fn <<done::little-64, rssi::little-signed-16, snr::little-signed-16>>, f ->
+      {:rx, done, rssi, snr, f}
+    end)
   end
+
+  defp parse_raw(:modem_to_host, <<0x82, rest::binary>>),
+    do: fixed(rest, 12, fn <<e::little-64, a::little-32>> -> {:tx_done, e, a} end)
+
+  defp parse_raw(:modem_to_host, <<0x83>>), do: {:error, :truncated}
+
+  defp parse_raw(:modem_to_host, <<0x83, r, _::binary>>) when r not in 1..4,
+    do: {:error, :bad_value}
+
+  defp parse_raw(:modem_to_host, <<0x83, rest::binary>>),
+    do: fixed(rest, 1, fn <<r>> -> {:tx_rejected, r} end)
+
+  defp parse_raw(:modem_to_host, <<0x84, rest::binary>>),
+    do: fixed(rest, 12, fn <<t::little-32, now::little-64>> -> {:pong, t, now} end)
+
+  defp parse_raw(:modem_to_host, <<0x85, rest::binary>>) do
+    fixed(rest, 32, fn <<fw::little-32, up::little-32, duty::little-32, rx::little-32,
+                         crc::little-32, c::binary-12>> ->
+      {:status,
+       %{
+         fw_version: fw,
+         uptime_s: up,
+         duty_used_ms_last_hour: duty,
+         rx_count: rx,
+         crc_error_count: crc,
+         config: parse_config(c)
+       }}
+    end)
+  end
+
+  defp parse_raw(:modem_to_host, <<0x86>>), do: {:error, :truncated}
 
   defp parse_raw(:modem_to_host, <<0x86, level, text::binary>>) do
     if String.valid?(text), do: {:ok, {:log, level, text}}, else: {:error, :bad_value}
   end
 
-  defp parse_raw(:modem_to_host, <<0x87, pv, fw::little-32, chip>>),
-    do: {:ok, {:hello, pv, fw, chip}}
+  defp parse_raw(:modem_to_host, <<0x87, rest::binary>>),
+    do: fixed(rest, 6, fn <<pv, fw::little-32, chip>> -> {:hello, pv, fw, chip} end)
 
-  defp parse_raw(:host_to_modem, <<t, _::binary>>) when t in 1..4, do: {:error, :truncated}
-  defp parse_raw(:modem_to_host, <<t, _::binary>>) when t in 0x81..0x87, do: {:error, :truncated}
   defp parse_raw(_, _), do: {:error, :unknown_type}
+
+  defp fixed(rest, n, _parse) when byte_size(rest) < n, do: {:error, :truncated}
+  defp fixed(rest, n, _parse) when byte_size(rest) > n, do: {:error, :too_long}
+  defp fixed(rest, _n, parse), do: {:ok, parse.(rest)}
+
+  # `n` header bytes, a length byte, then that many frame bytes.
+  defp prefixed(rest, n, parse) do
+    case rest do
+      <<head::binary-size(^n), len, f::binary>> when byte_size(f) == len -> {:ok, parse.(head, f)}
+      <<_::binary-size(^n), len, f::binary>> when byte_size(f) > len -> {:error, :too_long}
+      _ -> {:error, :truncated}
+    end
+  end
 end
