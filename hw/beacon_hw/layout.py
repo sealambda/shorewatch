@@ -38,7 +38,7 @@ FREEROUTING_URL = (
     f"freerouting-{FREEROUTING_VERSION}.jar"
 )
 FREEROUTING_JAR = env.HW_DIR / ".cache" / f"freerouting-{FREEROUTING_VERSION}.jar"
-FREEROUTING_PASSES = 40
+FREEROUTING_PASSES = 80
 # Java for Freerouting, through mise so the version is pinned without a global install. Freerouting
 # checks for updates online (its log printed "New version available"); every HTTP(S) request goes
 # to a dead local proxy, so nothing about the design leaves the machine. ADR 0002: closed licence.
@@ -133,14 +133,19 @@ def layout_input(board: tag.Board) -> dict:
         "net_classes": tag_layout.NET_CLASSES,
         "nets": sorted(n.name for n in board.circuit.get_nets()),
         "parts": placed,
-        "ground_layers": tag_layout.GROUND_LAYERS,
+        "planes": [{"layer": layer, "net": net} for layer, net in tag_layout.PLANES],
         "keepouts": keepouts,
         "rf_feed": {
             "net": feed["net"],
             "width_mm": tag_layout.RF_TRACK_MM,
             "start": _pad_xy(*feed["from"], board),
             "end": _pad_xy(*feed["to"], board),
+            "stubs": [_pad_xy(t, pad, board) for t, pad in tag_layout.RF_STUBS],
         },
+        "escapes": [
+            {"net": net, "via": (x, y), "pads": [_pad_xy(t, pad, board) for t, pad in pads]}
+            for net, x, y, pads in tag_layout.ESCAPES
+        ],
         "mounting_holes": tag_layout.MOUNTING_HOLES,
         "footprint_root": str(env.kicad_shared_dir() / "footprints"),
     }
@@ -181,9 +186,9 @@ def _run(cmd: list[str], log: Path) -> None:
 
 
 def _planes_as_power(dsn: Path) -> None:
-    """Mark the inner ground layers as power layers, so Freerouting connects to them and never routes on them."""
+    """Mark the inner plane layers as power layers, so Freerouting connects to them and never routes on them."""
     text = dsn.read_text()
-    for layer in tag_layout.GROUND_LAYERS:
+    for layer, _net in tag_layout.PLANES:
         text, n = re.subn(rf"\(layer {re.escape(layer)}\s*\(type signal\)", f"(layer {layer}\n      (type power)", text)
         if n != 1:
             raise RuntimeError(f"could not mark {layer} as a power layer in {dsn}")
@@ -280,7 +285,13 @@ def parity(board: tag.Board, pcb: Path = PCB) -> list[str]:
 
 
 def drc(pcb: Path = PCB) -> tuple[list[str], list[str]]:
-    """KiCad DRC: (errors, warnings), each as "type: description" lines. Unconnected items are errors."""
+    """KiCad DRC: (errors, warnings), each as "type: description" lines. Unconnected items are errors.
+
+    The design rules live in the .kicad_pro next to the board; without it KiCad
+    silently falls back to its default clearances, so its absence is an error.
+    """
+    if not pcb.with_suffix(".kicad_pro").exists():
+        raise FileNotFoundError(f"{pcb.with_suffix('.kicad_pro')} missing: DRC would run on default rules")
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "drc.json"
         cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "-o", str(report), str(pcb)]

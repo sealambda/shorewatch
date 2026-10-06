@@ -45,8 +45,10 @@ NET_CLASSES = {
 }
 RF_TRACK_MM = 0.36
 
-# Copper layers: In1 and In2 are solid ground planes; the outer layers carry routes and a ground pour.
-GROUND_LAYERS = ["In1.Cu", "In2.Cu"]
+# Copper layers, the usual 4-layer order: signals, ground, supply, signals. In1 is a solid ground
+# plane (the reference under the RF feed and the F.Cu routes); In2 is the 3V3 plane, so the most
+# widespread supply needs no routing. The outer layers carry routes and a ground pour.
+PLANES = [("In1.Cu", "GND"), ("In2.Cu", "3V3")]
 
 # Placement: tag -> (x, y, rotation). Grouped by the blocks of spec 21.4.
 PLACEMENT = {
@@ -57,10 +59,10 @@ PLACEMENT = {
     "d_vbus_tvs": (29.5, 7.2, 0),
     "d_usb_esd": (33.2, 7.0, 0),
     "u_charger": (36.8, 11.0, 0),
-    "c_chg_in": (33.6, 10.4, 90),
-    "c_chg_bat": (33.6, 12.6, 90),
+    "c_chg_in": (33.3, 10.2, 90),
+    "c_chg_bat": (33.3, 12.7, 90),
     "c_chg_out": (36.8, 14.7, 0),
-    "r_iset": (40.2, 9.6, 90),
+    "r_iset": (35.6, 7.6, 0),  # beside ISET (pin 16, top left), clear of the TD fan-out
     "r_ilim": (40.2, 11.8, 90),
     "rt_charger": (40.2, 14.0, 90),
     "c_vddh": (34.3, 16.4, 90),
@@ -114,9 +116,9 @@ PLACEMENT = {
     "c_gnss_bulk": (3.0, 56.9, 90),
     "u_gnss": (11.0, 53.0, 0),
     "j_gnss_antenna": (21.6, 56.3, 0),
-    "l_gnss_bias": (18.2, 53.6, 90),
-    "r_gnss_bias": (18.2, 51.2, 90),
-    "c_gnss_bias": (20.4, 50.4, 90),
+    "l_gnss_bias": (18.0, 55.2, 270),  # pad 2 (GNSS_RF) just above the feed, joined by a stub
+    "r_gnss_bias": (18.0, 53.0, 270),
+    "c_gnss_bias": (20.0, 52.5, 90),
     # Buzzer and vibration motor at the bottom right.
     "bz_buzzer": (38.4, 46.0, 0),
     "q_buzzer": (29.8, 43.8, 0),
@@ -152,6 +154,13 @@ MOUNTING_HOLES = [(2.8, 61.2), (43.2, 61.2), (43.2, 6.8)]
 # The GNSS antenna feed, laid before autorouting and locked: MAX-M10S pad 11 (RF_IN) to the
 # U.FL signal pad. Ends are footprint pads; layout.py resolves them from the placement.
 RF_FEED = {"net": "GNSS_RF", "from": ("u_gnss", "11"), "to": ("j_gnss_antenna", "1")}
+# Pads on the RF net that join the feed with a short locked stub straight down to it.
+RF_STUBS = [("l_gnss_bias", "2")]
+
+# Locked escape vias where the autorouter cannot fit one: the charger's paired BAT pins sit
+# between its TS and CE pins, so VBAT leaves through a via just outside them, between the pins.
+# (net, via x, y, pads joined to it by a straight track).
+ESCAPES = [("VBAT", 34.4, 11.0, [("u_charger", "2"), ("u_charger", "3")])]
 
 # Keepouts on F.Cu under modules with exposed bottoms (no tracks, vias or pour): the
 # RAK4630 body (23 x 15 mm) and the MAX-M10S body (9.7 x 10.1 mm), inset from the pad rows.

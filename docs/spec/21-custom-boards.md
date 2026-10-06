@@ -206,14 +206,20 @@ The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in t
 | GNSS RF feed | 0.36 mm | 50.0 Ω microstrip over the In1 ground plane (prepreg 0.2104 mm, Er 4.4; `layout.microstrip_z0`). About 3 mm long, which is electrically short at 1575 MHz |
 
 **Layers.**
-- In1 and In2 are solid ground planes.
+- In1 is a solid ground plane: the reference under the RF feed and the F.Cu routes.
+- In2 is the 3V3 plane (ADR 0063), so the most widespread supply needs no routing. B.Cu routes reference it, and the decoupling capacitors tie it to ground at high frequency. That is enough for the slow buses and full-speed USB.
 - The outer layers carry the routes and a ground pour: solid pad connections, islands removed.
 - No copper under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts).
 - No copper near bare holes: the Tag-Connect legs and the mounting holes.
 
 **Pipeline** (`just hw-layout`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
-1. KiCad's Python builds the board from JSON. Every GND pad gets a locked fan-out track and via to the planes. Adjacent same-net pins are bridged. The RF feed is laid and locked.
-2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 40 passes. Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
+1. KiCad's Python builds the board from JSON. Everything it lays is locked:
+   - every GND pad gets a fan-out track and via to In1, every 3V3 pad one to In2; vias of the two nets keep clear of each other;
+   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it;
+   - adjacent same-net pins are bridged;
+   - escape vias where a pad has no room to fan out (`ESCAPES`: VBAT between the charger's TS and CE pins);
+   - the RF feed, plus a short stub from the bias-T inductor's pad down to it (`RF_STUBS`).
+2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 80 passes. Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
 3. KiCad's Python imports the routes, adds the outer pours and fills the zones.
 4. Routing is cached by a hash of the DSN, so silkscreen-only edits do not re-route.
 
@@ -221,6 +227,8 @@ The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in t
 - KiCad DRC: zero errors, including courtyard overlaps and unconnected items;
 - netlist parity: every PCB pad carries exactly the netlist's net;
 - the JLC CPL offsets.
+
+Both board checks have planted-fault tests: a copy of the board with one pad moved to the wrong net must fail parity and DRC. `layout.drc` refuses a board without its `.kicad_pro`, because KiCad would otherwise run on its default rules.
 
 Rev A: **0 DRC errors, 0 parity problems.** About 20 silkscreen warnings remain (overlaps, silk on copper) and are acceptable.
 

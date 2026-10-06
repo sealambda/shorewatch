@@ -47,6 +47,38 @@ def test_committed_board_has_no_drc_errors():
     assert errors == []
 
 
+@pytest.fixture(scope="module")
+def planted_board(tmp_path_factory):
+    """A copy of the committed board whose first CHG_ISET pad (R2.1, R_ISET) claims GND instead."""
+    out = tmp_path_factory.mktemp("planted") / "planted.kicad_pcb"
+    src = layout.PCB.read_text()
+    assert '(net "CHG_ISET")' in src
+    out.write_text(src.replace('(net "CHG_ISET")', '(net "GND")', 1))
+    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
+    return out
+
+
+def test_parity_catches_a_pad_on_the_wrong_net(board, planted_board):
+    problems = layout.parity(board, planted_board)
+    assert len(problems) == 1
+    assert "PCB net 'GND', netlist net 'CHG_ISET'" in problems[0]
+
+
+@needs_kicad
+def test_drc_catches_a_pad_on_the_wrong_net(planted_board):
+    errors, _ = layout.drc(planted_board)
+    assert any(e.startswith("shorting_items:") and "GND and CHG_ISET" in e for e in errors)
+    # Only the planted fault: the project's rules travelled with the copy.
+    assert all("CHG_ISET" in e or "R2" in e for e in errors)
+
+
+def test_drc_refuses_a_board_without_its_rules(tmp_path):
+    lone = tmp_path / "lone.kicad_pcb"
+    shutil.copy(layout.PCB, lone)
+    with pytest.raises(FileNotFoundError):
+        layout.drc(lone)
+
+
 def test_every_assembled_part_has_a_jlc_offset_that_lands(board):
     assert fab.problems(board) == []
 

@@ -19,7 +19,7 @@ Freerouting is the open autorouter KiCad users rely on, but its runs are not gua
   - the keepouts;
   - the silkscreen labels.
 - **KiCad's own Python builds the board** from a JSON export of the netlist, then:
-  - fans out every GND pad to the inner planes with locked vias;
+  - fans out every GND pad to the inner planes with locked vias (amended by ADR 0063: GND to In1, 3V3 to In2);
   - bridges adjacent same-net pins;
   - locks the RF feed;
   - keeps copper off bare holes.

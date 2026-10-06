@@ -47,8 +47,8 @@ def _rect_distance(px, py, x0, y0, x1, y1):
     return math.hypot(dx, dy)
 
 
-def gnd_fanout(b, inp):
-    """Give every GND pad a short track to a through via on the inner ground planes.
+def plane_fanout(b, inp, net, placed):
+    """Give every pad of a plane net (GND, 3V3) a short track to a through via on its inner plane.
 
     Each via is placed outward from its footprint's centre, at the first
     candidate position that keeps clearance to every pad of another net, to
@@ -77,7 +77,7 @@ def gnd_fanout(b, inp):
             bb = pad.GetBoundingBox()
             box = (to_mm(bb.GetLeft()), to_mm(bb.GetTop()), to_mm(bb.GetRight()), to_mm(bb.GetBottom()))
             if (
-                pad.GetNetname() == "GND"
+                pad.GetNetname() == net
                 and pad.IsOnLayer(pcbnew.F_Cu)
                 and pad.GetAttribute()
                 in (
@@ -86,11 +86,11 @@ def gnd_fanout(b, inp):
                 )
             ):
                 gnd_pads.append((fp, pad, box))
-            elif pad.GetNetname() != "GND":
+            elif pad.GetNetname() != net:
                 others.append(box)
             else:
                 others.append(None)
-    placed = []
+    # `placed` holds (x, y, net) of every fan-out via so far, across nets.
 
     def clear(x, y):
         if not (edge + via_d / 2 <= x <= w - edge - via_d / 2 and edge + via_d / 2 <= y <= h - edge - via_d / 2):
@@ -99,7 +99,7 @@ def gnd_fanout(b, inp):
             return False
         if any(box and _rect_distance(x, y, *box) < via_d / 2 + clr for box in others):
             return False
-        return all(math.hypot(x - vx, y - vy) >= via_d + 0.2 for vx, vy in placed)
+        return all(math.hypot(x - vx, y - vy) >= via_d + 0.2 for vx, vy, _n in placed)
 
     def track_clear(x0, y0, x1, y1):
         n = max(2, int(math.hypot(x1 - x0, y1 - y0) / 0.1))
@@ -108,27 +108,56 @@ def gnd_fanout(b, inp):
             px, py = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
             if any(box and _rect_distance(px, py, *box) < track_w / 2 + clr for box in others):
                 return False
+            if any(vn != net and math.hypot(px - vx, py - vy) < via_d / 2 + track_w / 2 + clr for vx, vy, vn in placed):
+                return False
         return True
 
     missing = []
     for fp, pad, box in gnd_pads:
         cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
         if box[2] - box[0] >= 1.2 and box[3] - box[1] >= 1.2 and clear_in_pad(cx, cy, keep):
-            add_via(b, cx, cy, via_d, drill)
-            placed.append((cx, cy))
+            # An exposed thermal pad: a 2 x 2 grid of vias when it fits (the charger's 1.675 mm
+            # pad dissipates about 0.5 W while charging; TI's layout guidance asks for several
+            # thermal vias), else one in the centre.
+            half = min(box[2] - box[0], box[3] - box[1]) / 2
+            step = 0.45 if half - 0.45 >= via_d / 2 else 0.0
+            for dx, dy in ((-step, -step), (step, -step), (-step, step), (step, step)) if step else ((0.0, 0.0),):
+                add_via(b, cx + dx, cy + dy, via_d, drill, net)
+                placed.append((cx + dx, cy + dy, net))
             continue
+        # A pin of a part with a grounded exposed pad (the charger's QFN) ties inward to that pad,
+        # which keeps the ring around the package free for the other nets.
+        ep = [
+            o
+            for o in fp.Pads()
+            if o.GetNetname() == net
+            and o.GetNumber() != pad.GetNumber()
+            and min(to_mm(o.GetSize().x), to_mm(o.GetSize().y)) >= 1.2
+        ]
+        if ep:
+            # Aim at the nearest point inside the exposed pad, so the tie runs straight in from
+            # the pin, between its neighbours, rather than diagonally towards the pad's centre.
+            eb = ep[0].GetBoundingBox()
+            ex0, ey0, ex1, ey1 = to_mm(eb.GetLeft()), to_mm(eb.GetTop()), to_mm(eb.GetRight()), to_mm(eb.GetBottom())
+            ox = min(max(cx, ex0 + 0.25), ex1 - 0.25)
+            oy = min(max(cy, ey0 + 0.25), ey1 - 0.25)
+            if track_clear_except(cx, cy, ox, oy, others, track_w, clr):
+                add_track(b, cx, cy, ox, oy, 0.2, net)
+                continue
         fx, fy = to_mm(fp.GetPosition().x), to_mm(fp.GetPosition().y)
         base = math.atan2(cy - fy, cx - fx) if math.hypot(cx - fx, cy - fy) > 0.05 else 0.0
         reach = max(box[2] - box[0], box[3] - box[1]) / 2
+        # Fine-pitch pads (the LGA sensors, 0.35 mm wide) leave with a narrower track.
+        track_w = 0.2 if min(box[2] - box[0], box[3] - box[1]) < 0.5 else 0.3
         done = False
-        for dist in (0.55, 0.75, 1.0, 1.3, 1.7, 2.2):
+        for dist in (0.55, 0.75, 1.0, 1.3, 1.7, 2.2, 2.7, 3.2):
             for off in (0, 30, -30, 60, -60, 90, -90, 135, -135, 180):
                 a = base + math.radians(off)
                 vx, vy = cx + math.cos(a) * (reach + dist), cy + math.sin(a) * (reach + dist)
                 if clear(vx, vy) and track_clear(cx, cy, vx, vy):
-                    add_via(b, vx, vy, via_d, drill)
-                    add_track(b, cx, cy, vx, vy, track_w)
-                    placed.append((vx, vy))
+                    add_via(b, vx, vy, via_d, drill, net)
+                    add_track(b, cx, cy, vx, vy, track_w, net)
+                    placed.append((vx, vy, net))
                     done = True
                     break
             if done:
@@ -137,17 +166,17 @@ def gnd_fanout(b, inp):
             # Fall back to a short track to another GND pad of the same footprint (a QFN pin to its
             # exposed pad, for example).
             for other in fp.Pads():
-                if other.GetNumber() == pad.GetNumber() or other.GetNetname() != "GND":
+                if other.GetNumber() == pad.GetNumber() or other.GetNetname() != net:
                     continue
                 ox, oy = to_mm(other.GetPosition().x), to_mm(other.GetPosition().y)
                 if math.hypot(ox - cx, oy - cy) < 2.0 and track_clear_except(cx, cy, ox, oy, others, track_w, clr):
-                    add_track(b, cx, cy, ox, oy, 0.2)
+                    add_track(b, cx, cy, ox, oy, 0.2, net)
                     done = True
                     break
         if not done:
             missing.append(f"{fp.GetReference()}.{pad.GetNumber()}")
     if missing:
-        print("GND fan-out found no via position for: " + ", ".join(missing))
+        print(f"{net} fan-out found no via position for: " + ", ".join(missing))
 
 
 def track_clear_except(x0, y0, x1, y1, others, track_w, clr):
@@ -210,24 +239,24 @@ def clear_in_pad(x, y, keep):
     return not any(k[0] < x < k[2] and k[1] < y < k[3] for k in keep)
 
 
-def add_via(b, x, y, d, drill):
+def add_via(b, x, y, d, drill, net="GND"):
     via = pcbnew.PCB_VIA(b)
     b.Add(via)
     via.SetPosition(v(x, y))
     via.SetWidth(mm(d))
     via.SetDrill(mm(drill))
-    via.SetNet(b.FindNet("GND"))
+    via.SetNet(b.FindNet(net))
     via.SetLocked(True)
 
 
-def add_track(b, x0, y0, x1, y1, width):
+def add_track(b, x0, y0, x1, y1, width, net="GND"):
     t = pcbnew.PCB_TRACK(b)
     b.Add(t)
     t.SetStart(v(x0, y0))
     t.SetEnd(v(x1, y1))
     t.SetWidth(mm(width))
     t.SetLayer(pcbnew.F_Cu)
-    t.SetNet(b.FindNet("GND"))
+    t.SetNet(b.FindNet(net))
     t.SetLocked(True)
 
 
@@ -322,13 +351,42 @@ def main(inp_path, pcb_path, dsn_path):
 
     hole_keepouts(b)
     bridge_neighbours(b)
-    gnd_fanout(b, inp)
+    for esc in inp.get("escapes", []):
+        vx, vy = esc["via"]
+        via = pcbnew.PCB_VIA(b)
+        b.Add(via)
+        via.SetPosition(v(vx, vy))
+        via.SetWidth(mm(r["via_diameter_mm"]))
+        via.SetDrill(mm(r["via_drill_mm"]))
+        via.SetNet(b.FindNet(esc["net"]))
+        via.SetLocked(True)
+        for px, py in esc["pads"]:
+            t = pcbnew.PCB_TRACK(b)
+            b.Add(t)
+            # Leave the pad along its own axis first, then meet the via on its row.
+            t.SetStart(v(px, py))
+            t.SetEnd(v(px, vy))
+            t.SetWidth(mm(0.2))
+            t.SetLayer(pcbnew.F_Cu)
+            t.SetNet(b.FindNet(esc["net"]))
+            t.SetLocked(True)
+            t2 = pcbnew.PCB_TRACK(b)
+            b.Add(t2)
+            t2.SetStart(v(px, vy))
+            t2.SetEnd(v(vx, vy))
+            t2.SetWidth(mm(0.2))
+            t2.SetLayer(pcbnew.F_Cu)
+            t2.SetNet(b.FindNet(esc["net"]))
+            t2.SetLocked(True)
+    placed = []
+    for plane in inp["planes"]:
+        plane_fanout(b, inp, plane["net"], placed)
 
-    # Inner ground planes over the whole board.
-    for lname in inp["ground_layers"]:
+    # Inner planes over the whole board: In1 ground, In2 3V3.
+    for plane in inp["planes"]:
         z = pcbnew.ZONE(b)
-        z.SetLayer(layer(lname))
-        z.SetNet(b.FindNet("GND"))
+        z.SetLayer(layer(plane["layer"]))
+        z.SetNet(b.FindNet(plane["net"]))
         z.SetLocalClearance(mm(0.2))
         z.SetMinThickness(mm(0.2))
         rect_outline(z, 0.2, 0.2, w - 0.2, h - 0.2)
@@ -357,6 +415,16 @@ def main(inp_path, pcb_path, dsn_path):
     t.SetLayer(pcbnew.F_Cu)
     t.SetNet(b.FindNet(feed["net"]))
     t.SetLocked(True)
+    feed_y = feed["start"][1]
+    for sx, sy in feed.get("stubs", []):
+        stub = pcbnew.PCB_TRACK(b)
+        b.Add(stub)
+        stub.SetStart(v(sx, sy))
+        stub.SetEnd(v(sx, feed_y))
+        stub.SetWidth(mm(0.2))
+        stub.SetLayer(pcbnew.F_Cu)
+        stub.SetNet(b.FindNet(feed["net"]))
+        stub.SetLocked(True)
 
     pcbnew.SaveBoard(pcb_path, b)
     if not pcbnew.ExportSpecctraDSN(b, dsn_path):
