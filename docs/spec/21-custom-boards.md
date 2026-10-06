@@ -182,13 +182,59 @@ These come with M6 (17). The generated `tag_rev_a.rs` holds the pins.
 - Soft off (ADR 0057).
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash.
 
-### 21.8 Next steps
+### 21.8 Layout (ADR 0062)
 
-1. Layout in KiCad 10 from `hw/out/tag-rev-a.net`:
-   - JLC 4-layer stack-up and design rules;
-   - a short 50 Ω feed from the MAX RF_IN to the U.FL;
-   - ground stitching, and the GNSS module away from the LDO and the buzzer;
-   - DRC in `just hw-check`;
-   - renders for review.
-2. A rev A hardware-facts list and the bring-up procedures (`docs/procedures/`).
-3. The CE/RED plan before any unit leaves the lab (19, 20.8).
+The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in the repository. CI checks it but never re-routes it.
+
+**Inputs.** `hw/beacon_hw/tag_layout.py` holds everything except connectivity, which comes only from the netlist:
+- the outline (46 × 64 mm, provisional);
+- the stack-up: JLC04161H-7628, 4 layers, 1.6 mm;
+- the rules;
+- the net classes;
+- the placement, keyed by each part's stable tag;
+- the keepouts;
+- the silkscreen labels used in bring-up.
+
+**Rules** (JLCPCB multilayer capability: 0.09/0.09 mm, via 0.15/0.25 mm, ≥ 0.2 mm to edge):
+
+| Rule | Value | Note |
+| --- | --- | --- |
+| Signal tracks | 0.127 mm, 0.15 mm clearance | |
+| Supply tracks | 0.25 mm | About 0.8 A at a 10 °C rise |
+| Vias | 0.3 mm drill, 0.6 mm diameter | |
+| Copper to edge | 0.3 mm | |
+| GNSS RF feed | 0.36 mm | 50.0 Ω microstrip over the In1 ground plane (prepreg 0.2104 mm, Er 4.4; `layout.microstrip_z0`). About 3 mm long, which is electrically short at 1575 MHz |
+
+**Layers.**
+- In1 and In2 are solid ground planes.
+- The outer layers carry the routes and a ground pour: solid pad connections, islands removed.
+- No copper under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts).
+- No copper near bare holes: the Tag-Connect legs and the mounting holes.
+
+**Pipeline** (`just hw-layout`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
+1. KiCad's Python builds the board from JSON. Every GND pad gets a locked fan-out track and via to the planes. Adjacent same-net pins are bridged. The RF feed is laid and locked.
+2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 40 passes. Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
+3. KiCad's Python imports the routes, adds the outer pours and fills the zones.
+4. Routing is cached by a hash of the DSN, so silkscreen-only edits do not re-route.
+
+**Checks in `just hw-check`:**
+- KiCad DRC: zero errors, including courtyard overlaps and unconnected items;
+- netlist parity: every PCB pad carries exactly the netlist's net;
+- the JLC CPL offsets.
+
+Rev A: **0 DRC errors, 0 parity problems.** About 20 silkscreen warnings remain (overlaps, silk on copper) and are acceptable.
+
+**Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints.
+- `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
+- All 29 parts land. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs and the LED 180°, the buzzer 90°.
+- **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are checked in JLC's placement preview before paying (procedure 08).
+
+**Not done virtually.** Giorgio's review in KiCad before ordering, especially:
+- the USB pair (short and unmatched, which is acceptable at full speed);
+- the GNSS area;
+- the supply routing.
+
+Remaining steps:
+- rev A bring-up (procedure 07);
+- the rev A firmware port (21.7);
+- the CE/RED plan (section 22).

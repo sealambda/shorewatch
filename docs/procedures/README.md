@@ -11,6 +11,7 @@ Procedures for tasks that need physical hardware (spec 1, 17 M6). Claude writes 
 | 04 | [Outdoor GNSS fix](04-outdoor-gnss-fix.md) | M6 | Awaiting Giorgio |
 | 05 | [Tag I/O checks: button, buzzer, impact, battery](05-tag-io-checks.md) | M6 | Awaiting Giorgio |
 | 06 | [Current measurement (≤ 40 mA session target)](06-current-measurement.md) | M6 | Awaiting Giorgio |
+| 08 | [Ordering rev A at JLCPCB](08-ordering-rev-a.md) | M6 | Awaiting Giorgio |
 
 Tools:
 

@@ -22,6 +22,10 @@ __pycache__/
 /hw/out/
 /hw/*.erc
 /hw/*.log
+/hw/.cache/
+/hw/tag/*.kicad_prl
+/hw/tag/*-backups/
+/hw/tag/fp-info-cache
 # Simulator output
 /results/
 # OS

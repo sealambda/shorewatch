@@ -5,12 +5,15 @@ Commands:
     pins     regenerate rust/fw-board/src/tag_rev_a.rs
     review   regenerate hw/tag/review.md
     tools    fail unless the pinned KiCad version is installed
+    layout   build, autoroute and finish hw/tag/tag-rev-a.kicad_pcb (Java, Freerouting)
+    jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
+    fab      Gerbers, drill, BOM and corrected CPL in hw/out/fab/
 """
 
 import argparse
 import sys
 
-from beacon_hw import checks, env, export, footprints, tag
+from beacon_hw import checks, env, export, fab, footprints, layout, tag
 
 
 def _write_outputs(board: tag.Board) -> None:
@@ -35,14 +38,17 @@ def cmd_check() -> int:
         stale.append(f"{export.REVIEW_MD} (run `just hw-review`)")
     for s in stale:
         print(f"[stale] {s}")
+    pcb = layout.board_checks(board) + [f"[jlc] {p}" for p in fab.problems(board)]
+    for p in pcb:
+        print(p)
     _write_outputs(board)
     fitted = [r for r in export.bom_rows(board)]
     print(
         f"tag rev A: {len(board.circuit.parts)} footprints, {sum(r['Qty'] for r in fitted)} placed parts, "
         f"{len(fitted)} BOM lines, {export.extended_count(board)} extended; "
-        f"{len(findings)} findings, {len(stale)} stale files; outputs in {env.OUT_DIR}"
+        f"{len(findings)} findings, {len(stale)} stale files, {len(pcb)} PCB problems; outputs in {env.OUT_DIR}"
     )
-    return 1 if findings or stale else 0
+    return 1 if findings or stale or pcb else 0
 
 
 def cmd_pins() -> int:
@@ -59,6 +65,42 @@ def cmd_review() -> int:
     return 0
 
 
+def cmd_layout() -> int:
+    board = tag.build()
+    pcb = layout.run_layout(board)
+    print(f"wrote {pcb}")
+    problems = layout.board_checks(board)
+    for p in problems:
+        print(p)
+    print(f"{len(problems)} DRC errors and parity problems")
+    return 1 if problems else 0
+
+
+def cmd_jlc() -> int:
+    board = tag.build()
+    offsets = fab.jlc_offsets(board)
+    fab.write_offsets(offsets)
+    for lcsc, o in sorted(offsets.items()):
+        print(
+            f"{lcsc:12} {o['part']:24} rot {o['rot']:3}  dx {o['dx']:7.3f}  dy {o['dy']:7.3f}  residual {o['residual']:.3f}"
+        )
+    issues = fab.problems(board)
+    for i in issues:
+        print(i)
+    return 1 if issues else 0
+
+
+def cmd_fab() -> int:
+    board = tag.build()
+    issues = fab.problems(board) + layout.board_checks(board)
+    for i in issues:
+        print(i)
+    if issues:
+        return 1
+    print(f"wrote {fab.write_fab(board)}")
+    return 0
+
+
 def cmd_tools() -> int:
     found = env.kicad_cli_version()
     if found != env.KICAD_VERSION:
@@ -70,9 +112,18 @@ def cmd_tools() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
-    parser.add_argument("command", choices=["check", "pins", "review", "tools"])
+    parser.add_argument("command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab"])
     args = parser.parse_args()
-    return {"check": cmd_check, "pins": cmd_pins, "review": cmd_review, "tools": cmd_tools}[args.command]()
+    commands = {
+        "check": cmd_check,
+        "pins": cmd_pins,
+        "review": cmd_review,
+        "tools": cmd_tools,
+        "layout": cmd_layout,
+        "jlc": cmd_jlc,
+        "fab": cmd_fab,
+    }
+    return commands[args.command]()
 
 
 if __name__ == "__main__":

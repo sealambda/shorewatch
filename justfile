@@ -108,10 +108,22 @@ fw-flash-tag:
 hw-tools:
     cd hw && uv run python -m beacon_hw tools
 
-# Tag rev A: design rules, generated files current, ngspice soft start; netlist and JLC BOM in hw/out/.
+# Tag rev A: design rules, generated files current, ngspice soft start, PCB DRC and netlist parity, JLC CPL offsets.
 hw-check: hw-tools
     cd hw && uv run python -m beacon_hw check
     cd hw && uv run pytest -q
+
+# Build, autoroute (pinned Freerouting, fetched once online) and finish hw/tag/tag-rev-a.kicad_pcb; review before keeping.
+hw-layout: hw-tools
+    cd hw && uv run python -m beacon_hw layout
+
+# Online: recompute the JLCPCB CPL rotation and centroid offsets from EasyEDA footprints (hw/parts/jlc_cpl.toml).
+hw-jlc:
+    cd hw && uv run python -m beacon_hw jlc
+
+# JLCPCB order files in hw/out/fab/: zipped Gerbers and drill, BOM, corrected CPL (docs/procedures/08).
+hw-fab: hw-tools
+    cd hw && uv run python -m beacon_hw fab
 
 # Regenerate rust/fw-board/src/tag_rev_a.rs (pin map and straps) from the board.
 hw-pins:
