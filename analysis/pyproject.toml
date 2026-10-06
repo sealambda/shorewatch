@@ -19,12 +19,25 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest==8.4.2",
+    "pytest-cov==7.0.0",
 ]
 
 [tool.uv]
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["coverage/tests", "tests"]
+testpaths = ["radio_coverage/tests", "tests"]
 addopts = "-q -p no:cacheprovider"
 filterwarnings = ["ignore::PendingDeprecationWarning:rasterio.*"]
+
+# `just test-cov` (ADR 0060). The floor sits a little below the measured total.
+[tool.coverage.run]
+source = ["."]
+# Not measured: tests; plots.py, a PEP 723 script with its own dependencies
+# (`uv run plots.py`); signal_server_compare.py, which needs Docker.
+omit = [".venv/*", "tests/*", "*/tests/*", "plots.py", "radio_coverage/signal_server_compare.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true

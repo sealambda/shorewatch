@@ -16,7 +16,7 @@ The coverage pipeline (spec 12, Python) produces path-loss rasters that the simu
   - It excludes antenna gains, cable loss, mount loss and shadow fading. The simulator adds those, plus Xσ.
 - **No data:** NaN (and GDAL_NODATA tag 42113 = `"nan"`) outside the water polygon or the computed area. The simulator treats NaN as "no link".
 - **Sidecar:** `<same name>.json` holding `{"site": {"name","lat","lon","antenna_height_m"}, "h_rx_m", "freq_hz", "model": "itm"|"p526-bullington", "dem": "...", "created"}`.
-- `analysis/coverage/` ships a tiny synthetic fixture raster (`tests/fixtures/flat-lake.tif` plus sidecar) generated from a free-space formula. The Rust reader tests against it.
+- `analysis/radio_coverage/` ships a tiny synthetic fixture raster (`tests/fixtures/flat-lake.tif` plus sidecar) generated from a free-space formula. The Rust reader tests against it.
 
 ## Consequences
 

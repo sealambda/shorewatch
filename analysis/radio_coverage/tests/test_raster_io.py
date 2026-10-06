@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from coverage import make_fixture
-from coverage.raster_io import Grid, bilinear, read_pathloss, write_pathloss
+from radio_coverage import make_fixture
+from radio_coverage.raster_io import Grid, bilinear, read_pathloss, write_pathloss
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

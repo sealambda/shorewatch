@@ -63,13 +63,13 @@ lint:
 
 # --- Quality (ADR 0060) -----------------------------------------------------
 
-# HTML reports: rust/target/llvm-cov/html/index.html and station/cover/.
-# Python is not measured: analysis/coverage shadows coverage.py (ADR 0060).
-# Test coverage with floors: Rust (floor on beacon-core) and the station.
+# HTML reports: rust/target/llvm-cov/html/index.html, station/cover/ and analysis/htmlcov/.
+# Test coverage with floors: Rust (floor on beacon-core), the station and the Python tools.
 test-cov: _mix-bootstrap
     cd rust && cargo llvm-cov --workspace --html
     cd rust && cargo llvm-cov report --summary-only --package beacon-core --fail-under-lines {{core_line_floor}}
     cd station && mix deps.get --quiet && mix test --cover
+    cd analysis && uv run pytest -q --cov --cov-report=term --cov-report=html
 
 # Reports land in rust/mutants.out/; other crates: `just mutants -p beacon-sim -f world.rs`.
 # Mutation testing (slow). A clean beacon-core run exits non-zero: 5 documented survivors, 1 expected timeout (ADR 0060).
@@ -146,11 +146,11 @@ analysis-test:
 
 # Download and mosaic the Copernicus DEM for the spot (internet, once).
 dem:
-    cd analysis && uv run python -m coverage.fetch_dem --config coverage/coverage.toml
+    cd analysis && uv run python -m radio_coverage.fetch_dem --config radio_coverage/coverage.toml
 
 # Coverage rasters, overlays, KML and summary (placeholder sites until the real list arrives).
 coverage: dem
-    cd analysis && uv run python -m coverage.run
+    cd analysis && uv run python -m radio_coverage.run
 
 # Spot geometry: water from the basemap (needs `just basemap`), plus the station spot file (ADR 0014).
 spot file="scenarios/upper-como/spot.placeholder.toml":
@@ -158,7 +158,7 @@ spot file="scenarios/upper-como/spot.placeholder.toml":
 
 # Regenerate the synthetic raster fixtures used by the simulator's raster reader.
 coverage-fixtures:
-    cd analysis && uv run python -m coverage.make_fixture
+    cd analysis && uv run python -m radio_coverage.make_fixture
 
 # --- Simulator (M2, M4 replay, M5 twin) -------------------------------------
 

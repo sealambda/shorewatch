@@ -14,4 +14,4 @@ ignore = ["B905"]
 
 [lint.flake8-bugbear]
 # Frozen dataclasses used as default arguments.
-extend-immutable-calls = ["calibrate.Budget", "coverage.p526.Medium"]
+extend-immutable-calls = ["calibrate.Budget", "radio_coverage.p526.Medium"]

@@ -1,5 +1,5 @@
 """Generates the tiny synthetic coverage rasters committed under
-`coverage/tests/fixtures/` (ADR 0007), for the simulator's Rust raster
+`radio_coverage/tests/fixtures/` (ADR 0007), for the simulator's Rust raster
 reader and for the Python tests.
 
 - `flat-lake.tif`: uncompressed strips.
@@ -10,7 +10,7 @@ Values are free-space path loss over the 3-D distance from a fictitious site
 lists `checks`: points with the value a correct bilinear sampler must return
 (pixel centres, an interior point, and a NaN point).
 
-    uv run python -m coverage.make_fixture
+    uv run python -m radio_coverage.make_fixture
 """
 
 from __future__ import annotations

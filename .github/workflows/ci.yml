@@ -69,6 +69,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2 # cargo-llvm-cov, erlang, elixir from .tool-versions
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # llvm-tools from rust-toolchain.toml
+      - uses: astral-sh/setup-uv@v6
       - run: just test-cov
       - uses: actions/upload-artifact@v4
         if: always()
@@ -77,6 +78,7 @@ jobs:
           path: |
             rust/target/llvm-cov/html
             station/cover
+            analysis/htmlcov
 
   # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online,
   # so not part of `just ci`; also nightly, as advisories appear without a push.

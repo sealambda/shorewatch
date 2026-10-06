@@ -8,9 +8,9 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 
-from coverage import run
-from coverage.config import Site, load_config
-from coverage.raster_io import bilinear, read_pathloss
+from radio_coverage import run
+from radio_coverage.config import Site, load_config
+from radio_coverage.raster_io import bilinear, read_pathloss
 
 
 def synthetic_spot(tmp: Path) -> Path:

@@ -4,7 +4,7 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 
-from coverage import fetch_dem
+from radio_coverage import fetch_dem
 
 
 def test_tile_names():

@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn reads_analysis_fixtures_if_present() {
         // ADR 0007 fixtures written by the Python pipeline (uncompressed and DEFLATE).
-        let dir = crate::scenario::repo_root().join("analysis/coverage/tests/fixtures");
+        let dir = crate::scenario::repo_root().join("analysis/radio_coverage/tests/fixtures");
         for name in ["flat-lake.tif", "flat-lake-deflate.tif"] {
             let p = dir.join(name);
             if !p.exists() {

@@ -36,11 +36,13 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
 
 ## Decision
 
-- **Coverage.** `just test-cov` uses `cargo-llvm-cov` for Rust, reported per package, and `mix test --cover` for the station. Both have a floor:
+- **Coverage.** `just test-cov` uses `cargo-llvm-cov` for Rust, reported per package, `mix test --cover` for the station and `pytest-cov` for the Python tools. Each has a floor:
   - `core_line_floor` in the justfile, for `beacon-core` only;
-  - `test_coverage.summary.threshold` in `station/mix.exs`.
+  - `test_coverage.summary.threshold` in `station/mix.exs`;
+  - `tool.coverage.report.fail_under` in `analysis/pyproject.toml`.
 
-  Each floor sits a little below the measured value, because random proptest cases and test order move it slightly. Floors are only ever raised. The station's floor ignores modules that unit tests cannot reach: the NIF stubs, the UART and GPIO hardware modules, the twin launcher (`just e2e`) and test support.
+  Each floor sits a little below the measured value, because random proptest cases and test order move it slightly. Floors are only ever raised. Modules that tests cannot reach are not measured: the NIF stubs, the UART and GPIO hardware modules, the twin launcher (`just e2e`) and test support in the station; `plots.py`, a script with its own dependencies, and `signal_server_compare.py`, which needs Docker, in the Python tools.
+- **`analysis/coverage` is renamed `analysis/radio_coverage`** (Giorgio, 2026-10-06). The old name shadowed coverage.py, so `pytest-cov` could not import the package it measured. The `just coverage` and `just dem` recipes keep their names.
 - **Mutation testing.** `just mutants` runs `cargo-mutants`, by default on `beacon-core`. It is too slow for CI. Run it after changing `core`, and either kill every surviving mutant with a test or record why it is equivalent (`rust/.cargo/mutants.toml`).
 - **Lint.**
   - rustdoc denies warnings.
@@ -58,8 +60,6 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
 
 ## Not adopted, for now
 
-- **Python coverage.** `analysis/coverage` shadows coverage.py, so `pytest-cov` cannot import the package it measures. Measuring needs that package renamed, which is a naming decision (CLAUDE.md). A one-off measurement with slipcover gave 85–100% for most modules, with `spot.py` at 43% and `fetch_dem.py` at 56%; both need downloaded data.
-- **`ruff format`.** It would rewrite 20 of 26 Python files. That should be its own formatting-only change, if wanted.
 - **Licence checks** (`cargo deny check licenses`). The allow-list follows from the project's own licence, which is still open (ADR 0002).
 - **Others:**
   - Credo: Elixir style.
@@ -84,6 +84,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
 | `beacon-sim` | 86.1% → 92.9% | + CLI, regression-gate and vecgen tests |
 | `beacon-tools` | 18.2% → 66.4% | `vecgen --check` now runs in `cargo test` |
 | Station | 79.8% → 90.5% (floor 88) | 76 → 197 |
+| Python tools | 78% → 92% (floor 90) | 43 → 46: `spot.py` 50% → 98%, end to end on a synthetic extract |
 
 - **Mutants in `beacon-core`.** Missed mutants fell from 194 to 14. A full re-run (`just mutants`, 13 min) tested 1,079 mutants: 970 caught, 1 timed out, 103 did not compile, and only the five documented below were missed.
   - Nine are equivalent and excluded in `rust/.cargo/mutants.toml`, with reasons.

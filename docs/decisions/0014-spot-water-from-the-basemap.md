@@ -27,7 +27,7 @@ He also asked for the water to come from the map rather than be drawn by hand.
   - `station/priv/spot/upper-como.placeholder.geojson` for the station.
 
   Both carry the extract's build date and OpenStreetMap (ODbL) attribution. The station file has no separate `boundary` feature, so the water is the boundary (spec 14.7).
-- **Copies.** Scenario TOMLs, the spec 11.2 example and the test scenarios repeat the station and launch zone inline, because `[spot]` has no include mechanism. `analysis/coverage/sites.placeholder.toml` `site-a` moved with the station.
+- **Copies.** Scenario TOMLs, the spec 11.2 example and the test scenarios repeat the station and launch zone inline, because `[spot]` has no include mechanism. `analysis/radio_coverage/sites.placeholder.toml` `site-a` moved with the station.
 
 ## Consequences
 

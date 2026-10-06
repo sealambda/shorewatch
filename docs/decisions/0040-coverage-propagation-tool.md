@@ -8,7 +8,7 @@ Spec 12 sets a decision rule: try Signal-Server (Longley-Rice / ITM) in Docker f
 
 ## What the time-boxed Signal-Server attempt found (2026-10-03)
 
-- **Upstream is gone.** `Cloud-RF/Signal-Server` now holds only a README: CloudRF stopped maintaining it in 2023 and points to forks. The most recently maintained fork, `W3AXL/Signal-Server` (2025), builds with CMake in Docker (`analysis/coverage/signal-server/Dockerfile`). It runs ITM on our Copernicus DEM after converting the DEM to an ASCII grid (`-lid`).
+- **Upstream is gone.** `Cloud-RF/Signal-Server` now holds only a README: CloudRF stopped maintaining it in 2023 and points to forks. The most recently maintained fork, `W3AXL/Signal-Server` (2025), builds with CMake in Docker (`analysis/radio_coverage/signal-server/Dockerfile`). It runs ITM on our Copernicus DEM after converting the DEM to an ASCII grid (`-lid`).
 - **No numeric output.** The only coverage output is a palette-coloured PPM. With `-dbm`, the default palette has 16 levels in **10 dB bins**. A float32 path-loss raster (ADR 0007) would mean decoding colours into coarse bins, and a custom palette is limited to a few dozen levels.
 - **Awkward to feed and to integrate.** The tool takes one receiver height per run and its own tile formats, and it is GPL-2.0 (fine for an offline tool, but one more thing to track for a closed project, ADR 0002).
 
@@ -28,7 +28,7 @@ The spherical-Earth term is why the full delta-Bullington form was chosen over p
 
 ## Validation
 
-- **Closed-form checks** (`coverage/tests/test_p526.py`):
+- **Closed-form checks** (`analysis/radio_coverage/tests/test_p526.py`):
   - J(0) = 6.03 dB, and a single grazing edge matches the Bullington formula exactly.
   - Clear line of sight between high masts gives 0 dB.
   - Over flat water with a 12 m station, the total loss stays within 3.5 dB of the plane-earth asymptote 40 log d − 20 log h_t − 20 log h_r. This holds for h_r ∈ {0.3, 1.0, 1.8} m and d from 1 to 8 km.

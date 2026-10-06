@@ -40,3 +40,113 @@ def test_tiles_join_into_one_ring_and_rivers_are_ignored():
     assert notes == []
     assert len(water.interiors) == 0
     assert len(water.exterior.coords) == 5, "two half-tiles merge into one rectangle"
+
+
+# --- The whole `just spot` run on a synthetic extract --------------------------
+
+import json  # noqa: E402
+import math  # noqa: E402
+
+import pytest  # noqa: E402
+from pmtiles.tile import Compression, TileType, zxy_to_tileid  # noqa: E402
+from pmtiles.writer import Writer  # noqa: E402
+
+
+def basemap(path, tiles, bounds):
+    """A tiny Protomaps-like extract: `tiles` maps (x, y) at Z to tile bytes."""
+    with open(path, "wb") as f:
+        w = Writer(f)
+        for (x, y), data in sorted(tiles.items(), key=lambda kv: zxy_to_tileid(Z, *kv[0])):
+            w.write_tile(zxy_to_tileid(Z, x, y), data)
+        # Header bounds are whole 1e-7 degrees: round outwards to cover `bounds`.
+        e7 = [math.floor(bounds[0] * 1e7), math.floor(bounds[1] * 1e7)]
+        e7 += [math.ceil(bounds[2] * 1e7), math.ceil(bounds[3] * 1e7)]
+        header = {"tile_type": TileType.MVT, "tile_compression": Compression.GZIP}
+        header |= dict(zip(["min_lon_e7", "min_lat_e7", "max_lon_e7", "max_lat_e7"], e7))
+        w.finalize(header, {"planetiler:buildtime": "2026-10-06T00:00:00.000Z"})
+
+
+def lake_with_island(island=True):
+    """A lake over most of one tile, an island in it, and a small pond."""
+    layer = {
+        "name": "water",
+        "features": [
+            {
+                "geometry": Polygon(
+                    [(400, 400), (3700, 400), (3700, 3700), (400, 3700)],
+                    [[(1800, 1800), (2200, 1800), (2200, 2200), (1800, 2200)]] if island else [],
+                ).wkt,
+                "properties": {"kind": "water", "kind_detail": "lake"},
+            },
+            {
+                "geometry": Polygon([(3850, 3850), (4000, 3850), (4000, 4000), (3850, 4000)]).wkt,
+                "properties": {"kind": "water", "kind_detail": "lake"},
+            },
+        ],
+    }
+    return gzip.compress(mapbox_vector_tile.encode([layer], default_options={"y_coord_down": True}))
+
+
+@pytest.fixture
+def spot_files(tmp_path, monkeypatch):
+    # Outputs are relative to the repository root, as in `just spot`.
+    monkeypatch.setattr(spot, "REPO", tmp_path)
+    ((x, y),) = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
+    to_ll = spot.tile_to_lonlat(Z, x, y, 4096)
+    w, s = to_ll(0, 4096)
+    e, n = to_ll(4096, 0)
+    pm = tmp_path / "spot.pmtiles"
+    basemap(pm, {(x, y): lake_with_island()}, [w, s, e, n])
+    beach_lon, beach_lat = to_ll(300, 2000)  # on the shore west of the lake
+    site_lon, site_lat = to_ll(100, 100)  # on land
+    toml = tmp_path / "spot.toml"
+    toml.write_text(
+        f'name = "test-spot"\nplaceholder = true\nbbox = [{w}, {s}, {e}, {n}]\nsimplify_m = 1\n'
+        'water_polygon = "water.geojson"\nstation_spot = "station.geojson"\n'
+        f"launch_zones = [{{ lat = {beach_lat}, lon = {beach_lon}, radius_m = 70 }}]\n"
+        f'[[station_site]]\nname = "site-a"\nlat = {site_lat}\nlon = {site_lon}\nantenna_height_m = 12\n'
+    )
+    return toml, pm, tmp_path
+
+
+def test_writes_the_simulator_water_and_the_station_spot(spot_files, capsys):
+    toml, pm, out = spot_files
+    spot.main([str(toml), "--basemap", str(pm)])
+
+    water = json.loads((out / "water.geojson").read_text())
+    [feature] = water["features"]
+    props = feature["properties"]
+    assert props["role"] == "water"
+    assert props["attribution"] == "© OpenStreetMap contributors (ODbL)"
+    assert "2026-10-06" in props["source"]
+    geom = feature["geometry"]
+    assert geom["type"] == "Polygon" and len(geom["coordinates"]) == 1, "one outer ring, no holes"
+
+    station = json.loads((out / "station.geojson").read_text())
+    assert station["name"] == "test-spot (PLACEHOLDER)"
+    roles = [f["properties"]["role"] for f in station["features"]]
+    assert roles == ["water", "launch_zone", "station"]
+    assert all(f["properties"]["placeholder"] for f in station["features"])
+    assert station["features"][1]["properties"]["radius_m"] == 70
+
+    report = capsys.readouterr().out
+    assert "dropped 1 smaller lake(s)" in report
+    assert "dropped 1 hole(s)" in report
+    assert "station site-a: on land" in report
+    assert "centroid" in report and "on water" in report
+
+
+def test_refuses_a_missing_or_too_small_basemap(spot_files, tmp_path):
+    toml, pm, _ = spot_files
+    with pytest.raises(SystemExit, match="just basemap"):
+        spot.main([str(toml), "--basemap", str(tmp_path / "none.pmtiles")])
+    small = tmp_path / "small.pmtiles"
+    ((x, y),) = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
+    basemap(small, {(x, y): lake_with_island()}, [9.35, 46.14, 9.351, 46.141])
+    with pytest.raises(SystemExit, match="re-run `just basemap` with the spot bbox"):
+        spot.main([str(toml), "--basemap", str(small)])
+
+
+def test_no_lake_in_the_box_is_an_error():
+    with pytest.raises(SystemExit, match="no lake polygons"):
+        spot.water_from_lakes([], [9.35, 46.14, 9.36, 46.15], simplify_m=1)

@@ -2,10 +2,10 @@
 
 Signal-Server only writes palette-coloured PPM images (10 dB bins in its
 default .dcf), so this is a coarse sanity check, not a pipeline engine.
-Needs Docker and the image from `coverage/signal-server/Dockerfile`:
+Needs Docker and the image from `radio_coverage/signal-server/Dockerfile`:
 
-    docker build -t beacon-signal-server:eval coverage/signal-server
-    uv run python -m coverage.signal_server_compare --site site-a --h-rx 1.0
+    docker build -t beacon-signal-server:eval radio_coverage/signal-server
+    uv run python -m radio_coverage.signal_server_compare --site site-a --h-rx 1.0
 """
 
 from __future__ import annotations

@@ -14,7 +14,7 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 **Quality gates** (ADR 0060)
 
 - **Lint:** clippy and rustdoc deny warnings; the station compiles with warnings as errors and passes `mix format --check-formatted`; Python passes `ruff check` with the rule set in `ruff.toml`. `just check` runs every lint and format check without tests.
-- **Coverage:** `just test-cov` measures Rust per package and the station. It fails when `beacon-core` line coverage or the station total drops below its floor. A floor sits a little below the measured value and is only ever raised. Python coverage is not measured while `analysis/coverage` shadows coverage.py.
+- **Coverage:** `just test-cov` measures Rust per package, the station and the Python tools. It fails when `beacon-core` line coverage, the station total or the Python total drops below its floor. A floor sits a little below the measured value and is only ever raised.
 - **Mutation testing:** `just mutants` runs `cargo-mutants`, by default on `beacon-core`. It is slow and stays out of CI; run it after changing `core`, and kill or explain every surviving mutant.
 - **Audit:** `just audit` checks every Rust lockfile for RustSec advisories, unknown sources and duplicate versions (`cargo-deny`), and the station for retired Hex packages. Licences are not checked until the project's own licence is decided (ADR 0002).
 

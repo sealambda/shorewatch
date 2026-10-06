@@ -5,8 +5,8 @@ cached under `analysis/data/dem/tiles/`. The mosaic is cropped to the bbox
 and written as `analysis/data/dem/<name>.tif`. Internet is needed only here,
 at analysis time; nothing at runtime depends on it.
 
-    uv run python -m coverage.fetch_dem --config coverage/coverage.toml
-    uv run python -m coverage.fetch_dem --bbox 9.25 46.07 9.42 46.20 --name upper-como
+    uv run python -m radio_coverage.fetch_dem --config radio_coverage/coverage.toml
+    uv run python -m radio_coverage.fetch_dem --bbox 9.25 46.07 9.42 46.20 --name upper-como
 """
 
 from __future__ import annotations

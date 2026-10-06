@@ -1,8 +1,8 @@
 """Coverage pipeline (spec 12): path-loss rasters, overlays, KML and the
 site comparison summary.
 
-    uv run python -m coverage.run --config coverage/coverage.toml \
-        --sites coverage/sites.placeholder.toml --out out
+    uv run python -m radio_coverage.run --config radio_coverage/coverage.toml \
+        --sites radio_coverage/sites.placeholder.toml --out out
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def summarise(cfg: Config, site: Site, h_rx: float, loss: np.ndarray, grid: Grid
 def run(cfg: Config, sites: list[Site], placeholder: bool, out: Path, compress: str = "deflate") -> list[dict]:
     water = cfg.water_geometry()
     if not cfg.dem.exists():
-        raise SystemExit(f"DEM {cfg.dem} missing: run `just dem` (coverage.fetch_dem) first")
+        raise SystemExit(f"DEM {cfg.dem} missing: run `just dem` (radio_coverage.fetch_dem) first")
     dem = Dem.load(cfg.dem, water)
     grid = Grid.covering(water.bounds, cfg.grid_m)
     mask = water_pixels(grid, water)

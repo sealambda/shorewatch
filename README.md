@@ -19,7 +19,7 @@ mise install
 just station-setup   # once, online: Hex deps, npm packages, esbuild/tailwind binaries
 just check           # fast: every format check and lint, no tests
 just ci              # everything CI runs on push, except the online audit
-just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html and station/cover
+just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html, station/cover, analysis/htmlcov
 just mutants         # mutation testing of beacon-core (slow)
 just audit           # online: RustSec advisories, crate sources, retired Hex packages
 just --list          # all recipes

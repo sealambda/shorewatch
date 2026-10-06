@@ -25,7 +25,7 @@ Survey CSV columns (one row per received frame; extra columns ignored):
 - Mount loss can only be identified with some `reference` rows. Without them
   it stays at the prior and is reported as not identified.
 
-    uv run python calibrate.py survey1.csv [survey2.csv …] [--config coverage/coverage.toml] [--out out/calibration]
+    uv run python calibrate.py survey1.csv [survey2.csv …] [--config radio_coverage/coverage.toml] [--out out/calibration]
 """
 
 from __future__ import annotations
@@ -187,7 +187,7 @@ def budget_from_config(path: Path | None) -> Budget:
     if path is None:
         return Budget()
     sys.path.insert(0, str(Path(__file__).parent))
-    from coverage.config import load_config
+    from radio_coverage.config import load_config
 
     lk = load_config(path).link
     return Budget(lk.tag_tx_power_dbm, lk.tag_antenna_gain_dbi, lk.station_antenna_gain_dbi,
@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     here = Path(__file__).parent
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("surveys", type=Path, nargs="+")
-    ap.add_argument("--config", type=Path, default=here / "coverage" / "coverage.toml")
+    ap.add_argument("--config", type=Path, default=here / "radio_coverage" / "coverage.toml")
     ap.add_argument("--out", type=Path, default=here / "out" / "calibration")
     ap.add_argument("--least-squares", action="store_true", help="ignore seq gaps (biased; for comparison)")
     a = ap.parse_args(argv)

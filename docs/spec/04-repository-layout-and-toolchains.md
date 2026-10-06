@@ -33,4 +33,4 @@ beacon/
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
 | Coverage tools | Docker image | Signal-Server or the Python fallback (section 12) |
 | Nerves | Added in M8 | Poncho layout: `station_fw` depends on `station` |
-| Quality tools | `cargo-llvm-cov`, `cargo-deny` and `ruff` pinned in `.tool-versions`; the `llvm-tools` rustup component in `rust-toolchain.toml`; `cargo-mutants` pinned in `just mutants` | Test coverage, mutation testing, dependency audit and Python lint (ADR 0060). Elixir uses the built-in `mix test --cover` |
+| Quality tools | `cargo-llvm-cov`, `cargo-deny` and `ruff` pinned in `.tool-versions`; the `llvm-tools` rustup component in `rust-toolchain.toml`; `cargo-mutants` pinned in `just mutants` | Test coverage, mutation testing, dependency audit and Python lint (ADR 0060). Elixir uses the built-in `mix test --cover`; Python uses `pytest-cov` from the `analysis` dev group |

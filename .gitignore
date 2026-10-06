@@ -16,6 +16,8 @@ erl_crash.dump
 __pycache__/
 /analysis/out/
 /analysis/data/
+/analysis/.coverage
+/analysis/htmlcov/
 # Simulator output
 /results/
 # OS

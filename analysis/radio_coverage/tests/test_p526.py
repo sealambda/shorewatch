@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from coverage import p526
+from radio_coverage import p526
 
 F = 869.525e6
 
