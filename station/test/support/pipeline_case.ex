@@ -87,4 +87,48 @@ defmodule Station.PipelineCase do
       Map.put(tx, :seen, f)
     end
   end
+
+  @doc """
+  Puts the test between the fake modem and the station: the modem's replies
+  (TX_DONE, PONG, …) come to the test process instead of `Station.Radio`, so
+  the test decides what the station hears with `modem_says/1`. The modem still
+  records what the station sends (`FakeModem.txs/1`, `received/1`).
+  """
+  def intercept_modem(fake), do: FakeModem.attach(fake, self())
+
+  @doc "Reconnects the fake modem's replies to `Station.Radio`."
+  def release_modem(fake), do: FakeModem.attach(fake, Process.whereis(Station.Radio))
+
+  @doc "Sends one modem → host message (spec 8) to the station over the fake link."
+  def modem_says(msg) do
+    {:ok, wire} = Codec.modem_encode_modem(msg)
+    modem_bytes(wire)
+  end
+
+  @doc "Sends raw serial bytes to the station over the fake link."
+  def modem_bytes(data) do
+    send(Process.whereis(Station.Radio), {:fake_modem, data})
+    settle()
+    settle()
+  end
+
+  @doc "Polls `fun` until it returns a truthy value or `timeout_ms` passes."
+  def eventually(fun, timeout_ms \\ 2_000) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    poll(fun, deadline)
+  end
+
+  defp poll(fun, deadline) do
+    cond do
+      result = fun.() ->
+        result
+
+      System.monotonic_time(:millisecond) > deadline ->
+        false
+
+      true ->
+        Process.sleep(5)
+        poll(fun, deadline)
+    end
+  end
 end

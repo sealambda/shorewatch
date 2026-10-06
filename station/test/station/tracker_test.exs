@@ -68,4 +68,93 @@ defmodule Station.TrackerTest do
     assert ReplayWindow.to_unsigned(ReplayWindow.to_signed(0xFFFF_FFFF_FFFF_FFFF)) ==
              0xFFFF_FFFF_FFFF_FFFF
   end
+
+  defp restart_tracker do
+    Station.Store.flush()
+    :ok = stop_supervised(Station.Tracker)
+    start_supervised!(Station.Tracker)
+  end
+
+  test "duplicates are dropped but keep the strongest RSSI (spec 6.5)", %{fake: fake} do
+    f = position_frame(0x55, 1)
+    receive_frame(fake, f, 1_000_000, rssi_x10: -1000)
+    receive_frame(fake, f, 1_000_100, rssi_x10: -800)
+    receive_frame(fake, f, 1_000_200, rssi_x10: -1200)
+
+    t = Tracker.get(0x55)
+    assert {t.received, t.duplicates, t.rssi} == {1, 2, -80.0}
+  end
+
+  test "a replay window with the top bitmap bit set survives SQLite and a restart", %{fake: fake} do
+    receive_frame(fake, position_frame(0x56, 1000), 1_000_000)
+    receive_frame(fake, position_frame(0x56, 1064), 2_000_000)
+    restart_tracker()
+
+    receive_frame(fake, position_frame(0x56, 1000), 3_000_000)
+    assert Station.Ingest.stats().duplicates == 1, "seq 1000 sits at bit 63"
+    receive_frame(fake, position_frame(0x56, 1001), 4_000_000)
+    assert Station.Ingest.stats().accepted == 3
+  end
+
+  test "SEENs from other responders: replays are ignored and a new emergency starts clean", %{
+    fake: fake
+  } do
+    receive_frame(fake, position_frame(0x57, 1, state: :sos), 1_000_000)
+    {:ok, seen} = Station.Codec.encode_seen(0xF10002, 7, 0x57, 1, 1, 2)
+    receive_frame(fake, seen, 1_900_000)
+    %{0xF10002 => %{t_ms: t1}} = Tracker.get(0x57).seen_by
+
+    Clock.advance(5_000)
+    receive_frame(fake, seen, 6_900_000)
+    assert %{0xF10002 => %{t_ms: ^t1}} = Tracker.get(0x57).seen_by
+
+    receive_frame(fake, position_frame(0x57, 2, state: :riding), 10_000_000)
+    assert Tracker.get(0x57).seen_by == %{}
+  end
+
+  test "this station's own SEENs are not recorded as a third-party responder's", %{fake: fake} do
+    receive_frame(fake, position_frame(0x58, 1, state: :sos), 1_000_000)
+    {:ok, own} = Station.Codec.encode_seen(Station.Config.station_id(), 500, 0x58, 1, 1, 1)
+    receive_frame(fake, own, 1_900_000)
+
+    assert Tracker.get(0x58).seen_by == %{}
+    assert Station.Ingest.stats().seen_observed == 1
+  end
+
+  test "tag updates and replay rejections are broadcast to the UI", %{fake: fake} do
+    Tracker.subscribe()
+    receive_frame(fake, position_frame(0x59, 100), 1_000_000)
+    assert_received {:tag, %Station.Tracker.Tag{id: 0x59, received: 1}}
+
+    receive_frame(fake, position_frame(0x59, 1), 2_000_000)
+    assert_received {:tag, %Station.Tracker.Tag{id: 0x59, replay_rejected: 1}}
+  end
+
+  test "stored frame rows that cannot be decoded are skipped on restore", %{fake: fake} do
+    receive_frame(fake, position_frame(0x5A, 1, lat: 46.15, lon: 9.35), 1_000_000)
+    Station.Store.flush()
+
+    for {id, decoded} <- [
+          {0x5B, %{"state" => "riding"}},
+          {0x5C, %{"raw" => %{"zz_no_such_field" => 1}}}
+        ] do
+      Station.Repo.insert!(%Station.Schema.FrameRow{
+        device_id: id,
+        seq: 1,
+        type: "beacon",
+        received_at: Clock.utc_now(),
+        decoded: decoded
+      })
+    end
+
+    restart_tracker()
+    assert Tracker.get(0x5A).frame.state == :riding
+    assert Tracker.get(0x5B) == nil
+    assert Tracker.get(0x5C) == nil
+  end
+
+  test "a tag without frame or track has no position" do
+    assert Station.Tracker.Tag.position(%Station.Tracker.Tag{}) == nil
+    assert Tracker.discount_deaf(0, 0) == :ok
+  end
 end

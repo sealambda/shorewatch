@@ -104,6 +104,9 @@ defmodule Station.Tracker do
   @impl true
   def init(_opts) do
     :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
+    # Store outlives a Tracker crash (rest_for_one) and may still hold window
+    # updates newer than SQLite: write them before reading the windows back.
+    if Process.whereis(Store), do: Store.flush()
     load_windows()
     restore_frames()
     {:ok, %{}}

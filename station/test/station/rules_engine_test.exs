@@ -86,6 +86,8 @@ defmodule Station.Rules.EngineTest do
 
   defp eval(tag, now \\ 1_000_000), do: Engine.evaluate(tag, now, Station.Rules.config(), @spot)
 
+  defp cfg, do: Station.Rules.config()
+
   test "SOS frame → SOS" do
     assert %{sos: :sos} = eval(tag(state: :sos))
   end
@@ -201,6 +203,7 @@ defmodule Station.Rules.EngineTest do
   end
 
   test "levels are ordered INFO < WATCH < ALERT < SOS" do
+    assert Engine.levels() == [:info, :watch, :alert, :sos]
     assert Engine.max_level([:watch, :info, :sos, :alert]) == :sos
     assert Engine.level_rank(:info) < Engine.level_rank(:watch)
   end
@@ -215,5 +218,95 @@ defmodule Station.Rules.EngineTest do
 
     assert_in_delta Geo.bearing_deg({46.0, 9.0}, Geo.destination({46.0, 9.0}, 45, 500)), 45, 0.1
     assert Geo.angle_diff(Geo.circular_mean([350, 10]), 0) < 1.0e-6
+    assert Geo.circular_mean([]) == nil
+    refute Geo.in_geometry?(@on_water, %{"type" => "Polygon", "coordinates" => []})
+    refute Geo.in_geometry?(@on_water, %{"type" => "LineString", "coordinates" => []})
+  end
+
+  test "no frame, no verdict: a tag not heard since a restart gets no conditions (ADR 0024)" do
+    assert Engine.evaluate(%Tag{id: 9, frame: nil, last_seen_ms: 0}, 10_000_000, cfg(), @spot) ==
+             %{}
+  end
+
+  test "lost contact is frozen at the start of a deaf period (ADR 0025)" do
+    now = 1_000_000
+    deaf = Map.put(cfg(), :deaf_since_ms, now - 600_000)
+
+    # Silent 100 s when the station went deaf, ten minutes ago: still nothing.
+    t = tag(state: :riding, speed: 6.0, silent_s: 700)
+    assert Engine.evaluate(t, now, deaf, @spot)[:lost_contact] == nil
+
+    # Silent 130 s when it went deaf: WATCH, but no escalation while deaf.
+    t = tag(state: :riding, speed: 6.0, silent_s: 730)
+    assert Engine.evaluate(t, now, deaf, @spot)[:lost_contact] == :watch
+  end
+
+  test "outside boundary uses only frames with fix_valid (spec 14.7)" do
+    t = tag(state: :riding, speed: 6.0, pos: @on_land, secs: 120)
+    stale = %{t | track: Enum.map(t.track, &%{&1 | fix_valid: false})}
+    refute eval(stale)[:outside_boundary]
+  end
+
+  test "a spot without boundary or water has no outside-boundary rule" do
+    t = tag(state: :riding, speed: 6.0, pos: @on_land, secs: 120)
+    spot = %{@spot | boundary: nil, water: nil}
+    refute Engine.evaluate(t, 1_000_000, cfg(), spot)[:outside_boundary]
+  end
+
+  test "a MultiPolygon boundary counts every polygon and respects holes" do
+    {lat, lon} = @on_water
+
+    ring = fn {la, lo}, d ->
+      [[lo - d, la - d], [lo + d, la - d], [lo + d, la + d], [lo - d, la + d], [lo - d, la - d]]
+    end
+
+    far = ring.({45.0, 8.0}, 0.01)
+    with_hole = [ring.({lat, lon}, 0.01), ring.({lat, lon}, 0.001)]
+    multi = %{"type" => "MultiPolygon", "coordinates" => [[far], with_hole]}
+
+    assert Geo.in_geometry?({lat + 0.005, lon}, multi)
+    refute Geo.in_geometry?({lat, lon}, multi), "inside the hole"
+    assert Geo.in_geometry?({45.0, 8.0}, %{"type" => "Feature", "geometry" => multi})
+    refute Geo.in_geometry?({lat, lon}, nil)
+
+    spot = %{@spot | boundary: multi}
+    in_hole = tag(state: :riding, speed: 6.0, secs: 120)
+    assert Engine.evaluate(in_hole, 1_000_000, cfg(), spot)[:outside_boundary] == :watch
+  end
+
+  test "low battery is reported only on the water, not in a launch zone" do
+    low = [fix_valid: true, low_battery: true]
+    refute eval(tag(state: :riding, speed: 4.0, pos: @ashore, flags: low))[:low_battery]
+  end
+
+  test "a tag with no position at all counts as outside launch zones (ADR 0026)" do
+    never_fixed = [lat: 0.0, lon: 0.0, flags: [], fix_age_s: 255, h_acc_m: 255]
+    f = frame(:beacon, [state: :stopped] ++ never_fixed)
+    t = %Tag{id: 9, frame: f, last_seen_ms: 1_000_000 - 120_000, track: []}
+    assert eval(t)[:lost_contact] == :watch
+
+    # With an earlier fix in a launch zone, that last known position counts.
+    {lat, lon} = @ashore
+
+    point = %{
+      t_ms: 0,
+      lat: lat,
+      lon: lon,
+      speed_mps: 0.0,
+      course_deg: 0.0,
+      state: :stopped,
+      fix_valid: true
+    }
+
+    assert eval(%{t | track: [point]})[:lost_contact] == nil
+  end
+
+  test "drifting uses valid fixes only" do
+    t = drift_tag(speed: 0.5)
+    refute eval(%{t | track: Enum.map(t.track, &%{&1 | fix_valid: false})})[:drifting]
+  end
+
+  test "ashore needs a slow speed, not only a launch-zone position" do
+    refute eval(tag(state: :stopped, pos: @ashore, speed: 3.0, secs: 180))[:ashore]
   end
 end

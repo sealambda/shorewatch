@@ -72,4 +72,38 @@ defmodule Station.ConfigSpotTest do
     assert spot.boundary == nil
     assert [_] = spot.launch_zones
   end
+
+  test "without a boundary feature the water polygon is the boundary (spec 14.7)" do
+    water = %{"type" => "Polygon", "coordinates" => [@ring]}
+    assert {:ok, spot} = Config.parse_spot(fc([feature("water", water)]))
+    assert spot.boundary == water
+    assert spot.launch_zones == [] and spot.station == nil
+  end
+
+  test "a launch zone without radius gets a default; the station point is read" do
+    assert {:ok, spot} =
+             Config.parse_spot(
+               fc([
+                 feature("launch_zone", %{"type" => "Point", "coordinates" => [9.33, 46.15]}),
+                 feature("station", %{"type" => "Point", "coordinates" => [9.331, 46.149]}, %{
+                   "antenna_height_m" => 12
+                 }),
+                 feature("note", %{"type" => "LineString", "coordinates" => []}),
+                 %{"type" => "Feature", "geometry" => nil}
+               ])
+             )
+
+    assert [%{radius_m: 100.0, name: "launch zone"}] = spot.launch_zones
+    assert %{lat: 46.149, lon: 9.331, antenna_height_m: 12} = spot.station
+  end
+
+  test "anything but a GeoJSON FeatureCollection is rejected" do
+    assert {:error, "invalid JSON" <> _} = Config.parse_spot("{oops")
+    assert {:error, _} = Config.parse_spot(%{"type" => "Feature"})
+    assert {:error, _} = Config.parse_spot_lenient(%{"type" => "Feature"})
+    assert {:error, _} = Config.parse_spot(~s({"type":"FeatureCollection","features":{}}))
+
+    no_geometry = %{"type" => "Feature", "properties" => %{"role" => "water"}}
+    assert {:error, _} = Config.parse_spot(fc([no_geometry]))
+  end
 end

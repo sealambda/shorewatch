@@ -22,6 +22,19 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 
 - **Station, M8 appliance config:** `prod.exs` forces SSL, the URL host defaults to `example.com`, and the default `check_origin` would reject the LiveView socket on `rescue.local`. Fix these when building `station_fw`.
 - **Station:** each SEEN writes an `events` row synchronously in `Station.Responder`, which delays the SEENs behind it. Move it off the hot path if SEEN timing tightens.
+- **Station, found by the ADR 0060 tests (2026-10-06):**
+  - **Position retention.** `Station.Janitor` deletes `positions` older than 7 days, and its doc cites 14.5. But 14.5 and the open question below call retention undecided. Align the code or the spec when retention is decided.
+  - **Codec error atoms.** The NIF and pure-Elixir codecs return different error atoms for some malformed inputs. ADR 0022 says the backends must agree. Wire bytes are not affected.
+
+    | Input | NIF | Pure |
+    | --- | --- | --- |
+    | SEEN with missing fields | `:bad_term` | `:unknown_type` |
+    | `tx_rejected` reason outside 1–4 | `:bad_value` | `:unknown_type` |
+    | RX frame over 255 bytes | `:too_long` | `:unknown_type` |
+    | PONG or GET_STATUS with a trailing byte | `:too_long` | `:truncated` |
+
+    Both backends also truncate out-of-range values on encode instead of rejecting them, e.g. SEEN level 0 or 300.
+  - **Oversize TX.** `Station.Radio` reports an oversize TX frame as `:not_connected`. SEEN frames (19 bytes) cannot reach that limit.
 - **Simulator:**
   - shadowing is drawn per frame, which is optimistic for stationary tags;
   - capture ignores arrival order;

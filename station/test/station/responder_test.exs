@@ -55,4 +55,125 @@ defmodule Station.ResponderTest do
     receive_frame(fake, position_frame(0x34, 3, state: :alert), 3_000_000)
     assert Enum.map(seen_txs(fake), & &1.seen.level) == [1, 1]
   end
+
+  defp sos_rx(id, seq, rx_done_us, opts \\ []) do
+    modem_says({:rx, rx_done_us, -900, 75, position_frame(id, seq, [state: :sos] ++ opts)})
+  end
+
+  defp restart_responder do
+    :ok = stop_supervised(Station.Responder)
+    start_supervised!(Station.Responder)
+  end
+
+  describe "modem rejections (spec 14.7, ADR 0009 duty-cycle backstop)" do
+    test "a duty-cycle rejection is logged and the next unacknowledged frame gets a fresh SEEN",
+         %{fake: fake} do
+      intercept_modem(fake)
+      sos_rx(0x35, 1, 1_000_000)
+      assert [%{seen: %{target_seq: 1, level: 1}}] = seen_txs(fake)
+
+      modem_says({:tx_rejected, 1})
+      assert Responder.status().rejected == %{duty_cycle: 1}
+
+      assert [%{payload: %{"reason" => "duty_cycle", "target_id" => 0x35, "level" => 1}}] =
+               Station.Events.by_kind(:seen_rejected)
+
+      release_modem(fake)
+      receive_frame(fake, position_frame(0x35, 2, state: :sos), 6_000_000)
+      assert [_, %{seen: %{target_seq: 2, level: 1}}] = seen_txs(fake)
+      assert Responder.status().rejected == %{duty_cycle: 1}
+    end
+
+    test "a modem reboot or a lost link drops queued SEENs; both are logged", %{fake: fake} do
+      intercept_modem(fake)
+      sos_rx(0x36, 1, 1_000_000)
+      modem_says({:hello, 0, 0x100, 0xF0})
+      assert Responder.status().rejected == %{modem_rebooted: 1}
+
+      sos_rx(0x36, 2, 6_000_000)
+      :ok = Radio.disconnect()
+      settle()
+      assert Responder.status().rejected == %{modem_rebooted: 1, not_connected: 1}
+
+      reasons =
+        Station.Events.by_kind(:seen_rejected) |> Enum.map(& &1.payload["reason"]) |> Enum.sort()
+
+      assert reasons == ["modem_rebooted", "not_connected"]
+    end
+  end
+
+  describe "until acknowledged (spec 14.3, ADR 0009)" do
+    test "after Resolved, level 3 answers every emergency frame, acknowledged or not, until the tag leaves it",
+         %{fake: fake} do
+      receive_frame(fake, position_frame(0x37, 1, state: :sos), 1_000_000)
+      [alert] = Alerts.open_for(0x37)
+      {:ok, _} = Alerts.resolve(alert.id, "op")
+      settle()
+      assert Responder.level(0x37) == 3
+
+      acked = [fix_valid: true, seen_received: true, responder_coming: true]
+
+      for seq <- 2..4 do
+        receive_frame(
+          fake,
+          position_frame(0x37, seq, state: :sos, flags: acked),
+          seq * 5_000_000
+        )
+      end
+
+      assert Enum.map(seen_txs(fake), & &1.seen.level) == [1, 3, 3, 3]
+
+      # Level 3 brings the tag out of SOS (spec 7.2); then it is no longer answered.
+      receive_frame(fake, position_frame(0x37, 5, state: :riding), 25_000_000)
+      assert Responder.level(0x37) == 1
+      assert length(seen_txs(fake)) == 4
+    end
+
+    test "Responding on a tag ALERT answers with level 2 until the tag reports responder_coming",
+         %{fake: fake} do
+      receive_frame(fake, position_frame(0x38, 1, state: :alert), 1_000_000)
+      [alert] = Alerts.open_for(0x38)
+      assert alert.rule == "tag_alert"
+      {:ok, _} = Alerts.responding(alert.id, "op")
+      settle()
+      assert Responder.level(0x38) == 2
+
+      seen = [fix_valid: true, seen_received: true]
+      receive_frame(fake, position_frame(0x38, 2, state: :alert, flags: seen), 6_000_000)
+
+      coming = [fix_valid: true, seen_received: true, responder_coming: true]
+      receive_frame(fake, position_frame(0x38, 3, state: :alert, flags: coming), 11_000_000)
+
+      assert Enum.map(seen_txs(fake), &{&1.seen.target_seq, &1.seen.level}) == [{1, 1}, {2, 2}]
+    end
+  end
+
+  test "when the sequence space is exhausted the station stops sending SEEN (spec 6.5 wrap)", %{
+    fake: fake
+  } do
+    Station.Config.put("responder_seq_reserved", 0xFFFFFF)
+    restart_responder()
+
+    receive_frame(fake, position_frame(0x39, 1, state: :sos), 1_000_000)
+    assert [%{seen: %{seq: 0xFFFFFF}}] = seen_txs(fake), "the last u24 seq is still used"
+    assert Station.Config.get("responder_seq_reserved") == 0x1000000
+
+    for seq <- 2..3 do
+      receive_frame(fake, position_frame(0x39, seq, state: :sos), seq * 5_000_000)
+    end
+
+    assert length(seen_txs(fake)) == 1, "a seq is never reused"
+    assert Responder.status().exhausted
+    assert [_] = Station.Events.by_kind(:seq_exhausted)
+    assert [%{rule: "sos"}] = Alerts.open_for(0x39), "the operator is still alerted"
+  end
+
+  test "a station ID outside the shore-station range is reported at start (spec 6.1)" do
+    id = Application.fetch_env!(:station, :station_id)
+    on_exit(fn -> Application.put_env(:station, :station_id, id) end)
+    Application.put_env(:station, :station_id, 0x000123)
+
+    log = ExUnit.CaptureLog.capture_log(fn -> restart_responder() end)
+    assert log =~ "outside 0xF00000"
+  end
 end

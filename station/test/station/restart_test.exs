@@ -118,6 +118,21 @@ defmodule Station.RestartTest do
     assert id == alert.id
   end
 
+  test "listening time after a tag's last frame still counts as silence across a restart", %{
+    fake: fake
+  } do
+    receive_frame(fake, position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345), 1_000_000)
+
+    # The station kept listening for 100 s after B's last frame, with no other traffic.
+    advance(100_000)
+    restart_pipeline(fake)
+
+    advance(19_000)
+    assert Alerts.open_for(@b) == []
+    advance(2_000)
+    assert [%{rule: "lost_contact", level: "watch"}] = Alerts.open_for(@b)
+  end
+
   describe "radio down (ADR 0025)" do
     test "a closed modem link raises one station ALERT and holds lost contact", %{fake: fake} do
       receive_frame(

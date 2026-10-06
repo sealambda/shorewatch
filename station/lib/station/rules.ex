@@ -114,10 +114,16 @@ defmodule Station.Rules do
           s
       end
 
+    # A Radio too busy to answer cannot say when its link went down: count
+    # from the start of the deaf period, or the alert would never fire.
+    link_down_since =
+      h[:link_down_since_ms] || (s.deaf != nil and s.deaf.reason == :link and s.deaf.since) ||
+        now
+
     down =
       (s.deaf != nil and s.deaf.reason == :silence) or
         (h[:configured] == true and
-           ((h[:link_up] == false and now - (h[:link_down_since_ms] || now) >= after_ms) or
+           ((h[:link_up] == false and now - link_down_since >= after_ms) or
               (h[:link_up] == true and (h[:pong_age_ms] || 0) >= after_ms)))
 
     conditions = if down, do: %{radio_down: :alert}, else: %{}
