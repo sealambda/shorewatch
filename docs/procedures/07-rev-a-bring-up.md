@@ -24,19 +24,22 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
    | GNSS | GNSS_3V3 |
    | VDD | VDD_NRF |
 
-## 2. First power (bench supply, before any firmware)
+## 2. First power (bench supply, factory firmware): keep it short
 
 1. Set the supply to **3.7 V, 100 mA limit**. Connect it to J2: **+ on pin 1**, check twice. The reverse FET blocks a swapped supply while the board is undocked, but don't test that.
-2. The module runs RAK's factory RUI3 firmware, which knows nothing about this board. Read and note:
+2. The module runs RAK's factory RUI3 firmware, which knows nothing about this board.
+   - Pad 10 (P0.20) is RUI3's AT-command UART TX and idles high. On rev A it is the 3V3 LDO enable, so **under RUI3 the 3V3 rail may come up**, and RUI3 may drive other pins into parts that are not meant to be driven.
+   - Measure only:
 
-   | Point | Expected | Why |
-   | --- | --- | --- |
-   | Supply current | a few mA, steady | RUI3 idling |
-   | TP VSYS | ≈ 3.7 V | Battery through the charger's FET |
-   | TP VBAT | ≈ 3.7 V | |
-   | TP 3V3 | **≈ 0 V** | The LDO's EN has a pull-down and RUI3 doesn't drive P0.20 |
-   | TP GNSS | ≈ 0 V | The GNSS switch is off |
-   | TP VDD | 1.8 V or 3.3 V | Whatever RUI3 left in UICR.REGOUT0 |
+     | Point | Expected |
+     | --- | --- |
+     | Supply current | a few mA, steady, far from the limit |
+     | TP VSYS | ≈ 3.7 V |
+     | TP VBAT | ≈ 3.7 V |
+     | TP VDD | 1.8 V or 3.3 V (whatever RUI3 left in UICR.REGOUT0) |
+
+   - **If TP VDD reads 1.8 V while TP 3V3 is up, go straight to step 3**: the nRF's pins are then overvolted.
+   - Then erase without delay (step 3).
 
 ## 3. Flash the rev A firmware
 
@@ -45,6 +48,7 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
    ```sh
    probe-rs erase --chip nRF52840_xxAA --allow-erase-all
    ```
+   **Check the default-off rails now.** With the chip erased, every pin floats, so TP 3V3 and TP GNSS must read ≈ 0 V: the LDO enable's pull-down and the GNSS switch's gate pull-up hold them off.
 3. Flash and stream the log:
    ```sh
    just fw-flash-tag-rev-a
@@ -76,13 +80,13 @@ With the firmware running, measure:
 | Point | Expected |
 | --- | --- |
 | TP VDD | 3.3 V ± 0.1 V (REGOUT0 set) |
-| TP 3V3 | 3.3 V ± 0.1 V (the firmware enabled the LDO) |
+| TP 3V3 | 3.3 V ± 0.1 V (the firmware enabled the LDO; 0 V after the erase in step 3) |
 | TP GNSS | 3.3 V ± 0.1 V (GNSS switched on) |
 
 ## 5. GNSS soft start (R3), oscilloscope
 
 1. Probe TP GNSS against TP GND, triggering on a rising edge at 1.5 V.
-2. Reset the board (probe-rs `reset`, or power cycle). The firmware switches GNSS off for 100 ms, then on.
+2. Reset the board (probe-rs `reset`, or power cycle). During reset the switch's gate pull-up holds GNSS off; the firmware switches it on right after start-up, and builds the GNSS UART only after a further second, so nothing drives the receiver beforehand.
 3. Measure the 10 %–90 % rise time (0.33 V to 2.97 V).
    - Expected about 1.0–1.7 ms (ngspice, spec 21.3).
    - **It must not be faster than 66 µs**: u-blox's 25 µs/V limit.

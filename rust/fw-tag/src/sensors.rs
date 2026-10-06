@@ -153,21 +153,53 @@ async fn wait_ack(i2c: &mut Bus, parser: &mut UbxParser, class: u8, id: u8) -> b
     }
 }
 
-/// Rev A GNSS: power the MAX-M10S through the soft-start switch, configure it
-/// with two CFG-VALSET messages (port and rate, then signals; RAM and BBR
-/// layers), then forward every NAV-PVT. The first ACK also proves the UART
-/// link and that the receiver speaks the M10 configuration interface.
+/// The peripherals the rev A GNSS UART is built from, handed to the task so
+/// the UART exists only while the receiver is powered.
+#[cfg(feature = "board-rev-a")]
+pub struct GnssUartHw {
+    pub uarte: embassy_nrf::Peri<'static, embassy_nrf::peripherals::UARTE0>,
+    pub timer: embassy_nrf::Peri<'static, embassy_nrf::peripherals::TIMER1>,
+    pub ppi_ch1: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_CH0>,
+    pub ppi_ch2: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_CH1>,
+    pub ppi_group: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_GROUP0>,
+    pub rxd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_15>,
+    pub txd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_16>,
+}
+
+/// Rev A GNSS: switch the MAX-M10S on through the soft start (spec 21.3; the
+/// switch's gate pull-up keeps it off until here), wait for the ROM boot, and
+/// only then build the UART, because "in hardware backup mode, PIOs must not be
+/// driven" (MAX-M10S data sheet 3.2). Then configure it with two CFG-VALSET
+/// messages (port and rate, then signals; RAM and BBR layers) and forward every
+/// NAV-PVT. The first ACK also proves the UART link and that the receiver speaks
+/// the M10 configuration interface.
 #[cfg(feature = "board-rev-a")]
 #[embassy_executor::task]
-pub async fn gnss_uart_task(
-    mut uart: embassy_nrf::buffered_uarte::BufferedUarte<'static>,
-    mut power_n: Output<'static>,
-) -> ! {
-    // Off, then on through the soft start (spec 21.3), then the ROM boot.
-    power_n.set_high();
-    Timer::after_millis(100).await;
+pub async fn gnss_uart_task(hw: GnssUartHw, mut power_n: Output<'static>) -> ! {
+    use embassy_nrf::buffered_uarte::BufferedUarte;
+    use embassy_nrf::uarte;
+    use static_cell::StaticCell;
+
     power_n.set_low();
     Timer::after_millis(fw_board::rev_a::GNSS_BOOT_MS).await;
+
+    let mut uart_cfg = uarte::Config::default();
+    uart_cfg.baudrate = uarte::Baudrate::Baud38400;
+    static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
+    static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
+    let mut uart = BufferedUarte::new(
+        hw.uarte,
+        hw.timer,
+        hw.ppi_ch1,
+        hw.ppi_ch2,
+        hw.ppi_group,
+        hw.rxd,
+        hw.txd,
+        crate::Irqs,
+        uart_cfg,
+        GNSS_RX.init([0; 512]),
+        GNSS_TX.init([0; 128]),
+    );
 
     let mut parser = UbxParser::default();
     let mut frame = [0u8; 128];

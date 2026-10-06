@@ -174,12 +174,12 @@ Implemented behind the `board-rev-a` feature of `fw-tag` (`just fw-flash-tag-rev
   - UART instead of I2C (DDC).
   - UBX-CFG-VALSET configuration; NAV-PVT unchanged.
   - Power through the active-low P1.02.
-  - Disconnect the UART pins before switching GNSS_3V3 off ("PIOs must not be driven" in backup mode).
+  - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off.
 - Accelerometer at 0x19 (was 0x18); register plan unchanged.
 - Battery via SAADC VDDHDIV5 instead of AIN3 and the divider factor.
 - Buzzer at 2.7 kHz on P0.04, so UICR.NFCPINS can stay at its default.
 - Charger status from CHG and PGOOD.
-- Soft off (ADR 0057).
+- Soft off (ADR 0057). Every EasyDMA peripheral (UARTE0, TWIM0, SPIM2, QSPI, SAADC, PWM0, USBD) is stopped and disabled first: the nRF52840 PS asks that EasyDMA transfers have ended before System OFF.
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
 
 ### 21.8 Layout (ADR 0062)

@@ -238,27 +238,19 @@ async fn main(spawner: Spawner) {
     }
     #[cfg(feature = "board-rev-a")]
     {
-        use embassy_nrf::buffered_uarte::BufferedUarte;
-        use embassy_nrf::uarte;
+        // The UART is built inside the task, only once GNSS_3V3 is up: an idle
+        // TX line would otherwise drive the unpowered receiver's RXD (spec 21.7).
         let gnss_power_n = Output::new(p.P1_02, Level::High, OutputDrive::Standard);
-        let mut uart_cfg = uarte::Config::default();
-        uart_cfg.baudrate = uarte::Baudrate::Baud38400;
-        static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
-        static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
-        let uart = BufferedUarte::new(
-            p.UARTE0,
-            p.TIMER1,
-            p.PPI_CH0,
-            p.PPI_CH1,
-            p.PPI_GROUP0,
-            p.P0_15,
-            p.P0_16,
-            Irqs,
-            uart_cfg,
-            GNSS_RX.init([0; 512]),
-            GNSS_TX.init([0; 128]),
-        );
-        spawn!(spawner, sensors::gnss_uart_task(uart, gnss_power_n));
+        let gnss_uart = sensors::GnssUartHw {
+            uarte: p.UARTE0,
+            timer: p.TIMER1,
+            ppi_ch1: p.PPI_CH0,
+            ppi_ch2: p.PPI_CH1,
+            ppi_group: p.PPI_GROUP0,
+            rxd: p.P0_15,
+            txd: p.P0_16,
+        };
+        spawn!(spawner, sensors::gnss_uart_task(gnss_uart, gnss_power_n));
 
         // QSPI flash, for the self-test only in v0 (pins from tag_rev_a).
         let mut qcfg = embassy_nrf::qspi::Config::default();

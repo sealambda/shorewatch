@@ -52,11 +52,19 @@ pub async fn held_for(button: &Input<'_>, ms: u64) -> bool {
     true
 }
 
-/// Soft off (ADR 0057). Every GPIO is disconnected, so nothing drives the
-/// unpowered 3V3 domain (the LDO enable and the GNSS switch fall back to
-/// their off pulls), except the SOS button: input with pull-up and SENSE low,
-/// the DETECT signal that wakes System OFF. VBUS rising wakes it too. Never returns.
+/// Soft off (ADR 0057).
+///
+/// 1. Every EasyDMA peripheral is stopped and disabled: the nRF52840 PS
+///    (POWER, System OFF mode) asks that EasyDMA transfers have ended before
+///    System OFF, and the GNSS UART's receive and the USB are always running.
+/// 2. Every GPIO is disconnected, so nothing drives the unpowered 3V3 domain
+///    (the LDO enable and the GNSS switch fall back to their off pulls).
+/// 3. The SOS button gets a pull-up and SENSE low, the DETECT signal that
+///    wakes System OFF; VBUS rising wakes it too.
+///
+/// Never returns.
 pub fn system_off() -> ! {
+    stop_dma_peripherals();
     for pin in 0..32 {
         disconnect(pac::P0, pin);
     }
@@ -75,6 +83,33 @@ pub fn system_off() -> ! {
     loop {
         cortex_m::asm::wfe();
     }
+}
+
+/// Stop tasks, a short wait for the stops to complete, then ENABLE = 0, for
+/// every EasyDMA peripheral the tag uses: UARTE0 (GNSS), TWIM0 (sensors),
+/// SPIM2 (SX1262), QSPI (flash), SAADC (battery), PWM0 (buzzer) and USBD.
+fn stop_dma_peripherals() {
+    pac::UARTE0.tasks_dma().rx().stop().write_value(1);
+    pac::UARTE0.tasks_dma().tx().stop().write_value(1);
+    pac::TWIM0.tasks_stop().write_value(1);
+    pac::SPIM2.tasks_stop().write_value(1);
+    pac::QSPI.tasks_deactivate().write_value(1);
+    pac::SAADC.tasks_stop().write_value(1);
+    pac::PWM0.tasks_stop().write_value(1);
+    pac::USBD
+        .usbpullup()
+        .write_value(pac::usbd::regs::Usbpullup(0));
+    // About 1 ms at 64 MHz: far longer than any of the stops take.
+    cortex_m::asm::delay(64_000);
+    pac::UARTE0
+        .enable()
+        .write_value(pac::uarte::regs::Enable(0));
+    pac::TWIM0.enable().write_value(pac::twim::regs::Enable(0));
+    pac::SPIM2.enable().write_value(pac::spim::regs::Enable(0));
+    pac::QSPI.enable().write_value(pac::qspi::regs::Enable(0));
+    pac::SAADC.enable().write_value(pac::saadc::regs::Enable(0));
+    pac::PWM0.enable().write_value(pac::pwm::regs::Enable(0));
+    pac::USBD.enable().write_value(pac::usbd::regs::Enable(0));
 }
 
 fn disconnect(port: pac::gpio::Gpio, pin: usize) {
