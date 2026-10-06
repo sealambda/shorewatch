@@ -20,3 +20,5 @@ __pycache__/
 /results/
 # OS
 .DS_Store
+# cargo-mutants (just mutants)
+/rust/mutants.out*/

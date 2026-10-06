@@ -39,5 +39,6 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
 | [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Accepted |
 | [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Accepted |
+| [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware).
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality.

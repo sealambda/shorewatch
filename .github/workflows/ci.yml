@@ -1,4 +1,5 @@
-# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via `just ci`.
+# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via `just ci`,
+# except `audit`, which is online (`just audit`).
 name: ci
 
 on:
@@ -60,6 +61,32 @@ jobs:
       - uses: jdx/mise-action@v2
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: just e2e
+
+  # ADR 0060: Rust and station coverage with floors; HTML reports as artifacts.
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2 # cargo-llvm-cov, erlang, elixir from .tool-versions
+      - uses: actions-rust-lang/setup-rust-toolchain@v1 # llvm-tools from rust-toolchain.toml
+      - run: just test-cov
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-html
+          path: |
+            rust/target/llvm-cov/html
+            station/cover
+
+  # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online,
+  # so not part of `just ci`; also nightly, as advisories appear without a push.
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just audit
 
   scenario-regression:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

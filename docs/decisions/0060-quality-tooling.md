@@ -1,0 +1,97 @@
+# 0060 — Quality tooling: coverage, mutation testing, lint and audit
+
+Date: 2026-10-06 · Status: Proposed
+
+## Context
+
+CI ran tests, rustfmt and clippy. Nothing measured how much of the code those tests exercise, or whether they would notice a change in behaviour.
+
+- **The station** was tested but neither format-checked nor compiled with warnings as errors.
+- **The Python tools** had no linter.
+- **Dependencies** were never checked against security advisories.
+
+The first measurements (2026-10-06, before the tests added with this ADR):
+
+| Area | Line coverage | Notes |
+| --- | --- | --- |
+| `beacon-core` | 93.1% | |
+| `beacon-sim` | 86.1% | `regress.rs` (the nightly gate), `sweep.rs` and `main.rs` at 0% |
+| `beacon-tools` | 18.2% | the three binaries ran only outside `cargo test` |
+| Station | 75.2% | 79.8% without hardware-only modules and NIF stubs |
+
+Line coverage says what ran, not what was checked. A full `cargo-mutants` run on `beacon-core` took 20 minutes:
+
+| Mutants | Count |
+| --- | --- |
+| Generated | 1,088 |
+| Caught | 781 |
+| Missed (no test noticed the change) | 194 |
+| Timed out (counted as caught) | 11 |
+| Did not compile | 102 |
+
+That is 80% of the testable mutants caught. The 194 missed mutants are spread over `frame.rs` (58), `tag.rs` (31), `state.rs` (17), `modem_proto.rs` (17), `airtime.rs` (14), `ubx.rs` (11) and smaller files. They include:
+
+- in `Keys::verify_mic`, replacing `|` with `^` survived;
+- in `Position::has_position` (ADR 0026), replacing `||` with `&&` survived.
+
+## Decision
+
+- **Coverage.** `just test-cov` uses `cargo-llvm-cov` for Rust, reported per package, and `mix test --cover` for the station. Both have a floor:
+  - `core_line_floor` in the justfile, for `beacon-core` only;
+  - `test_coverage.summary.threshold` in `station/mix.exs`.
+
+  Each floor sits a little below the measured value, because random proptest cases and test order move it slightly. Floors are only ever raised. The station's floor ignores modules that unit tests cannot reach: the NIF stubs, the UART and GPIO hardware modules, the twin launcher (`just e2e`) and test support.
+- **Mutation testing.** `just mutants` runs `cargo-mutants`, by default on `beacon-core`. It is too slow for CI. Run it after changing `core`, and either kill every surviving mutant with a test or record why it is equivalent (`rust/.cargo/mutants.toml`).
+- **Lint.**
+  - rustdoc denies warnings.
+  - The station must pass `mix format --check-formatted` and compile with `--warnings-as-errors`.
+  - Python must pass `ruff check` with an explicit rule set in `ruff.toml`: pyflakes, pycodestyle errors, import order, bugbear, pyupgrade.
+  - `just check` runs every lint and format check without tests, as a fast gate before pushing.
+- **Audit.** `just audit` runs `cargo-deny` (advisories, bans, sources) on all four Rust lockfiles, plus `mix hex.audit` and the unused-lock check.
+  - It is online, so it is a separate CI job, also nightly, and not part of `just ci`.
+  - The deprecated `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy.
+- **Pins.**
+  - `cargo-llvm-cov`, `cargo-deny` and `ruff` are pinned in `.tool-versions`.
+  - The `llvm-tools` component is added to `rust-toolchain.toml`.
+  - `cargo-mutants` is pinned inside `just mutants`. It has no prebuilt macOS arm64 binary, and listing it in `.tool-versions` would compile it in every CI job.
+- **Repo root.** Tests that read files outside `rust/` (vectors, scenarios) honour `BEACON_REPO_ROOT`. Tools that test a copy of `rust/`, such as cargo-mutants, need it. Without the variable, nothing changes.
+
+## Not adopted, for now
+
+- **Python coverage.** `analysis/coverage` shadows coverage.py, so `pytest-cov` cannot import the package it measures. Measuring needs that package renamed, which is a naming decision (CLAUDE.md). A one-off measurement with slipcover gave 85–100% for most modules, with `spot.py` at 43% and `fetch_dem.py` at 56%; both need downloaded data.
+- **`ruff format`.** It would rewrite 20 of 26 Python files. That should be its own formatting-only change, if wanted.
+- **Licence checks** (`cargo deny check licenses`). The allow-list follows from the project's own licence, which is still open (ADR 0002).
+- **Others:**
+  - Credo: Elixir style.
+  - Dialyzer: Elixir 1.20's compiler type checks plus warnings-as-errors cover the main gain.
+  - Sobelow: Phoenix security lint.
+  - cargo-fuzz: needs nightly; proptest covers the codec.
+  - cargo-nextest.
+  - typos and actionlint.
+  - Pedantic clippy: churn.
+  - A git hook: commits go through `git-ops`, and a slow hook would slow each one.
+
+## Consequences
+
+- CI gains two jobs, `coverage` (with HTML reports as artifacts) and `audit`. The station and analysis jobs gain their lint steps.
+- A test that only executes code no longer raises the bar much. Mutants and floors make a missing assertion visible.
+
+## Results of the first round (2026-10-06)
+
+| Area | Line coverage before → after | Tests |
+| --- | --- | --- |
+| `beacon-core` | 93.1% → 99.7% (floor 98) | 121 → 207 |
+| `beacon-sim` | 86.1% → 92.9% | + CLI, regression-gate and vecgen tests |
+| `beacon-tools` | 18.2% → 66.4% | `vecgen --check` now runs in `cargo test` |
+| Station | 79.8% → 90.5% (floor 88) | 76 → 197 |
+
+- **Mutants in `beacon-core`.** Missed mutants fell from 194 to 14. A full re-run (`just mutants`, 13 min) tested 1,079 mutants: 970 caught, 1 timed out, 103 did not compile, and only the five documented below were missed.
+  - Nine are equivalent and excluded in `rust/.cargo/mutants.toml`, with reasons.
+  - Five are left visible. Two depend on `PROTOCOL_VERSION == 0` and become real at v1, two are constant expressions with the same value, and one differs only in float rounding.
+  - The `verify_mic` gap was real. Before, only a proptest caught it, about once in 256 runs.
+- **Nightly gate.** `sim regress` is now tested both ways: it passes on the committed scenarios, and every gating row fails when its scenario is broken on purpose.
+- **`rib-cli` and `beacon-provision`** still show 0%. Their tests drive the binary or the library, but a killed child process writes no coverage data.
+- **Station bugs found and fixed,** each with a test that failed before the fix:
+  - **Hung Radio.** A Radio process too busy to answer made the station deaf, but never raised `radio_down` (ADR 0025). The fallback health had no `link_down_since`, so the 30 s threshold never elapsed. It now counts from the start of the deaf period.
+  - **Tracker crash.** `Tracker` loaded replay windows before flushing `Store`. After a Tracker crash, window updates still held in `Store` were lost, and a replayed frame was accepted and answered. It now flushes first.
+- **Found and recorded, not fixed.** Codec error-atom differences (ADR 0022), position retention against spec 14.5, and the oversize-TX error: spec 19, known issues. Also, `TagStats::tx_deferred_duty` counts retry attempts, about one a second, rather than deferrals. Only the metric is affected.

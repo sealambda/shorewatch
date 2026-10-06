@@ -10,14 +10,18 @@ The spec lives in [`docs/spec/`](docs/spec/README.md) and is the source of truth
 
 Prerequisites:
 
-- [mise](https://mise.jdx.dev): `mise install` pins Erlang/OTP, Elixir and `just` from `.tool-versions`.
+- [mise](https://mise.jdx.dev): `mise install` pins Erlang/OTP, Elixir, `just` and the quality tools (cargo-llvm-cov, cargo-deny, ruff) from `.tool-versions`.
 - rustup: the toolchain and firmware target are pinned in `rust-toolchain.toml`.
 - [uv](https://docs.astral.sh/uv/) for the Python tools.
 
 ```sh
 mise install
 just station-setup   # once, online: Hex deps, npm packages, esbuild/tailwind binaries
-just ci              # everything CI runs on push
+just check           # fast: every format check and lint, no tests
+just ci              # everything CI runs on push, except the online audit
+just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html and station/cover
+just mutants         # mutation testing of beacon-core (slow)
+just audit           # online: RustSec advisories, crate sources, retired Hex packages
 just --list          # all recipes
 ```
 

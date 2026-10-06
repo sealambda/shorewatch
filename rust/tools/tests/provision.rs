@@ -2,7 +2,6 @@
 //! spec 10.3 grammar, plus registry allocation rules.
 
 use std::io::{ErrorKind, Read, Write};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -239,8 +238,7 @@ fn registry_rejects_ids_outside_their_range() {
 
 #[test]
 fn reads_zones_from_the_placeholder_spot() {
-    let spot = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../scenarios/upper-como/spot.placeholder.toml");
+    let spot = beacon_sim::scenario::repo_root().join("scenarios/upper-como/spot.placeholder.toml");
     let z = zones_from_spot(&spot).unwrap();
     assert_eq!(z.len(), 1);
     assert_eq!(z[0].radius_m, 70.0);

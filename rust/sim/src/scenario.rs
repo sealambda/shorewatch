@@ -721,9 +721,13 @@ impl Scenario {
     }
 }
 
-/// The repository root (two levels above this crate).
+/// The repository root: `BEACON_REPO_ROOT` if set (for tools that test a
+/// copy of `rust/`, such as `just mutants`), else two levels above this crate.
 pub fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::env::var_os("BEACON_REPO_ROOT").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        PathBuf::from,
+    )
 }
 
 #[cfg(test)]

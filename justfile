@@ -4,16 +4,21 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 m := "--manifest-path rust/Cargo.toml"
 
+# Test-coverage floors (ADR 0060): a little below the measured values, so
+# random proptest cases and test order do not flake them. Raise, never lower.
+core_line_floor := "98"
+
 default:
     @just --list
 
-# Full local CI: every job that runs on push.
-ci: rust-host conformance fw-build station-test analysis-test e2e
+# Full local CI: every job that runs on push, except the online `audit`.
+ci: rust-host conformance fw-build station-test analysis-test e2e test-cov
 
 # Format check, clippy and tests for the host workspace (core, sim, tools).
 rust-host:
     cargo fmt {{m}} --all --check
     cargo clippy {{m}} --workspace --all-targets -- -D warnings
+    RUSTDOCFLAGS="-D warnings" cargo doc {{m}} -q --workspace --no-deps
     cargo test {{m}} --workspace
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
@@ -37,9 +42,44 @@ test-core:
     cargo test {{m}} -p beacon-core
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
-# Format all Rust code.
+# Format Rust (host and firmware) and Elixir. Python formatting is not enforced yet (ADR 0060).
 fmt:
     cargo fmt {{m}} --all
+    for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt); done
+    cd station && mix format
+
+# Fast gate before pushing: formatting and lints in every language, no tests.
+check: lint
+    cargo fmt {{m}} --all --check
+    for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt --check); done
+    cd station && mix format --check-formatted
+
+# Lints only: clippy, rustdoc, Elixir warnings-as-errors and ruff.
+lint:
+    cargo clippy {{m}} --workspace --all-targets -- -D warnings
+    RUSTDOCFLAGS="-D warnings" cargo doc {{m}} -q --workspace --no-deps
+    cd station && MIX_ENV=test mix compile --warnings-as-errors
+    ruff check .
+
+# --- Quality (ADR 0060) -----------------------------------------------------
+
+# HTML reports: rust/target/llvm-cov/html/index.html and station/cover/.
+# Python is not measured: analysis/coverage shadows coverage.py (ADR 0060).
+# Test coverage with floors: Rust (floor on beacon-core) and the station.
+test-cov: _mix-bootstrap
+    cd rust && cargo llvm-cov --workspace --html
+    cd rust && cargo llvm-cov report --summary-only --package beacon-core --fail-under-lines {{core_line_floor}}
+    cd station && mix deps.get --quiet && mix test --cover
+
+# Reports land in rust/mutants.out/; other crates: `just mutants -p beacon-sim -f world.rs`.
+# Mutation testing (slow). A clean beacon-core run exits non-zero: 5 documented survivors, 1 expected timeout (ADR 0060).
+mutants *args="-p beacon-core":
+    cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" mise exec cargo:cargo-mutants@27.1.0 -- cargo mutants {{args}}
+
+# Security advisories, crate sources and duplicate versions for every lockfile, plus retired Hex packages. Online.
+audit: _mix-bootstrap
+    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
+    cd station && mix deps.get --quiet && mix hex.audit && mix deps.unlock --check-unused
 
 # --- Firmware (M6) ---------------------------------------------------------
 
@@ -68,7 +108,8 @@ station-setup: _mix-bootstrap
 
 # Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView.
 station-test: _mix-bootstrap
-    cd station && mix deps.get --quiet && mix test
+    cd station && mix deps.get --quiet && mix format --check-formatted
+    cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test
 
 # Station against the Python fake twin on a real pty (needs uv).
 station-test-pty:
@@ -98,8 +139,9 @@ _mix-bootstrap:
 
 # --- Analysis (M3, M4 labelling, M8 calibration) ----------------------------
 
-# Python analysis tests (offline).
+# Python lint and analysis tests (offline).
 analysis-test:
+    ruff check .
     cd analysis && uv run pytest -q
 
 # Download and mosaic the Copernicus DEM for the spot (internet, once).

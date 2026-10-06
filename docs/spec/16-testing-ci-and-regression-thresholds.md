@@ -11,6 +11,13 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 - **Station:** `mix test`, including integration tests through an in-process fake modem.
 - **End to end:** the station runs against `sim twin` at 20× speed and asserts alerts, SEEN round trips and the virtual-RIB dispatch.
 
+**Quality gates** (ADR 0060)
+
+- **Lint:** clippy and rustdoc deny warnings; the station compiles with warnings as errors and passes `mix format --check-formatted`; Python passes `ruff check` with the rule set in `ruff.toml`. `just check` runs every lint and format check without tests.
+- **Coverage:** `just test-cov` measures Rust per package and the station. It fails when `beacon-core` line coverage or the station total drops below its floor. A floor sits a little below the measured value and is only ever raised. Python coverage is not measured while `analysis/coverage` shadows coverage.py.
+- **Mutation testing:** `just mutants` runs `cargo-mutants`, by default on `beacon-core`. It is slow and stays out of CI; run it after changing `core`, and kill or explain every surviving mutant.
+- **Audit:** `just audit` checks every Rust lockfile for RustSec advisories, unknown sources and duplicate versions (`cargo-deny`), and the station for retired Hex packages. Licences are not checked until the project's own licence is decided (ADR 0002).
+
 **Scenario regression thresholds** (fixed seeds; initial targets, revised after M4 and M8)
 
 | Check | Scenario | Threshold |
@@ -21,4 +28,4 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 | Lost-contact false alarms | Baseline scenario, no incidents | ≤ 1 WATCH per 10 rider-hours |
 | Virtual RIB | Crash scenario with dispatch | Reaches within 20 m of the target using RF frames only |
 
-**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `e2e-twin` on every push; `scenario-regression` nightly.
+**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `e2e-twin` and `coverage` on every push; `audit` on every push and nightly; `scenario-regression` nightly.

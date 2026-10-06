@@ -11,6 +11,22 @@ defmodule Station.MixProject do
       aliases: aliases(),
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
+      # `mix test --cover` (ADR 0060). The floor sits a little below the
+      # measured total. Ignored: NIF stubs (replaced at load), hardware-only
+      # modules ([HW] procedures), the twin launcher (`just e2e`) and test
+      # support.
+      test_coverage: [
+        summary: [threshold: 88],
+        ignore_modules: [
+          Station.Codec.Nif,
+          Station.Radio.UART,
+          Station.Alarm.Gpio,
+          Station.Twin,
+          Mix.Tasks.Station.Twin,
+          Station.DataCase,
+          Station.PipelineCase
+        ]
+      ],
       listeners: [Phoenix.CodeReloader]
     ]
   end

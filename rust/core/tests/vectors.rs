@@ -15,9 +15,12 @@ use beacon_core::modem_proto::{self, HostMsg, ModemMsg};
 use serde_json::Value;
 
 fn load(name: &str) -> Value {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../spec/test-vectors")
-        .join(name);
+    // BEACON_REPO_ROOT: for tools that test a copy of `rust/` (`just mutants`).
+    let root = std::env::var_os("BEACON_REPO_ROOT").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        PathBuf::from,
+    );
+    let p = root.join("spec/test-vectors").join(name);
     serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap()
 }
 

@@ -1,0 +1,26 @@
+# cargo-deny for the host workspace and the firmware crates (ADR 0060).
+# `just audit` runs advisories, bans and sources. It fetches the RustSec
+# database, so it is online and stays out of `just ci`.
+#
+# Licences are not checked: the project's licence is still open (ADR 0002),
+# so which dependency licences are acceptable is Giorgio's call.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory fails the check; an accepted one goes here with a reason.
+ignore = [
+    # bare-metal is deprecated (unmaintained, not a vulnerability). fw-tag and
+    # fw-modem get it through cortex-m 0.7, which all of Embassy uses; no
+    # release without it exists yet (checked 2026-10-06).
+    { id = "RUSTSEC-2026-0110", reason = "transitive via cortex-m 0.7 (Embassy); no upgrade available" },
+]
+
+[bans]
+# Duplicate versions are common through transitive deps; report, don't fail.
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
