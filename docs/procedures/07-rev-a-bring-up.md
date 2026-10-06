@@ -1,0 +1,135 @@
+# 07 — Rev A bring-up [HW]
+
+Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on one board first; repeat steps 1–4 on the others before using them. **Nothing here is marked passed until Giorgio has pasted the output back.**
+
+## What you need
+
+- A rev A board from JLCPCB (procedure 08).
+- A bench supply with a current limit, and a multimeter.
+- A Raspberry Pi Debug Probe with a Tag-Connect TC2030 cable, or wires soldered to the TC2030 pads (pin 1 VDD_NRF, 2 SWDIO, 3 nRESET, 4 SWCLK, 5 GND).
+- A USB cable soldered to the dock pads (VBUS, D−, D+, GND, labelled on the board), or the magnetic connector's pigtail.
+- An 868 MHz antenna on the module's LoRa IPEX connector. **Never power the board without it**: RAK warns the RF stage can be damaged.
+- Optional: an oscilloscope (step 5), a Nordic PPK2 (step 9), a GNSS patch antenna on U.FL J3 (step 6).
+
+## 1. Before power
+
+1. **Inspect.** Every part is fitted; check the polarized parts against the table in procedure 08. The battery connector J2's pin 1 is **+** (silkscreen).
+2. **Measure the resistance to GND** (the board unpowered). Each should read well above 100 Ω; a short here means stop:
+
+   | Test pad | Net |
+   | --- | --- |
+   | VSYS | VSYS |
+   | VBAT | VBAT |
+   | 3V3 | 3V3 |
+   | GNSS | GNSS_3V3 |
+   | VDD | VDD_NRF |
+
+## 2. First power (bench supply, before any firmware)
+
+1. Set the supply to **3.7 V, 100 mA limit**. Connect it to J2: **+ on pin 1**, check twice. The reverse FET blocks a swapped supply while the board is undocked, but don't test that.
+2. The module runs RAK's factory RUI3 firmware, which knows nothing about this board. Read and note:
+
+   | Point | Expected | Why |
+   | --- | --- | --- |
+   | Supply current | a few mA, steady | RUI3 idling |
+   | TP VSYS | ≈ 3.7 V | Battery through the charger's FET |
+   | TP VBAT | ≈ 3.7 V | |
+   | TP 3V3 | **≈ 0 V** | The LDO's EN has a pull-down and RUI3 doesn't drive P0.20 |
+   | TP GNSS | ≈ 0 V | The GNSS switch is off |
+   | TP VDD | 1.8 V or 3.3 V | Whatever RUI3 left in UICR.REGOUT0 |
+
+## 3. Flash the rev A firmware
+
+1. Connect the probe (procedure 01, steps 1–2).
+2. Erase the whole chip, which also clears RUI3 and UICR:
+   ```sh
+   probe-rs erase --chip nRF52840_xxAA --allow-erase-all
+   ```
+3. Flash and stream the log:
+   ```sh
+   just fw-flash-tag-rev-a
+   ```
+4. **Expected log.** The tasks run concurrently, so the order may vary slightly. The first line appears twice, because the first boot writes REGOUT0 and resets (ADR 0035).
+   ```
+   fw-tag 100 board rev-a
+   start reason StartReason { button: false, vbus: false, raw: ... }
+   selftest accel LIS2DH12 @19 id 33 ok
+   selftest imu LSM6DSV32X @6a id 70 ok
+   selftest baro SPA06-003 @77 id 11 ok
+   selftest flash RDID xx xx xx ok
+   selftest pass
+   charger input none charging no
+   SX1262 ready
+   accelerometer impact interrupt at ... g
+   gnss valset port and rate acked
+   gnss valset signals acked
+   battery ... mV ...%
+   ```
+   - Note the three flash RDID bytes. PUYA's manufacturer code is expected to be 0x85, but that is **unverified**: the short-form data sheet omits it.
+   - The baro ID's upper nibble is the chip revision and may differ.
+   - "not provisioned" is expected until step 7.
+
+## 4. Rails (R2)
+
+With the firmware running, measure:
+
+| Point | Expected |
+| --- | --- |
+| TP VDD | 3.3 V ± 0.1 V (REGOUT0 set) |
+| TP 3V3 | 3.3 V ± 0.1 V (the firmware enabled the LDO) |
+| TP GNSS | 3.3 V ± 0.1 V (GNSS switched on) |
+
+## 5. GNSS soft start (R3), oscilloscope
+
+1. Probe TP GNSS against TP GND, triggering on a rising edge at 1.5 V.
+2. Reset the board (probe-rs `reset`, or power cycle). The firmware switches GNSS off for 100 ms, then on.
+3. Measure the 10 %–90 % rise time (0.33 V to 2.97 V).
+   - Expected about 1.0–1.7 ms (ngspice, spec 21.3).
+   - **It must not be faster than 66 µs**: u-blox's 25 µs/V limit.
+
+## 6. GNSS fix (R9)
+
+1. Fit a GPS L1 patch antenna on U.FL J3 and put the board outdoors with a clear sky.
+2. As in procedure 04: note the time to the first fix (log `Fix`), the satellite count and the reported accuracy.
+3. Note the antenna model and its stated band.
+
+## 7. Provision and radio link
+
+1. Provision the tag over the dock USB (procedure 02).
+2. Run procedure 03 with the **WisBlock reference kit as the modem**.
+3. Check the impact interrupt: tap the board firmly and look for `impact N g`.
+
+## 8. Buzzer and button (R5)
+
+1. Hold the SOS button 3 s: the SOS pattern plays. Note whether it is clearly audible at arm's length, and the buzzer's orientation against its silkscreen dot.
+2. Hold 10 s more: the cancel pattern plays.
+
+## 9. Charger and soft off (R7, R8)
+
+1. **Charge.** Replace the bench supply with a protected LiPo (pin 1 **+**), then plug USB into the dock pads through a USB power meter.
+   - The log shows `charger input ok charging yes`.
+   - Note the current: about 400 mA into a partly charged cell (R_ISET 2.2 kΩ), plus a few mA for the board. Most bench supplies cannot sink current, so they cannot stand in for the cell here.
+2. **NTC.** Warm the NTC (R1, the 0402 next to the charger U1) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
+3. **Off.** On the console type `off`. The reply is `ok off` and the log shows `soft off`. Unplug USB.
+4. **Off current.**
+   - Cut solder jumper **I BAT** (JP1) and put the PPK2 or a µA meter across it, or read the bench supply if it resolves µA.
+   - Expected 10–20 µA.
+   - Re-bridge JP1 afterwards with a blob of solder.
+5. **Short press while off.** A press under 3 s: the current blips, and the board goes back to off within about 3 s.
+6. **Wake.** Hold the button 3 s.
+   - The log shows `start reason StartReason { button: true, ... }`.
+   - **No SOS is raised by that wake press.** Check that the log has no `Hold3s` until you press again.
+7. **Wake by docking.** Turn off again, unplug USB, plug it back. The log shows `vbus: true`.
+
+## 10. Session current
+
+Run procedure 06 with the meter across JP1 instead of in the battery lead.
+
+## Paste back
+
+- The RTT log from step 3, including the RDID bytes.
+- The table readings from steps 2 and 4.
+- The rise time from step 5, with a scope screenshot.
+- The first-fix time, the satellite count and the antenna model (step 6).
+- Charge current, NTC behaviour, off current, and both wake logs (step 9).
+- For R1–R9 in `00-hardware-facts.md`: **confirmed**, **different (what you found)** or **not checked**.
