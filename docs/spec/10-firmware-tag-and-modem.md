@@ -110,4 +110,5 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
   - A `seq_reserved` record that exists but fails its CRC keeps the tag silent until re-provisioned.
 - **RX windows.** The radio sleeps between operations. RX windows are opened only on `OpenRx` actions, which follow TX in ALERT and SOS.
 - **Watchdog.** 10 s, fed only while the application loop iterates. The loop runs at least once a second.
-- **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until it is confirmed that the RAK4631 fits the DC-DC inductor (`docs/procedures/00-hardware-facts.md`).
+- **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).
+- **VDD (ADR 0035).** The nRF52840 runs in high-voltage mode: the battery feeds VDDH and REG0 makes VDD. Both firmwares set UICR.REGOUT0 to 3.3 V on first boot, so VDD matches the SX1262 I/O and the sensor rail. An erased UICR gives 1.8 V.

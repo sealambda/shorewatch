@@ -16,6 +16,10 @@
 //! - [RAK1904-DS] <https://docs.rakwireless.com/product-categories/wisblock/rak1904/datasheet/>
 //! - [RAK1904-EX] <https://github.com/RAKWireless/WisBlock/blob/master/examples/common/sensors/RAK1904_Accelerate_LIS3DH/RAK1904_Accelerate_LIS3DH.ino>
 //! - [RAK18001-DS] <https://docs.rakwireless.com/product-categories/wisblock/rak18001/datasheet/>
+//! - [RAK4630-DS] RAK4630 module datasheet: schematic notes, quick start "High Voltage Mode"
+//!   <https://docs.rakwireless.com/product-categories/wisduo/rak4630-module/datasheet/>
+//! - [NRF-PS] nRF52840 Product Specification, UICR.REGOUT0
+//!   <https://docs.nordicsemi.com/bundle/ps_nrf52840/page/uicr.html>
 //! - [RAK-BAT] RAK4630 battery example
 //!   <https://github.com/RAKWireless/WisBlock/blob/master/examples/RAK4630/power/RAK4630_Battery_Level_Detect/Read_Battery_Level/Read_Battery_Level.ino>
 //!
@@ -77,6 +81,17 @@ pub const SX1262_USE_DCDC: bool = true;
 /// SX1262 maximum conducted output power (SX1261/2 datasheet: +22 dBm).
 pub const SX1262_MAX_DBM: i8 = 22;
 
+// --- nRF52840 supply ------------------------------------------------------
+
+/// The RAK4631 runs the nRF52840 in high-voltage mode: the battery feeds VDDH
+/// (pad VBAT_NRF), VDD_NRF is left open and the REG0 regulator makes VDD
+/// ([RAK4630-DS] quick start "High Voltage Mode ... the default setting on the
+/// RAK4631"). REG0's output is UICR.REGOUT0, which reads 1.8 V when erased
+/// ([NRF-PS] `DEFAULT`). The SX1262 I/O supply and the WisBlock sensors sit on
+/// the 3.3 V rail, so VDD must be 3.3 V too. The factory bootloader sets it;
+/// procedure 01 erases UICR, so the firmware sets it on first boot (ADR 0035).
+pub const REG0_VDD_MV: u32 = 3300;
+
 // --- LEDs on RAK19007 ([RAK-BSP] PIN_LED1 35, PIN_LED2 36) -----------------
 
 /// Green LED: P1.03 ([RAK-BSP] `PIN_LED1 (35)`, `LED_GREEN`). Active high.
@@ -101,8 +116,9 @@ pub const WB_IO4: Gpio = Gpio::new(0, 4);
 pub const WB_IO5: Gpio = Gpio::new(0, 9);
 /// WB_IO6 = P0.10, slot D ([RAK-BSP] `WB_IO6 = 10`), NFC2.
 pub const WB_IO6: Gpio = Gpio::new(0, 10);
-/// WB_A0 = P0.05 / AIN3, the on-core battery divider ([RAK-BSP] `WB_A0 = 5`;
-/// [RAK-BAT] `PIN_VBAT WB_A0`).
+/// WB_A0 = P0.05 / AIN3, the battery divider on the RAK19007 base board, not
+/// on the core: 1 MΩ over 1.5 MΩ, read from the [RAK19007-DS] power schematic
+/// ([RAK-BSP] `WB_A0 = 5`; [RAK-BAT] `PIN_VBAT WB_A0`).
 pub const WB_A0: Gpio = Gpio::new(0, 5);
 /// WB_A1 = P0.31 / AIN7, exposed as `AIN1` on RAK19007 header J11
 /// ([RAK-BSP] `WB_A1 = 31`; [RAK19007-DS] "J11: AIN1, IO1, IO2, VBAT").
@@ -146,7 +162,8 @@ pub const BUZZER_FREQ_HZ: u32 = 4000;
 /// (`AR_INTERNAL_3_0`: 0.6 V internal reference, gain 1/5), 12-bit, and a
 /// divider compensation factor of 1.73 ("Compensation factor for the VBAT
 /// divider, depend on the board"; [MESH] `ADC_MULTIPLIER 1.73`). The factor
-/// is empirical: **VERIFY ON HARDWARE** against a multimeter.
+/// is empirical; the nominal divider gives 2.5 / 1.5 = 1.667, so 1.73 also
+/// absorbs ADC input loading. **VERIFY ON HARDWARE** against a multimeter.
 pub const VBAT_FULL_SCALE_MV: u32 = 3000;
 pub const VBAT_ADC_BITS: u32 = 12;
 pub const VBAT_DIVIDER_COMP_MILLI: u32 = 1730;

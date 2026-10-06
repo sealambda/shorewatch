@@ -16,7 +16,7 @@ mod storage;
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_executor::Spawner;
-use embassy_nrf::config::{Config, HfclkSource, LfclkSource};
+use embassy_nrf::config::{Config, HfclkSource, LfclkSource, Reg0Voltage};
 use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull};
 use embassy_nrf::nvmc::Nvmc;
 use embassy_nrf::pwm::{Prescaler, SimpleConfig, SimplePwm};
@@ -68,6 +68,9 @@ async fn main(spawner: Spawner) {
     cfg.hfclk_source = HfclkSource::ExternalXtal;
     // 32 kHz crystal on the RAK4631 ([RAK-BSP] `USE_LFXO`).
     cfg.lfclk_source = LfclkSource::ExternalXtal;
+    // VDD = 3.3 V from REG0 (high-voltage mode), matching the SX1262 I/O and
+    // sensor rail. Written to UICR.REGOUT0 once, then reset (rak4631::REG0_VDD_MV).
+    cfg.dcdc.reg0_voltage = Some(Reg0Voltage::_3V3);
     let p = embassy_nrf::init(cfg);
     defmt::info!("fw-tag {:x}", fw_board::FW_VERSION);
 

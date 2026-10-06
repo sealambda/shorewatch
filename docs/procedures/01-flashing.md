@@ -17,7 +17,7 @@ Spec 10: both firmwares are flashed with probe-rs over SWD. This **erases the fa
    probe-rs list
    probe-rs info --chip nRF52840_xxAA
    ```
-3. **Erase the whole chip once.** This also clears UICR, which the factory bootloader configured. The tag firmware then sets UICR.NFCPINS so P0.09 works as a GPIO.
+3. **Erase the whole chip once.** This also clears UICR, which the factory bootloader configured. On first boot both firmwares write UICR.REGOUT0 (VDD = 3.3 V, ADR 0035) and reset once, so the first log line appears twice. The tag firmware also sets UICR.NFCPINS so P0.09 works as a GPIO.
    ```sh
    probe-rs erase --chip nRF52840_xxAA --allow-erase-all
    ```
