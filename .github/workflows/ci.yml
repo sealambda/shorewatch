@@ -54,6 +54,19 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: just analysis-test
 
+  # Spec 21: KiCad pinned through its official image (Homebrew and the PPA do not pin it).
+  hardware:
+    runs-on: ubuntu-24.04
+    container:
+      image: kicad/kicad:10.0.6
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends ngspice
+      - uses: jdx/mise-action@v2
+      - uses: astral-sh/setup-uv@v6
+      - run: just hw-check
+
   e2e-twin:
     runs-on: ubuntu-24.04
     steps:

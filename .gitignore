@@ -18,6 +18,10 @@ __pycache__/
 /analysis/data/
 /analysis/.coverage
 /analysis/htmlcov/
+# Hardware build output (just hw-check) and SKiDL's stray logs
+/hw/out/
+/hw/*.erc
+/hw/*.log
 # Simulator output
 /results/
 # OS

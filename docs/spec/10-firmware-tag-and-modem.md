@@ -22,7 +22,16 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 **Test mode** beacons every 2 s with `test_mode` set, for field surveys (3% duty cycle).
 
-**Power targets** to verify in M6: average session current ≤ 40 mA with GNSS continuous, so ≥ 12 h on a 1000 mAh LiPo. A hard power switch handles off.
+**Power targets** to verify in M6: average session current ≤ 40 mA with GNSS continuous, so ≥ 12 h on a 1000 mAh LiPo.
+
+**Soft off (ADR 0057).** A sealed tag has no power switch. Off means:
+- the nRF52840 in System OFF;
+- the 3V3 rail switched off (rev A, 21.4), with the SX1262, GNSS and sensors unpowered and their pins disconnected;
+- wake on a 3 s button hold or on docking (VBUS).
+
+Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is 10–20 µA.
+
+**Rev A board** (section 21). The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 
 ### 10.2 `fw-modem`
 

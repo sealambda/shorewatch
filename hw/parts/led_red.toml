@@ -1,0 +1,14 @@
+# KT-0603R red LED, 0603, Vf 1.8-2.4 V (KiCad pad 1 = cathode). JLC basic. Source: LCSC C2286.
+
+key = "led_red"
+mpn = "KT-0603R"
+lcsc = "C2286"
+jlc = "basic"
+prefix = "D"
+footprint = "LED_SMD:LED_0603_1608Metric"
+datasheet = "https://www.lcsc.com/product-detail/C2286.html"
+
+pins = [
+  [1, "K", "passive", "", 5.0],
+  [2, "A", "passive", "", 5.0],
+]

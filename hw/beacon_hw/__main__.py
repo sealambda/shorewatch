@@ -1,0 +1,79 @@
+"""`uv run python -m beacon_hw <command>`, wrapped by the `hw-*` just recipes (spec 21.2).
+
+Commands:
+    check    run every design rule, verify generated files are current, write hw/out/
+    pins     regenerate rust/fw-board/src/tag_rev_a.rs
+    review   regenerate hw/tag/review.md
+    tools    fail unless the pinned KiCad version is installed
+"""
+
+import argparse
+import sys
+
+from beacon_hw import checks, env, export, footprints, tag
+
+
+def _write_outputs(board: tag.Board) -> None:
+    env.OUT_DIR.mkdir(exist_ok=True)
+    (env.OUT_DIR / "tag-rev-a.net").write_text(export.netlist(board))
+    (env.OUT_DIR / "tag-rev-a-bom.csv").write_text(export.bom_csv(board))
+
+
+def _stale(path, text: str) -> bool:
+    return not path.exists() or path.read_text() != text
+
+
+def cmd_check() -> int:
+    board = tag.build()
+    findings = checks.run_all(board.circuit, tag.NET_VMAX, tag.DEFAULT_VMAX, tag.RAILS)
+    for f in findings:
+        print(f)
+    stale = footprints.write_all(check=True)
+    if _stale(export.PINMAP_RS, export.pinmap_rs(board)):
+        stale.append(f"{export.PINMAP_RS} (run `just hw-pins`)")
+    if _stale(export.REVIEW_MD, export.review(board)):
+        stale.append(f"{export.REVIEW_MD} (run `just hw-review`)")
+    for s in stale:
+        print(f"[stale] {s}")
+    _write_outputs(board)
+    fitted = [r for r in export.bom_rows(board)]
+    print(
+        f"tag rev A: {len(board.circuit.parts)} footprints, {sum(r['Qty'] for r in fitted)} placed parts, "
+        f"{len(fitted)} BOM lines, {export.extended_count(board)} extended; "
+        f"{len(findings)} findings, {len(stale)} stale files; outputs in {env.OUT_DIR}"
+    )
+    return 1 if findings or stale else 0
+
+
+def cmd_pins() -> int:
+    export.PINMAP_RS.write_text(export.pinmap_rs(tag.build()))
+    print(f"wrote {export.PINMAP_RS}")
+    return 0
+
+
+def cmd_review() -> int:
+    footprints.write_all()
+    export.REVIEW_MD.parent.mkdir(exist_ok=True)
+    export.REVIEW_MD.write_text(export.review(tag.build()))
+    print(f"wrote {export.REVIEW_MD}")
+    return 0
+
+
+def cmd_tools() -> int:
+    found = env.kicad_cli_version()
+    if found != env.KICAD_VERSION:
+        print(f"kicad-cli {found or 'not found'}; spec 4 pins KiCad {env.KICAD_VERSION}")
+        return 1
+    print(f"kicad-cli {found}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="beacon_hw")
+    parser.add_argument("command", choices=["check", "pins", "review", "tools"])
+    args = parser.parse_args()
+    return {"check": cmd_check, "pins": cmd_pins, "review": cmd_review, "tools": cmd_tools}[args.command]()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -40,6 +40,10 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [ ] Acceptable false-alarm targets (sections 13 and 16), and whether the report-only submerged-SOS row (ADR 0016: 0.919 within 15 s, 0.967 SEEN within 30 s) gets a threshold
 - [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
 - [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
-- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054)
+- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054); on the rev A board (ADR 0055)
+- [x] Custom PCB from the start? Yes; rev A is the bench board (Giorgio, 2026-10-06; ADR 0055)
+- [x] GNSS? MAX-M10S now, with the MAX footprint and UART so a MAX-M10N or MAX-M11N drops in later (Giorgio, 2026-10-06; 21.5)
+- [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
+- [ ] Reflow: is JLCPCB Economic's 255 ± 5 °C peak acceptable for the MAX-M10S (u-blox recommends 245 °C) and the RAK4630 (no published limit)? Giorgio is asking JLCPCB. Otherwise use Standard PCBA at 240 °C, about $55 more per order (21.6)
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)

@@ -41,9 +41,17 @@ Every unit that leaves the lab, tag or modem, carries a bootloader. It installs 
 Section 18 lists the parts:
 
 - **Standard tags.** Every tag from the bench on carries a 2 MB log flash in slot B, a BLE antenna and a sealed charge-and-data connector. All three stay idle in v0 firmware.
-- **Evaluation tag.** One tag carries the parts that do not fit the RAK19007 yet: a 6-axis IMU, a barometer and a vibration motor. Its data informs a later custom board.
+- **Evaluation parts.** Every rev A board carries a 6-axis IMU, a barometer and a vibration-motor driver (21.1). Their data decides what rev B keeps.
 
-That custom board would use the RAK4630 stamp module, which is the module inside the RAK4631, so the firmware carries over. It could also use a u-blox M10 GNSS. Its datasheet gives under 25 mW while tracking, against about 29 mA quoted for the ZOE-M8Q, and GNSS is the largest consumer on paper. The M10 is configured through UBX-CFG-VALSET, so `core::ubx` would need a second configuration path. NAV-PVT parsing is unchanged.
+The custom board now exists from the bench on (section 21, ADR 0055). Rev A carries every growth part:
+- the log flash;
+- the IMU;
+- the barometer;
+- the vibration driver;
+- the dock pads;
+- the BLE antenna on the module's IPEX connector.
+
+It uses the RAK4630 stamp module, the module inside the RAK4631, so the firmware carries over. GNSS is a u-blox MAX-M10S on UART, 11.8 mA while tracking against about 25 mA for the ZOE-M8Q. Its MAX footprint takes the MAX-M10N and MAX-M11N later (21.5). The M10 is configured through UBX-CFG-VALSET, so `core::ubx` needs a second configuration path. NAV-PVT parsing is unchanged.
 
 ### 20.6 Planned features (not scheduled)
 

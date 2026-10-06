@@ -1,0 +1,15 @@
+# Hirose U.FL-R-SMT-1(80) coaxial receptacle, 50 Ohm (KiCad pad 1 signal, pads 2 ground).
+# Source: Hirose U.FL series data sheet (LCSC C88374).
+
+key = "ufl"
+mpn = "U.FL-R-SMT-1(80)"
+lcsc = "C88374"
+jlc = "extended"
+prefix = "J"
+footprint = "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose-U-FL-R-SMT-1-80_C88374.pdf"
+
+pins = [
+  [1, "SIG", "rf",  "", 0],
+  [2, "GND", "gnd", "", 0],
+]

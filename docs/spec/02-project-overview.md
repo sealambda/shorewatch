@@ -11,8 +11,9 @@ Riders on lakes and coasts are hard to see. Typical incidents are the wind shutt
 3. Alerts come from an SOS button and from automatic rules (stopped too long, impact, lost contact).
 4. The operator's acknowledgement reaches the rider's tag ("seen", "help coming").
 5. Everything is verified in simulation before hardware.
+6. Custom boards for the tag and the modem, designed as code and checked in CI before anything is ordered (section 21).
 
-**Non-goals for v0:** a certified distress device; cloud or multi-site operation; the RIB receiver hardware and phone app (but v0 must stay compatible, section 15); a custom PCB; per-device key management; tags relaying for each other.
+**Non-goals for v0:** a certified distress device; cloud or multi-site operation; the RIB receiver hardware and phone app (but v0 must stay compatible, section 15); per-device key management; tags relaying for each other.
 
 **After v0** the platform grows into a community of riders, schools and spots, with statistics, gamification and weather (section 20). v0 hardware and formats keep that growth possible without a hardware recall.
 

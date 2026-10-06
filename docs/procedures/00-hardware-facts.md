@@ -29,3 +29,19 @@ Sources (also in the code):
 ## Paste back
 
 For each of H1–H9: **confirmed**, **different (what you found)** or **not checked**. For H2, include a photo of the assembled tag. For H8, include the antenna model and gain. For H9, include both current readings.
+
+## Rev A board facts (spec 21)
+
+H1–H9 apply to the WisBlock reference kit. Rev A pins are generated from the netlist into `rust/fw-board/src/tag_rev_a.rs`, and every connection is checked by `just hw-check`. These facts could not be settled before the boards exist. Each needs a procedure that is still to be written, alongside the rev A firmware (spec 21.7).
+
+| # | Fact | What the design assumes | Why it needs checking | How to check |
+| --- | --- | --- | --- | --- |
+| R1 | Reflow | JLCPCB Economic's 255 ± 5 °C peak is acceptable | u-blox recommends a 245 °C peak for the MAX-M10S; RAK publishes no limit for the RAK4630 | Giorgio asks JLCPCB before ordering (spec 19). On arrival: GNSS and radio work on all five boards |
+| R2 | VDD after first boot | VDD_NRF = 3.3 V once the firmware has written REGOUT0 (ADR 0035); 3V3 stays off until the firmware enables it | Firmware and board together | Meter on TP VDD_NRF and TP 3V3, before and after the first boot |
+| R3 | GNSS soft start | GNSS_3V3 rises from 10 % to 90 % in about 1.0–1.7 ms (ngspice: 380–630 µs/V); u-blox's limit is no faster than 66 µs over that span (25 µs/V) | Real FET threshold and parasitics | Scope on TP GNSS_3V3 while the firmware switches GNSS on |
+| R4 | Accelerometer address | LIS2DH12 at 0x19 (SA0 high), WHO_AM_I 0x33 | Strap and part | I2C scan from the console: 0x19, 0x6A, 0x77 |
+| R5 | Buzzer | Pad 1 is plus (MLT-8540H bottom view, mirrored); loudest near 2.7 kHz | The polarity comes from a drawing | Polarity mark against the footprint's pad 1; sweep 2–4 kHz by ear or with a phone SPL meter at 10 cm |
+| R6 | Barometer footprint | The EasyEDA SPA06-003 land pattern, checked against the 8.2 drawing | Imported footprint | Reads about 1013 hPa at sea level (correct for altitude) |
+| R7 | Charger | About 405 mA fast charge; CHG low while charging; charging stops outside 0–50 °C at the on-board NTC | Real ISET tolerance and NTC placement | USB power meter on the dock; heat-gun test near the NTC |
+| R8 | Soft-off current | 10–20 µA (ADR 0057) | Estimate | Cut JP1, meter in series, tag in soft off |
+| R9 | GNSS antenna band | The patch covers GPS L1 and Galileo E1 (1575.42 MHz); the receiver is set to GPS, Galileo and QZSS | Patch bandwidth | The antenna's datasheet; satellites in view per constellation (UBX-NAV-SAT) |

@@ -1,0 +1,24 @@
+# PUYA P25Q32SH-SSH-IT 32 Mbit (4 MB) SPI/QSPI NOR flash, SOP-8 150 mil, 2.3-3.6 V, deep power-down 0.3 uA typ.
+# Pins: P25Q32SH data sheet (LCSC short form), Table 2-1-1 "Pin Descriptions". It gives no absolute maximum
+# ratings, so the 3.6 V operating maximum is used as the limit. Wired to the nRF52840 QSPI pins that the
+# RAK4630 labels QSPI (pads 29-34), the same pins as WisBlock slot SPI (ADR 0054).
+
+key = "p25q32sh"
+mpn = "P25Q32SH-SSH-IT"
+lcsc = "C2833294"
+jlc = "extended"
+prefix = "U"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2105241444_PUYA--P25Q32SH-SSH-IT_C2833294.pdf"
+io_vmax = 3.6
+
+pins = [
+  [1, "CS",   "in",     "", 0],
+  [2, "IO1",  "io",     "", 0],
+  [3, "IO2",  "io",     "", 0],
+  [4, "GND",  "gnd",    "", 0],
+  [5, "IO0",  "io",     "", 0],
+  [6, "SCLK", "in",     "", 0],
+  [7, "IO3",  "io",     "", 0],
+  [8, "VCC",  "pwr_in", "", 3.6],
+]

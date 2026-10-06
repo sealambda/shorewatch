@@ -1,0 +1,16 @@
+# AOS AO3401A P-channel MOSFET, SOT-23 (1 G, 2 S, 3 D). VDS -30 V, VGS +/-12 V, RDS(on) < 85 mOhm at VGS = -2.5 V.
+# Source: AO3401A data sheet (LCSC C15127), "Absolute Maximum Ratings" and pin diagram.
+
+key = "ao3401a"
+mpn = "AO3401A"
+lcsc = "C15127"
+jlc = "basic"
+prefix = "Q"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2412061733_Alpha---Omega-Semicon-AO3401A_C15127.pdf"
+
+pins = [
+  [1, "G", "passive", "", 12.0],
+  [2, "S", "passive", "", 30.0],
+  [3, "D", "passive", "", 30.0],
+]

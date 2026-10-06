@@ -1,0 +1,50 @@
+"""KiCad environment for SKiDL. Import this module before `skidl`.
+
+SKiDL looks for the KiCad libraries through `KICAD<n>_SYMBOL_DIR` and
+`KICAD<n>_FOOTPRINT_DIR`, and logs a warning at import for every KiCad version
+it knows whose variable is unset. Only KiCad 10 is used here (spec 4), so all
+of them point at the KiCad 10 install to keep the output readable.
+"""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+KICAD_VERSION = "10.0.6"
+HW_DIR = Path(__file__).resolve().parent.parent
+LIB_DIR = HW_DIR / "lib"
+OUT_DIR = HW_DIR / "out"
+
+_MAC_SHARED = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport")
+_LINUX_SHARED = Path("/usr/share/kicad")
+
+
+def kicad_shared_dir() -> Path:
+    """The KiCad install's shared-support directory (symbols, footprints)."""
+    override = os.environ.get("BEACON_KICAD_SHARED")
+    if override:
+        return Path(override)
+    for candidate in (_MAC_SHARED, _LINUX_SHARED):
+        if (candidate / "symbols").is_dir():
+            return candidate
+    raise RuntimeError("KiCad libraries not found; set BEACON_KICAD_SHARED (spec 4)")
+
+
+def kicad_cli_version() -> str:
+    """`kicad-cli version`, or an empty string when kicad-cli is missing."""
+    exe = shutil.which("kicad-cli")
+    if exe is None:
+        return ""
+    out = subprocess.run([exe, "version"], capture_output=True, text=True, check=False)
+    return out.stdout.strip()
+
+
+def configure() -> None:
+    shared = kicad_shared_dir()
+    for v in ("", "5", "6", "7", "8", "9", "10"):
+        os.environ.setdefault(f"KICAD{v}_SYMBOL_DIR", str(shared / "symbols"))
+        os.environ.setdefault(f"KICAD{v}_FOOTPRINT_DIR", str(shared / "footprints"))
+
+
+configure()

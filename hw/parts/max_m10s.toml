@@ -1,0 +1,41 @@
+# u-blox MAX-M10S-00B GNSS module, LCC-18 9.7 x 10.1 mm.
+# Pins: MAX-M10S data sheet UBX-20035208 R08, section 3.1 "Pin assignment" (Table 4).
+# Limits: same, Table 12 "Absolute maximum ratings" and Table 13 "General operating conditions".
+# The MAX footprint is shared by MAX-M10N and MAX-M11N, which are UART-only (pins 16/17 NC on M11N),
+# so the board uses UART and leaves SDA/SCL open (spec 21.4).
+# V_IO ramp must be 25-35000 us/V (Table 12, note 16: faster "may permanently damage the device").
+
+key = "max_m10s"
+mpn = "MAX-M10S-00B"
+lcsc = "C4153167"
+jlc = "extended"
+prefix = "U"
+footprint = "RF_GPS:ublox_MAX"
+datasheet = "https://www.u-blox.com/sites/default/files/MAX-M10S_DataSheet_UBX-20035208.pdf"
+io_vmax = 3.6
+
+pins = [
+  [1,  "GND",        "gnd",     "", 0],
+  [2,  "TXD",        "out",     "", 0],
+  [3,  "RXD",        "in",      "", 0],
+  # Shared with SAFEBOOT_N; leave open.
+  [4,  "TIMEPULSE",  "nc",      "", 0],
+  [5,  "EXTINT",     "in",      "", 0],
+  [6,  "V_BCKP",     "pwr_in",  "", 3.6],
+  [7,  "V_IO",       "pwr_in",  "", 3.6],
+  [8,  "VCC",        "pwr_in",  "", 3.6],
+  # Internal 10 kOhm pull-up (Table 14); open-drain drive only.
+  [9,  "RESET_N",    "in",      "", 0],
+  [10, "GND",        "gnd",     "", 0],
+  # 50 Ohm, built-in DC block, DC +/-5.5 V abs max.
+  [11, "RF_IN",      "rf",      "", 5.5],
+  [12, "GND",        "gnd",     "", 0],
+  [13, "LNA_EN",     "out",     "", 0],
+  # VCC - 0.1 V, ferrite-filtered, for an active antenna (integration manual 4.3.4).
+  [14, "VCC_RF",     "pwr_out", "", 3.6],
+  # Open = 3.3 V I/O.
+  [15, "VIO_SEL",    "nc",      "", 0],
+  [16, "SDA",        "nc",      "", 0],
+  [17, "SCL",        "nc",      "", 0],
+  [18, "SAFEBOOT_N", "nc",      "", 0],
+]

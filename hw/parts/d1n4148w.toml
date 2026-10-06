@@ -1,0 +1,15 @@
+# 1N4148W switching diode, SOD-123 (KiCad pad 1 = cathode). 75 V reverse, 150 mA.
+# Source: 1N4148W data sheet (LCSC C81598).
+
+key = "d1n4148w"
+mpn = "1N4148W"
+lcsc = "C81598"
+jlc = "basic"
+prefix = "D"
+footprint = "Diode_SMD:D_SOD-123"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811061725_ST-Semtech-1N4148W_C81598.pdf"
+
+pins = [
+  [1, "K", "passive", "", 75.0],
+  [2, "A", "passive", "", 75.0],
+]

@@ -1,0 +1,20 @@
+# Richtek RT9080-33GJ5: 3.3 V LDO, 600 mA, Iq 2 uA, dropout 0.31 V typ at 600 mA (VOUT >= 3 V).
+# Pins (TSOT-23-5) and limits: RT9080 data sheet DS9080-05, "Functional Pin Description", "Absolute Maximum Ratings"
+# (VIN, VOUT, EN -0.3 to 6.5 V), EN logic-high >= 0.9 V.
+
+key = "rt9080"
+mpn = "RT9080-33GJ5"
+lcsc = "C841192"
+jlc = "extended"
+prefix = "U"
+footprint = "Package_TO_SOT_SMD:TSOT-23-5"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2009192305_Richtek-Tech-RT9080-33GJ5_C841192.pdf"
+io_vmax = 6.5
+
+pins = [
+  [1, "VIN",  "pwr_in",  "", 6.5],
+  [2, "GND",  "gnd",     "", 0],
+  [3, "EN",   "in",      "", 6.5],
+  [4, "NC",   "nc",      "", 0],
+  [5, "VOUT", "pwr_out", "", 6.5],
+]

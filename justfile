@@ -12,7 +12,7 @@ default:
     @just --list
 
 # Full local CI: every job that runs on push, except the online `audit`.
-ci: rust-host conformance fw-build station-test analysis-test e2e test-cov
+ci: rust-host conformance fw-build station-test analysis-test hw-check e2e test-cov
 
 # Format check, clippy and tests for the host workspace (core, sim, tools).
 rust-host:
@@ -101,6 +101,25 @@ fw-flash-modem:
 # Flash a tag over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
 fw-flash-tag:
     cd rust/fw-tag && cargo run --release
+
+# --- Hardware (spec 21) -----------------------------------------------------
+
+# Fail unless kicad-cli is the pinned KiCad 10.0.6 (Homebrew does not pin it; spec 4).
+hw-tools:
+    cd hw && uv run python -m beacon_hw tools
+
+# Tag rev A: design rules, generated files current, ngspice soft start; netlist and JLC BOM in hw/out/.
+hw-check: hw-tools
+    cd hw && uv run python -m beacon_hw check
+    cd hw && uv run pytest -q
+
+# Regenerate rust/fw-board/src/tag_rev_a.rs (pin map and straps) from the board.
+hw-pins:
+    cd hw && uv run python -m beacon_hw pins
+
+# Regenerate hw/tag/review.md: every part's pins and every net's members.
+hw-review:
+    cd hw && uv run python -m beacon_hw review
 
 # --- Station (M5) ----------------------------------------------------------
 

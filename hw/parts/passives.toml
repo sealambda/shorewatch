@@ -1,0 +1,27 @@
+# Passives by "<value> <package>". JLC basic parts unless noted (checked against JLC/jlcsearch 2026-10-06).
+# `rating` is the voltage rating the checks compare with each net's highest voltage.
+
+[R]
+"0R 0402"   = { mpn = "0402WGF0000TCE", lcsc = "C17168", jlc = "basic", rating = 50 }
+"10R 0402"  = { mpn = "0402WGF100JTCE", lcsc = "C25077", jlc = "basic", rating = 50 }
+"1k 0402"   = { mpn = "0402WGF1001TCE", lcsc = "C11702", jlc = "basic", rating = 50 }
+"2.2k 0402" = { mpn = "0402WGF2201TCE", lcsc = "C25879", jlc = "basic", rating = 50 }
+"3.3k 0402" = { mpn = "0402WGF3301TCE", lcsc = "C25890", jlc = "basic", rating = 50 }
+"4.7k 0402" = { mpn = "0402WGF4701TCE", lcsc = "C25900", jlc = "basic", rating = 50 }
+"10k 0402"  = { mpn = "0402WGF1002TCE", lcsc = "C25744", jlc = "basic", rating = 50 }
+"100k 0402" = { mpn = "0402WGF1003TCE", lcsc = "C25741", jlc = "basic", rating = 50 }
+"1M 0402"   = { mpn = "0402WGF1004TCE", lcsc = "C26083", jlc = "basic", rating = 50 }
+# Murata 10 kOhm NTC, B = 3380 K, for the charger's TS input. Extended part.
+"NTC10k 0402" = { mpn = "NCP15XH103F03RC", lcsc = "C77131", jlc = "extended", rating = 50 }
+
+[C]
+"10n 0402"  = { mpn = "CL05B103KB5NNNC", lcsc = "C15195", jlc = "basic", rating = 50 }
+"100n 0402" = { mpn = "CL05B104KO5NNNC", lcsc = "C1525",  jlc = "basic", rating = 16 }
+"1u 0402"   = { mpn = "CL05A105KA5NQNC", lcsc = "C52923", jlc = "basic", rating = 25 }
+"4.7u 0402" = { mpn = "CL05A475MP5NRNC", lcsc = "C23733", jlc = "basic", rating = 10 }
+"10u 0603"  = { mpn = "CL10A106KP8NNNC", lcsc = "C19702", jlc = "basic", rating = 10 }
+"22u 0603"  = { mpn = "CL10A226MQ8NRNC", lcsc = "C59461", jlc = "basic", rating = 6.3 }
+
+[L]
+# Murata 27 nH, 350 mA: the GNSS active-antenna bias-T (MAX-M10S integration manual, Table 54). Extended.
+"27n 0402"  = { mpn = "LQG15HS27NJ02D", lcsc = "C12669", jlc = "extended", rating = 0 }

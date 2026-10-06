@@ -51,13 +51,25 @@ Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and
 
 Acceptance: `just twin` runs the full demo with the network disconnected.
 
-### M6 — Firmware bring-up \[HW\] (≈ 2 weeks)
+### M6 — Rev A board and firmware bring-up \[HW\] (≈ 4 weeks)
 
-- [ ] `fw-modem`: CONFIG, TX, RX, STATUS over USB
-- [ ] `fw-tag`: GNSS, IMU interrupt, button, buzzer, battery, storage, provisioning, `TagApp` integration
-- [ ] Procedures: bench radio link, outdoor GNSS fix, current measurement
+The bench hardware is the custom rev A board (section 21, ADR 0055), plus one WisBlock reference kit that becomes the station modem.
 
-Acceptance: Giorgio runs the procedures; real tag frames decoded by the station through the real modem; average session current recorded.
+- [x] `hw/` toolchain and the rev A netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
+- [ ] Layout in KiCad 10: DRC clean, renders reviewed, JLCPCB Gerbers, BOM and pick-and-place
+- [ ] Order (Giorgio): 5 rev A boards, once the reflow question in section 19 is settled, plus the reference kit
+- [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
+- [ ] `fw-tag` on rev A: the changes in 21.7, then GNSS, IMU interrupt, button, buzzer, battery, storage, provisioning, `TagApp` integration and soft off
+- [ ] Procedures:
+  - rev A bring-up: rails, REGOUT0 and soft off;
+  - bench radio link;
+  - outdoor GNSS fix;
+  - current measurement
+
+Acceptance:
+- Giorgio runs the procedures.
+- Real tag frames are decoded by the station through the real modem.
+- Average session and soft-off currents are recorded.
 
 ### M7 — Hardware-in-the-loop (≈ 1 week)
 

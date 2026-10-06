@@ -1,0 +1,34 @@
+# TI BQ24073RGTR: 1-cell Li-ion charger with power path (DPPM), OUT regulated to 4.4 V, OVP 6.6 V, IN 28 V abs max.
+# Pins: BQ2407x data sheet SLUS810N, Table 7-1 "Pin Functions" ('72/'73 column).
+# Limits: same, 8.1 "Absolute Maximum Ratings". Device options: 6 "Device Comparison Table".
+
+key = "bq24073"
+mpn = "BQ24073RGTR"
+lcsc = "C15220"
+jlc = "extended"
+prefix = "U"
+footprint = "Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm"
+datasheet = "https://www.ti.com/lit/ds/symlink/bq24073.pdf"
+io_vmax = 7.0
+
+pins = [
+  [1,  "TS",    "analog",  "", 7.0],
+  [2,  "BAT",   "pwr_out", "", 5.0],
+  [3,  "BAT",   "pwr_out", "", 5.0],
+  [4,  "CE",    "in",      "", 7.0],
+  [5,  "EN2",   "in",      "", 7.0],
+  [6,  "EN1",   "in",      "", 7.0],
+  [7,  "PGOOD", "od",      "", 7.0],
+  [8,  "VSS",   "gnd",     "", 0],
+  [9,  "CHG",   "od",      "", 7.0],
+  [10, "OUT",   "pwr_out", "", 7.0],
+  [11, "OUT",   "pwr_out", "", 7.0],
+  [12, "ILIM",  "analog",  "", 7.0],
+  [13, "IN",    "pwr_in",  "", 28.0],
+  # Unconnected = default pre-charge and fast-charge safety timers.
+  [14, "TMR",   "nc",      "", 7.0],
+  [15, "TD",    "in",      "", 7.0],
+  [16, "ISET",  "analog",  "", 7.0],
+  # Thermal pad: same potential as VSS.
+  [17, "EP",    "gnd",     "", 0],
+]

@@ -1,0 +1,15 @@
+# SMF5.0A unidirectional TVS, SOD-123FL (KiCad pad 1 = cathode). VRWM 5.0 V, clamp 9.2 V at 21.7 A.
+# JLC "preferred extended": no loading fee. Source: SMF series data sheet (LCSC C19077497).
+
+key = "smf5v0a"
+mpn = "SMF5.0A"
+lcsc = "C19077497"
+jlc = "preferred"
+prefix = "D"
+footprint = "Diode_SMD:D_SOD-123F"
+datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2312041000_hongjiacheng-SMF5-0A_C19077497.pdf"
+
+pins = [
+  [1, "K", "passive", "", 6.4],
+  [2, "A", "passive", "", 6.4],
+]

@@ -1,0 +1,33 @@
+# ST LSM6DSV32XTR 6-axis IMU (+/-32 g, gyroscope), LGA-14 2.5 x 3 mm. Evaluation part (spec 21.4).
+# Pins: LSM6DSV32X data sheet DS13511 Rev 2, Table 2 "Pin description" (mode 1, I2C). Limits: "Absolute
+# maximum ratings" (Vdd -0.3 to 4.8 V; control pins -0.3 to Vdd_IO + 0.3 V).
+# SDx/SCx: "Connect to Vdd_IO or GND if the analog hub and Qvar are disabled". OCS_Aux, SDO_Aux:
+# "Connect to Vdd_IO or leave unconnected". SA0 to GND: I2C address 0x6A.
+# Footprint checked: Figure 5 "Pin connections" (bottom view), mirrored, matches KiCad's LGA-14_3x2.5mm pad order
+# (pin 1 top left, 1-4 down the left side, anticlockwise).
+
+key = "lsm6dsv32x"
+mpn = "LSM6DSV32XTR"
+lcsc = "C22461202"
+jlc = "extended"
+prefix = "U"
+footprint = "Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y"
+datasheet = "https://www.st.com/resource/en/datasheet/lsm6dsv32x.pdf"
+io_vmax = 3.6
+
+pins = [
+  [1,  "SA0",     "in",     "", 0],
+  [2,  "SDX",     "in",     "", 0],
+  [3,  "SCX",     "in",     "", 0],
+  [4,  "INT1",    "out",    "", 0],
+  [5,  "VDD_IO",  "pwr_in", "", 4.8],
+  [6,  "GND",     "gnd",    "", 0],
+  [7,  "GND",     "gnd",    "", 0],
+  [8,  "VDD",     "pwr_in", "", 4.8],
+  [9,  "INT2",    "out",    "", 0],
+  [10, "OCS_AUX", "nc",     "", 0],
+  [11, "SDO_AUX", "nc",     "", 0],
+  [12, "CS",      "in",     "", 0],
+  [13, "SCL",     "in",     "", 0],
+  [14, "SDA",     "io",     "", 0],
+]

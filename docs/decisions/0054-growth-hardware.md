@@ -1,6 +1,6 @@
 # 0054 — Growth hardware: log flash, BLE antenna, sealed connector and an evaluation tag
 
-Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05)
+Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05). The WisBlock builds are superseded by ADR 0055: the growth parts are on the rev A board.
 
 ## Context
 

@@ -1,0 +1,66 @@
+# RAK4630-8-SM-I: nRF52840 + SX1262 stamp module, EU868, IPEX connectors for LoRa and BLE.
+# Pad table transcribed from the RAK4630 datasheet "Pin Definition", "Absolute Maximum Ratings"
+# and "Recommended Operating Conditions", and its nRF52840 schematic (read 2026-10-06).
+# On this -I build RF_LoRa (37) and RF_BT (15) are internally disconnected (R2, R7 not fitted).
+# SX1262 wiring is internal (P1.05-P1.07, P1.10-P1.15) and matches rust/fw-board/src/rak4631.rs.
+
+key = "rak4630"
+mpn = "RAK4630-8-SM-I"
+lcsc = "C32315253"
+jlc = "extended"
+prefix = "U"
+footprint = "beacon:RAK4630"
+datasheet = "https://docs.rakwireless.com/product-categories/wisduo/rak4630-module/datasheet/"
+
+# GPIO pads tolerate VDD + 0.3 V. VDD is REG0's output, 3.3 V once UICR.REGOUT0 is set (spec 21).
+io_vmax = 3.6
+
+# [pad, name, role, nRF52840 signal, abs max V (blank = io_vmax for io roles)]
+pins = [
+  [1,  "VBUS",       "pwr_in", "VBUS",  5.8],
+  [2,  "USB-",       "io",     "D-",    3.6],
+  [3,  "USB+",       "io",     "D+",    3.6],
+  [4,  "P0.13",      "io",     "P0.13", 0],
+  [5,  "P0.14",      "io",     "P0.14", 0],
+  [6,  "P0.15",      "io",     "P0.15", 0],
+  [7,  "P0.16",      "io",     "P0.16", 0],
+  [8,  "P0.17",      "io",     "P0.17", 0],
+  [9,  "P0.19",      "io",     "P0.19", 0],
+  [10, "P0.20",      "io",     "P0.20", 0],
+  [11, "P0.21",      "io",     "P0.21", 0],
+  [12, "P0.10",      "io",     "P0.10", 0],
+  [13, "P0.09",      "io",     "P0.09", 0],
+  [14, "GND",        "gnd",    "",      0],
+  [15, "RF_BT",      "nc",     "",      0],
+  [16, "GND",        "gnd",    "",      0],
+  [17, "NRF_RESET",  "in",     "P0.18", 0],
+  [18, "SWDCLK",     "in",     "SWDCLK", 0],
+  [19, "SWDIO",      "io",     "SWDIO", 0],
+  [20, "VBAT_SX",    "pwr_in", "",      3.9],
+  [21, "VBAT_IO_SX", "pwr_in", "",      3.9],
+  [22, "GND",        "gnd",    "",      0],
+  [23, "P0.24",      "io",     "P0.24", 0],
+  [24, "P0.25",      "io",     "P0.25", 0],
+  [25, "P1.01",      "io",     "P1.01", 0],
+  [26, "P1.02",      "io",     "P1.02", 0],
+  [27, "P1.03",      "io",     "P1.03", 0],
+  [28, "P1.04",      "io",     "P1.04", 0],
+  [29, "P0.03",      "io",     "P0.03", 0],
+  [30, "P0.02",      "io",     "P0.02", 0],
+  [31, "P0.28",      "io",     "P0.28", 0],
+  [32, "P0.29",      "io",     "P0.29", 0],
+  [33, "P0.30",      "io",     "P0.30", 0],
+  [34, "P0.26",      "io",     "P0.26", 0],
+  [35, "GND",        "gnd",    "",      0],
+  [36, "GND",        "gnd",    "",      0],
+  [37, "RF_LoRa",    "nc",     "",      0],
+  [38, "GND",        "gnd",    "",      0],
+  [39, "P0.31",      "io",     "P0.31", 0],
+  [40, "P0.05",      "io",     "P0.05", 0],
+  [41, "P0.04",      "io",     "P0.04", 0],
+  [42, "GND",        "gnd",    "",      0],
+  # nRF52840 VDD, REG0's output in high-voltage mode. Left open, as on the RAK4631 (R4 not fitted).
+  [43, "VDD_NRF",    "pwr_out", "VDD",  3.9],
+  # nRF52840 VDDH: 2.5-5.5 V recommended, takes the battery directly (high-voltage mode).
+  [44, "VBAT_NRF",   "pwr_in", "VDDH",  5.8],
+]

@@ -22,6 +22,7 @@ beacon/
 ├── station/                  Phoenix app; native/beacon_nif = Rustler wrapper of core
 ├── station_fw/               Nerves firmware wrapping station (M8)
 ├── analysis/                 Python: coverage pipeline, replay labelling, plots
+├── hw/                       custom boards as code: SKiDL netlists, checks, KiCad project (section 21)
 └── scenarios/                TOML scenarios, GeoJSON spot files, sample tracks, map extracts
 ```
 
@@ -31,6 +32,7 @@ beacon/
 | Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
 | Station | Current stable Elixir/OTP pinned in `.tool-versions`, Phoenix + LiveView, Rustler; the `pmtiles` CLI for the build-time basemap is pinned there too | No CDN: JS bundled with esbuild, map assets cut locally by `just basemap` (ADR 0028) |
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
+| Hardware | Python 3.12 with `uv` (SKiDL pinned in `hw/uv.lock`); KiCad 10.0.6 (`kicad-cli`) and ngspice from Homebrew | Homebrew does not pin versions, so `just hw-tools` fails on any KiCad other than 10.0.6. Library parts imported with `easyeda2kicad` are committed under `hw/lib/`, so builds never fetch them (section 21) |
 | Coverage tools | Docker image | Signal-Server or the Python fallback (section 12) |
 | Nerves | Added in M8 | Poncho layout: `station_fw` depends on `station` |
 | Quality tools | `cargo-llvm-cov`, `cargo-deny` and `ruff` pinned in `.tool-versions`; the `llvm-tools` rustup component in `rust-toolchain.toml`; `cargo-mutants` pinned in `just mutants` | Test coverage, mutation testing, dependency audit, Python lint and format (ADR 0060). Elixir uses the built-in `mix test --cover`; Python uses `pytest-cov` from the `analysis` dev group |

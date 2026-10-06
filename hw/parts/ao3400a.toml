@@ -1,0 +1,16 @@
+# AOS AO3400A N-channel MOSFET, SOT-23 (1 G, 2 S, 3 D). VDS 30 V, VGS +/-12 V, RDS(on) < 48 mOhm at VGS = 2.5 V.
+# Source: AO3400A data sheet (LCSC C20917), "Absolute Maximum Ratings" and pin diagram.
+
+key = "ao3400a"
+mpn = "AO3400A"
+lcsc = "C20917"
+jlc = "basic"
+prefix = "Q"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811081213_Alpha---Omega-Semicon-AO3400A_C20917.pdf"
+
+pins = [
+  [1, "G", "passive", "", 12.0],
+  [2, "S", "passive", "", 30.0],
+  [3, "D", "passive", "", 30.0],
+]

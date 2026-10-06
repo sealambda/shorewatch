@@ -1,0 +1,17 @@
+# JST S2B-PH-SM4-TB 2-pin 2.0 mm side-entry battery connector (KiCad pads 1, 2 and MP mounting pads).
+# Pin 1 is battery +. Many LiPo packs are wired reversed (spec 18), hence the reverse-polarity FET.
+# Source: JST PH data sheet (LCSC C295747).
+
+key = "jst_ph2"
+mpn = "S2B-PH-SM4-TB(LF)(SN)"
+lcsc = "C295747"
+jlc = "extended"
+prefix = "J"
+footprint = "Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2102031704_JST-S2B-PH-SM4-TB-LF-SN_C295747.pdf"
+
+pins = [
+  [1,    "BAT+", "passive", "", 0],
+  [2,    "BAT-", "passive", "", 0],
+  ["MP", "MP",   "nc",      "", 0],
+]

@@ -1,0 +1,17 @@
+# H5VU13U dual-line ESD diode, DFN1006-3L: pins 1 and 2 are I/O lines, 3 is common (GND); 0.4 pF line to
+# line, VRWM 5 V, IEC 61000-4-2 +/-20 kV contact. JLC "preferred extended". Source: H5VU13U data sheet
+# (LCSC C20615795), "Function Diagram". Footprint: EasyEDA (the two I/O pads are interchangeable).
+
+key = "h5vu13u"
+mpn = "H5VU13U"
+lcsc = "C20615795"
+jlc = "preferred"
+prefix = "D"
+footprint = "beacon:DFN1006-3L_H5VU13U"
+datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2401261524_hongjiacheng-H5VU13U_C20615795.pdf"
+
+pins = [
+  [1, "IO1", "passive", "", 5.0],
+  [2, "IO2", "passive", "", 5.0],
+  [3, "GND", "gnd",     "", 0],
+]

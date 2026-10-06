@@ -1,39 +1,26 @@
 ## 18. Hardware bill of materials
 
-Bench hardware for M6 costs about €400–440 and field additions for M8 about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified (RAK store prices are USD list prices); check them at order time.
+The M6 bench is about €650–750: five assembled rev A tags with their off-board parts, a WisBlock reference kit and tools. Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev A board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
 
-**Tag builds (ADR 0054)**
+**Tag build (section 21, ADR 0055).** One custom board carries the module, GNSS, charger, accelerometer, IMU, barometer, log flash, buzzer and the motor driver. The parts below attach by connector or wire.
 
-- **Standard tag:** the v0 parts plus three growth parts that v0 firmware leaves idle:
-  - a RAK15001 log flash in slot B;
-  - a 2.4 GHz BLE antenna;
-  - a sealed magnetic charge-and-data connector.
-
-  The bench tags use this build, and so does the pilot unless M6–M8 shows otherwise.
-- **Evaluation tag:** one unit on a RAK19001 that adds a 6-axis IMU, a barometer and a vibration motor, to inform a later custom board (spec 20.5). It can be ordered with the bench, but it has no firmware yet.
-
-**Bench (M6): two standard tags, one evaluation tag, one modem**
+**Bench (M6): five rev A tags, one reference kit**
 
 | Item | Qty | Purpose | ≈ Unit price |
 | --- | --- | --- | --- |
-| RAK4631 WisBlock Core (nRF52840 + SX1262) | 4 | 2 tags, 1 evaluation tag, 1 modem | €25 |
-| RAK19007 WisBlock Base Board | 3 | Carrier, USB, battery connector (2 tags + modem) | €10 |
-| RAK19001 WisBlock Dual IO Base Board | 1 | Evaluation tag carrier: six sensor slots, 60 × 67 mm | €13 |
-| RAK12500 GNSS module (u-blox ZOE-M8Q) | 3 | Tag positioning | €20 |
-| RAK1904 accelerometer (LIS3DH) | 2 | Impact detection (standard tags) | €5 |
-| RAK18001 buzzer module | 3 | Rider feedback | €5 |
-| RAK15001 flash module (2 MB SPI NOR) | 3 | Session log in slot B; idle in v0 (ADR 0050, 0054) | €5 |
-| RAK12033 6-axis IMU (TDK IIM-42652) | 1 | Evaluation tag: jumps, rotations, crash classification | €10 |
-| RAK1902 barometer (ST LPS22HB) | 1 | Evaluation tag: jump height, submersion test | €5 |
-| Coin vibration motor with MOSFET driver | 1 | Evaluation tag: haptic feedback against the buzzer in wind | €3 |
-| IP67 panel-mount momentary push button | 3 | SOS and cancel | €5 |
-| LiPo 3.7 V, about 1000 mAh, JST-PH 2.0 | 3 | Tag battery; check connector polarity before plugging in, many are reversed | €8 |
-| IP67 enclosure (RAK Unify or a generic box of about 100 × 70 × 40 mm) | 3 | Tag housing; the evaluation tag's must fit the 60 × 67 mm board | €15 |
-| ePTFE pressure-equalisation vent, IP67/IP68 | 1 | Evaluation tag: the barometer must see outside pressure | €3 |
-| Sealed magnetic 4-pin connector pair (VBUS, D+, D−, GND) with a USB pigtail | 3 | Charge, provision, update and upload without opening the tag (ADR 0054) | €8 |
-| 868 MHz antenna with iPEX-to-SMA pigtail | 4 | Tags and modem | €8 |
-| 2.4 GHz BLE antenna, iPEX | 3 | Tags (ADR 0052); the modem's can wait for the RIB | €5 |
-| Raspberry Pi Debug Probe (CMSIS-DAP) or RAKDAP1 | 1 | SWD flashing with probe-rs | €15 |
+| Rev A board, assembled by JLCPCB (Economic PCBA, `hw/out/tag-rev-a-bom.csv`) | 5 | Tags; the reference kit is the modem | $55–65 landed in CH |
+| RAK4631 WisBlock Core + RAK19007 base board | 1 + 1 | Reference kit: firmware bring-up on known-good hardware, then the station modem (21.1) | €25 + €10 |
+| 868 MHz antenna with IPEX-to-SMA pigtail | 6 | Five tags and the modem; check its gain against the ERP limit (spec 5, H8) | €8 |
+| 2.4 GHz BLE antenna, IPEX | 5 | Tags (ADR 0052) | €5 |
+| GNSS passive patch antenna, ~25 × 25 mm, L1, U.FL cable | 5 | Rev A's GNSS connector; GPS/Galileo band (21.5) | €4 |
+| LiPo 3.7 V, about 1000 mAh, with protection circuit, JST-PH 2.0 | 5 | Tag battery. Pin 1 is plus; rev A blocks a reversed cell (21.4) | €8 |
+| IP67 panel-mount momentary push button | 5 | SOS | €5 |
+| Coin vibration motor, 3 V | 5 | Evaluation: haptic feedback against the buzzer in wind | €1 |
+| IP67 enclosure, about 100 × 70 × 40 mm | 5 | Tag housing until the mount is chosen (M8) | €15 |
+| ePTFE pressure-equalisation vent, IP67/IP68 | 5 | The barometer must see outside pressure | €3 |
+| Sealed magnetic 4-pin connector pair (VBUS, D+, D−, GND) with a USB pigtail | 5 | Charge, provision, update and upload without opening the tag (ADR 0054) | €8 |
+| Raspberry Pi Debug Probe (CMSIS-DAP) | 1 | SWD flashing with probe-rs | €15 |
+| Tag-Connect TC2030-IDC-NL cable, or pogo pins / soldered wires | 1 | SWD to rev A's TC2030 pads | €40 |
 
 **Field additions (M8): station hardware**
 

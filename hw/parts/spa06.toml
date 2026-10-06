@@ -1,0 +1,25 @@
+# Goertek SPA06-003 barometer, LGA-8 2.0 x 2.5 mm. Evaluation part (spec 21.4).
+# Pins: SPA06-003 data sheet Ver2.0, 8.1 Table 11 "Pin configuration" (I2C column). Limits: "Absolute
+# maximum ratings" (supply and IO pins +4 V). Address 0x77 with SDO high (5 "I2C interface").
+# Footprint: EasyEDA (LCSC C30589048) checked against 8.2 "Outline dimensions": rows 1.45 mm apart,
+# 0.65 mm pitch.
+
+key = "spa06"
+mpn = "SPA06-003"
+lcsc = "C30589048"
+jlc = "extended"
+prefix = "U"
+footprint = "beacon:SPA06-003"
+datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2412121208_Goertek-SPA06-003_C30589048.pdf"
+io_vmax = 4.0
+
+pins = [
+  [1, "GND",   "gnd",    "", 0],
+  [2, "CSB",   "in",     "", 0],
+  [3, "SDA",   "io",     "", 0],
+  [4, "SCK",   "in",     "", 0],
+  [5, "SDO",   "in",     "", 0],
+  [6, "VDDIO", "pwr_in", "", 4.0],
+  [7, "GND",   "gnd",    "", 0],
+  [8, "VDD",   "pwr_in", "", 4.0],
+]

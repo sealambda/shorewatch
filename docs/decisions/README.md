@@ -32,7 +32,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0029](0029-position-retention.md) | Positions are kept 7 days | Accepted |
 | [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
-| [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |
+| [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan (reference kit only since 0055) | Proposed |
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0035](0035-reg0-output-voltage.md) | The firmware sets the nRF52840 REG0 output to 3.3 V | Accepted |
@@ -42,7 +42,11 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0051](0051-global-ids-and-roaming-tags.md) | Manufacturer-allocated global IDs; tags work at any spot | Accepted |
 | [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
 | [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Accepted |
-| [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Accepted |
+| [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Superseded in part by 0055 |
+| [0055](0055-custom-boards-from-the-bench.md) | Custom boards from the bench: rev A replaces the WisBlock tags | Accepted |
+| [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
+| [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
 | [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed |
+| [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 
 ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality.
