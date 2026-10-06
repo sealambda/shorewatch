@@ -63,7 +63,7 @@ def cobs_decode(b: bytes) -> bytes:
         if code == 0:
             raise ValueError("zero in COBS block")
         i += 1
-        out += b[i:i + code - 1]
+        out += b[i : i + code - 1]
         i += code - 1
         if code != 0xFF and i < len(b):
             out.append(0)
@@ -123,23 +123,38 @@ def decode(keys: Keys, b: bytes) -> dict | str:
     body_len = {1: 14, 2: 14, 3: 8}.get(t)
     if body_len is None or len(b) != 11 + body_len:
         return "foreign/bad length"
-    head, ct, mic = b[:7], b[7:7 + body_len], b[7 + body_len:]
+    head, ct, mic = b[:7], b[7 : 7 + body_len], b[7 + body_len :]
     if keys.tag(head + ct) != mic:
         return "bad MIC (wrong key or corrupt)"
     if int.from_bytes(head[1:4], "little") in (0, 0xFFFFFF):
         return "reserved src id"
     pt = keys.ctr(head, ct)
-    d = {"type": {1: "BEACON", 2: "SOS", 3: "SEEN"}[t],
-         "src": int.from_bytes(head[1:4], "little"), "seq": int.from_bytes(head[4:7], "little")}
+    d = {
+        "type": {1: "BEACON", 2: "SOS", 3: "SEEN"}[t],
+        "src": int.from_bytes(head[1:4], "little"),
+        "seq": int.from_bytes(head[4:7], "little"),
+    }
     if t == 3:
-        d.update(target=int.from_bytes(pt[0:3], "little"), target_seq=int.from_bytes(pt[3:6], "little"),
-                 level=pt[6], kind=pt[7])
+        d.update(
+            target=int.from_bytes(pt[0:3], "little"),
+            target_seq=int.from_bytes(pt[3:6], "little"),
+            level=pt[6],
+            kind=pt[7],
+        )
         return d
     flags = pt[9]
-    d.update(lat=s24(pt[0:3]) * 90 / 2**23, lon=s24(pt[3:6]) * 180 / 2**23, speed=pt[6] / 10,
-             course=pt[7] * 360 / 256, state=STATES[pt[8]] if pt[8] < 6 else pt[8],
-             flags=[n for i, n in enumerate(FLAGS) if flags >> i & 1], battery=pt[10],
-             fix_age=pt[11], h_acc=pt[12], state_age=pt[13] * 10)
+    d.update(
+        lat=s24(pt[0:3]) * 90 / 2**23,
+        lon=s24(pt[3:6]) * 180 / 2**23,
+        speed=pt[6] / 10,
+        course=pt[7] * 360 / 256,
+        state=STATES[pt[8]] if pt[8] < 6 else pt[8],
+        flags=[n for i, n in enumerate(FLAGS) if flags >> i & 1],
+        battery=pt[10],
+        fix_age=pt[11],
+        h_acc=pt[12],
+        state_age=pt[13] * 10,
+    )
     return d
 
 
@@ -148,6 +163,7 @@ def seen_frame(keys: Keys, seq: int, target: int, target_seq: int, level: int) -
     body = target.to_bytes(3, "little") + target_seq.to_bytes(3, "little") + bytes([level, 1])
     ct = keys.ctr(head, body)
     return head + ct + keys.tag(head + ct)
+
 
 # ---------------------------------------------------------------- main loop
 
@@ -179,7 +195,7 @@ def describe(raw: bytes) -> tuple[str, dict]:
     t = raw[0]
     if t == 0x81:
         rx_done, rssi, snr, n = struct.unpack_from("<QhhB", raw, 1)
-        return "RX", {"rx_done_us": rx_done, "rssi": rssi / 10, "snr": snr / 10, "frame": raw[14:14 + n]}
+        return "RX", {"rx_done_us": rx_done, "rssi": rssi / 10, "snr": snr / 10, "frame": raw[14 : 14 + n]}
     if t == 0x82:
         end, air = struct.unpack_from("<QI", raw, 1)
         return "TX_DONE", {"tx_end_us": end, "airtime_us": air}
@@ -191,9 +207,20 @@ def describe(raw: bytes) -> tuple[str, dict]:
     if t == 0x85:
         fw, up, duty, rxc, crc = struct.unpack_from("<IIIII", raw, 1)
         freq, sf, bw, cr, pre, sync, pwr = struct.unpack_from("<IBHBHBb", raw, 21)
-        return "STATUS", {"fw": hex(fw), "uptime_s": up, "duty_ms_last_hour": duty, "rx_count": rxc,
-                          "crc_errors": crc, "freq": freq, "sf": sf, "bw": bw, "cr": cr,
-                          "preamble": pre, "sync": hex(sync), "tx_power": pwr}
+        return "STATUS", {
+            "fw": hex(fw),
+            "uptime_s": up,
+            "duty_ms_last_hour": duty,
+            "rx_count": rxc,
+            "crc_errors": crc,
+            "freq": freq,
+            "sf": sf,
+            "bw": bw,
+            "cr": cr,
+            "preamble": pre,
+            "sync": hex(sync),
+            "tx_power": pwr,
+        }
     if t == 0x86:
         return "LOG", {"level": raw[1], "text": raw[2:].decode("utf-8", "replace")}
     if t == 0x87:
@@ -208,8 +235,12 @@ def main() -> int:
     ap.add_argument("--port", required=True)
     ap.add_argument("--key", default="000102030405060708090a0b0c0d0e0f")
     ap.add_argument("--csv", help="append decoded position frames to this CSV")
-    ap.add_argument("--auto-seen", type=int, choices=[1, 2, 3],
-                    help="answer every SOS/ALERT frame with SEEN of this level at rx_done + 400 ms")
+    ap.add_argument(
+        "--auto-seen",
+        type=int,
+        choices=[1, 2, 3],
+        help="answer every SOS/ALERT frame with SEEN of this level at rx_done + 400 ms",
+    )
     ap.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = forever)")
     a = ap.parse_args()
 
@@ -220,8 +251,24 @@ def main() -> int:
     if a.csv:
         f = open(a.csv, "a", newline="")
         writer = csv.writer(f)
-        writer.writerow(["host_time", "src", "seq", "type", "state", "lat", "lon", "speed", "fix_age",
-                         "h_acc", "battery", "flags", "rssi", "snr"])
+        writer.writerow(
+            [
+                "host_time",
+                "src",
+                "seq",
+                "type",
+                "state",
+                "lat",
+                "lon",
+                "speed",
+                "fix_age",
+                "h_acc",
+                "battery",
+                "flags",
+                "rssi",
+                "snr",
+            ]
+        )
     seen_seq = int(time.time()) & 0xFFFFF  # bench only: monotonic enough across runs
     start = time.time()
     for raw in read_messages(port):
@@ -240,9 +287,24 @@ def main() -> int:
         if not isinstance(d, dict) or d["type"] == "SEEN":
             continue
         if writer:
-            writer.writerow([time.time(), d["src"], d["seq"], d["type"], d["state"], d["lat"], d["lon"],
-                             d["speed"], d["fix_age"], d["h_acc"], d["battery"], "|".join(d["flags"]),
-                             info["rssi"], info["snr"]])
+            writer.writerow(
+                [
+                    time.time(),
+                    d["src"],
+                    d["seq"],
+                    d["type"],
+                    d["state"],
+                    d["lat"],
+                    d["lon"],
+                    d["speed"],
+                    d["fix_age"],
+                    d["h_acc"],
+                    d["battery"],
+                    "|".join(d["flags"]),
+                    info["rssi"],
+                    info["snr"],
+                ]
+            )
         if a.auto_seen and (d["type"] == "SOS" or d["state"] == "ALERT"):
             seen_seq += 1
             payload = seen_frame(keys, seen_seq, d["src"], d["seq"], a.auto_seen)

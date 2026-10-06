@@ -57,9 +57,7 @@ def aloha_figure(df: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     for sf in sorted(df["sf"].unique()):
         d = df[df["sf"] == sf]
-        fig.add_trace(
-            go.Scatter(x=d["offered_load_g"], y=d["station_pdr_riding_3km"], mode="markers", name=f"SF{sf}")
-        )
+        fig.add_trace(go.Scatter(x=d["offered_load_g"], y=d["station_pdr_riding_3km"], mode="markers", name=f"SF{sf}"))
     g = [i / 100 for i in range(1, 401)]
     fig.add_trace(go.Scatter(x=g, y=[math.exp(-2 * x) for x in g], mode="lines", name="pure ALOHA e^(−2G)"))
     fig.update_layout(

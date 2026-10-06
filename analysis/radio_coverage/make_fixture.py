@@ -49,13 +49,15 @@ def checks(data: np.ndarray) -> list[dict]:
     for row, col in [(16, 20), (10, 8), (20, 30)]:
         lat = GRID.north - (row + 0.5) * GRID.dlat
         lon = GRID.west + (col + 0.5) * GRID.dlon
-        out.append({"kind": "pixel_centre", "row": row, "col": col, "lat": lat, "lon": lon,
-                    "pl_db": float(data[row, col])})
+        out.append(
+            {"kind": "pixel_centre", "row": row, "col": col, "lat": lat, "lon": lon, "pl_db": float(data[row, col])}
+        )
     lat = GRID.north - 16.25 * GRID.dlat
     lon = GRID.west + 20.75 * GRID.dlon
     out.append({"kind": "bilinear", "lat": lat, "lon": lon, "pl_db": bilinear(data, GRID, lat, lon)})
-    out.append({"kind": "nodata", "lat": GRID.north - 0.5 * GRID.dlat, "lon": GRID.west + 0.5 * GRID.dlon,
-                "pl_db": None})
+    out.append(
+        {"kind": "nodata", "lat": GRID.north - 0.5 * GRID.dlat, "lon": GRID.west + 0.5 * GRID.dlon, "pl_db": None}
+    )
     return out
 
 
@@ -69,9 +71,15 @@ def sidecar(data: np.ndarray) -> dict:
         "created": "2026-10-03T00:00:00+00:00",
         "fixture": True,
         "note": "Synthetic flat-earth free-space fixture for raster reader tests (ADR 0007). "
-                "Bilinear on pixel centres; nearest neighbour next to NaN.",
-        "grid": {"west": GRID.west, "north": GRID.north, "dlon": GRID.dlon, "dlat": GRID.dlat,
-                 "width": GRID.width, "height": GRID.height},
+        "Bilinear on pixel centres; nearest neighbour next to NaN.",
+        "grid": {
+            "west": GRID.west,
+            "north": GRID.north,
+            "dlon": GRID.dlon,
+            "dlat": GRID.dlat,
+            "width": GRID.width,
+            "height": GRID.height,
+        },
         "checks": checks(data),
     }
 

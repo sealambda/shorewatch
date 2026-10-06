@@ -94,7 +94,7 @@ def reader():
                 send(b"\x84" + struct.pack("<IQ", token, now_us()))
             elif t == 0x02:  # TX
                 (at,) = struct.unpack("<Q", raw[1:9])
-                frame = raw[10:10 + raw[9]]
+                frame = raw[10 : 10 + raw[9]]
                 n = now_us()
                 with lock:
                     if at and at < n:
@@ -129,7 +129,9 @@ class Control(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/state":
             with lock:
-                return self.reply(200, {"t_ms": now_us() // 1000, "seen_txs": txs, "rejected": rejected, "tags": [], "ribs": []})
+                return self.reply(
+                    200, {"t_ms": now_us() // 1000, "seen_txs": txs, "rejected": rejected, "tags": [], "ribs": []}
+                )
         self.reply(404, {})
 
 
@@ -138,7 +140,12 @@ threading.Thread(target=reader, daemon=True).start()
 threading.Thread(target=server.serve_forever, daemon=True).start()
 send(b"\x87" + bytes([0]) + struct.pack("<I", 1) + bytes([0xF0]))  # HELLO (lost if nobody listens yet)
 print(json.dumps({"event": "receiver", "kind": "station", "id": STATION_ID, "pty": slave_path}), flush=True)
-print(json.dumps({"event": "ready", "control": f"http://127.0.0.1:{server.server_port}", "speed": speed, "key": KEY.hex()}), flush=True)
+print(
+    json.dumps(
+        {"event": "ready", "control": f"http://127.0.0.1:{server.server_port}", "speed": speed, "key": KEY.hex()}
+    ),
+    flush=True,
+)
 try:
     while True:
         time.sleep(1)

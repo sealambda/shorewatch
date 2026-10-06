@@ -27,12 +27,18 @@ def write_gpx(path, with_speed=True):
     t, lat, lon, spd = profile()
     pts = []
     for ti, la, lo, sp in zip(t, lat, lon, spd):
-        ext = f"<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>{sp}</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>" if with_speed else ""
+        ext = (
+            f"<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>{sp}</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>"
+            if with_speed
+            else ""
+        )
         pts.append(f'<trkpt lat="{la:.7f}" lon="{lo:.7f}"><time>{label.to_iso(ti)}</time>{ext}</trkpt>')
     path.write_text(
         '<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1" '
         'xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2"><trk><trkseg>'
-        + "".join(pts) + "</trkseg></trk></gpx>")
+        + "".join(pts)
+        + "</trkseg></trk></gpx>"
+    )
 
 
 @pytest.mark.parametrize("with_speed", [True, False])

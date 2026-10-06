@@ -66,17 +66,13 @@ def bullington(d, di, hi, hts, hrs, lam_m, ae_km):
 
     with np.errstate(invalid="ignore", divide="ignore"):
         # Case 1: line of sight — highest diffraction parameter.
-        nu = (hc - (hts[:, None] * (dd - di) + hrs[:, None] * di) / dd) * np.sqrt(
-            0.002 * dd / (lam_m * di * (dd - di))
-        )
+        nu = (hc - (hts[:, None] * (dd - di) + hrs[:, None] * di) / dd) * np.sqrt(0.002 * dd / (lam_m * di * (dd - di)))
         nu_max = np.max(nu, axis=1)
         # Case 2: transhorizon — single Bullington point.
         srim = np.max((hc - hrs[:, None]) / (dd - di), axis=1)
         dbp = (hrs - hts + srim * d) / (stim + srim)
         dbp = np.clip(dbp, 1e-9, d - 1e-9)
-        nu_b = (hts + stim * dbp - (hts * (d - dbp) + hrs * dbp) / d) * np.sqrt(
-            0.002 * d / (lam_m * dbp * (d - dbp))
-        )
+        nu_b = (hts + stim * dbp - (hts * (d - dbp) + hrs * dbp) / d) * np.sqrt(0.002 * d / (lam_m * dbp * (d - dbp)))
     luc = np.where(los, knife_edge_j(nu_max), knife_edge_j(nu_b))
     return luc + (1.0 - np.exp(-luc / 6.0)) * (10.0 + 0.02 * d)
 
@@ -93,8 +89,11 @@ def _ldft_one(adft, d, hte, hre, f_ghz, eps, sigma, vertical: bool):
 
         def g(height):
             b = beta * y * height
-            gy = np.where(b > 2.0, 17.6 * np.sqrt(np.maximum(b - 1.1, 1e-12)) - 5.0 * np.log10(np.maximum(b - 1.1, 1e-12)) - 8.0,
-                          20.0 * np.log10(b + 0.1 * b**3))
+            gy = np.where(
+                b > 2.0,
+                17.6 * np.sqrt(np.maximum(b - 1.1, 1e-12)) - 5.0 * np.log10(np.maximum(b - 1.1, 1e-12)) - 8.0,
+                20.0 * np.log10(b + 0.1 * b**3),
+            )
             return np.maximum(gy, 2.0 + 20.0 * np.log10(k))
 
         return -fx - g(hte) - g(hre)
@@ -138,7 +137,9 @@ def smooth_surface(d, di, hi, h1, hn, hts, hrs):
     h = np.concatenate([h1[:, None], hi, hn[:, None]], axis=1)
     dd = np.diff(dist, axis=1)
     v1 = np.sum(dd * (h[:, 1:] + h[:, :-1]), axis=1)
-    v2 = np.sum(dd * (h[:, 1:] * (2 * dist[:, 1:] + dist[:, :-1]) + h[:, :-1] * (dist[:, 1:] + 2 * dist[:, :-1])), axis=1)
+    v2 = np.sum(
+        dd * (h[:, 1:] * (2 * dist[:, 1:] + dist[:, :-1]) + h[:, :-1] * (dist[:, 1:] + 2 * dist[:, :-1])), axis=1
+    )
     hst = (2.0 * v1 * d - v2) / d**2
     hsr = (v2 - v1 * d) / d**2
     if di.shape[1] > 0:
@@ -168,8 +169,21 @@ class Medium:
         return (self.permittivity, self.conductivity)
 
 
-def delta_bullington(d, di, hi, h1, hn, hts, hrs, f_hz, k_factor=4.0 / 3.0, omega=None,
-                     water=Medium(80.0, 0.01), land=Medium(22.0, 0.003), vertical=True):
+def delta_bullington(
+    d,
+    di,
+    hi,
+    h1,
+    hn,
+    hts,
+    hrs,
+    f_hz,
+    k_factor=4.0 / 3.0,
+    omega=None,
+    water=Medium(80.0, 0.01),
+    land=Medium(22.0, 0.003),
+    vertical=True,
+):
     """Diffraction loss Ld = Lbulla + max(Ldsph − Lbulls, 0) (P.452-17 section 4.2.3).
 
     d (B,) km; di, hi (B, N) interior points; h1, hn (B,) ground heights at the

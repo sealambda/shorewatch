@@ -61,7 +61,12 @@ def run(cfg: Config, sites: list[Site], placeholder: bool, out: Path, compress: 
         for h_rx, loss in losses.items():
             stem = f"{site.name}-h{h_rx:.1f}"
             sidecar = {
-                "site": {"name": site.name, "lat": site.lat, "lon": site.lon, "antenna_height_m": site.antenna_height_m},
+                "site": {
+                    "name": site.name,
+                    "lat": site.lat,
+                    "lon": site.lon,
+                    "antenna_height_m": site.antenna_height_m,
+                },
                 "h_rx_m": h_rx,
                 "freq_hz": cfg.freq_hz,
                 "model": MODEL_ID,
@@ -75,10 +80,23 @@ def run(cfg: Config, sites: list[Site], placeholder: bool, out: Path, compress: 
             write_pathloss(out / f"{stem}.tif", grid, loss, sidecar, compress=compress)
             rssi = cfg.link.rssi_dbm(loss)
             overlay.write_ground_overlay_png(out / f"{stem}.overlay.png", rssi)
-            overlay.write_map_png(out / f"{stem}.map.png", rssi, grid, site, water, cfg.link.required_rssi_dbm,
-                                  f"{site.name}{tag}, rider antenna {h_rx:.1f} m — model {MODEL_ID}")
-            overlay.write_kml(out / f"{stem}.kml", f"{stem}.overlay.png", grid, site, f"{stem}{tag}",
-                              f"Predicted RSSI for a 22 dBm tag at {h_rx:.1f} m. {MODEL_DETAIL}.")
+            overlay.write_map_png(
+                out / f"{stem}.map.png",
+                rssi,
+                grid,
+                site,
+                water,
+                cfg.link.required_rssi_dbm,
+                f"{site.name}{tag}, rider antenna {h_rx:.1f} m — model {MODEL_ID}",
+            )
+            overlay.write_kml(
+                out / f"{stem}.kml",
+                f"{stem}.overlay.png",
+                grid,
+                site,
+                f"{stem}{tag}",
+                f"Predicted RSSI for a 22 dBm tag at {h_rx:.1f} m. {MODEL_DETAIL}.",
+            )
             rows.append(summarise(cfg, site, h_rx, loss, grid, mask))
     write_summary(out, cfg, rows, placeholder)
     return rows
@@ -103,8 +121,10 @@ def write_summary(out: Path, cfg: Config, rows: list[dict], placeholder: bool) -
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in rows:
-        lines.append(f"| {r['site']} | {r['antenna_height_m']:g} | {r['h_rx_m']:.1f} | {r['covered_share_pct']}% | "
-                     f"{r['median_rssi_dbm']} | {r['p10_rssi_dbm']} | {r['max_covered_distance_m']} |")
+        lines.append(
+            f"| {r['site']} | {r['antenna_height_m']:g} | {r['h_rx_m']:.1f} | {r['covered_share_pct']}% | "
+            f"{r['median_rssi_dbm']} | {r['p10_rssi_dbm']} | {r['max_covered_distance_m']} |"
+        )
     (out / "summary.md").write_text("\n".join(lines) + "\n")
     (out / "summary.json").write_text(json.dumps({"placeholder": placeholder, "rows": rows}, indent=2) + "\n")
 

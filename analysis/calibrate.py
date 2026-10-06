@@ -77,8 +77,13 @@ class Fit:
     missed: int
 
     def scenario_toml(self) -> str:
-        lines = ["[channel]", 'model = "log_distance"', f"n = {self.n:.2f}", f"sigma_db = {self.sigma_db:.1f}",
-                 f"mount_loss_db = {self.mount_loss_db:.1f}"]
+        lines = [
+            "[channel]",
+            'model = "log_distance"',
+            f"n = {self.n:.2f}",
+            f"sigma_db = {self.sigma_db:.1f}",
+            f"mount_loss_db = {self.mount_loss_db:.1f}",
+        ]
         if self.submerged_loss_db is not None:
             lines += ['submerged = "partial"', f"submerged_loss_db = {self.submerged_loss_db:.1f}"]
         return "\n".join(lines) + "\n"
@@ -137,8 +142,16 @@ def fit(s: Survey, budget: Budget, censored: bool = True, mount_prior_db: float 
     theta0 = pack(beta)
     sigma0 = float(np.std(y - mu(theta0)))
     if not censored or s.seq_gap.sum() == 0:
-        return Fit("least_squares", theta0[0], sigma0, theta0[1], theta0[2] if has_sub else None,
-                   has_ref, int(y.size), int(s.seq_gap.sum()))
+        return Fit(
+            "least_squares",
+            theta0[0],
+            sigma0,
+            theta0[1],
+            theta0[2] if has_sub else None,
+            has_ref,
+            int(y.size),
+            int(s.seq_gap.sum()),
+        )
 
     y_thr = budget.sensitivity_dbm - (budget.eirp_minus_cable - PL0_DB)
     gaps = s.seq_gap.astype(float)
@@ -152,15 +165,23 @@ def fit(s: Survey, budget: Budget, censored: bool = True, mount_prior_db: float 
         return -ll
 
     start = np.concatenate([beta, [np.log(max(sigma0, 0.5))]])
-    res = optimize.minimize(nll, start, method="Nelder-Mead",
-                            options={"maxiter": 20_000, "xatol": 1e-4, "fatol": 1e-6})
+    res = optimize.minimize(nll, start, method="Nelder-Mead", options={"maxiter": 20_000, "xatol": 1e-4, "fatol": 1e-6})
     theta = pack(res.x[:-1])
-    return Fit("tobit", float(theta[0]), float(np.exp(res.x[-1])), float(theta[1]),
-               float(theta[2]) if has_sub else None, has_ref, int(y.size), int(s.seq_gap.sum()))
+    return Fit(
+        "tobit",
+        float(theta[0]),
+        float(np.exp(res.x[-1])),
+        float(theta[1]),
+        float(theta[2]) if has_sub else None,
+        has_ref,
+        int(y.size),
+        int(s.seq_gap.sum()),
+    )
 
 
-def synthetic_survey(rng: np.random.Generator, n=2.8, sigma=6.0, mount=3.0, sub=15.0, frames=6000,
-                     budget: Budget = Budget()) -> tuple[Survey, dict]:
+def synthetic_survey(
+    rng: np.random.Generator, n=2.8, sigma=6.0, mount=3.0, sub=15.0, frames=6000, budget: Budget = Budget()
+) -> tuple[Survey, dict]:
     """A boat range run: distance wanders 200 m – 7 km, conditions in blocks.
     Only frames above sensitivity are logged; misses become `seq_gap`."""
     steps = rng.normal(0, 60.0, frames)
@@ -190,8 +211,13 @@ def budget_from_config(path: Path | None) -> Budget:
     from radio_coverage.config import load_config
 
     lk = load_config(path).link
-    return Budget(lk.tag_tx_power_dbm, lk.tag_antenna_gain_dbi, lk.station_antenna_gain_dbi,
-                  lk.station_cable_loss_db, lk.sensitivity_dbm)
+    return Budget(
+        lk.tag_tx_power_dbm,
+        lk.tag_antenna_gain_dbi,
+        lk.station_antenna_gain_dbi,
+        lk.station_cable_loss_db,
+        lk.sensitivity_dbm,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

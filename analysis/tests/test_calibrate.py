@@ -19,7 +19,9 @@ def test_tobit_recovers_parameters_under_heavy_censoring():
     assert tb.mount_loss_db == pytest.approx(truth["mount_loss_db"], abs=0.8)
     assert tb.submerged_loss_db == pytest.approx(truth["submerged_loss_db"], abs=1.5)
     # Least squares on received frames only is biased: weaker submerged loss, smaller σ.
-    assert abs(ls.submerged_loss_db - truth["submerged_loss_db"]) > 3 * abs(tb.submerged_loss_db - truth["submerged_loss_db"])
+    assert abs(ls.submerged_loss_db - truth["submerged_loss_db"]) > 3 * abs(
+        tb.submerged_loss_db - truth["submerged_loss_db"]
+    )
     assert ls.sigma_db < tb.sigma_db
 
 
@@ -39,7 +41,19 @@ def test_cli_writes_snippet(tmp_path):
         w = csv.writer(fh)
         w.writerow(["time_iso", "tag_id", "lat", "lon", "distance_m", "rssi_dbm", "snr_db", "seq_gap", "condition"])
         for i, (d, r, c, g) in enumerate(zip(s.distance_m, s.rssi_dbm, s.condition, s.seq_gap)):
-            w.writerow([f"2027-04-10T10:{i // 60 % 60:02d}:{i % 60:02d}Z", "000007", 46.15, 9.35, f"{d:.1f}", f"{r:.1f}", "0.0", g, c])
+            w.writerow(
+                [
+                    f"2027-04-10T10:{i // 60 % 60:02d}:{i % 60:02d}Z",
+                    "000007",
+                    46.15,
+                    9.35,
+                    f"{d:.1f}",
+                    f"{r:.1f}",
+                    "0.0",
+                    g,
+                    c,
+                ]
+            )
     assert calibrate.main([str(p), "--out", str(tmp_path / "cal")]) == 0
     snippet = (tmp_path / "cal" / "channel.toml").read_text()
     assert snippet.startswith("[channel]") and "n = 2." in snippet and 'submerged = "partial"' in snippet

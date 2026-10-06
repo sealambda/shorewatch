@@ -32,14 +32,21 @@ def write_ground_overlay_png(path: Path, rssi: np.ndarray) -> None:
     plt.imsave(path, rssi_rgba(rssi))
 
 
-def write_map_png(path: Path, rssi: np.ndarray, grid: Grid, site: Site, water: BaseGeometry,
-                  required_dbm: float, title: str) -> None:
+def write_map_png(
+    path: Path, rssi: np.ndarray, grid: Grid, site: Site, water: BaseGeometry, required_dbm: float, title: str
+) -> None:
     """Human-readable map: RSSI, threshold contour, site and water outline."""
     w, s, e, n = grid.bounds
     lat0 = np.radians((s + n) / 2)
     fig, ax = plt.subplots(figsize=(8, 8 * (n - s) / ((e - w) * np.cos(lat0))), dpi=120)
-    im = ax.imshow(np.ma.masked_invalid(rssi), extent=(w, e, s, n), cmap="turbo",
-                   vmin=RSSI_RANGE[0], vmax=RSSI_RANGE[1], interpolation="nearest")
+    im = ax.imshow(
+        np.ma.masked_invalid(rssi),
+        extent=(w, e, s, n),
+        cmap="turbo",
+        vmin=RSSI_RANGE[0],
+        vmax=RSSI_RANGE[1],
+        interpolation="nearest",
+    )
     lat, lon = grid.centres()
     if np.isfinite(rssi).any():
         ax.contour(lon, lat, np.nan_to_num(rssi, nan=-999.0), levels=[required_dbm], colors="white", linewidths=1.2)

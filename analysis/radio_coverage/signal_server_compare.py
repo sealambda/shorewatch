@@ -26,8 +26,9 @@ from .raster_io import read_pathloss
 IMAGE = "beacon-signal-server:eval"
 
 
-def run_signal_server(dem: Path, lat: float, lon: float, txh: float, rxh: float, work: Path,
-                      erp_w: float = 0.158, radius_km: float = 10.0) -> tuple[np.ndarray, dict, tuple]:
+def run_signal_server(
+    dem: Path, lat: float, lon: float, txh: float, rxh: float, work: Path, erp_w: float = 0.158, radius_km: float = 10.0
+) -> tuple[np.ndarray, dict, tuple]:
     with rasterio.open(dem) as s:
         prof, a = s.profile, s.read(1)
     prof.update(driver="AAIGrid")
@@ -35,10 +36,39 @@ def run_signal_server(dem: Path, lat: float, lon: float, txh: float, rxh: float,
         prof.pop(k, None)
     with rasterio.open(work / "dem.asc", "w", **prof) as d:
         d.write(a, 1)
-    cmd = ["docker", "run", "--rm", "-v", f"{work}:/w", IMAGE, "/opt/signal-server/build/signalserverLIDAR",
-           "-lid", "/w/dem.asc", "-lat", str(lat), "-lon", str(lon), "-txh", str(txh), "-rxh", str(rxh),
-           "-f", "869.525", "-erp", str(erp_w), "-m", "-dbm", "-rt", "-140", "-R", str(radius_km),
-           "-pm", "1", "-o", "/w/ss"]
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "-v",
+        f"{work}:/w",
+        IMAGE,
+        "/opt/signal-server/build/signalserverLIDAR",
+        "-lid",
+        "/w/dem.asc",
+        "-lat",
+        str(lat),
+        "-lon",
+        str(lon),
+        "-txh",
+        str(txh),
+        "-rxh",
+        str(rxh),
+        "-f",
+        "869.525",
+        "-erp",
+        str(erp_w),
+        "-m",
+        "-dbm",
+        "-rt",
+        "-140",
+        "-R",
+        str(radius_km),
+        "-pm",
+        "1",
+        "-o",
+        "/w/ss",
+    ]
     log = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
     m = re.search(r"Area boundaries:([\d.\-]+) \| ([\d.\-]+) \| ([\d.\-]+) \| ([\d.\-]+)", log)
     if not m:

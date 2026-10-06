@@ -73,8 +73,15 @@ def mosaic(tiles: list[Path], bbox: tuple[float, float, float, float], out: Path
     finally:
         for s in srcs:
             s.close()
-    profile.update(driver="GTiff", height=data.shape[1], width=data.shape[2], transform=transform,
-                   count=1, compress="deflate", tiled=False)
+    profile.update(
+        driver="GTiff",
+        height=data.shape[1],
+        width=data.shape[2],
+        transform=transform,
+        count=1,
+        compress="deflate",
+        tiled=False,
+    )
     profile.pop("blockxsize", None)
     profile.pop("blockysize", None)
     out.parent.mkdir(parents=True, exist_ok=True)

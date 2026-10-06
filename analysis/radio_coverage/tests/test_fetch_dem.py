@@ -24,8 +24,17 @@ def test_mosaic_crops_adjacent_tiles(tmp_path):
     paths = []
     for lon0, value in [(9.0, 100.0), (10.0, 300.0)]:
         p = tmp_path / f"t{lon0}.tif"
-        with rasterio.open(p, "w", driver="GTiff", width=10, height=10, count=1, dtype="float32",
-                           crs="EPSG:4326", transform=from_origin(lon0, 47.0, 0.1, 0.1)) as ds:
+        with rasterio.open(
+            p,
+            "w",
+            driver="GTiff",
+            width=10,
+            height=10,
+            count=1,
+            dtype="float32",
+            crs="EPSG:4326",
+            transform=from_origin(lon0, 47.0, 0.1, 0.1),
+        ) as ds:
             ds.write(np.full((10, 10), value, dtype=np.float32), 1)
         paths.append(p)
     out = fetch_dem.mosaic(paths, (9.5, 46.5, 10.5, 46.9), tmp_path / "m.tif")

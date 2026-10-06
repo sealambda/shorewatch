@@ -24,15 +24,34 @@ def synthetic_spot(tmp: Path) -> Path:
     dem[(la < 46.141) & (la > 46.139) & (lo > 9.33) & (lo < 9.36)] = 400.0
     dem[la > 46.155] = 260.0  # shore hill with the site
     (tmp / "data").mkdir()
-    with rasterio.open(tmp / "data" / "dem.tif", "w", driver="GTiff", width=width, height=height, count=1,
-                       dtype="float32", crs="EPSG:4326", transform=from_origin(w, n, res, res)) as ds:
+    with rasterio.open(
+        tmp / "data" / "dem.tif",
+        "w",
+        driver="GTiff",
+        width=width,
+        height=height,
+        count=1,
+        dtype="float32",
+        crs="EPSG:4326",
+        transform=from_origin(w, n, res, res),
+    ) as ds:
         ds.write(dem, 1)
     poly = [[9.31, 46.11], [9.37, 46.11], [9.37, 46.152], [9.31, 46.152], [9.31, 46.11]]
-    (tmp / "water.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [poly]}}]}))
+    (tmp / "water.geojson").write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [poly]}}
+                ],
+            }
+        )
+    )
     cfg = (Path(run.__file__).parent / "coverage.toml").read_text()
     cfg = cfg.replace('"../../scenarios/upper-como/water.geojson"', '"water.geojson"')
-    cfg = cfg.replace('"../data/dem/upper-como.tif"', '"data/dem.tif"').replace('name = "upper-como"', 'name = "synthetic"')
+    cfg = cfg.replace('"../data/dem/upper-como.tif"', '"data/dem.tif"').replace(
+        'name = "upper-como"', 'name = "synthetic"'
+    )
     (tmp / "coverage.toml").write_text(cfg)
     return tmp / "coverage.toml"
 

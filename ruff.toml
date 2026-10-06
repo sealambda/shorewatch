@@ -1,6 +1,6 @@
-# Python lint for analysis/, spec/test-vectors/ and station/test/support/
-# (ADR 0060). An explicit rule set, so a ruff upgrade or a user-level config
-# cannot change what CI checks. Formatting is not enforced yet.
+# Python lint and format for analysis/, spec/test-vectors/, station/test/support/
+# and docs/procedures/tools/ (ADR 0060). An explicit rule set, so a ruff upgrade
+# or a user-level config cannot change what CI checks.
 required-version = "==0.16.10"
 target-version = "py312"
 line-length = 120

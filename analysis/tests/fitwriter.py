@@ -3,8 +3,24 @@
 import struct
 
 FIT_EPOCH = 631_065_600
-_CRC = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
-        0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400]
+_CRC = [
+    0x0000,
+    0xCC01,
+    0xD801,
+    0x1400,
+    0xF001,
+    0x3C00,
+    0x2800,
+    0xE401,
+    0xA001,
+    0x6C00,
+    0x7800,
+    0xB401,
+    0x5000,
+    0x9C01,
+    0x8801,
+    0x4400,
+]
 
 
 def fit_crc(data: bytes, crc: int = 0) -> int:
@@ -25,8 +41,9 @@ def write_fit(path, records):
     for num, size, base in fields:
         body += struct.pack("<BBB", num, size, base)
     for t, lat, lon, spd in records:
-        body += struct.pack("<BIiiH", 0x00, int(t - FIT_EPOCH), round(lat * 2**31 / 180), round(lon * 2**31 / 180),
-                            round(spd * 1000))
+        body += struct.pack(
+            "<BIiiH", 0x00, int(t - FIT_EPOCH), round(lat * 2**31 / 180), round(lon * 2**31 / 180), round(spd * 1000)
+        )
     header = struct.pack("<BBHI4s", 14, 0x20, 2132, len(body), b".FIT")
     header += struct.pack("<H", fit_crc(header))
     data = header + bytes(body)

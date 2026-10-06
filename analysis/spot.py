@@ -126,7 +126,9 @@ def report(water, spot):
         p = Point(z["lon"], z["lat"])
         d = w.exterior.distance(fwd(p))
         where = "on water" if water.contains(p) else "on land"
-        lines.append(f"launch zone {z['lat']}, {z['lon']} r={z['radius_m']} m: centre {where}, {d:.0f} m from the shore")
+        lines.append(
+            f"launch zone {z['lat']}, {z['lon']} r={z['radius_m']} m: centre {where}, {d:.0f} m from the shore"
+        )
         # Launching riders head straight for the centroid (rider.rs), so that line should be water.
         seg = fwd(LineString([(p.x, p.y), (c.x, c.y)]))
         dry = seg.length - seg.intersection(w).length
@@ -182,7 +184,9 @@ def main(argv=None):
     }
     water_path.write_text(json.dumps(water_fc, indent=1) + "\n")
 
-    station_features = [water_fc["features"][0] | {"properties": water_fc["features"][0]["properties"] | {"placeholder": placeholder}}]
+    station_features = [
+        water_fc["features"][0] | {"properties": water_fc["features"][0]["properties"] | {"placeholder": placeholder}}
+    ]
     for z in spot.get("launch_zones", []):
         station_features.append(
             {

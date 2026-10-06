@@ -20,7 +20,7 @@ def tile(lake_px, kind_detail="lake"):
 
 
 def test_north_west_quarter_maps_to_north_west():
-    (x, y), = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
+    ((x, y),) = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
     nw = [(0, 0), (2048, 0), (2048, 2048), (0, 2048)]
     [lake] = spot.lake_polygons(tile(nw), Z, x, y)
     to_ll = spot.tile_to_lonlat(Z, x, y, 4096)
@@ -30,7 +30,7 @@ def test_north_west_quarter_maps_to_north_west():
 
 
 def test_tiles_join_into_one_ring_and_rivers_are_ignored():
-    (x, y), = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
+    ((x, y),) = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
     lakes = spot.lake_polygons(tile([(1024, 1024), (4096, 1024), (4096, 3072), (1024, 3072)]), Z, x, y)
     lakes += spot.lake_polygons(tile([(0, 1024), (3072, 1024), (3072, 3072), (0, 3072)]), Z, x + 1, y)
     assert spot.lake_polygons(tile([(0, 0), (4096, 0), (4096, 4096)], "river"), Z, x, y) == []

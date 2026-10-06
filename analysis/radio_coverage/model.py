@@ -78,8 +78,9 @@ def water_pixels(grid: Grid, water: BaseGeometry) -> np.ndarray:
     return shapely.contains_xy(water, lon, lat)
 
 
-def site_pathloss(cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndarray,
-                  batch: int = 1024) -> dict[float, np.ndarray]:
+def site_pathloss(
+    cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndarray, batch: int = 1024
+) -> dict[float, np.ndarray]:
     """Path loss (dB) per rider height over `grid`; NaN outside `mask` or range."""
     if not dem.contains(site.lat, site.lon):
         raise ValueError(f"site {site.name} lies outside the DEM")
@@ -98,7 +99,7 @@ def site_pathloss(cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndarra
     vertical = prop.polarization.lower().startswith("v")
 
     for start in range(0, idx.size, batch):
-        sel = idx[start:start + batch]
+        sel = idx[start : start + batch]
         plat, plon = lat.ravel()[sel], lon.ravel()[sel]
         dist_m = d_m.ravel()[sel]
         n = max(1, int(np.ceil(dist_m.max() / prop.profile_step_m)) - 1)
@@ -117,8 +118,19 @@ def site_pathloss(cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndarra
         hts = np.full(sel.size, hts_val)
         for h_rx in cfg.h_rx_m:
             loss = p526.path_loss_db(
-                d_km, di, hi, h1, g_rx, hts, g_rx + h_rx, cfg.freq_hz,
-                k_factor=prop.k_factor, omega=omega, water=water, land=land, vertical=vertical,
+                d_km,
+                di,
+                hi,
+                h1,
+                g_rx,
+                hts,
+                g_rx + h_rx,
+                cfg.freq_hz,
+                k_factor=prop.k_factor,
+                omega=omega,
+                water=water,
+                land=land,
+                vertical=vertical,
             )
             out[h_rx][sel] = loss
     return {h: v.reshape(grid.height, grid.width) for h, v in out.items()}

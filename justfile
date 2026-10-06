@@ -42,17 +42,19 @@ test-core:
     cargo test {{m}} -p beacon-core
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
-# Format Rust (host and firmware) and Elixir. Python formatting is not enforced yet (ADR 0060).
+# Format Rust (host and firmware), Elixir and Python.
 fmt:
     cargo fmt {{m}} --all
     for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt); done
     cd station && mix format
+    ruff format .
 
 # Fast gate before pushing: formatting and lints in every language, no tests.
 check: lint
     cargo fmt {{m}} --all --check
     for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt --check); done
     cd station && mix format --check-formatted
+    ruff format --check .
 
 # Lints only: clippy, rustdoc, Elixir warnings-as-errors and ruff.
 lint:
@@ -139,9 +141,10 @@ _mix-bootstrap:
 
 # --- Analysis (M3, M4 labelling, M8 calibration) ----------------------------
 
-# Python lint and analysis tests (offline).
+# Python lint, format check and analysis tests (offline).
 analysis-test:
     ruff check .
+    ruff format --check .
     cd analysis && uv run pytest -q
 
 # Download and mosaic the Copernicus DEM for the spot (internet, once).

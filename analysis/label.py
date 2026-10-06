@@ -29,8 +29,14 @@ from xml.etree import ElementTree
 import numpy as np
 
 LABELS = ("riding", "fall", "rest", "relaunch", "incident", "ashore")
-COLOURS = {"riding": "#2ca02c", "fall": "#ff7f0e", "rest": "#1f77b4", "relaunch": "#9467bd",
-           "incident": "#d62728", "ashore": "#7f7f7f"}
+COLOURS = {
+    "riding": "#2ca02c",
+    "fall": "#ff7f0e",
+    "rest": "#1f77b4",
+    "relaunch": "#9467bd",
+    "incident": "#d62728",
+    "ashore": "#7f7f7f",
+}
 HEADER = ["start_iso", "end_iso", "label"]
 FIT_EPOCH = 631_065_600  # 1989-12-31T00:00:00Z in Unix seconds
 SEMICIRCLE = 180.0 / 2**31
@@ -151,7 +157,7 @@ def median5(v: np.ndarray) -> np.ndarray:
     """Median of the last five samples, like the tag's speed filter (7.4)."""
     out = np.empty_like(v)
     for i in range(v.size):
-        out[i] = np.median(v[max(0, i - 4): i + 1])
+        out[i] = np.median(v[max(0, i - 4) : i + 1])
     return out
 
 
@@ -226,7 +232,9 @@ def validate(spans: list[Span], session: Session | None = None) -> list[str]:
         if sp.end <= sp.start:
             errors.append(f"{to_iso(sp.start)}: end is not after start")
         if session is not None and len(session) and (sp.start < session.t[0] - 1 or sp.end > session.t[-1] + 1):
-            errors.append(f"{to_iso(sp.start)}–{to_iso(sp.end)}: outside the session {to_iso(session.t[0])}–{to_iso(session.t[-1])}")
+            errors.append(
+                f"{to_iso(sp.start)}–{to_iso(sp.end)}: outside the session {to_iso(session.t[0])}–{to_iso(session.t[-1])}"
+            )
     ordered = sorted(spans, key=lambda x: x.start)
     for a, b in zip(ordered, ordered[1:]):
         if b.start < a.end:
@@ -239,20 +247,38 @@ def plot(s: Session, spans: list[Span], out: Path, title_note: str = "") -> Path
     from plotly.subplots import make_subplots
 
     times = [dt.datetime.fromtimestamp(x, dt.UTC) for x in s.t]
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06,
-                        subplot_titles=("Ground speed (m/s)", "Acceleration from GNSS speed (m/s²)"))
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.06,
+        subplot_titles=("Ground speed (m/s)", "Acceleration from GNSS speed (m/s²)"),
+    )
     fig.add_trace(go.Scatter(x=times, y=s.speed, name="speed", line=dict(color="#555", width=1)), 1, 1)
-    fig.add_trace(go.Scatter(x=times, y=median5(s.speed), name="median of 5 (tag filter)",
-                             line=dict(color="#000", width=2)), 1, 1)
-    fig.add_trace(go.Scatter(x=times, y=acceleration(s), name="acceleration", line=dict(color="#d62728", width=1)), 2, 1)
+    fig.add_trace(
+        go.Scatter(x=times, y=median5(s.speed), name="median of 5 (tag filter)", line=dict(color="#000", width=2)), 1, 1
+    )
+    fig.add_trace(
+        go.Scatter(x=times, y=acceleration(s), name="acceleration", line=dict(color="#d62728", width=1)), 2, 1
+    )
     for y, name in ((V_RIDE, "v_ride"), (V_STOP, "v_stop")):
         fig.add_hline(y=y, line=dict(dash="dot", color="#888"), annotation_text=name, row=1, col=1)
     for sp in spans:
-        fig.add_vrect(x0=dt.datetime.fromtimestamp(sp.start, dt.UTC), x1=dt.datetime.fromtimestamp(sp.end, dt.UTC),
-                      fillcolor=COLOURS.get(sp.label, "#000"), opacity=0.18, line_width=0,
-                      annotation_text=sp.label, annotation_position="top left")
-    fig.update_layout(title=f"{s.name} ({s.source}, {len(s)} points){title_note}", hovermode="x unified",
-                      height=720, xaxis2=dict(title="UTC", rangeslider=dict(visible=True)))
+        fig.add_vrect(
+            x0=dt.datetime.fromtimestamp(sp.start, dt.UTC),
+            x1=dt.datetime.fromtimestamp(sp.end, dt.UTC),
+            fillcolor=COLOURS.get(sp.label, "#000"),
+            opacity=0.18,
+            line_width=0,
+            annotation_text=sp.label,
+            annotation_position="top left",
+        )
+    fig.update_layout(
+        title=f"{s.name} ({s.source}, {len(s)} points){title_note}",
+        hovermode="x unified",
+        height=720,
+        xaxis2=dict(title="UTC", rangeslider=dict(visible=True)),
+    )
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{s.name}.html"
     # Plotly is inlined so the page works offline.

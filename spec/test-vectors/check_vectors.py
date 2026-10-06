@@ -81,8 +81,11 @@ def body_bytes(case: dict) -> bytes:
     if case["type"] == "SEEN":
         return u24(f["target_id"]) + u24(f["target_seq"]) + bytes([f["level"], f["responder_kind"]])
     return (
-        u24(f["lat"]) + u24(f["lon"])
-        + bytes([f["speed"], f["course"], f["state"], f["flags"], f["battery"], f["fix_age"], f["h_acc"], f["state_age"]])
+        u24(f["lat"])
+        + u24(f["lon"])
+        + bytes(
+            [f["speed"], f["course"], f["state"], f["flags"], f["battery"], f["fix_age"], f["h_acc"], f["state_age"]]
+        )
     )
 
 
@@ -114,7 +117,7 @@ def decode(k_enc: bytes, k_mic: bytes, b: bytes) -> dict | str:
     body_len = 8 if t == 3 else 14
     if len(b) != 7 + body_len + 4:
         return "bad_length"
-    header, ct, tag = b[:7], b[7:7 + body_len], b[7 + body_len:]
+    header, ct, tag = b[:7], b[7 : 7 + body_len], b[7 + body_len :]
     if mic(k_mic, header + ct) != tag:
         return "bad_mic"
     src = int.from_bytes(header[1:4], "little")
@@ -122,8 +125,12 @@ def decode(k_enc: bytes, k_mic: bytes, b: bytes) -> dict | str:
         return "reserved_id"
     pt = ctr(k_enc, header, ct)
     if t == 3:
-        return {"target_id": int.from_bytes(pt[0:3], "little"), "target_seq": int.from_bytes(pt[3:6], "little"),
-                "level": pt[6], "responder_kind": pt[7]}
+        return {
+            "target_id": int.from_bytes(pt[0:3], "little"),
+            "target_seq": int.from_bytes(pt[3:6], "little"),
+            "level": pt[6],
+            "responder_kind": pt[7],
+        }
     keys = ["speed", "course", "state", "flags", "battery", "fix_age", "h_acc", "state_age"]
     return {"lat": s24(pt[0:3]), "lon": s24(pt[3:6]), **dict(zip(keys, pt[6:14]))}
 
@@ -143,7 +150,7 @@ def cobs_decode(b: bytes) -> bytes:
     while i < len(b):
         code = b[i]
         i += 1
-        out += b[i:i + code - 1]
+        out += b[i : i + code - 1]
         i += code - 1
         if code != 0xFF and i < len(b):
             out.append(0)

@@ -12,8 +12,9 @@ def flat_path(d_km, ht, hr, n=300, omega=1.0):
     d = np.array([d_km])
     di = np.linspace(0.0, d_km, n + 2)[1:-1][None, :]
     z = np.zeros(1)
-    return p526.delta_bullington(d, di, np.zeros_like(di), z, z, np.array([ht]), np.array([hr]), F,
-                                 omega=np.array([omega]))[0]
+    return p526.delta_bullington(
+        d, di, np.zeros_like(di), z, z, np.array([ht]), np.array([hr]), F, omega=np.array([omega])
+    )[0]
 
 
 def test_fspl_reference():

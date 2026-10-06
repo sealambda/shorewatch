@@ -47,7 +47,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
 - **Lint.**
   - rustdoc denies warnings.
   - The station must pass `mix format --check-formatted` and compile with `--warnings-as-errors`.
-  - Python must pass `ruff check` with an explicit rule set in `ruff.toml`: pyflakes, pycodestyle errors, import order, bugbear, pyupgrade.
+  - Python must pass `ruff check` with an explicit rule set in `ruff.toml` (pyflakes, pycodestyle errors, import order, bugbear, pyupgrade) and `ruff format --check` (Giorgio, 2026-10-06). The first `ruff format` rewrote 22 files and changed no behaviour.
   - `just check` runs every lint and format check without tests, as a fast gate before pushing.
 - **Audit.** `just audit` runs `cargo-deny` (advisories, bans, sources) on all four Rust lockfiles, plus `mix hex.audit` and the unused-lock check.
   - It is online, so it is a separate CI job, also nightly, and not part of `just ci`.
