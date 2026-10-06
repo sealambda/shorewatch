@@ -68,3 +68,46 @@ impl<T, const N: usize> ArrayVec<T, N> {
         self.items.iter_mut().take(len).filter_map(Option::take)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_until_full_then_hand_back() {
+        let mut v: ArrayVec<u8, 3> = ArrayVec::new();
+        assert_eq!(v.capacity(), 3);
+        assert_eq!(v.len(), 0);
+        assert!(v.is_empty());
+        assert_eq!(v.push(10), Ok(()));
+        assert!(!v.is_empty());
+        assert_eq!(v.len(), 1);
+        assert_eq!(v.push(20), Ok(()));
+        assert_eq!(v.push(30), Ok(()));
+        assert_eq!(v.len(), 3);
+        assert_eq!(v.push(40), Err(40));
+        assert_eq!(v.len(), 3);
+        assert_eq!(v.capacity(), 3);
+        assert_eq!(v.get(0), Some(&10));
+        assert_eq!(v.get(2), Some(&30));
+        assert_eq!(v.get(3), None);
+        assert!(v.iter().copied().eq([10, 20, 30]));
+    }
+
+    #[test]
+    fn drain_and_clear_empty_the_list() {
+        let mut v: ArrayVec<u8, 4> = ArrayVec::default();
+        assert_eq!(v.capacity(), 4);
+        v.push(1).unwrap();
+        v.push(2).unwrap();
+        assert!(v.drain().eq([1, 2]));
+        assert!(v.is_empty());
+        assert_eq!(v.get(0), None);
+        v.push(3).unwrap();
+        assert_eq!(v.get(0), Some(&3));
+        v.clear();
+        assert_eq!(v.len(), 0);
+        assert_eq!(v.get(0), None);
+        assert_eq!(v.iter().count(), 0);
+    }
+}

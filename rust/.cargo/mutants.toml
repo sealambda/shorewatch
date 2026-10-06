@@ -1,0 +1,32 @@
+# cargo-mutants configuration (`just mutants`).
+#
+# Equivalent mutants: no observable behaviour can tell them apart from the
+# real code, so no test can catch them. Each pattern names the file and the
+# function, never a line number, so it cannot drift onto another mutant.
+# Exclude only true equivalents here, never mutants that are merely hard to test.
+exclude_re = [
+    # `(hi << 4) | lo`: the nibbles occupy disjoint bits, so `|` and `^` agree.
+    '^core/src/crypto\.rs:\d+:\d+: replace \| with \^ in parse_hex_key$',
+    # The `id > U24_MAX` guard: U24_MAX itself is matched by the earlier
+    # `0 | U24_MAX` arm, so `>` and `>=` agree.
+    '^core/src/frame\.rs:\d+:\d+: replace > with >= in IdKind::of$',
+    # `(.. as u32 % 256) as u8`: the cast to u8 already keeps the low byte,
+    # and the value is at most 256, so `+ 256` gives the same byte.
+    '^core/src/frame\.rs:\d+:\d+: replace % with \+ in units::course_from_deg$',
+    # `b.used_us > 0` only skips zero-valued buckets; summing them adds 0.
+    '^core/src/duty\.rs:\d+:\d+: replace > with >= in DutyLedger<N>::used_at_index$',
+    # `Some(h) if seq > h` runs only for accepted seqs; seq == h is always a
+    # Duplicate, so the guard never sees equality.
+    '^core/src/replay\.rs:\d+:\d+: replace > with >= in ReplayWindow::accept$',
+    # `shl(d) | 1 << (d - 1)`: the shifted bitmap has no bit below d, so `|`
+    # and `^` agree.
+    '^core/src/replay\.rs:\d+:\d+: replace \| with \^ in ReplayWindow::accept$',
+    # `self.len > 0`: len is at least 1 whenever `last_at` is set, and an empty
+    # slice yields 0 anyway.
+    '^core/src/state\.rs:\d+:\d+: replace > with >= in SpeedFilter::current$',
+    # `candidate < t`: when equal, assigning `next_tx_at = candidate` is a no-op.
+    '^core/src/tag\.rs:\d+:\d+: replace < with <= in TagApp::reschedule_after_state_change$',
+    # LOG truncation loop `cut > 0 && !is_char_boundary(cut)`: index 0 is
+    # always a char boundary, so `>=` stops at the same place.
+    '^core/src/modem_proto\.rs:\d+:\d+: replace > with >= in ModemMsg<._>::write_raw$',
+]

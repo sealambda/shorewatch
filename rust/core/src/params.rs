@@ -325,6 +325,92 @@ mod tests {
     }
 
     #[test]
+    fn radio_defaults_match_spec_5() {
+        let t = RadioConfig::tag_v0();
+        assert_eq!(t.freq_hz, 869_525_000);
+        assert_eq!((t.sf, t.bw_khz, t.cr, t.preamble), (7, 125, 5, 8));
+        assert_eq!(t.sync_word, 0x12);
+        assert_eq!(t.tx_power_dbm, 22, "tag TX power");
+        let s = RadioConfig::station_v0();
+        assert_eq!(s.tx_power_dbm, 14, "station TX power, SEEN only");
+        assert_eq!(
+            RadioConfig {
+                tx_power_dbm: 22,
+                ..s
+            },
+            t
+        );
+        assert_eq!(RadioConfig::default(), t);
+        assert_eq!(t.modulation(), LoraModulation::v0_default());
+        // CR 4/8 on the modem protocol is 4 in the airtime formula.
+        assert_eq!(RadioConfig { cr: 8, ..t }.modulation().cr, 4);
+        assert_eq!(RadioConfig { bw_khz: 500, ..t }.modulation().bw_hz, 500_000);
+    }
+
+    #[test]
+    fn radio_validity_limits() {
+        let ok = RadioConfig::tag_v0();
+        let bad = [
+            RadioConfig { sf: 4, ..ok },
+            RadioConfig { sf: 13, ..ok },
+            RadioConfig { cr: 4, ..ok },
+            RadioConfig { cr: 9, ..ok },
+            RadioConfig { bw_khz: 62, ..ok },
+            RadioConfig {
+                tx_power_dbm: 23,
+                ..ok
+            },
+            RadioConfig {
+                freq_hz: 869_462_499,
+                ..ok
+            },
+            RadioConfig {
+                freq_hz: 869_587_501,
+                ..ok
+            },
+        ];
+        for r in bad {
+            assert!(!r.is_valid(), "{r:?}");
+        }
+        let good = [
+            RadioConfig { sf: 5, ..ok },
+            RadioConfig { sf: 12, ..ok },
+            RadioConfig { cr: 8, ..ok },
+            RadioConfig {
+                tx_power_dbm: -9,
+                ..ok
+            },
+            // Channel edges exactly on the sub-band edges.
+            RadioConfig {
+                freq_hz: 869_462_500,
+                ..ok
+            },
+            RadioConfig {
+                freq_hz: 869_587_500,
+                ..ok
+            },
+        ];
+        for r in good {
+            assert!(r.is_valid(), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn profiles_and_sched_defaults() {
+        assert_eq!(Params::for_profile(SportProfile::Wing), Params::wing());
+        assert_eq!(Params::for_profile(SportProfile::Kite), Params::kite());
+        assert_eq!(Params::default(), Params::wing());
+        assert_eq!(SportProfile::default(), SportProfile::Wing);
+        assert_eq!(SchedParams::default(), SchedParams::v0());
+        let c = TagConfig::new(7, SportProfile::Kite);
+        assert_eq!(c.params, Params::kite());
+        assert_eq!(c.sched, SchedParams::v0());
+        assert_eq!(c.radio, RadioConfig::tag_v0());
+        assert!(!c.test_mode);
+        assert_eq!(c.zones().count(), 0);
+    }
+
+    #[test]
     fn zones_fill_up() {
         let mut c = TagConfig::new(1, SportProfile::Wing);
         for _ in 0..MAX_ZONES {

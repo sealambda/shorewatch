@@ -191,6 +191,28 @@ mod tests {
     }
 
     #[test]
+    fn mic_rejects_equal_xor_delta_in_two_bytes() {
+        // Spec 6.4: receivers drop any MIC that differs from the CMAC prefix.
+        // Errors of equal XOR delta in two bytes must not cancel each other out.
+        let keys = Keys::derive(&[1u8; 16]);
+        let mic = keys.mic(b"header!", b"body");
+        for (i, j) in [(0, 1), (0, 3), (1, 2), (2, 3)] {
+            for delta in [0x01u8, 0x5A, 0xFF] {
+                let mut bad = mic;
+                bad[i] ^= delta;
+                bad[j] ^= delta;
+                assert!(
+                    !keys.verify_mic(b"header!", b"body", &bad),
+                    "bytes {i},{j} delta {delta:#04x}"
+                );
+            }
+        }
+        let mut long = [0u8; MIC_LEN + 1];
+        long[..MIC_LEN].copy_from_slice(&mic);
+        assert!(!keys.verify_mic(b"header!", b"body", &long));
+    }
+
+    #[test]
     fn hex_key_parsing() {
         assert!(parse_hex_key("00").is_none());
         assert!(parse_hex_key("zz0102030405060708090a0b0c0d0e0f").is_none());

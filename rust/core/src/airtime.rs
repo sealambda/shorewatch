@@ -143,6 +143,124 @@ mod tests {
     }
 
     #[test]
+    fn symbol_time_is_two_to_the_sf_over_bw() {
+        // Spec 5: T_sym = 2^SF / BW.
+        let m = LoraModulation::v0_default();
+        assert_eq!(m.symbol_time_us(), 1024);
+        assert_eq!(m.with_sf(12).symbol_time_us(), 32_768);
+        let m250 = LoraModulation {
+            bw_hz: 250_000,
+            ..m
+        };
+        assert_eq!(m250.symbol_time_us(), 512);
+        assert_eq!(m250.with_sf(10).symbol_time_us(), 4096);
+        // Rounded down.
+        let odd = LoraModulation { bw_hz: 41_667, ..m };
+        assert_eq!(odd.symbol_time_us(), 3071);
+        // Degenerate bandwidth never divides by zero.
+        let zero = LoraModulation { bw_hz: 0, ..m };
+        assert_eq!(zero.symbol_time_us(), 0);
+        assert_eq!(airtime_us(&zero, 25), u32::MAX);
+    }
+
+    #[test]
+    fn ldro_turns_on_only_above_16_ms() {
+        // Spec 5: DE = 1 when the symbol time is above 16 ms; exactly 16 ms is off.
+        let m = LoraModulation {
+            bw_hz: 128_000,
+            ..LoraModulation::v0_default()
+        };
+        assert_eq!(m.with_sf(11).symbol_time_us(), 16_000);
+        assert!(!m.with_sf(11).ldro_on());
+        assert_eq!(airtime_us(&m.with_sf(11), 25), 724_000);
+        let m250 = LoraModulation {
+            bw_hz: 250_000,
+            ..LoraModulation::v0_default()
+        };
+        assert!(!m250.with_sf(11).ldro_on());
+        assert!(m250.with_sf(12).ldro_on());
+        assert_eq!(airtime_us(&m250.with_sf(12), 25), 741_376);
+        // An explicit setting overrides the automatic rule.
+        let forced = LoraModulation {
+            ldro: Some(true),
+            ..LoraModulation::v0_default()
+        };
+        assert!(forced.ldro_on());
+        let off = LoraModulation {
+            ldro: Some(false),
+            ..LoraModulation::v0_default()
+        };
+        assert!(!off.with_sf(12).ldro_on());
+    }
+
+    #[test]
+    fn implicit_header_and_crc_terms() {
+        // Spec 5 formula, hand-computed: SF7, BW125, CR 4/5, preamble 8.
+        let m = LoraModulation::v0_default();
+        let implicit = LoraModulation {
+            explicit_header: false,
+            ..m
+        };
+        // ceil((200 - 28 + 28 + 16 - 20) / 28) * 5 + 8 = 43 symbols.
+        assert_eq!(payload_symbols(&implicit, 25), 43);
+        assert_eq!(airtime_us(&implicit, 25), 56_576);
+        let no_crc = LoraModulation { crc: false, ..m };
+        // 20 bytes: ceil(160 / 28) * 5 + 8 = 38 without CRC, 43 with.
+        assert_eq!(payload_symbols(&no_crc, 20), 38);
+        assert_eq!(payload_symbols(&m, 20), 43);
+        assert_eq!(airtime_us(&no_crc, 20), 51_456);
+        assert_eq!(airtime_us(&m, 20), 56_576);
+        // Coding rate 4/8 and a longer preamble.
+        let cr48 = LoraModulation { cr: 4, ..m };
+        assert_eq!(airtime_us(&cr48, 25), 86_272);
+        let pre12 = LoraModulation { preamble: 12, ..m };
+        assert_eq!(airtime_us(&pre12, 25), 65_792);
+    }
+
+    #[test]
+    fn rounds_to_the_nearest_microsecond() {
+        // BW 41.67 kHz makes T_sym non-integral: 185 086.52 µs → 185 087,
+        // 154 366.77 µs → 154 367.
+        let m = LoraModulation {
+            bw_hz: 41_667,
+            ..LoraModulation::v0_default()
+        };
+        assert_eq!(airtime_us(&m, 25), 185_087);
+        assert_eq!(airtime_us(&m, 19), 154_367);
+        assert_eq!(airtime_ms_ceil(&m, 25), 186);
+    }
+
+    #[test]
+    fn payload_symbols_never_panic_on_degenerate_input() {
+        // No panics on firmware paths (spec 9): a zero or negative denominator
+        // (SF 0, or SF 2 with low-data-rate optimisation) leaves only the 8 fixed
+        // symbols, and so does an empty payload whose numerator is negative.
+        let m = LoraModulation::v0_default();
+        assert_eq!(payload_symbols(&m.with_sf(0), 25), 8);
+        let sf2 = LoraModulation {
+            ldro: Some(true),
+            ..m.with_sf(2)
+        };
+        assert_eq!(payload_symbols(&sf2, 25), 8);
+        let sf1 = LoraModulation {
+            ldro: Some(true),
+            ..m.with_sf(1)
+        };
+        assert_eq!(payload_symbols(&sf1, 25), 8);
+        let tiny = LoraModulation {
+            crc: false,
+            explicit_header: false,
+            ..m.with_sf(12)
+        };
+        // 0 - 48 + 28 - 20 < 0.
+        assert_eq!(payload_symbols(&tiny, 0), 8);
+        // A payload length too large for the formula saturates instead of
+        // shrinking: symbols never decrease as the payload grows.
+        assert!(payload_symbols(&m, usize::MAX) >= payload_symbols(&m, 1 << 30));
+        assert!(payload_symbols(&m, 1 << 30) > payload_symbols(&m, 255));
+    }
+
+    #[test]
     fn ms_ceil() {
         assert_eq!(airtime_ms_ceil(&LoraModulation::v0_default(), 25), 62);
         assert_eq!(airtime_ms_ceil(&LoraModulation::v0_default(), 19), 52);

@@ -140,6 +140,99 @@ mod tests {
     }
 
     #[test]
+    fn uniform_covers_zero_to_max_inclusive() {
+        let mut rng = ChaCha8Rng::seed_from_u64(3);
+        let mut seen = [false; 11];
+        for _ in 0..2000 {
+            let d = uniform(Duration::from_millis(10), &mut rng).as_millis();
+            seen[d as usize] = true;
+        }
+        assert!(seen.iter().all(|&s| s), "{seen:?}");
+        assert_eq!(uniform(Duration::ZERO, &mut rng), Duration::ZERO);
+    }
+
+    #[test]
+    fn responder_jitter_spans_plus_minus_50_ms() {
+        // Spec 7.6: shore at +400 ms, mobile at +900 ms, each ±50 ms.
+        let p = SchedParams::v0();
+        let mut rng = ChaCha8Rng::seed_from_u64(4);
+        let rx_done = Instant::from_millis(1_000);
+        for (kind, base) in [
+            (ResponderKind::Shore, 400),
+            (ResponderKind::Mobile, 900),
+            (ResponderKind::RiderTag, 900),
+        ] {
+            assert_eq!(slot_delay(kind, &p).as_millis(), base);
+            let (mut lo, mut hi) = (u64::MAX, 0);
+            for _ in 0..5000 {
+                let d = (responder_tx_at(rx_done, kind, &p, &mut rng) - rx_done).as_millis();
+                lo = lo.min(d);
+                hi = hi.max(d);
+            }
+            assert_eq!((lo, hi), (base - 50, base + 50), "{kind:?}");
+        }
+        let still = SchedParams {
+            slot_jitter: Duration::ZERO,
+            ..p
+        };
+        for _ in 0..10 {
+            assert_eq!(
+                responder_tx_at(rx_done, ResponderKind::Shore, &still, &mut rng),
+                rx_done + Duration::from_millis(400)
+            );
+        }
+    }
+
+    #[test]
+    fn rx_window_is_200_to_1500_ms_after_tx_end() {
+        let p = SchedParams::v0();
+        let end = Instant::from_millis(5_000);
+        assert_eq!(
+            rx_window(end, &p),
+            (Instant::from_millis(5_200), Instant::from_millis(6_500))
+        );
+    }
+
+    #[test]
+    fn jitter_endpoints_and_zero_spread() {
+        let mut rng = ChaCha8Rng::seed_from_u64(5);
+        let (mut lo, mut hi) = (u64::MAX, 0);
+        for _ in 0..5000 {
+            let d = jittered(Duration::from_millis(1000), 100, &mut rng).as_millis();
+            lo = lo.min(d);
+            hi = hi.max(d);
+        }
+        assert_eq!((lo, hi), (900, 1100));
+        assert_eq!(
+            jittered(Duration::from_millis(5), 100, &mut rng),
+            Duration::from_millis(5),
+            "spread rounds to zero"
+        );
+        assert_eq!(
+            jittered(Duration::from_secs(10), 0, &mut rng),
+            Duration::from_secs(10)
+        );
+    }
+
+    #[test]
+    fn critical_floor_applies_in_test_mode_and_keeps_longer_intervals() {
+        // Spec 7.8: test mode is 2 s, but the critical-battery floor still applies.
+        let p = SchedParams::v0();
+        assert_eq!(base_interval(State::Idle, 4, 5, true, &p).as_secs(), 60);
+        assert_eq!(base_interval(State::Sos, 4, 5, true, &p).as_secs(), 10);
+        // A floor never shortens an interval that is already longer.
+        let slow = SchedParams {
+            interval: [Duration::from_secs(120); 6],
+            ..p
+        };
+        assert_eq!(
+            base_interval(State::Riding, 4, 5, false, &slow).as_secs(),
+            120
+        );
+        assert_eq!(base_interval(State::Sos, 0, 5, false, &slow).as_secs(), 120);
+    }
+
+    #[test]
     fn responder_slots_fit_one_rx_window() {
         let p = SchedParams::v0();
         let mut rng = ChaCha8Rng::seed_from_u64(2);

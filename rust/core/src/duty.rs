@@ -131,7 +131,7 @@ mod tests {
         // 1 s frames back-to-back fill 360 s, then block.
         let mut t = 0;
         let mut sent = 0;
-        while l.can_transmit(t, S) {
+        while l.can_transmit(t, S) && sent <= 3600 {
             l.record(t, S);
             sent += 1;
             t += S;
@@ -149,6 +149,53 @@ mod tests {
         l.lower_budget(100 * S);
         l.lower_budget(1000 * S);
         assert_eq!(l.budget_us(), 100 * S);
+    }
+
+    #[test]
+    fn a_frame_of_exactly_the_whole_budget_fits() {
+        // The limit is "≤ 10%": airtime equal to the budget is allowed.
+        let l: DutyLedger<4> = DutyLedger::new(30 * S, 3 * S);
+        assert!(l.can_transmit(5, 3 * S));
+        assert_eq!(l.next_allowed(5, 3 * S), Some(5));
+        assert_eq!(l.next_allowed(5, 3 * S + 1), None);
+    }
+
+    #[test]
+    fn used_permille_reports_share_of_the_window() {
+        let mut l: DutyLedger = DutyLedger::hourly(100);
+        assert_eq!(l.used_permille_of_window(0), 0);
+        l.record(0, 360 * S);
+        assert_eq!(l.used_permille_of_window(S), 100);
+        l.record(S, 36 * S);
+        assert_eq!(l.used_permille_of_window(2 * S), 110);
+        // Ages out with the window.
+        assert_eq!(l.used_permille_of_window(3700 * S), 0);
+        let mut small: DutyLedger<4> = DutyLedger::new(30 * S, 3 * S);
+        small.record(0, 3 * S);
+        assert_eq!(small.used_permille_of_window(0), 100);
+        // A single bucket spans no window: report 0 rather than divide by zero.
+        let mut one: DutyLedger<1> = DutyLedger::new(30 * S, 3 * S);
+        one.record(0, S);
+        assert_eq!(one.used_permille_of_window(0), 0);
+    }
+
+    #[test]
+    fn usage_counts_the_window_and_forgets_older_buckets() {
+        let mut l: DutyLedger<4> = DutyLedger::new(30 * S, 3 * S);
+        // Buckets of 10 s; usage covers the current and previous three.
+        l.record(0, S);
+        l.record(10 * S, S);
+        assert_eq!(l.used_us(15 * S), 2 * S);
+        assert_eq!(l.used_us(39 * S), 2 * S);
+        assert_eq!(l.used_us(40 * S), S);
+        assert_eq!(l.used_us(50 * S), 0);
+        // Time running backwards never counts future buckets.
+        assert_eq!(l.used_us(5 * S), S);
+        // The slot is reused for a new bucket index, not summed into.
+        l.record(40 * S, S);
+        assert_eq!(l.used_us(40 * S), 2 * S);
+        assert!(!l.can_transmit(40 * S, 2 * S));
+        assert_eq!(l.next_allowed(40 * S, 2 * S), Some(50 * S));
     }
 
     #[test]

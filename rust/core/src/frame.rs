@@ -704,6 +704,362 @@ mod tests {
     }
 
     #[test]
+    fn frame_lengths_match_spec() {
+        // Spec 6: 25 bytes for BEACON and SOS, 19 bytes for SEEN.
+        assert_eq!(HEADER_LEN, 7);
+        assert_eq!(MIC_LEN, 4);
+        assert_eq!(POSITION_FRAME_LEN, 25);
+        assert_eq!(SEEN_FRAME_LEN, 19);
+        assert_eq!(MAX_FRAME_LEN, 25);
+        let seen = Frame::seen(0xF00001, 1, Seen::default());
+        assert_eq!(encode(&keys(), &seen).unwrap().len(), SEEN_FRAME_LEN);
+        let beacon = Frame::beacon(1, 1, pos());
+        assert_eq!(encode(&keys(), &beacon).unwrap().len(), POSITION_FRAME_LEN);
+    }
+
+    #[test]
+    fn message_types_from_low_nibble() {
+        // Spec 6.1: 0x1 BEACON, 0x2 SOS, 0x3 SEEN, 0x4 RELAY (reserved), rest unknown.
+        assert_eq!(MsgType::from_u8(0x1), Some(MsgType::Beacon));
+        assert_eq!(MsgType::from_u8(0x2), Some(MsgType::Sos));
+        assert_eq!(MsgType::from_u8(0x3), Some(MsgType::Seen));
+        assert_eq!(MsgType::from_u8(0x4), Some(MsgType::Relay));
+        for v in [0x0, 0x5, 0x9, 0xF, 0x10, 0xFF] {
+            assert_eq!(MsgType::from_u8(v), None, "{v:#x}");
+        }
+        assert_eq!(MsgType::Beacon.body_len(), Some(POSITION_BODY_LEN));
+        assert_eq!(MsgType::Sos.body_len(), Some(POSITION_BODY_LEN));
+        assert_eq!(MsgType::Seen.body_len(), Some(SEEN_BODY_LEN));
+        assert_eq!(MsgType::Relay.body_len(), None);
+    }
+
+    #[test]
+    fn peek_header_reads_relay_but_decode_drops_it() {
+        // RELAY is a known, reserved type: its header parses for statistics,
+        // but v0 receivers drop the frame (spec 6.1).
+        let mut v = [0u8; 25];
+        v[0] = 0x04;
+        v[1..4].copy_from_slice(&[0x01, 0x00, 0xF1]);
+        v[4..7].copy_from_slice(&[0x09, 0x00, 0x00]);
+        assert_eq!(
+            peek_header(&v),
+            Ok(Header {
+                msg_type: MsgType::Relay,
+                src_id: 0xF10001,
+                seq: 9,
+            })
+        );
+        assert_eq!(decode(&keys(), &v), Err(FrameError::UnknownType));
+        v[0] = 0x05;
+        assert_eq!(peek_header(&v), Err(FrameError::UnknownType));
+        assert_eq!(peek_header(&v[..6]), Err(FrameError::TooShort));
+    }
+
+    #[test]
+    fn ids_beyond_u24_are_reserved() {
+        // A u32 above 2^24 - 1 cannot be sent: its low 24 bits would impersonate
+        // another device (spec 6.1, ID ranges).
+        assert_eq!(IdKind::of(0), IdKind::Reserved);
+        assert_eq!(IdKind::of(U24_MAX), IdKind::Reserved);
+        assert_eq!(IdKind::of(1 << 24), IdKind::Reserved);
+        assert_eq!(IdKind::of(0x0100_0001), IdKind::Reserved);
+        assert_eq!(IdKind::of(u32::MAX), IdKind::Reserved);
+        assert_eq!(IdKind::of(0xEF_FFFF), IdKind::Unassigned);
+        assert_eq!(IdKind::of(0xF0_0000), IdKind::Station);
+        assert_eq!(IdKind::of(0xF0_FFFF), IdKind::Station);
+        assert_eq!(IdKind::of(0xF1_0000), IdKind::Mobile);
+        assert_eq!(IdKind::of(0xF1_FFFF), IdKind::Mobile);
+        assert_eq!(IdKind::of(0xF2_0000), IdKind::Unassigned);
+        assert_eq!(
+            encode(&keys(), &Frame::beacon(0x0100_0001, 1, pos())),
+            Err(FrameError::ReservedId)
+        );
+    }
+
+    #[test]
+    fn decode_rejects_reserved_source_ids() {
+        // A frame authenticated under the key but from a reserved ID is dropped.
+        let k = keys();
+        for src in [0u32, U24_MAX] {
+            let header = Header {
+                msg_type: MsgType::Beacon,
+                src_id: src,
+                seq: 1,
+            }
+            .to_bytes();
+            let mut body = pos().to_bytes();
+            k.apply_ctr(&header, &mut body);
+            let mic = k.mic(&header, &body);
+            let mut v = [0u8; POSITION_FRAME_LEN];
+            v[..HEADER_LEN].copy_from_slice(&header);
+            v[HEADER_LEN..HEADER_LEN + POSITION_BODY_LEN].copy_from_slice(&body);
+            v[HEADER_LEN + POSITION_BODY_LEN..].copy_from_slice(&mic);
+            assert_eq!(decode(&k, &v), Err(FrameError::ReservedId), "{src:#x}");
+        }
+    }
+
+    #[test]
+    fn seen_target_fields_must_fit_u24() {
+        let k = keys();
+        let seen = |target_id, target_seq| {
+            Frame::seen(
+                0xF00001,
+                1,
+                Seen {
+                    target_id,
+                    target_seq,
+                    level: 1,
+                    responder_kind: 1,
+                },
+            )
+        };
+        let ok = encode(&k, &seen(U24_MAX, U24_MAX)).unwrap();
+        let back = decode(&k, ok.as_slice()).unwrap();
+        assert_eq!(back.seen_body().unwrap().target_id, U24_MAX);
+        assert_eq!(back.seen_body().unwrap().target_seq, U24_MAX);
+        for (id, seq) in [(1 << 24, 1), (1, 1 << 24), (u32::MAX, 1), (1, u32::MAX)] {
+            assert_eq!(
+                encode(&k, &seen(id, seq)),
+                Err(FrameError::OutOfRange),
+                "{id:#x} {seq:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn seq_must_fit_u24() {
+        let k = keys();
+        let f = encode(&k, &Frame::beacon(1, U24_MAX, pos())).unwrap();
+        assert_eq!(decode(&k, f.as_slice()).unwrap().header.seq, U24_MAX);
+        assert_eq!(
+            encode(&k, &Frame::beacon(1, u32::MAX, pos())),
+            Err(FrameError::OutOfRange)
+        );
+    }
+
+    #[test]
+    fn body_must_match_message_type() {
+        let k = keys();
+        let mut f = Frame::seen(0xF00001, 1, Seen::default());
+        f.header.msg_type = MsgType::Beacon;
+        assert_eq!(encode(&k, &f), Err(FrameError::BodyMismatch));
+        let mut f = Frame::beacon(1, 1, pos());
+        f.header.msg_type = MsgType::Seen;
+        assert_eq!(encode(&k, &f), Err(FrameError::BodyMismatch));
+        f.header.msg_type = MsgType::Relay;
+        assert_eq!(encode(&k, &f), Err(FrameError::BodyMismatch));
+    }
+
+    #[test]
+    fn encode_into_needs_room_for_the_whole_frame() {
+        let k = keys();
+        let f = Frame::beacon(1, 1, pos());
+        let mut small = [0u8; POSITION_FRAME_LEN - 1];
+        assert_eq!(
+            encode_into(&k, &f, &mut small),
+            Err(FrameError::BufferTooSmall)
+        );
+        let mut big = [0xEEu8; 40];
+        assert_eq!(encode_into(&k, &f, &mut big), Ok(POSITION_FRAME_LEN));
+        assert_eq!(
+            &big[..POSITION_FRAME_LEN],
+            encode(&k, &f).unwrap().as_slice()
+        );
+        assert!(big[POSITION_FRAME_LEN..].iter().all(|&b| b == 0xEE));
+    }
+
+    #[test]
+    fn minimum_length_is_header_plus_mic() {
+        // `TooShort` means shorter than header + MIC (11 bytes); 11 bytes with a
+        // valid header is a length mismatch for every v0 type.
+        let k = keys();
+        let fb = encode(&k, &Frame::beacon(1, 1, pos())).unwrap();
+        let b = fb.as_slice();
+        assert_eq!(
+            decode(&k, &b[..HEADER_LEN + MIC_LEN]),
+            Err(FrameError::BadLength)
+        );
+        assert_eq!(
+            decode(&k, &b[..HEADER_LEN + MIC_LEN - 1]),
+            Err(FrameError::TooShort)
+        );
+        assert_eq!(decode(&k, &[]), Err(FrameError::TooShort));
+    }
+
+    #[test]
+    fn mic_with_equal_xor_delta_in_two_bytes_is_bad_mic() {
+        let k = keys();
+        let fb = encode(&k, &Frame::sos(1, 1, pos())).unwrap();
+        let mut v = [0u8; POSITION_FRAME_LEN];
+        v.copy_from_slice(fb.as_slice());
+        v[21] ^= 0x10;
+        v[24] ^= 0x10;
+        assert_eq!(decode(&k, &v), Err(FrameError::BadMic));
+    }
+
+    #[test]
+    fn flag_accessors_read_their_own_bit() {
+        // Spec 6.2: bit0 fix_valid … bit5 test_mode.
+        let none = Flags(0);
+        assert!(!none.fix_valid());
+        assert!(!none.low_battery());
+        assert!(!none.impact_detected());
+        assert!(!none.seen_received());
+        assert!(!none.responder_coming());
+        assert!(!none.test_mode());
+        type Accessor = (u8, fn(Flags) -> bool);
+        let accessors: [Accessor; 6] = [
+            (0x01, Flags::fix_valid),
+            (0x02, Flags::low_battery),
+            (0x04, Flags::impact_detected),
+            (0x08, Flags::seen_received),
+            (0x10, Flags::responder_coming),
+            (0x20, Flags::test_mode),
+        ];
+        for (bit, _) in accessors {
+            let f = Flags(bit);
+            for (other, get) in accessors {
+                assert_eq!(get(f), bit == other, "bit {bit:#04x} vs {other:#04x}");
+            }
+            // Every other defined bit set, this one clear.
+            let f = Flags(Flags::DEFINED & !bit);
+            for (other, get) in accessors {
+                assert_eq!(get(f), bit != other, "all but {bit:#04x}");
+            }
+        }
+        let mut f = Flags(0);
+        f.set(Flags::SEEN_RECEIVED, true);
+        f.set(Flags::TEST_MODE, true);
+        assert_eq!(f.0, 0x28);
+        f.set(Flags::SEEN_RECEIVED, false);
+        assert_eq!(f.0, 0x20);
+    }
+
+    #[test]
+    fn undefined_flag_bits_are_zero_on_air() {
+        // Spec 6.2: bits 6–7 are zero in v0.
+        let k = keys();
+        let mut p = pos();
+        p.flags = Flags(0xFF);
+        let back = decode(&k, encode(&k, &Frame::beacon(1, 1, p)).unwrap().as_slice()).unwrap();
+        assert_eq!(back.position_body().unwrap().flags, Flags(Flags::DEFINED));
+    }
+
+    #[test]
+    fn position_unit_conversions() {
+        // Spec 6.2 field encodings.
+        let p = Position {
+            lat: 1 << 22,
+            lon: -(1 << 22),
+            speed: 85,
+            course: 200,
+            state_age: 12,
+            ..Position::default()
+        };
+        assert_eq!(p.lat_deg(), 45.0);
+        assert_eq!(p.lon_deg(), -90.0);
+        assert_eq!(p.latlon(), geo::LatLon::new(45.0, -90.0));
+        assert_eq!(p.speed_mps(), 8.5);
+        assert_eq!(p.course_deg(), 281.25);
+        assert_eq!(p.state_age_s(), 120);
+        let q = Position {
+            lat: -(1 << 21),
+            lon: 3 << 21,
+            speed: 255,
+            course: 64,
+            state_age: 255,
+            ..Position::default()
+        };
+        assert_eq!(q.lat_deg(), -22.5);
+        assert_eq!(q.lon_deg(), 135.0);
+        assert_eq!(q.speed_mps(), 25.5);
+        assert_eq!(q.course_deg(), 90.0);
+        assert_eq!(q.state_age_s(), 2550);
+    }
+
+    #[test]
+    fn a_zero_coordinate_on_one_axis_is_still_a_position() {
+        // ADR 0026: only lat = lon = 0 with fix_valid = 0 carries no position.
+        let mut p = pos();
+        p.flags = Flags(0);
+        p.lat = 0;
+        assert!(p.has_position(), "on the equator");
+        p.lat = geo::lat_to_i24(46.15);
+        p.lon = 0;
+        assert!(p.has_position(), "on the prime meridian");
+        p.lat = 0;
+        assert!(!p.has_position());
+        p.flags = Flags(Flags::LOW_BATTERY | Flags::IMPACT_DETECTED);
+        assert!(!p.has_position(), "other flags do not make a position");
+    }
+
+    #[test]
+    fn seen_levels_and_responder_kinds() {
+        // Spec 6.3.
+        assert_eq!(SeenLevel::from_u8(0), None);
+        assert_eq!(SeenLevel::from_u8(1), Some(SeenLevel::Received));
+        assert_eq!(SeenLevel::from_u8(2), Some(SeenLevel::ResponderComing));
+        assert_eq!(SeenLevel::from_u8(3), Some(SeenLevel::Resolved));
+        assert_eq!(SeenLevel::from_u8(4), None);
+        assert_eq!(ResponderKind::from_u8(0), None);
+        assert_eq!(ResponderKind::from_u8(1), Some(ResponderKind::Shore));
+        assert_eq!(ResponderKind::from_u8(2), Some(ResponderKind::Mobile));
+        assert_eq!(ResponderKind::from_u8(3), Some(ResponderKind::RiderTag));
+        assert_eq!(ResponderKind::from_u8(4), None);
+        let s = Seen {
+            target_id: 1,
+            target_seq: 1,
+            level: 1,
+            responder_kind: 2,
+        };
+        assert_eq!(s.level(), Some(SeenLevel::Received));
+        assert_eq!(s.responder_kind(), Some(ResponderKind::Mobile));
+        let s = Seen {
+            level: 3,
+            responder_kind: 1,
+            ..s
+        };
+        assert_eq!(s.level(), Some(SeenLevel::Resolved));
+        assert_eq!(s.responder_kind(), Some(ResponderKind::Shore));
+        let s = Seen {
+            level: 9,
+            responder_kind: 9,
+            ..s
+        };
+        assert_eq!(s.level(), None);
+        assert_eq!(s.responder_kind(), None);
+    }
+
+    #[test]
+    fn body_accessors() {
+        let b = Frame::beacon(1, 1, pos());
+        assert_eq!(b.position_body(), Some(&pos()));
+        assert_eq!(b.seen_body(), None);
+        let s = Frame::seen(0xF00001, 1, Seen::default());
+        assert_eq!(s.seen_body(), Some(&Seen::default()));
+        assert_eq!(s.position_body(), None);
+        assert_eq!(Frame::sos(1, 1, pos()).header.msg_type, MsgType::Sos);
+    }
+
+    #[test]
+    fn frame_buf_basics() {
+        let empty = FrameBuf::default();
+        assert!(empty.is_empty());
+        assert_eq!(empty.len(), 0);
+        assert_eq!(empty.as_slice(), &[] as &[u8]);
+        let fb = encode(&keys(), &Frame::beacon(1, 1, pos())).unwrap();
+        assert!(!fb.is_empty());
+        let copy = FrameBuf::from_slice(fb.as_slice()).unwrap();
+        assert_eq!(copy, fb);
+        assert_eq!(copy.as_slice(), fb.as_slice());
+        let short = FrameBuf::from_slice(&[1, 2, 3]).unwrap();
+        assert_eq!(short.as_slice(), &[1, 2, 3]);
+        assert_eq!(short.len(), 3);
+        assert!(FrameBuf::from_slice(&[0u8; MAX_FRAME_LEN + 1]).is_none());
+        assert!(FrameBuf::from_slice(&[]).unwrap().is_empty());
+    }
+
+    #[test]
     fn unit_helpers() {
         assert_eq!(units::speed_from_mps(8.54), 85);
         assert_eq!(units::speed_from_mps(30.0), 255);

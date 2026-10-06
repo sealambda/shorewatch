@@ -424,6 +424,209 @@ mod tests {
     }
 
     #[test]
+    fn cfg_prt_matches_known_bytes() {
+        // Widely published CFG-PRT: UART1, 9600 8N1, UBX in and out only.
+        let mut out = [0u8; 32];
+        let n = cfg_prt(Port::Uart1 { baud: 9600 }, &mut out).unwrap();
+        assert_eq!(
+            &out[..n],
+            &[
+                0xB5, 0x62, 0x06, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0xD0, 0x08, 0x00, 0x00,
+                0x80, 0x25, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x9A, 0x79
+            ]
+        );
+        // DDC (I²C): portID 0, slave address 0x42 in mode bits 7..1.
+        let n = cfg_prt(Port::I2c, &mut out).unwrap();
+        assert_eq!(
+            &out[..n],
+            &[
+                0xB5, 0x62, 0x06, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x84, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA0, 0x96
+            ]
+        );
+        let mut small = [0u8; 27];
+        assert_eq!(
+            cfg_prt(Port::I2c, &mut small),
+            Err(UbxError::BufferTooSmall)
+        );
+    }
+
+    #[test]
+    fn nav_pvt_field_offsets() {
+        // UBX-13003221 32.17.14: every field the tag reads, at its offset.
+        let mut p = [0u8; NAV_PVT_LEN];
+        p[0..4].copy_from_slice(&123_456_789u32.to_le_bytes());
+        p[4..6].copy_from_slice(&2026u16.to_le_bytes());
+        p[6..12].copy_from_slice(&[10, 6, 13, 45, 59, 0x37]);
+        p[20] = 3;
+        p[21] = 0x81;
+        p[23] = 17;
+        p[24..28].copy_from_slice(&(-93_500_000i32).to_le_bytes());
+        p[28..32].copy_from_slice(&(-461_500_000i32).to_le_bytes());
+        p[36..40].copy_from_slice(&(-12_345i32).to_le_bytes());
+        p[40..44].copy_from_slice(&2_500u32.to_le_bytes());
+        p[44..48].copy_from_slice(&4_100u32.to_le_bytes());
+        p[48..52].copy_from_slice(&(-1_234i32).to_le_bytes());
+        p[52..56].copy_from_slice(&5_678i32.to_le_bytes());
+        p[60..64].copy_from_slice(&8_200i32.to_le_bytes());
+        p[64..68].copy_from_slice(&(-9_000_000i32).to_le_bytes());
+        p[68..72].copy_from_slice(&300u32.to_le_bytes());
+        p[76..78].copy_from_slice(&157u16.to_le_bytes());
+        assert_eq!(
+            NavPvt::parse_payload(&p),
+            Ok(NavPvt {
+                itow_ms: 123_456_789,
+                year: 2026,
+                month: 10,
+                day: 6,
+                hour: 13,
+                min: 45,
+                sec: 59,
+                valid: 0x37,
+                fix_type: 3,
+                flags: 0x81,
+                num_sv: 17,
+                lon_e7: -93_500_000,
+                lat_e7: -461_500_000,
+                h_msl_mm: -12_345,
+                h_acc_mm: 2_500,
+                v_acc_mm: 4_100,
+                vel_n_mmps: -1_234,
+                vel_e_mmps: 5_678,
+                g_speed_mmps: 8_200,
+                head_mot_e5: -9_000_000,
+                s_acc_mmps: 300,
+                p_dop_e2: 157,
+            })
+        );
+        assert_eq!(
+            NavPvt::parse_payload(&p[..NAV_PVT_LEN - 1]),
+            Err(UbxError::BadLength)
+        );
+        let mut long = [0u8; NAV_PVT_LEN + 1];
+        long[..NAV_PVT_LEN].copy_from_slice(&p);
+        assert_eq!(NavPvt::parse_payload(&long), Err(UbxError::BadLength));
+    }
+
+    #[test]
+    fn fix_needs_gnss_fix_ok_and_a_2d_3d_or_gnss_dr_solution() {
+        for (fix_type, ok) in [
+            (0, false),
+            (1, false),
+            (2, true),
+            (3, true),
+            (4, true),
+            (5, false),
+        ] {
+            let pvt = NavPvt {
+                fix_type,
+                flags: 0x01,
+                ..NavPvt::default()
+            };
+            assert_eq!(pvt.has_fix(), ok, "fix type {fix_type}");
+            assert_eq!(pvt.to_fix().is_some(), ok);
+            let no_ok = NavPvt { flags: 0xFE, ..pvt };
+            assert!(!no_ok.has_fix());
+        }
+        // A negative ground speed never becomes a huge u32.
+        let pvt = NavPvt {
+            fix_type: 3,
+            flags: 1,
+            g_speed_mmps: -5,
+            ..NavPvt::default()
+        };
+        assert_eq!(pvt.to_fix().unwrap().speed_mmps, 0);
+    }
+
+    #[test]
+    fn parse_rejects_other_messages() {
+        let mut out = [0u8; 128];
+        let payload = [0u8; NAV_PVT_LEN];
+        let mut p = UbxParser::default();
+        for (class, id) in [(CLASS_NAV, 0x03), (CLASS_CFG, ID_NAV_PVT)] {
+            let n = write_frame(class, id, &payload, &mut out).unwrap();
+            let msg = feed(&mut p, &out[..n]).unwrap();
+            assert_eq!(NavPvt::parse(&msg), Err(UbxError::WrongMessage));
+        }
+    }
+
+    #[test]
+    fn parser_handles_repeated_sync_and_empty_payloads() {
+        let mut out = [0u8; 16];
+        let n = write_frame(CLASS_CFG, ID_CFG_RATE, &[], &mut out).unwrap();
+        assert_eq!(n, 8);
+        let mut p = UbxParser::default();
+        // A stray 0xB5 right before the real sync pair.
+        let mut stream = [0u8; 9];
+        stream[0] = SYNC1;
+        stream[1..].copy_from_slice(&out[..n]);
+        let msg = feed(&mut p, &stream).unwrap();
+        assert_eq!((msg.class, msg.id), (CLASS_CFG, ID_CFG_RATE));
+        assert!(msg.payload().is_empty());
+        assert_eq!(p.errors, 0);
+        // Messages back to back, checksums reset between them.
+        let mut two = [0u8; 16];
+        two[..n].copy_from_slice(&out[..n]);
+        two[n..2 * n].copy_from_slice(&out[..n]);
+        let count = two[..2 * n].iter().filter_map(|b| p.push(*b)).count();
+        assert_eq!(count, 2);
+        assert_eq!(p.errors, 0);
+    }
+
+    #[test]
+    fn oversized_payloads_are_skipped_and_counted() {
+        let big = [0x11u8; MAX_PAYLOAD + 1];
+        let mut out = [0u8; MAX_PAYLOAD + 16];
+        let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
+        let mut p = UbxParser::default();
+        assert!(feed(&mut p, &out[..n]).is_none());
+        assert_eq!(p.errors, 1);
+        // The parser recovers for the next message.
+        let ok = [0x22u8; MAX_PAYLOAD];
+        let n = write_frame(CLASS_NAV, 0x35, &ok, &mut out).unwrap();
+        let msg = feed(&mut p, &out[..n]).unwrap();
+        assert_eq!(msg.payload(), &ok[..]);
+        // Bad CK_A alone is rejected too.
+        out[n - 2] ^= 0x01;
+        assert!(feed(&mut p, &out[..n]).is_none());
+        assert_eq!(p.errors, 2);
+    }
+
+    #[test]
+    fn long_payload_is_skipped_whole() {
+        // The length is u16 little-endian: a 300-byte message (for example
+        // NAV-SAT) is consumed entirely, even if its payload looks like a frame.
+        let mut ack = [0u8; 10];
+        let n_ack =
+            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut ack).unwrap();
+        let mut big = [0x11u8; 300];
+        big[100..100 + n_ack].copy_from_slice(&ack[..n_ack]);
+        let mut out = [0u8; 320];
+        let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
+        assert_eq!(&out[4..6], &[0x2C, 0x01]);
+        let mut p = UbxParser::default();
+        assert_eq!(out[..n].iter().filter_map(|b| p.push(*b)).count(), 0);
+        assert_eq!(p.errors, 1, "too long to keep");
+        // In sync for what follows.
+        let msg = feed(&mut p, &ack[..n_ack]).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+        assert_eq!(p.errors, 1);
+    }
+
+    #[test]
+    fn write_frame_checks_lengths() {
+        let mut out = [0u8; 10];
+        assert_eq!(
+            write_frame(CLASS_CFG, ID_CFG_MSG, &[1, 2, 3], &mut out[..10]),
+            Err(UbxError::BufferTooSmall)
+        );
+        assert_eq!(
+            write_frame(CLASS_CFG, ID_CFG_MSG, &[1, 2], &mut out),
+            Ok(10)
+        );
+    }
+
+    #[test]
     fn ack_detection() {
         let mut out = [0u8; 16];
         let n = write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
@@ -431,5 +634,15 @@ mod tests {
         let msg = feed(&mut p, &out[..n]).unwrap();
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_MSG), None);
+        let n = write_frame(CLASS_ACK, ID_ACK_NAK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        let msg = feed(&mut p, &out[..n]).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(false));
+        // Same payload under another class or ID is not an acknowledgement.
+        let n = write_frame(CLASS_ACK, 0x02, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        let msg = feed(&mut p, &out[..n]).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), None);
+        let n = write_frame(CLASS_CFG, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        let msg = feed(&mut p, &out[..n]).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), None);
     }
 }

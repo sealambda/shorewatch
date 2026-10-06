@@ -222,6 +222,57 @@ mod tests {
     }
 
     #[test]
+    fn persisted_parts_layout() {
+        // The station persists (highest, bitmap); bit i ⇔ seq highest - (i + 1).
+        let w = ReplayWindow::new();
+        assert_eq!(w.highest(), None);
+        assert_eq!(w.bitmap(), 0);
+        let w = ReplayWindow::from_parts(1000, 0xA5);
+        assert_eq!(w.highest(), Some(1000));
+        assert_eq!(w.bitmap(), 0xA5);
+        let mut w = ReplayWindow::new();
+        w.accept(100);
+        assert_eq!((w.highest(), w.bitmap()), (Some(100), 0));
+        w.accept(103);
+        // 100 is now 3 behind: bit 2.
+        assert_eq!((w.highest(), w.bitmap()), (Some(103), 0b100));
+        w.accept(102);
+        assert_eq!((w.highest(), w.bitmap()), (Some(103), 0b101));
+        w.accept(104);
+        assert_eq!((w.highest(), w.bitmap()), (Some(104), 0b1011));
+        w.accept(104 - 64);
+        assert_eq!(w.bitmap(), 0b1011 | (1 << 63));
+        // Rejected seqs leave the window untouched.
+        let before = w;
+        assert_eq!(w.accept(104), Verdict::Duplicate);
+        assert_eq!(w.accept(104 - 65), Verdict::TooOld);
+        assert_eq!(w.accept(104 + MAX_FORWARD_JUMP + 1), Verdict::TooFarAhead);
+        assert_eq!(w, before);
+    }
+
+    #[test]
+    fn restored_window_rejects_what_it_had_seen() {
+        let w = ReplayWindow::from_parts(500, 0b11);
+        assert_eq!(w.check(500), Verdict::Duplicate);
+        assert_eq!(w.check(499), Verdict::Duplicate);
+        assert_eq!(w.check(498), Verdict::Duplicate);
+        assert_eq!(
+            w.check(497),
+            Verdict::Accept {
+                advanced: false,
+                gap: 0
+            }
+        );
+        assert_eq!(
+            w.check(501),
+            Verdict::Accept {
+                advanced: true,
+                gap: 0
+            }
+        );
+    }
+
+    #[test]
     fn table_evicts_lru() {
         let mut t: ReplayTable<2> = ReplayTable::default();
         assert!(t.accept(0xF00001, 5).is_accept());

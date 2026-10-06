@@ -650,3 +650,121 @@ fn seen_outside_emergency_is_ignored() {
     assert!(fx.is_empty());
     assert!(!r.m.seen_received());
 }
+
+// --- Threshold boundaries (7.2, 7.8)
+
+#[test]
+fn speed_exactly_v_stop_is_not_stopped() {
+    // Row 5: STOPPED needs speed strictly below v_stop.
+    let p = Params::wing();
+    let mut r = Rig::new();
+    r.riding();
+    r.hold(p.v_stop_mmps, 60);
+    assert_eq!(r.state(), State::Riding);
+    r.hold(p.v_stop_mmps - 1, 21);
+    assert_eq!(r.state(), State::Stopped);
+}
+
+#[test]
+fn speed_exactly_v_ride_confirms_riding() {
+    // Row 4: speed ≥ v_ride for t_ride_confirm.
+    let p = Params::wing();
+    let mut r = Rig::new();
+    r.hold(p.v_ride_mmps, 11);
+    assert_eq!(r.state(), State::Riding);
+}
+
+#[test]
+fn speed_sample_exactly_stale_after_old_still_confirms_riding() {
+    // ADR 0008: only a sample *older* than speed_stale_after is stale.
+    let mut r = Rig::new();
+    for _ in 0..11 {
+        r.no_fix(RIDE, 3);
+    }
+    assert_eq!(r.state(), State::Riding);
+    let mut r = Rig::new();
+    for _ in 0..11 {
+        r.step_with(Inputs {
+            speed_mmps: RIDE,
+            no_speed_for: Duration::from_millis(3001),
+            ..Inputs::default()
+        });
+    }
+    assert_eq!(r.state(), State::Idle);
+}
+
+#[test]
+fn row10_stillness_at_the_last_instant_of_the_window_triggers() {
+    // "within t_impact_window" includes its end: impact at T, stillness at T + 10 s.
+    let mut r = Rig::new();
+    r.riding();
+    let t = r.now;
+    r.impact(RIDE, 9);
+    r.hold(RIDE, 9);
+    assert_eq!(r.now, t + Duration::from_secs(10));
+    let fx = r.speed(STILL);
+    assert_eq!(
+        transition(&fx),
+        Some((State::Riding, State::PreAlert, Cause::ImpactStillness))
+    );
+}
+
+#[test]
+fn row10_impact_window_survives_stopped_to_riding() {
+    // An impact armed in STOPPED keeps its window when the rider is confirmed
+    // RIDING a moment later: stillness inside the window still raises PRE_ALERT.
+    let mut r = Rig::new();
+    r.stopped();
+    r.hold(RIDE, 9);
+    r.impact(RIDE, 9);
+    assert_eq!(r.state(), State::Stopped);
+    let fx = r.speed(RIDE);
+    assert_eq!(
+        transition(&fx),
+        Some((State::Stopped, State::Riding, Cause::RideConfirmed))
+    );
+    let fx = r.speed(STILL);
+    assert_eq!(
+        transition(&fx),
+        Some((State::Riding, State::PreAlert, Cause::ImpactStillness))
+    );
+    assert_eq!(r.m.cancel_timeout(), Duration::from_secs(30));
+}
+
+#[test]
+fn row07_cancelling_an_impact_prealert_disarms_the_impact() {
+    // After the rider cancels, the same impact does not raise PRE_ALERT again.
+    let mut r = Rig::new();
+    r.stopped();
+    r.impact(STILL, 7);
+    assert_eq!(r.state(), State::PreAlert);
+    let fx = r.press(STILL, Press::Short);
+    assert_eq!(
+        transition(&fx),
+        Some((State::PreAlert, State::Stopped, Cause::RiderCancel))
+    );
+    r.hold(STILL, 20);
+    assert_eq!(r.state(), State::Stopped);
+}
+
+#[test]
+fn sos_cancel_does_not_revive_an_earlier_impact() {
+    // Entering SOS drops a pending impact window, even a long one (params are config).
+    let mut r = Rig::with(Params {
+        t_impact_window: Duration::from_secs(60),
+        ..Params::wing()
+    });
+    r.riding();
+    r.step_with(Inputs {
+        speed_mmps: RIDE,
+        impact_g: Some(9),
+        press: Some(Press::Hold3s),
+        ..Inputs::default()
+    });
+    assert_eq!(r.state(), State::Sos);
+    r.hold(STILL, 10);
+    r.press(STILL, Press::Hold10s);
+    assert_eq!(r.state(), State::Stopped);
+    r.hold(STILL, 20);
+    assert_eq!(r.state(), State::Stopped);
+}

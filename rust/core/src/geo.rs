@@ -199,6 +199,74 @@ mod tests {
         assert!((bearing_deg(n, a) - 180.0).abs() < 0.01);
     }
 
+    fn angle_diff(a: f64, b: f64) -> f64 {
+        ((a - b + 540.0) % 360.0 - 180.0).abs()
+    }
+
+    #[test]
+    fn long_range_distance_and_bearing() {
+        // Paris → New York on the sphere: ≈ 5837 km, initial bearing ≈ 291.79°.
+        let paris = LatLon::new(48.8566, 2.3522);
+        let nyc = LatLon::new(40.7128, -74.0060);
+        let d = distance_m(paris, nyc);
+        assert!((d - 5_837_249.0).abs() < 10.0, "{d}");
+        let b = bearing_deg(paris, nyc);
+        assert!((b - 291.794).abs() < 0.001, "{b}");
+        let back = bearing_deg(nyc, paris);
+        assert!((back - 53.6).abs() < 0.5, "{back}");
+    }
+
+    #[test]
+    fn destination_round_trips_over_long_distances() {
+        let a = LatLon::new(46.15, 9.35);
+        for brg in [0.0, 30.0, 90.0, 135.0, 200.0, 290.0] {
+            let b = destination(a, brg, 3_000_000.0);
+            assert!((distance_m(a, b) - 3_000_000.0).abs() < 1.0, "{brg}");
+            assert!(angle_diff(bearing_deg(a, b), brg) < 1e-6, "{brg}");
+            assert!((-180.0..=180.0).contains(&b.lon), "{b:?}");
+        }
+        let east = destination(a, 90.0, 1000.0);
+        assert!((east.lon - 9.3630).abs() < 1e-3, "{east:?}");
+        // Crossing the antimeridian wraps the longitude.
+        let w = destination(LatLon::new(0.0, 179.99), 90.0, 10_000.0);
+        assert!((w.lon + 179.92).abs() < 0.001, "{w:?}");
+        assert!(w.lat.abs() < 1e-9);
+    }
+
+    #[test]
+    fn angle_normalisation() {
+        assert_eq!(normalize_deg(0.0), 0.0);
+        assert_eq!(normalize_deg(360.0), 0.0);
+        assert_eq!(normalize_deg(-90.0), 270.0);
+        assert_eq!(normalize_deg(725.0), 5.0);
+        assert_eq!(normalize_lon(9.0), 9.0);
+        assert_eq!(normalize_lon(-9.0), -9.0);
+        assert_eq!(normalize_lon(180.0), 180.0);
+        assert_eq!(normalize_lon(-180.0), 180.0, "(-180, 180]");
+        assert_eq!(normalize_lon(190.0), -170.0);
+        assert_eq!(normalize_lon(-190.0), 170.0);
+        assert_eq!(normalize_lon(540.0), 180.0);
+    }
+
+    #[test]
+    fn e7_and_i24_conversions() {
+        let p = LatLon::from_e7(461_500_000, -93_500_000);
+        assert_eq!(p, LatLon::new(46.15, -9.35));
+        assert_eq!(i24_to_lat(1 << 22), 45.0);
+        assert_eq!(i24_to_lon(-(1 << 22)), -90.0);
+        assert_eq!(lat_to_i24(45.0), 1 << 22);
+        assert_eq!(lon_to_i24(-90.0), -(1 << 22));
+        // Rounds to nearest.
+        assert_eq!(lat_to_i24(i24_to_lat(1000) + i24_to_lat(1) * 0.6), 1001);
+        assert_eq!(lat_to_i24(i24_to_lat(1000) + i24_to_lat(1) * 0.4), 1000);
+        let mut b = [0u8; 3];
+        write_u24_le(&mut b, 0x12_3456);
+        assert_eq!(b, [0x56, 0x34, 0x12]);
+        assert_eq!(read_u24_le(&b), 0x12_3456);
+        write_u24_le(&mut b, 0xAB12_3456);
+        assert_eq!(read_u24_le(&b), 0x12_3456, "only the low 24 bits");
+    }
+
     #[test]
     fn circle_contains() {
         let z = Circle::new(46.152, 9.330, 120.0);

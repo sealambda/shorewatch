@@ -97,3 +97,52 @@ impl Add<Duration> for Duration {
         Duration(self.0.saturating_add(rhs.0))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn units_and_conversions() {
+        assert_eq!(Instant::from_secs(3).as_millis(), 3000);
+        assert_eq!(Instant::from_millis(1500).as_millis(), 1500);
+        assert_eq!(Instant::from_millis(1500).as_micros(), 1_500_000);
+        assert_eq!(Duration::from_secs(2).as_millis(), 2000);
+        assert_eq!(Duration::from_millis(2999).as_secs(), 2);
+        assert_eq!(Duration::from_millis(3000).as_secs(), 3);
+        assert_eq!(Instant::ZERO.as_millis(), 0);
+        assert_eq!(Duration::ZERO.as_millis(), 0);
+    }
+
+    #[test]
+    fn arithmetic_saturates() {
+        let t = Instant::from_secs(10);
+        assert_eq!(t + Duration::from_secs(5), Instant::from_secs(15));
+        assert_eq!(t - Duration::from_secs(4), Instant::from_secs(6));
+        assert_eq!(t - Duration::from_secs(40), Instant::ZERO);
+        assert_eq!(t - Instant::from_secs(3), Duration::from_secs(7));
+        assert_eq!(Instant::from_secs(3) - t, Duration::ZERO);
+        assert_eq!(
+            t.saturating_since(Instant::from_secs(4)),
+            Duration::from_secs(6)
+        );
+        assert_eq!(
+            t.saturating_add(Duration::from_millis(1)).as_millis(),
+            10_001
+        );
+        assert_eq!(
+            t.saturating_sub(Duration::from_millis(1)).as_millis(),
+            9_999
+        );
+        assert_eq!(
+            Duration::from_secs(1) + Duration::from_millis(250),
+            Duration::from_millis(1250)
+        );
+        let max = Instant(u64::MAX);
+        assert_eq!(max + Duration::from_secs(1), max);
+        assert_eq!(max.as_micros(), u64::MAX);
+        assert_eq!(Instant::from_secs(u64::MAX), max);
+        assert_eq!(Duration::from_secs(u64::MAX), Duration(u64::MAX));
+        assert_eq!(Duration(u64::MAX) + Duration(1), Duration(u64::MAX));
+    }
+}

@@ -80,10 +80,14 @@ impl Rig {
     fn second(&mut self, ev: Event<'_>) -> Vec<Action> {
         let target = self.now + Duration::from_secs(1);
         let mut all = Vec::new();
+        // Bounded so a schedule that stops advancing fails instead of hanging.
+        let mut deadlines = 0;
         while let Some(t) = self.app.next_tx_at() {
             if t >= target || t < self.now {
                 break;
             }
+            deadlines += 1;
+            assert!(deadlines <= 100, "next_tx_at stuck at {t:?}");
             self.now = t;
             all.extend(self.handle(Event::Tick).unwrap());
         }
@@ -468,4 +472,321 @@ fn h_acc_and_course_encoding() {
     assert_eq!(p.h_acc, 3, "2.4 m rounds up to 3 m");
     assert_eq!(p.course, 64, "90° = 64/256");
     assert!(p.flags.fix_valid());
+}
+
+fn transmits(r: &Rig) -> Vec<Instant> {
+    r.actions
+        .iter()
+        .filter(|(_, a)| matches!(a, Action::Transmit { .. }))
+        .map(|(t, _)| *t)
+        .collect()
+}
+
+fn entered(r: &Rig, state: State) -> Option<Instant> {
+    r.actions.iter().find_map(|(t, a)| match a {
+        Action::StateChanged { to, .. } if *to == state => Some(*t),
+        _ => None,
+    })
+}
+
+#[test]
+fn accessors_report_identity_sequence_speed_and_duty() {
+    let mut r = Rig::with(TagConfig::new(TAG, SportProfile::Wing), 5000);
+    assert_eq!(r.app.id(), TAG);
+    assert_eq!(r.app.config().id, TAG);
+    assert_eq!(r.app.seq(), 5000);
+    assert_eq!(r.app.duty_used_us(r.now), 0);
+    assert_eq!(r.app.speed_mmps(r.now), 0);
+    r.run(40, Some(8000));
+    let n = u32::try_from(r.tx.len()).unwrap();
+    assert!(n >= 2);
+    assert_eq!(r.app.seq(), 5000 + n, "next seq to use");
+    assert_eq!(r.app.speed_mmps(r.now), 8000);
+    let airtime = u64::from(n) * 61_696;
+    assert_eq!(r.app.duty_used_us(r.now), airtime);
+    assert_eq!(r.app.stats().tx_airtime_us, airtime);
+    assert_eq!(r.app.stats().tx_frames, n);
+}
+
+#[test]
+fn battery_reading_above_100_is_unknown() {
+    // Spec 6.2: battery is a percentage 0–100, 255 = unknown.
+    let mut r = Rig::new();
+    r.handle(Event::Battery { percent: 100 }).unwrap();
+    assert_eq!(r.app.position(r.now).battery, 100);
+    r.handle(Event::Battery { percent: 101 }).unwrap();
+    assert_eq!(r.app.position(r.now).battery, 255);
+    r.handle(Event::Battery { percent: 0 }).unwrap();
+    assert_eq!(r.app.position(r.now).battery, 0);
+    r.handle(Event::Battery { percent: 200 }).unwrap();
+    assert_eq!(r.app.position(r.now).battery, 255);
+}
+
+#[test]
+fn low_battery_flag_only_at_or_below_threshold() {
+    // Spec 7.8: `low_battery` at or below 15%; unknown never sets it.
+    let mut r = Rig::new();
+    for (pct, low) in [
+        (80, false),
+        (16, false),
+        (15, true),
+        (1, true),
+        (255, false),
+    ] {
+        r.handle(Event::Battery { percent: pct }).unwrap();
+        assert_eq!(r.app.position(r.now).flags.low_battery(), low, "{pct}%");
+    }
+    let mut r = Rig::new();
+    r.handle(Event::Battery { percent: 80 }).unwrap();
+    r.run(130, Some(0));
+    assert!(
+        !r.actions
+            .iter()
+            .any(|(_, a)| *a == Action::Buzz(Pattern::LowBattery))
+    );
+    assert!(
+        r.tx.iter()
+            .all(|x| !x.1.position_body().unwrap().flags.low_battery())
+    );
+}
+
+#[test]
+fn test_mode_can_be_switched_at_runtime() {
+    // Spec 7.8: test mode overrides the interval to 2 s and sets the flag.
+    let mut r = Rig::new();
+    r.run(40, Some(0));
+    assert!(!r.app.position(r.now).flags.test_mode());
+    r.app.set_test_mode(true);
+    assert!(r.app.config().test_mode);
+    assert!(r.app.position(r.now).flags.test_mode());
+    r.run(35, Some(0)); // the pending IDLE slot comes first
+    let n = r.tx.len();
+    r.run(20, Some(0));
+    let sent = r.tx.len() - n;
+    assert!((9..=11).contains(&sent), "every 2 s: {sent}");
+    assert!(r.last_tx().1.position_body().unwrap().flags.test_mode());
+}
+
+#[test]
+fn intervals_use_the_whole_jitter_range() {
+    // Spec 7.6: uniform ±10% jitter. Gaps must not drift to the low end.
+    let mut r = Rig::new();
+    r.run(1000, Some(0));
+    let t = transmits(&r);
+    let gaps: Vec<u64> = t.windows(2).map(|w| (w[1] - w[0]).as_millis()).collect();
+    assert!(gaps.len() >= 25);
+    assert!(
+        gaps.iter().all(|g| (27_000..=33_000).contains(g)),
+        "{gaps:?}"
+    );
+    let mean = gaps.iter().sum::<u64>() / gaps.len() as u64;
+    assert!((28_500..=31_500).contains(&mean), "mean {mean}: {gaps:?}");
+    assert!(gaps.iter().any(|g| *g > 31_000), "{gaps:?}");
+}
+
+/// Runs IDLE seconds until the next beacon (at most one IDLE interval and
+/// jitter) and returns its time.
+fn idle_until_next_tx(r: &mut Rig) -> Instant {
+    let n = r.tx.len();
+    for _ in 0..40 {
+        r.second(Event::Fix(fix(0)));
+        if r.tx.len() > n {
+            return r.last_tx().0;
+        }
+    }
+    panic!("no IDLE beacon within 40 s");
+}
+
+#[test]
+fn state_change_reschedules_to_the_new_interval() {
+    // IDLE (30 s) → RIDING (15 s): the next beacon follows the last one by
+    // the RIDING interval, without an extra transmission at the transition.
+    let mut r = Rig::new();
+    let last = idle_until_next_tx(&mut r);
+    r.run(30, Some(8000));
+    let ride = entered(&r, State::Riding).unwrap();
+    assert!((ride - last).as_millis() < 13_500, "{:?}", ride - last);
+    let after: Vec<Instant> = transmits(&r).into_iter().filter(|t| *t > last).collect();
+    assert!(after[0] > ride, "no transmission at the transition");
+    let gap = (after[0] - last).as_millis();
+    assert!((13_500..=16_500).contains(&gap), "{gap}");
+}
+
+#[test]
+fn late_state_change_transmits_at_once() {
+    // A state change more than the new interval after the last beacon
+    // brings the next one forward to now.
+    // Start riding 5 s after an IDLE beacon: with the 10 s ride confirm,
+    // RIDING begins more than 16.5 s after that beacon.
+    let mut r = Rig::new();
+    idle_until_next_tx(&mut r);
+    let last = idle_until_next_tx(&mut r);
+    r.run(5, Some(0));
+    r.run(15, Some(8000));
+    let ride = entered(&r, State::Riding).unwrap();
+    assert!((ride - last).as_millis() > 16_500, "{:?}", ride - last);
+    let next = transmits(&r).into_iter().find(|t| *t > last).unwrap();
+    assert_eq!(next, ride);
+}
+
+#[test]
+fn first_transmission_is_at_a_random_phase_of_the_first_interval() {
+    // Spec 7.8: uniformly random within the first interval, never in the past.
+    let boot = Instant::from_secs(1000);
+    let mut phases = Vec::new();
+    for seed in 0..20 {
+        let mut app = TagApp::new(TagConfig::new(TAG, SportProfile::Wing), keys(), 0).unwrap();
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut out = ActionBuf::new();
+        app.handle(boot, Event::Tick, &mut rng, &mut out).unwrap();
+        assert!(out.is_empty(), "nothing sent at boot");
+        let at = app.next_tx_at().unwrap();
+        assert!(at >= boot && at <= boot + Duration::from_secs(30), "{at:?}");
+        phases.push((at - boot).as_millis());
+    }
+    assert!(phases.iter().any(|p| *p < 10_000), "{phases:?}");
+    assert!(phases.iter().any(|p| *p > 20_000), "{phases:?}");
+}
+
+#[test]
+fn seq_exhaustion_waits_an_interval_before_retrying() {
+    let mut r = Rig::with(TagConfig::new(TAG, SportProfile::Wing), SEQ_LIMIT);
+    r.now = Instant::from_secs(100);
+    assert_eq!(
+        r.handle(Event::Button(Press::Hold3s)),
+        Err(CoreError::SeqExhausted)
+    );
+    assert!(r.tx.is_empty());
+    assert_eq!(r.app.next_tx_at(), Some(r.now + Duration::from_secs(5)));
+    r.now = r.now + Duration::from_secs(1);
+    assert!(r.handle(Event::Tick).is_ok(), "not due yet");
+    r.now = r.now + Duration::from_secs(4);
+    assert_eq!(r.handle(Event::Tick), Err(CoreError::SeqExhausted));
+    assert!(r.tx.is_empty());
+}
+
+#[test]
+fn sos_frames_carry_the_sos_type_on_air() {
+    let mut r = Rig::new();
+    r.run(5, Some(0));
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(12, Some(0));
+    let sos: Vec<_> = r.tx.iter().filter(|x| x.2 == MsgType::Sos).collect();
+    assert!(sos.len() >= 2);
+    assert!(sos.iter().all(|x| x.1.header.msg_type == MsgType::Sos));
+    assert!(
+        r.tx.iter()
+            .filter(|x| x.2 == MsgType::Beacon)
+            .all(|x| x.1.header.msg_type == MsgType::Beacon)
+    );
+}
+
+#[test]
+fn transmitted_position_matches_the_fix() {
+    let mut r = Rig::new();
+    r.run(40, Some(0));
+    let p = r.last_tx().1.position_body().copied().unwrap();
+    assert_eq!(p.lat, beacon_core::geo::lat_to_i24(46.15));
+    assert_eq!(p.lon, beacon_core::geo::lon_to_i24(9.35));
+    assert!(p.has_position());
+    assert_eq!(p.speed, 0);
+    assert_eq!(p.state, State::Idle as u8);
+}
+
+#[test]
+fn state_age_counts_ten_second_units() {
+    // Spec 6.2: time in current state in 10 s units, saturating.
+    let mut r = Rig::new();
+    r.run(125, Some(0));
+    assert_eq!(r.app.state(), State::Idle);
+    assert_eq!(r.app.position(r.now).state_age, 12);
+    assert_eq!(
+        r.app.position(r.now + Duration::from_secs(5000)).state_age,
+        255
+    );
+}
+
+#[test]
+fn launch_zone_needs_a_fresh_fix() {
+    // Spec 7.8: without a fix fresher than 30 s the zone rule does not apply.
+    let mut cfg = TagConfig::new(TAG, SportProfile::Wing);
+    cfg.add_zone(Circle::new(46.15, 9.35, 100.0));
+    let mut r = Rig::with(cfg, 0);
+    r.run(20, Some(8000));
+    assert_eq!(r.app.state(), State::Riding, "riding through the zone");
+    r.run(52, None);
+    assert_eq!(r.app.state(), State::Stopped);
+    r.run(30, None);
+    assert_eq!(r.app.state(), State::Stopped, "stale fix in the zone");
+    r.run(1, Some(0));
+    assert_eq!(r.app.state(), State::Idle, "fresh fix in the zone");
+}
+
+#[test]
+fn seen_must_acknowledge_one_of_the_last_64_frames() {
+    // Spec 7.8: a SEEN counts only for one of the tag's last 64 transmitted seqs.
+    let mut cfg = TagConfig::new(TAG, SportProfile::Wing);
+    cfg.test_mode = true;
+    let mut r = Rig::with(cfg, 1000);
+    r.run(160, Some(0));
+    assert!(r.tx.len() >= 70, "{}", r.tx.len());
+    let last = r.app.seq() - 1;
+    assert_eq!(r.last_tx().1.header.seq, last);
+    let accepted = |acts: &[Action]| {
+        acts.iter()
+            .any(|a| matches!(a, Action::SeenAccepted { .. }))
+    };
+    let b = r.seen_frame(1, last - 64, 1);
+    assert!(!accepted(&r.handle(rx(&b)).unwrap()), "65th most recent");
+    let b = r.seen_frame(2, last - 63, 1);
+    assert!(accepted(&r.handle(rx(&b)).unwrap()), "64th most recent");
+    let b = r.seen_frame(3, last, 1);
+    assert!(accepted(&r.handle(rx(&b)).unwrap()), "most recent");
+    let b = r.seen_frame(4, 0, 1);
+    assert!(
+        !accepted(&r.handle(rx(&b)).unwrap()),
+        "far outside the window"
+    );
+    assert_eq!(r.app.stats().seen_accepted, 2);
+    assert_eq!(r.app.stats().rx_rejected, 2);
+    assert_eq!(r.app.stats().rx_frames, 4);
+}
+
+#[test]
+fn state_change_before_the_first_beacon_keeps_a_future_slot() {
+    // Before any transmission a state change schedules from now, never in the past.
+    for seed in 0..64 {
+        let mut r = Rig::new();
+        r.rng = ChaCha8Rng::seed_from_u64(seed);
+        r.handle(Event::Tick).unwrap();
+        let first = r.app.next_tx_at().unwrap();
+        if first < Instant::from_secs(20) {
+            continue;
+        }
+        r.run(14, Some(8000));
+        let ride = entered(&r, State::Riding).unwrap();
+        assert!(ride < first);
+        let t = transmits(&r);
+        assert!(t.iter().all(|x| *x > ride), "{t:?}");
+        let next = r.app.next_tx_at().unwrap();
+        assert!(next > ride && next <= first, "{next:?}");
+        return;
+    }
+    panic!("no seed with a late first phase");
+}
+
+#[test]
+fn frame_larger_than_the_whole_budget_is_retried_an_hour_later() {
+    // Spec 7.8: a refused transmission waits until it fits. When it never can
+    // (budget below one frame's airtime), the tag tries again an hour later.
+    let mut cfg = TagConfig::new(TAG, SportProfile::Wing);
+    cfg.sched.duty_budget = Duration::from_millis(50); // one frame is 61.7 ms
+    let mut r = Rig::with(cfg, 0);
+    r.handle(Event::Tick).unwrap();
+    let phase = r.app.next_tx_at().unwrap();
+    r.run(40, Some(0));
+    assert!(r.tx.is_empty());
+    assert_eq!(r.app.stats().tx_deferred_duty, 1);
+    assert_eq!(r.app.next_tx_at(), Some(phase + Duration::from_secs(3600)));
+    assert_eq!(r.app.duty_used_us(r.now), 0);
 }

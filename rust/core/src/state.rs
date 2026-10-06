@@ -499,4 +499,63 @@ mod tests {
         // No sample for longer than the fix timeout counts as stopped.
         assert_eq!(f.current(t(38), to), 0);
     }
+
+    #[test]
+    fn speed_filter_keeps_history_up_to_the_timeout() {
+        // A sample exactly `timeout` after the previous one still joins the
+        // median; one later than that starts a fresh history (7.4).
+        let to = Duration::from_secs(30);
+        let t = |s| Instant::from_secs(s);
+        let mut f = SpeedFilter::default();
+        f.push(t(0), 5000, to);
+        f.push(t(1), 5000, to);
+        f.push(t(31), 0, to);
+        assert_eq!(f.current(t(31), to), 5000);
+        assert_eq!(f.last_at(), Some(t(31)));
+        let mut g = SpeedFilter::default();
+        g.push(t(0), 5000, to);
+        g.push(t(1), 5000, to);
+        g.push(t(32), 0, to);
+        assert_eq!(g.current(t(32), to), 0, "stale history dropped");
+        g.push(t(33), 4000, to);
+        g.push(t(34), 4000, to);
+        assert_eq!(g.current(t(34), to), 4000);
+        // `current` reports the median while the last sample is at most
+        // `timeout` old.
+        assert_eq!(g.current(t(64), to), 4000);
+        assert_eq!(g.current(t(65), to), 0);
+    }
+
+    #[test]
+    fn state_values_and_names_match_spec() {
+        // Spec 7.1: the value is sent on air in the `state` byte.
+        let expected = [
+            (0, State::Idle, "IDLE"),
+            (1, State::Riding, "RIDING"),
+            (2, State::Stopped, "STOPPED"),
+            (3, State::PreAlert, "PRE_ALERT"),
+            (4, State::Alert, "ALERT"),
+            (5, State::Sos, "SOS"),
+        ];
+        for (v, s, name) in expected {
+            assert_eq!(s as u8, v);
+            assert_eq!(State::from_u8(v), Some(s));
+            assert_eq!(s.name(), name);
+        }
+        assert_eq!(State::ALL.map(|s| s as u8), [0, 1, 2, 3, 4, 5]);
+        for v in [6, 7, 0x80, 0xFF] {
+            assert_eq!(State::from_u8(v), None);
+        }
+        let emergency: [bool; 6] = State::ALL.map(State::is_emergency);
+        assert_eq!(emergency, [false, false, false, false, true, true]);
+    }
+
+    #[test]
+    fn by_speed_rides_only_at_or_above_v_ride() {
+        // ADR 0003: RIDING at or above v_ride, otherwise STOPPED.
+        let p = Params::wing();
+        assert_eq!(Machine::by_speed(p.v_ride_mmps, &p), State::Riding);
+        assert_eq!(Machine::by_speed(p.v_ride_mmps - 1, &p), State::Stopped);
+        assert_eq!(Machine::by_speed(0, &p), State::Stopped);
+    }
 }

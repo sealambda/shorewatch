@@ -664,6 +664,132 @@ mod tests {
     }
 
     #[test]
+    fn largest_message_sizes() {
+        // Spec 8: the largest message is RX with a 255-byte frame:
+        // type 1 + rx_done_us 8 + rssi 2 + snr 2 + len 1 + frame 255 + crc 2.
+        assert_eq!(MAX_RAW, 271);
+        // COBS adds one byte per 254, plus the leading code and the delimiter.
+        assert_eq!(MAX_ENCODED, 274);
+        let frame = [0xAAu8; MAX_LORA_FRAME];
+        let m = ModemMsg::Rx {
+            rx_done_us: u64::MAX,
+            rssi_dbm_x10: -1,
+            snr_db_x10: -1,
+            frame: &frame,
+        };
+        let mut raw = [0u8; MAX_RAW];
+        assert_eq!(m.write_raw(&mut raw), Ok(MAX_RAW - 2));
+        let mut wire = [0u8; MAX_ENCODED];
+        // No zero bytes anywhere: the worst case for COBS.
+        assert_eq!(m.encode(&mut wire), Ok(MAX_ENCODED));
+        let mut scratch = [0u8; MAX_RAW];
+        let raw = unframe(&wire[..MAX_ENCODED - 1], &mut scratch).unwrap();
+        assert_eq!(ModemMsg::parse_raw(raw).unwrap(), m);
+        let mut short = [0u8; MAX_ENCODED - 1];
+        assert_eq!(m.encode(&mut short), Err(ProtoError::BufferTooSmall));
+        let too_long = [0xAAu8; MAX_LORA_FRAME + 1];
+        let tx = HostMsg::Tx {
+            tx_at_us: 0,
+            frame: &too_long,
+        };
+        assert_eq!(tx.encode(&mut wire), Err(ProtoError::TooLong));
+    }
+
+    #[test]
+    fn reject_reasons() {
+        // Spec 8: 1 duty cycle, 2 too late, 3 busy, 4 bad config.
+        let all = [
+            (1, RejectReason::DutyCycle),
+            (2, RejectReason::TooLate),
+            (3, RejectReason::Busy),
+            (4, RejectReason::BadConfig),
+        ];
+        for (v, r) in all {
+            assert_eq!(RejectReason::from_u8(v), Some(r));
+            assert_eq!(r as u8, v);
+            assert_eq!(
+                ModemMsg::parse_raw(&[T_TX_REJECTED, v]),
+                Ok(ModemMsg::TxRejected { reason: r })
+            );
+        }
+        for v in [0, 5, 0xFF] {
+            assert_eq!(RejectReason::from_u8(v), None);
+            assert_eq!(
+                ModemMsg::parse_raw(&[T_TX_REJECTED, v]),
+                Err(ProtoError::BadValue)
+            );
+        }
+    }
+
+    #[test]
+    fn trailing_bytes_are_rejected() {
+        let mut raw = [0u8; 64];
+        let n = HostMsg::Ping { token: 7 }.write_raw(&mut raw).unwrap();
+        assert_eq!(n, 5);
+        assert!(HostMsg::parse_raw(&raw[..n]).is_ok());
+        assert_eq!(HostMsg::parse_raw(&raw[..n + 1]), Err(ProtoError::TooLong));
+        assert_eq!(
+            HostMsg::parse_raw(&raw[..n - 1]),
+            Err(ProtoError::Truncated)
+        );
+        assert_eq!(
+            HostMsg::parse_raw(&[T_GET_STATUS, 0]),
+            Err(ProtoError::TooLong)
+        );
+        let n = ModemMsg::TxDone {
+            tx_end_us: 1,
+            airtime_us: 2,
+        }
+        .write_raw(&mut raw)
+        .unwrap();
+        assert_eq!(n, 13);
+        assert_eq!(ModemMsg::parse_raw(&raw[..n + 1]), Err(ProtoError::TooLong));
+        assert_eq!(
+            ModemMsg::parse_raw(&[T_TX_REJECTED, 1, 0]),
+            Err(ProtoError::TooLong)
+        );
+        assert_eq!(HostMsg::parse_raw(&[0x7F]), Err(ProtoError::UnknownType));
+        assert_eq!(ModemMsg::parse_raw(&[0x7F]), Err(ProtoError::UnknownType));
+        assert_eq!(HostMsg::parse_raw(&[]), Err(ProtoError::Truncated));
+    }
+
+    #[test]
+    fn log_text_is_truncated_on_a_char_boundary() {
+        let mut wire = [0u8; MAX_ENCODED];
+        let mut scratch = [0u8; MAX_RAW];
+        let long = [b'a'; 250];
+        let text = core::str::from_utf8(&long).unwrap();
+        let n = ModemMsg::Log { level: 1, text }.encode(&mut wire).unwrap();
+        let raw = unframe(&wire[..n - 1], &mut scratch).unwrap();
+        assert_eq!(
+            ModemMsg::parse_raw(raw).unwrap(),
+            ModemMsg::Log {
+                level: 1,
+                text: &text[..MAX_LOG_TEXT]
+            }
+        );
+        // 'é' occupies bytes 199 and 200: cutting at 200 would split it.
+        let mut buf = [b'a'; 210];
+        buf[199..201].copy_from_slice("é".as_bytes());
+        let text = core::str::from_utf8(&buf).unwrap();
+        let n = ModemMsg::Log { level: 3, text }.encode(&mut wire).unwrap();
+        let raw = unframe(&wire[..n - 1], &mut scratch).unwrap();
+        assert_eq!(raw.len(), 2 + 199);
+        assert_eq!(
+            ModemMsg::parse_raw(raw).unwrap(),
+            ModemMsg::Log {
+                level: 3,
+                text: &text[..199]
+            }
+        );
+        // Invalid UTF-8 from the wire is a bad value.
+        assert_eq!(
+            ModemMsg::parse_raw(&[T_LOG, 1, 0xC3]),
+            Err(ProtoError::BadValue)
+        );
+    }
+
+    #[test]
     fn crc_errors_detected() {
         let mut wire = [0u8; 64];
         let n = HostMsg::Ping { token: 1 }.encode(&mut wire).unwrap();
