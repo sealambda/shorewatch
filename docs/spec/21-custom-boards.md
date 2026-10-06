@@ -165,9 +165,9 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - ENIG became a paid finish at JLCPCB in July 2026; OSP is free and flat enough for the module pads.
 - Lead time is about 5–8 working days plus shipping.
 
-### 21.7 Firmware changes for rev A
+### 21.7 Firmware changes for rev A (ADR 0036)
 
-These come with M6 (17). The generated `tag_rev_a.rs` holds the pins.
+Implemented behind the `board-rev-a` feature of `fw-tag` (`just fw-flash-tag-rev-a`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_a.rs` holds the pins; `fw_board::rev_a` holds the other facts. Unverified on hardware until procedure 07 runs.
 
 - Enable 3V3 (P0.20) after REGOUT0 is set, before touching the SX1262 or the sensors. Keep the SX1262 and sensor pins low or disconnected while 3V3 is off, so nothing back-powers them.
 - GNSS:
@@ -180,7 +180,7 @@ These come with M6 (17). The generated `tag_rev_a.rs` holds the pins.
 - Buzzer at 2.7 kHz on P0.04, so UICR.NFCPINS can stay at its default.
 - Charger status from CHG and PGOOD.
 - Soft off (ADR 0057).
-- New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash.
+- New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
 
 ### 21.8 Layout (ADR 0062)
 

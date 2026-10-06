@@ -31,7 +31,9 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is 10–20 µA.
 
-**Rev A board** (section 21). The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
+**Rev A board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-a`. The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
+
+The console gains `off`: soft off, rev A only, and only reachable while docked because the console runs over USB. Boot logs a self-test line per part and `selftest pass` (procedure 07).
 
 ### 10.2 `fw-modem`
 

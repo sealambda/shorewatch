@@ -60,7 +60,8 @@ The bench hardware is the custom rev A board (section 21, ADR 0055), plus one Wi
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 08)
 - [ ] Order (Giorgio): 5 rev A boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
-- [ ] `fw-tag` on rev A: the changes in 21.7, then GNSS, IMU interrupt, button, buzzer, battery, storage, provisioning, `TagApp` integration and soft off
+- [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, ADR 0036); builds, unverified on hardware
+- [ ] Rev A bring-up (procedure 07): rails, self-test, GNSS, charger, soft off
 - [ ] Procedures:
   - rev A bring-up: rails, REGOUT0 and soft off;
   - bench radio link;

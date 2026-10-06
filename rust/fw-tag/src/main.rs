@@ -1,14 +1,19 @@
-//! Rider tag firmware for the RAK4631 (spec 7, 10.1).
+//! Rider tag firmware (spec 7, 10.1) for two boards, selected by feature (spec 21.7):
 //!
-//! Slot plan on the RAK19007 base board (ADR 0032): RAK1904 accelerometer in
-//! slot A, RAK12500 GNSS in slot C, RAK18001 buzzer in slot D, SOS button on
-//! header J11 `AIN1`. Pins and their sources: `fw_board::rak4631`.
+//! - `board-wisblock` (default): RAK4631 on a RAK19007. Slot plan (ADR 0032):
+//!   RAK1904 accelerometer in slot A, RAK12500 GNSS in slot C, RAK18001 buzzer
+//!   in slot D, SOS button on header J11 `AIN1`. Pins: `fw_board::rak4631`.
+//! - `board-rev-a`: the custom tag board. Pins generated from its netlist into
+//!   `fw_board::tag_rev_a`; other facts in `fw_board::rev_a`.
 #![no_std]
 #![no_main]
 
 mod app;
+mod board;
 mod console;
 mod io;
+#[cfg(feature = "board-rev-a")]
+mod power;
 mod radio;
 mod sensors;
 mod shared;
@@ -32,10 +37,10 @@ use embassy_sync::mutex::Mutex;
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embassy_usb::{Builder, Config as UsbConfig};
-use fw_board::rak4631::BUZZER_FREQ_HZ;
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
+use crate::board::BUZZER_FREQ_HZ;
 use crate::radio::RadioHw;
 use crate::shared::STORAGE;
 use crate::storage::Storage;
@@ -50,12 +55,24 @@ macro_rules! spawn {
     };
 }
 
+#[cfg(feature = "board-wisblock")]
 bind_interrupts!(struct Irqs {
     USBD => nrf_usb::InterruptHandler<peripherals::USBD>;
     CLOCK_POWER => nrf_usb::vbus_detect::InterruptHandler;
     SPI2 => spim::InterruptHandler<peripherals::SPI2>;
     TWISPI0 => twim::InterruptHandler<peripherals::TWISPI0>;
     SAADC => saadc::InterruptHandler;
+});
+
+#[cfg(feature = "board-rev-a")]
+bind_interrupts!(struct Irqs {
+    USBD => nrf_usb::InterruptHandler<peripherals::USBD>;
+    CLOCK_POWER => nrf_usb::vbus_detect::InterruptHandler;
+    SPI2 => spim::InterruptHandler<peripherals::SPI2>;
+    TWISPI0 => twim::InterruptHandler<peripherals::TWISPI0>;
+    SAADC => saadc::InterruptHandler;
+    UARTE0 => embassy_nrf::buffered_uarte::InterruptHandler<peripherals::UARTE0>;
+    QSPI => embassy_nrf::qspi::InterruptHandler<peripherals::QSPI>;
 });
 
 /// pid.codes test VID/PID (<https://pid.codes/1209/0001/>), ADR 0031.
@@ -66,13 +83,39 @@ const USB_PID: u16 = 0x0001;
 async fn main(spawner: Spawner) {
     let mut cfg = Config::default();
     cfg.hfclk_source = HfclkSource::ExternalXtal;
-    // 32 kHz crystal on the RAK4631 ([RAK-BSP] `USE_LFXO`).
+    // 32 kHz crystal on the RAK4630 module ([RAK-BSP] `USE_LFXO`).
     cfg.lfclk_source = LfclkSource::ExternalXtal;
     // VDD = 3.3 V from REG0 (high-voltage mode), matching the SX1262 I/O and
     // sensor rail. Written to UICR.REGOUT0 once, then reset (rak4631::REG0_VDD_MV).
     cfg.dcdc.reg0_voltage = Some(Reg0Voltage::_3V3);
     let p = embassy_nrf::init(cfg);
-    defmt::info!("fw-tag {:x}", fw_board::FW_VERSION);
+    defmt::info!("fw-tag {:x} board {}", fw_board::FW_VERSION, board::NAME);
+
+    // SOS button, pulled up, active low: J11 AIN1 on the WisBlock (ADR 0032),
+    // the button pads on rev A; P0.31 on both.
+    let button = Input::new(p.P0_31, Pull::Up);
+
+    // Rev A: a wake from soft off by the button needs the full 3 s hold, or the
+    // tag goes back to sleep (ADR 0057). Then the 3V3 rail comes up; it stays
+    // off until here, after REGOUT0 has made VDD 3.3 V (ADR 0035).
+    #[cfg(feature = "board-rev-a")]
+    let woke_by_button = {
+        let reason = power::start_reason();
+        defmt::info!("start reason {}", reason);
+        if reason.button && !power::held_for(&button, fw_board::rev_a::WAKE_HOLD_MS).await {
+            defmt::info!("short press while off: back to soft off");
+            power::system_off();
+        }
+        reason.button
+    };
+    #[cfg(feature = "board-wisblock")]
+    let woke_by_button = false;
+    #[cfg(feature = "board-rev-a")]
+    let rail_3v3 = {
+        let en = Output::new(p.P0_20, Level::High, OutputDrive::Standard);
+        Timer::after_millis(fw_board::rev_a::RAIL_3V3_SETTLE_MS).await;
+        en
+    };
 
     let mut wdt_cfg = wdt::Config::default();
     wdt_cfg.timeout_ticks = 10 * 32_768;
@@ -95,8 +138,8 @@ async fn main(spawner: Spawner) {
         Err(e) => defmt::error!("storage init: {}", e),
     }
 
-    // SX1262 (see fw-modem/src/main.rs and fw_board::rak4631 for sources),
-    // on SPIM2 because of nRF52840 erratum 198 (see fw-modem/src/main.rs).
+    // SX1262, wired inside the RAK4630 module (see fw-modem/src/main.rs and
+    // fw_board::rak4631 for sources), on SPIM2 because of nRF52840 erratum 198.
     let mut spi_cfg = spim::Config::default();
     spi_cfg.frequency = spim::Frequency::M8;
     let radio_hw = RadioHw {
@@ -108,7 +151,8 @@ async fn main(spawner: Spawner) {
         ant_power: Output::new(p.P1_05, Level::High, OutputDrive::Standard),
     };
 
-    // I2C1: SDA P0.13, SCL P0.14 ([RAK-BSP] WB_I2C1_*), shared by GNSS and IMU.
+    // I2C1: SDA P0.13, SCL P0.14 on both boards. WisBlock: GNSS and IMU;
+    // rev A: the accelerometer, the IMU and the barometer.
     static TWIM_BUF: StaticCell<[u8; 32]> = StaticCell::new();
     static I2C_BUS: StaticCell<Mutex<CriticalSectionRawMutex, Twim<'static>>> = StaticCell::new();
     let mut twim_cfg = twim::Config::default();
@@ -123,29 +167,41 @@ async fn main(spawner: Spawner) {
     );
     let bus = I2C_BUS.init(Mutex::new(twim));
 
-    // RAK12500 power: 3V3_S switched by WB_IO2 = P1.02 ([RAK19007-DS]).
-    let gnss_power = Output::new(p.P1_02, Level::Low, OutputDrive::Standard);
-    // RAK1904 INT1 in slot A → WB_IO1 = P0.17 ([RAK1904-DS]).
+    // Accelerometer INT1: P0.17 on both (RAK1904 slot A; rev A LIS2DH12 INT1).
     let imu_int = Input::new(p.P0_17, Pull::None);
-    // SOS button on J11 AIN1 = P0.31, pulled up, active low (ADR 0032).
-    let button = Input::new(p.P0_31, Pull::Up);
 
-    // Battery: AIN3 (P0.05), internal 0.6 V reference, gain 1/5 → 3.0 V
-    // range, 12-bit ([RAK-BAT]); 40 µs acquisition for the high-impedance divider.
-    let mut ch = ChannelConfig::single_ended(p.P0_05);
-    ch.reference = saadc::Reference::Internal;
-    ch.gain = saadc::Gain::Gain1_5;
-    ch.time = saadc::Time::_40US;
+    // Battery. WisBlock: AIN3 (P0.05) behind the RAK19007 divider, 3.0 V range
+    // ([RAK-BAT]), 40 µs acquisition for the high-impedance divider. Rev A: the
+    // internal VDDH/5 input (no divider), 1.2 V range (fw_board::rev_a).
+    #[cfg(feature = "board-wisblock")]
+    let mut adc_ch = {
+        let mut ch = ChannelConfig::single_ended(p.P0_05);
+        ch.gain = saadc::Gain::Gain1_5;
+        ch.time = saadc::Time::_40US;
+        ch
+    };
+    #[cfg(feature = "board-rev-a")]
+    let mut adc_ch = {
+        let mut ch = ChannelConfig::single_ended(saadc::VddhDiv5Input);
+        ch.gain = saadc::Gain::Gain1_2;
+        ch.time = saadc::Time::_10US;
+        ch
+    };
+    adc_ch.reference = saadc::Reference::Internal;
     let mut adc_cfg = saadc::Config::default();
     adc_cfg.resolution = saadc::Resolution::_12bit;
-    let adc = Saadc::new(p.SAADC, Irqs, adc_cfg, [ch]);
+    let adc = Saadc::new(p.SAADC, Irqs, adc_cfg, [adc_ch]);
 
-    // Buzzer: RAK18001 in slot D → WB_IO5 = P0.09 (NFC1, freed by the
-    // `nfc-pins-as-gpio` feature), PWM at 4 kHz: 16 MHz / 16 / 250.
+    // Buzzer PWM: 16 MHz / 16 = 1 MHz counter, top = 1 MHz / f. WisBlock:
+    // RAK18001 on WB_IO5 = P0.09 (NFC1, freed by `nfc-pins-as-gpio`) at 4 kHz.
+    // Rev A: the MLT-8540H driver gate on P0.04 at 2.7 kHz.
     let mut pwm_cfg = SimpleConfig::default();
     pwm_cfg.prescaler = Prescaler::Div16;
     pwm_cfg.max_duty = u16::try_from(1_000_000 / BUZZER_FREQ_HZ).unwrap_or(250);
+    #[cfg(feature = "board-wisblock")]
     let pwm = SimplePwm::new_1ch(p.PWM0, p.P0_09, &pwm_cfg);
+    #[cfg(feature = "board-rev-a")]
+    let pwm = SimplePwm::new_1ch(p.PWM0, p.P0_04, &pwm_cfg);
     pwm.disable();
 
     // USB CDC-ACM provisioning console.
@@ -171,12 +227,57 @@ async fn main(spawner: Spawner) {
     let class = CdcAcmClass::new(&mut builder, CDC_STATE.init(State::new()), 64);
     let usb = builder.build();
 
+    // GNSS. WisBlock: RAK12500 (ZOE-M8Q) on I2C, powered through 3V3_S by
+    // WB_IO2 = P1.02, active high ([RAK19007-DS]). Rev A: MAX-M10S on UARTE0
+    // (nRF RX P0.15, TX P0.16), powered by the soft-start switch on P1.02,
+    // active low.
+    #[cfg(feature = "board-wisblock")]
+    {
+        let gnss_power = Output::new(p.P1_02, Level::Low, OutputDrive::Standard);
+        spawn!(spawner, sensors::gnss_task(I2cDevice::new(bus), gnss_power));
+    }
+    #[cfg(feature = "board-rev-a")]
+    {
+        use embassy_nrf::buffered_uarte::BufferedUarte;
+        use embassy_nrf::uarte;
+        let gnss_power_n = Output::new(p.P1_02, Level::High, OutputDrive::Standard);
+        let mut uart_cfg = uarte::Config::default();
+        uart_cfg.baudrate = uarte::Baudrate::Baud38400;
+        static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
+        static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
+        let uart = BufferedUarte::new(
+            p.UARTE0,
+            p.TIMER1,
+            p.PPI_CH0,
+            p.PPI_CH1,
+            p.PPI_GROUP0,
+            p.P0_15,
+            p.P0_16,
+            Irqs,
+            uart_cfg,
+            GNSS_RX.init([0; 512]),
+            GNSS_TX.init([0; 128]),
+        );
+        spawn!(spawner, sensors::gnss_uart_task(uart, gnss_power_n));
+
+        // QSPI flash, for the self-test only in v0 (pins from tag_rev_a).
+        let mut qcfg = embassy_nrf::qspi::Config::default();
+        qcfg.capacity = 4 * 1024 * 1024;
+        let flash = embassy_nrf::qspi::Qspi::new(
+            p.QSPI, Irqs, p.P0_03, p.P0_26, p.P0_30, p.P0_29, p.P0_28, p.P0_02, qcfg,
+        );
+        let chg_n = Input::new(p.P0_24, Pull::Up);
+        let pgood_n = Input::new(p.P0_25, Pull::Up);
+        spawn!(spawner, power::power_task(rail_3v3));
+        spawn!(spawner, power::charger_task(chg_n, pgood_n));
+        spawn!(spawner, power::selftest_task(I2cDevice::new(bus), flash));
+    }
+
     spawn!(spawner, console::usb_device(usb));
     spawn!(spawner, console::console_task(class));
     spawn!(spawner, radio::radio_task(radio_hw));
-    spawn!(spawner, sensors::gnss_task(I2cDevice::new(bus), gnss_power));
     spawn!(spawner, sensors::imu_task(I2cDevice::new(bus), imu_int));
-    spawn!(spawner, io::button_task(button));
+    spawn!(spawner, io::button_task(button, woke_by_button));
     spawn!(spawner, io::battery_task(adc));
     spawn!(spawner, io::buzzer_task(pwm));
     spawn!(spawner, app::app_task(u64::from_le_bytes(seed)));

@@ -27,6 +27,8 @@ pub enum Command {
     Test(bool),
     Show,
     Help,
+    /// Soft off (ADR 0057). Only reachable over the USB console, so only while docked.
+    Off,
 }
 
 /// Why a line was rejected; rendered after `err `.
@@ -124,6 +126,7 @@ pub fn parse_line(line: &str) -> Result<Command, ParseError> {
         }),
         "show" => Command::Show,
         "help" => Command::Help,
+        "off" => Command::Off,
         _ => return Err(ParseError::UnknownCommand),
     };
     if w.next().is_some() {
@@ -156,7 +159,7 @@ pub fn apply(cmd: Command, cfg: &mut Provisioned) -> Outcome {
         }
         Command::ZoneClear => cfg.zones = [None; MAX_ZONES],
         Command::Test(on) => cfg.test_mode = on,
-        Command::Show | Command::Help => return Outcome::Unchanged,
+        Command::Show | Command::Help | Command::Off => return Outcome::Unchanged,
     }
     Outcome::Changed
 }
@@ -224,7 +227,7 @@ pub fn write_show(
     )
 }
 
-pub const HELP: &str = "id <hex> | key <32 hex> | profile wing|kite | zone add <lat> <lon> <radius_m> | zone clear | test on|off | show | help\r\n";
+pub const HELP: &str = "id <hex> | key <32 hex> | profile wing|kite | zone add <lat> <lon> <radius_m> | zone clear | test on|off | show | off | help\r\n";
 
 /// Line assembler: feed bytes from USB, get complete lines (CR, LF or CRLF).
 #[derive(Clone, Debug)]
@@ -313,6 +316,8 @@ mod tests {
         assert_eq!(parse_line("test off"), Ok(Command::Test(false)));
         assert_eq!(parse_line("show"), Ok(Command::Show));
         assert_eq!(parse_line("help"), Ok(Command::Help));
+        assert_eq!(parse_line("off"), Ok(Command::Off));
+        assert_eq!(parse_line("off now"), Err(ParseError::TooManyArguments));
     }
 
     #[test]

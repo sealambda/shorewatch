@@ -1,10 +1,13 @@
 //! Minimal u-blox UBX support (spec 9): a streaming frame parser, NAV-PVT
-//! decoding, and the legacy M8 configuration messages (CFG-PRT, CFG-MSG,
-//! CFG-RATE) used to set the ZOE-M8Q to NAV-PVT at 1 Hz.
+//! decoding, the legacy M8 configuration messages (CFG-PRT, CFG-MSG,
+//! CFG-RATE) used to set the ZOE-M8Q to NAV-PVT at 1 Hz, and the M10
+//! configuration interface (CFG-VALSET) for the rev A board's MAX-M10S (spec 21.5).
 //!
 //! Message layouts follow the u-blox 8 / M8 Receiver Description
 //! (UBX-13003221), sections 32.10.24 (CFG-PRT), 32.10.18 (CFG-MSG),
-//! 32.10.27 (CFG-RATE) and 32.17.14 (NAV-PVT).
+//! 32.10.27 (CFG-RATE) and 32.17.14 (NAV-PVT), and the u-blox M10 SPG 5.10
+//! Interface Description (UBX-21035062 R03), sections 3.10.5 (CFG-VALSET),
+//! 4.2 (configuration items) and 6 (configuration reference).
 
 use crate::tag::Fix;
 
@@ -162,12 +165,16 @@ impl UbxParser {
     }
 }
 
-/// Errors from message decoding.
+/// Errors from message decoding and encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UbxError {
     WrongMessage,
     BadLength,
     BufferTooSmall,
+    /// A configuration value's width does not match the size in its key ID.
+    KeySize,
+    /// More configuration items than one CFG-VALSET may carry (64).
+    TooManyItems,
 }
 
 /// Decoded NAV-PVT fields the tag uses.
@@ -348,6 +355,200 @@ pub fn ack_for(msg: &UbxMessage, class: u8, id: u8) -> Option<bool> {
         ID_ACK_NAK => Some(false),
         _ => None,
     }
+}
+
+// --- M10 configuration interface (UBX-21035062) -----------------------------
+
+pub const ID_CFG_VALSET: u8 = 0x8A;
+pub const CLASS_MON: u8 = 0x0A;
+pub const ID_MON_VER: u8 = 0x04;
+
+/// CFG-VALSET `layers` bits (3.10.5): RAM applies at once; BBR survives while
+/// V_BCKP is powered. The tag configures RAM and BBR on every start.
+pub const LAYER_RAM: u8 = 0x01;
+pub const LAYER_BBR: u8 = 0x02;
+
+/// One CFG-VALSET may carry at most 64 key-value pairs (3.10.5).
+pub const VALSET_MAX_ITEMS: usize = 64;
+
+/// A configuration value, typed by its storage size (4.2): L is one bit in
+/// one byte, U1/E1 one byte, U2 two bytes, U4 four bytes, all little-endian.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CfgValue {
+    L(bool),
+    U1(u8),
+    U2(u16),
+    U4(u32),
+}
+
+impl CfgValue {
+    /// The storage-size code that bits 30..28 of the key ID must carry (4.2).
+    fn size_code(self) -> u32 {
+        match self {
+            CfgValue::L(_) => 0x01,
+            CfgValue::U1(_) => 0x02,
+            CfgValue::U2(_) => 0x03,
+            CfgValue::U4(_) => 0x04,
+        }
+    }
+
+    fn write(self, out: &mut [u8]) -> Option<usize> {
+        let bytes: &[u8] = match self {
+            CfgValue::L(b) => &[u8::from(b)],
+            CfgValue::U1(v) => &[v],
+            CfgValue::U2(v) => &v.to_le_bytes(),
+            CfgValue::U4(v) => &v.to_le_bytes(),
+        };
+        out.get_mut(..bytes.len())?.copy_from_slice(bytes);
+        Some(bytes.len())
+    }
+}
+
+/// A configuration key ID and the value to set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CfgItem {
+    pub key: u32,
+    pub value: CfgValue,
+}
+
+/// Configuration key IDs used by the tag, from UBX-21035062 R03 section 6.
+pub mod m10 {
+    /// CFG-UART1INPROT-UBX (L): UBX accepted on UART1.
+    pub const UART1INPROT_UBX: u32 = 0x1073_0001;
+    /// CFG-UART1INPROT-NMEA (L).
+    pub const UART1INPROT_NMEA: u32 = 0x1073_0002;
+    /// CFG-UART1OUTPROT-UBX (L): UBX output on UART1.
+    pub const UART1OUTPROT_UBX: u32 = 0x1074_0001;
+    /// CFG-UART1OUTPROT-NMEA (L).
+    pub const UART1OUTPROT_NMEA: u32 = 0x1074_0002;
+    /// CFG-MSGOUT-UBX_NAV_PVT_UART1 (U1): NAV-PVT every n navigation solutions.
+    pub const MSGOUT_UBX_NAV_PVT_UART1: u32 = 0x2091_0007;
+    /// CFG-RATE-MEAS (U2, ms): time between measurements.
+    pub const RATE_MEAS: u32 = 0x3021_0001;
+    /// CFG-SIGNAL-* enables (L).
+    pub const SIGNAL_GPS_ENA: u32 = 0x1031_001F;
+    pub const SIGNAL_GPS_L1CA_ENA: u32 = 0x1031_0001;
+    pub const SIGNAL_SBAS_ENA: u32 = 0x1031_0020;
+    pub const SIGNAL_SBAS_L1CA_ENA: u32 = 0x1031_0005;
+    pub const SIGNAL_GAL_ENA: u32 = 0x1031_0021;
+    pub const SIGNAL_GAL_E1_ENA: u32 = 0x1031_0007;
+    pub const SIGNAL_BDS_ENA: u32 = 0x1031_0022;
+    pub const SIGNAL_QZSS_ENA: u32 = 0x1031_0024;
+    pub const SIGNAL_QZSS_L1CA_ENA: u32 = 0x1031_0012;
+    pub const SIGNAL_GLO_ENA: u32 = 0x1031_0025;
+    /// UART1 default baud rate (CFG-UART1-BAUDRATE default, section 6 defaults table).
+    pub const UART1_DEFAULT_BAUD: u32 = 38_400;
+}
+
+/// Writes a CFG-VALSET (version 0) for `items` into `out`. Every value's
+/// width is checked against the size bits of its key, so a wrong key or type
+/// fails here instead of being NAKed or, worse, accepted with a different
+/// meaning by the receiver.
+pub fn cfg_valset(layers: u8, items: &[CfgItem], out: &mut [u8]) -> Result<usize, UbxError> {
+    if items.len() > VALSET_MAX_ITEMS {
+        return Err(UbxError::TooManyItems);
+    }
+    let mut payload = [0u8; 4 + VALSET_MAX_ITEMS * 8];
+    let head = payload.get_mut(..4).ok_or(UbxError::BufferTooSmall)?;
+    head.copy_from_slice(&[0x00, layers, 0, 0]);
+    let mut n = 4;
+    for item in items {
+        if (item.key >> 28) & 0x07 != item.value.size_code() {
+            return Err(UbxError::KeySize);
+        }
+        let key = payload.get_mut(n..n + 4).ok_or(UbxError::BufferTooSmall)?;
+        key.copy_from_slice(&item.key.to_le_bytes());
+        n += 4;
+        let rest = payload.get_mut(n..).ok_or(UbxError::BufferTooSmall)?;
+        n += item.value.write(rest).ok_or(UbxError::BufferTooSmall)?;
+    }
+    let body = payload.get(..n).ok_or(UbxError::BufferTooSmall)?;
+    write_frame(CLASS_CFG, ID_CFG_VALSET, body, out)
+}
+
+/// MON-VER poll (empty payload); the reply carries the firmware version strings.
+pub fn mon_ver_poll(out: &mut [u8]) -> Result<usize, UbxError> {
+    write_frame(CLASS_MON, ID_MON_VER, &[], out)
+}
+
+/// MAX-M10S port and rate: UBX only on UART1 (NMEA off), NAV-PVT every
+/// solution, 1 Hz. The same result as the M8 CFG-PRT/MSG/RATE sequence.
+pub fn m10_port_items() -> [CfgItem; 6] {
+    [
+        CfgItem {
+            key: m10::UART1INPROT_UBX,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::UART1INPROT_NMEA,
+            value: CfgValue::L(false),
+        },
+        CfgItem {
+            key: m10::UART1OUTPROT_UBX,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::UART1OUTPROT_NMEA,
+            value: CfgValue::L(false),
+        },
+        CfgItem {
+            key: m10::MSGOUT_UBX_NAV_PVT_UART1,
+            value: CfgValue::U1(1),
+        },
+        CfgItem {
+            key: m10::RATE_MEAS,
+            value: CfgValue::U2(1000),
+        },
+    ]
+}
+
+/// MAX-M10S signals for the rev A patch antenna, which covers 1575.42 MHz
+/// only (spec 21.5): GPS L1C/A, Galileo E1, QZSS L1C/A and SBAS on; BeiDou
+/// and GLONASS off. GPS+Galileo is a supported combination, and GPS always
+/// runs with SBAS and QZSS (MAX-M10S data sheet R08, 1.3 note 5).
+pub fn m10_signal_items() -> [CfgItem; 10] {
+    [
+        CfgItem {
+            key: m10::SIGNAL_GPS_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_GPS_L1CA_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_SBAS_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_SBAS_L1CA_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_QZSS_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_QZSS_L1CA_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_GAL_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_GAL_E1_ENA,
+            value: CfgValue::L(true),
+        },
+        CfgItem {
+            key: m10::SIGNAL_BDS_ENA,
+            value: CfgValue::L(false),
+        },
+        CfgItem {
+            key: m10::SIGNAL_GLO_ENA,
+            value: CfgValue::L(false),
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -644,5 +845,87 @@ mod tests {
         let n = write_frame(CLASS_CFG, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
         let msg = feed(&mut p, &out[..n]).unwrap();
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), None);
+    }
+
+    #[test]
+    fn valset_frames_parse_back_with_the_layout_of_3_10_5() {
+        let mut buf = [0u8; 128];
+        let n = cfg_valset(LAYER_RAM | LAYER_BBR, &m10_port_items(), &mut buf).unwrap();
+        let msg = feed(&mut UbxParser::default(), &buf[..n]).unwrap();
+        assert_eq!((msg.class, msg.id), (CLASS_CFG, ID_CFG_VALSET));
+        let p = msg.payload();
+        assert_eq!(&p[..4], &[0x00, 0x03, 0x00, 0x00]);
+        // First item: CFG-UART1INPROT-UBX = true (key little-endian, one byte value).
+        assert_eq!(&p[4..9], &[0x01, 0x00, 0x73, 0x10, 0x01]);
+        // Four L items (5 bytes), one U1 (5 bytes), one U2 (6 bytes).
+        assert_eq!(p.len(), 4 + 4 * 5 + 5 + 6);
+        // CFG-RATE-MEAS = 1000 ms at the end.
+        assert_eq!(&p[p.len() - 6..], &[0x01, 0x00, 0x21, 0x30, 0xE8, 0x03]);
+    }
+
+    #[test]
+    fn every_tag_item_matches_its_key_size() {
+        let mut buf = [0u8; 128];
+        assert!(cfg_valset(LAYER_RAM, &m10_port_items(), &mut buf).is_ok());
+        assert!(cfg_valset(LAYER_RAM, &m10_signal_items(), &mut buf).is_ok());
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_width_is_refused() {
+        let mut buf = [0u8; 64];
+        let wrong = [CfgItem {
+            key: m10::RATE_MEAS,
+            value: CfgValue::U1(1),
+        }];
+        assert_eq!(
+            cfg_valset(LAYER_RAM, &wrong, &mut buf),
+            Err(UbxError::KeySize)
+        );
+        let wrong = [CfgItem {
+            key: m10::SIGNAL_GPS_ENA,
+            value: CfgValue::U4(1),
+        }];
+        assert_eq!(
+            cfg_valset(LAYER_RAM, &wrong, &mut buf),
+            Err(UbxError::KeySize)
+        );
+    }
+
+    #[test]
+    fn valset_limits_and_small_buffers_are_errors_not_panics() {
+        let item = CfgItem {
+            key: m10::SIGNAL_GPS_ENA,
+            value: CfgValue::L(true),
+        };
+        let mut buf = [0u8; 1024];
+        assert_eq!(
+            cfg_valset(LAYER_RAM, &[item; 65], &mut buf),
+            Err(UbxError::TooManyItems)
+        );
+        assert!(cfg_valset(LAYER_RAM, &[item; 64], &mut buf).is_ok());
+        let mut tiny = [0u8; 10];
+        assert_eq!(
+            cfg_valset(LAYER_RAM, &[item], &mut tiny),
+            Err(UbxError::BufferTooSmall)
+        );
+    }
+
+    #[test]
+    fn signal_set_leaves_out_beidou_and_glonass() {
+        let items = m10_signal_items();
+        let mut off = items
+            .iter()
+            .filter(|i| i.value == CfgValue::L(false))
+            .map(|i| i.key);
+        assert_eq!(off.next(), Some(m10::SIGNAL_BDS_ENA));
+        assert_eq!(off.next(), Some(m10::SIGNAL_GLO_ENA));
+        assert_eq!(off.next(), None);
+    }
+
+    #[test]
+    fn mon_ver_poll_is_an_empty_mon_message() {
+        let mut buf = [0u8; 16];
+        let n = mon_ver_poll(&mut buf).unwrap();
+        assert_eq!(&buf[..n], &[0xB5, 0x62, 0x0A, 0x04, 0x00, 0x00, 0x0E, 0x34]);
     }
 }

@@ -1,5 +1,9 @@
-//! GNSS (RAK12500, u-blox ZOE-M8Q) and accelerometer (RAK1904, LIS3DH) on
-//! the shared I2C1 bus. Sources for addresses and pins: `fw_board::rak4631`.
+//! GNSS and the impact accelerometer.
+//!
+//! - WisBlock: RAK12500 (u-blox ZOE-M8Q) and RAK1904 (LIS3DH) on the shared
+//!   I2C1 bus; addresses and pins in `fw_board::rak4631`.
+//! - Rev A: MAX-M10S on UARTE0, configured with UBX-CFG-VALSET (spec 21.5),
+//!   and the LIS2DH12 on I2C1, register-compatible with the LIS3DH plan.
 
 use beacon_core::ubx::{self, NavPvt, UbxParser};
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
@@ -9,19 +13,25 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embedded_hal_async::i2c::I2c;
 use fw_board::lis3dh;
-use fw_board::rak4631::{GNSS_I2C_ADDR, GNSS_POWER_CYCLE_MS, IMU_I2C_ADDR};
+#[cfg(feature = "board-wisblock")]
+use fw_board::rak4631::{GNSS_I2C_ADDR, GNSS_POWER_CYCLE_MS};
+#[cfg(feature = "board-wisblock")]
 use fw_board::ubx_ddc::{self, REG_BYTES_AVAILABLE, REG_DATA_STREAM};
 
+use crate::board::IMU_I2C_ADDR;
 use crate::shared::{self, AppEvent, IMU_THRESHOLD};
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
 
 /// Poll period for the DDC stream; NAV-PVT arrives at 1 Hz.
+#[cfg(feature = "board-wisblock")]
 const GNSS_POLL: Duration = Duration::from_millis(200);
 /// No NAV-PVT for this long → report `NoFix`.
 const GNSS_SILENCE: Duration = Duration::from_millis(2500);
+#[cfg(feature = "board-wisblock")]
 const GNSS_CHUNK: usize = 128;
 
+#[cfg(feature = "board-wisblock")]
 #[embassy_executor::task]
 pub async fn gnss_task(mut i2c: Bus, mut power: Output<'static>) -> ! {
     // Power-cycle the module through 3V3_S (WB_IO2), as the RAK12500
@@ -81,6 +91,7 @@ pub async fn gnss_task(mut i2c: Bus, mut power: Output<'static>) -> ! {
 /// Sends CFG-PRT (UBX only on DDC), CFG-MSG (NAV-PVT each solution) and
 /// CFG-RATE (1 Hz), waiting for each ACK. Failures are logged; NAV-PVT
 /// polling continues regardless.
+#[cfg(feature = "board-wisblock")]
 async fn configure(i2c: &mut Bus, parser: &mut UbxParser) {
     for msg in ubx_ddc::startup_sequence() {
         let mut acked = None;
@@ -107,6 +118,7 @@ async fn configure(i2c: &mut Bus, parser: &mut UbxParser) {
     }
 }
 
+#[cfg(feature = "board-wisblock")]
 async fn wait_ack(i2c: &mut Bus, parser: &mut UbxParser, class: u8, id: u8) -> bool {
     let mut chunk = [0u8; GNSS_CHUNK];
     loop {
@@ -141,16 +153,129 @@ async fn wait_ack(i2c: &mut Bus, parser: &mut UbxParser, class: u8, id: u8) -> b
     }
 }
 
+/// Rev A GNSS: power the MAX-M10S through the soft-start switch, configure it
+/// with two CFG-VALSET messages (port and rate, then signals; RAM and BBR
+/// layers), then forward every NAV-PVT. The first ACK also proves the UART
+/// link and that the receiver speaks the M10 configuration interface.
+#[cfg(feature = "board-rev-a")]
+#[embassy_executor::task]
+pub async fn gnss_uart_task(
+    mut uart: embassy_nrf::buffered_uarte::BufferedUarte<'static>,
+    mut power_n: Output<'static>,
+) -> ! {
+    // Off, then on through the soft start (spec 21.3), then the ROM boot.
+    power_n.set_high();
+    Timer::after_millis(100).await;
+    power_n.set_low();
+    Timer::after_millis(fw_board::rev_a::GNSS_BOOT_MS).await;
+
+    let mut parser = UbxParser::default();
+    let mut frame = [0u8; 128];
+    let groups: [(&str, &[ubx::CfgItem]); 2] = [
+        ("port and rate", &ubx::m10_port_items()),
+        ("signals", &ubx::m10_signal_items()),
+    ];
+    for (name, items) in groups {
+        let n = match ubx::cfg_valset(ubx::LAYER_RAM | ubx::LAYER_BBR, items, &mut frame) {
+            Ok(n) => n,
+            Err(e) => {
+                defmt::error!("gnss valset {}: {}", name, defmt::Debug2Format(&e));
+                continue;
+            }
+        };
+        let mut acked = None;
+        for _attempt in 0..3 {
+            if uart_write(&mut uart, frame.get(..n).unwrap_or(&[]))
+                .await
+                .is_err()
+            {
+                Timer::after_millis(100).await;
+                continue;
+            }
+            acked = with_timeout(
+                Duration::from_millis(1500),
+                uart_wait_ack(&mut uart, &mut parser, ubx::CLASS_CFG, ubx::ID_CFG_VALSET),
+            )
+            .await
+            .ok();
+            if acked.is_some() {
+                break;
+            }
+        }
+        match acked {
+            Some(true) => defmt::info!("gnss valset {} acked", name),
+            Some(false) => defmt::warn!("gnss valset {} NAKed", name),
+            None => defmt::warn!("gnss valset {} no ack", name),
+        }
+    }
+
+    let mut last_pvt = Instant::now();
+    let mut buf = [0u8; 64];
+    loop {
+        if let Ok(Ok(n)) = with_timeout(GNSS_SILENCE, uart.read(&mut buf)).await {
+            for &b in buf.get(..n).unwrap_or(&[]) {
+                if let Some(msg) = parser.push(b)
+                    && let Ok(pvt) = NavPvt::parse(&msg)
+                {
+                    last_pvt = Instant::now();
+                    shared::post(match pvt.to_fix() {
+                        Some(fix) => AppEvent::Fix(fix),
+                        None => AppEvent::NoFix,
+                    });
+                }
+            }
+        }
+        if last_pvt.elapsed() > GNSS_SILENCE {
+            last_pvt = Instant::now();
+            shared::post(AppEvent::NoFix);
+        }
+    }
+}
+
+#[cfg(feature = "board-rev-a")]
+async fn uart_write(
+    uart: &mut embassy_nrf::buffered_uarte::BufferedUarte<'static>,
+    mut bytes: &[u8],
+) -> Result<(), ()> {
+    while !bytes.is_empty() {
+        let n = uart.write(bytes).await.map_err(|_| ())?;
+        bytes = bytes.get(n..).unwrap_or(&[]);
+    }
+    uart.flush().await.map_err(|_| ())
+}
+
+#[cfg(feature = "board-rev-a")]
+async fn uart_wait_ack(
+    uart: &mut embassy_nrf::buffered_uarte::BufferedUarte<'static>,
+    parser: &mut UbxParser,
+    class: u8,
+    id: u8,
+) -> bool {
+    let mut buf = [0u8; 64];
+    loop {
+        let Ok(n) = uart.read(&mut buf).await else {
+            continue;
+        };
+        for &b in buf.get(..n).unwrap_or(&[]) {
+            if let Some(msg) = parser.push(b)
+                && let Some(ack) = ubx::ack_for(&msg, class, id)
+            {
+                return ack;
+            }
+        }
+    }
+}
+
 #[embassy_executor::task]
 pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     let mut threshold = IMU_THRESHOLD.wait().await;
     loop {
         if configure_imu(&mut i2c, threshold).await.is_err() {
-            defmt::error!("LIS3DH not responding; retrying in 10 s");
+            defmt::error!("accelerometer not responding; retrying in 10 s");
             Timer::after_secs(10).await;
             continue;
         }
-        defmt::info!("LIS3DH impact interrupt at {} g", threshold);
+        defmt::info!("accelerometer impact interrupt at {} g", threshold);
         loop {
             match embassy_futures::select::select(int1.wait_for_high(), IMU_THRESHOLD.wait()).await
             {
@@ -190,7 +315,7 @@ async fn configure_imu(i2c: &mut Bus, g: u8) -> Result<(), ()> {
         .await
         .map_err(|_| ())?;
     if who[0] != lis3dh::WHO_AM_I_VALUE {
-        defmt::error!("unexpected LIS3DH WHO_AM_I {:02x}", who[0]);
+        defmt::error!("unexpected accelerometer WHO_AM_I {:02x}", who[0]);
         return Err(());
     }
     for (reg, val) in lis3dh::impact_config(g) {

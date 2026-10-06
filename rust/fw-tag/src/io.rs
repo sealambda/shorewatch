@@ -6,14 +6,20 @@ use embassy_nrf::pwm::{DutyCycle, SimplePwm};
 use embassy_nrf::saadc::Saadc;
 use embassy_time::{Instant, Timer};
 use fw_board::battery::{self, Smoother};
-use fw_board::button::{ButtonClassifier, ButtonTiming};
+use fw_board::button::{ButtonClassifier, ButtonTiming, WakeGate};
 use fw_board::buzzer;
 
 use crate::shared::{self, AppEvent, BUZZ};
 
-/// SOS button, active low with the internal pull-up (ADR 0032).
+/// SOS button, active low with the internal pull-up (ADR 0032). After a
+/// wake from soft off by the button, the press that woke the tag is kept from
+/// the classifier until it is released (ADR 0057).
 #[embassy_executor::task]
-pub async fn button_task(mut pin: Input<'static>) -> ! {
+pub async fn button_task(mut pin: Input<'static>, woke_by_button: bool) -> ! {
+    let mut gate = WakeGate::new(woke_by_button);
+    while !gate.pass(pin.is_low()) {
+        pin.wait_for_high().await;
+    }
     let mut c = ButtonClassifier::new(ButtonTiming::default());
     loop {
         // Wait for the level opposite to the one last sampled: it returns at
@@ -48,7 +54,11 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
     loop {
         let mut buf = [0i16; 1];
         adc.sample(&mut buf).await;
-        let mv = smooth.push(battery::mv_from_raw(buf[0]));
+        #[cfg(feature = "board-wisblock")]
+        let raw_mv = battery::mv_from_raw(buf[0]);
+        #[cfg(feature = "board-rev-a")]
+        let raw_mv = fw_board::rev_a::vddh_mv_from_raw(buf[0]);
+        let mv = smooth.push(raw_mv);
         let percent = battery::percent_from_mv(mv);
         defmt::info!("battery {} mV {}%", mv, percent);
         shared::post(AppEvent::Battery { percent });
@@ -56,8 +66,9 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
     }
 }
 
-/// Plays patterns on the RAK18001 at its 4 kHz resonance; the pin idles
-/// low after each sound ([RAK18001-DS] safety note).
+/// Plays patterns at the buzzer's resonance (RAK18001 4 kHz, MLT-8540H
+/// 2.7 kHz); the pin idles low after each sound ([RAK18001-DS] safety note; on
+/// rev A it is the driver MOSFET's gate).
 #[embassy_executor::task]
 pub async fn buzzer_task(mut pwm: SimplePwm<'static>) -> ! {
     let half = pwm.max_duty() / 2;

@@ -89,10 +89,11 @@ audit: _mix-bootstrap
 fw-test:
     cd rust/fw-board && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
 
-# Build and lint both RAK4631 firmwares (thumbv7em-none-eabihf).
+# Build and lint the modem and the tag firmware for both tag boards (thumbv7em-none-eabihf; spec 21.7).
 fw-build: fw-test
     cd rust/fw-modem && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
     cd rust/fw-tag && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
+    cd rust/fw-tag && cargo clippy --release --no-default-features --features board-rev-a -- -D warnings && cargo build --release --no-default-features --features board-rev-a
 
 # Flash the modem over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
 fw-flash-modem:
@@ -101,6 +102,10 @@ fw-flash-modem:
 # Flash a tag over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
 fw-flash-tag:
     cd rust/fw-tag && cargo run --release
+
+# Flash a rev A tag board over SWD (Tag-Connect) and stream RTT logs [HW] (docs/procedures/07-rev-a-bring-up.md).
+fw-flash-tag-rev-a:
+    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-a
 
 # --- Hardware (spec 21) -----------------------------------------------------
 

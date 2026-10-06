@@ -113,6 +113,31 @@ impl ButtonClassifier {
     }
 }
 
+/// Keeps the press that woke the tag from soft off (ADR 0057) away from the
+/// classifier. Waking takes a 3 s hold, so without this gate the still-held
+/// button would reach the classifier as `Hold3s` and raise SOS at every
+/// wake-up. The gate opens at the first released sample.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WakeGate {
+    open: bool,
+}
+
+impl WakeGate {
+    pub fn new(woke_by_button: bool) -> Self {
+        Self {
+            open: !woke_by_button,
+        }
+    }
+
+    /// Whether a sample may reach the classifier.
+    pub fn pass(&mut self, pressed: bool) -> bool {
+        if !pressed {
+            self.open = true;
+        }
+        self.open
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +211,37 @@ mod tests {
             run(&[(0, true), (12_000, false)], 20_000),
             vec![(3000, Press::Hold3s), (10_000, Press::Hold10s)]
         );
+    }
+
+    #[test]
+    fn the_wake_press_never_reaches_the_classifier() {
+        let mut gate = WakeGate::new(true);
+        let mut c = ButtonClassifier::new(ButtonTiming::default());
+        let mut events = 0;
+        // Held for 3.5 s after the wake (it took 3 s of holding to get here).
+        for t in (0..3500).step_by(10) {
+            if gate.pass(true) && c.sample(t, true).is_some() {
+                events += 1;
+            }
+        }
+        assert_eq!(events, 0);
+        // Released: the gate opens and a later 3 s hold is SOS again.
+        assert!(gate.pass(false));
+        let _ = c.sample(3500, false);
+        let mut got = None;
+        for t in (4000..7200).step_by(10) {
+            if gate.pass(true)
+                && let Some(p) = c.sample(t, true)
+            {
+                got = Some(p);
+            }
+        }
+        assert_eq!(got, Some(Press::Hold3s));
+    }
+
+    #[test]
+    fn without_a_button_wake_the_gate_is_open() {
+        let mut gate = WakeGate::new(false);
+        assert!(gate.pass(true));
     }
 }

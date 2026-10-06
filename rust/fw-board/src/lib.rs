@@ -25,6 +25,7 @@ pub mod modem;
 #[cfg(feature = "lora")]
 pub mod radio;
 pub mod rak4631;
+pub mod rev_a;
 pub mod rng;
 pub mod snoop_spi;
 pub mod tag_rev_a;
