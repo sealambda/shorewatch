@@ -23,7 +23,6 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - **Station, M8 appliance config:** `prod.exs` forces SSL, the URL host defaults to `example.com`, and the default `check_origin` would reject the LiveView socket on `rescue.local`. Fix these when building `station_fw`.
 - **Station:** each SEEN writes an `events` row synchronously in `Station.Responder`, which delays the SEENs behind it. Move it off the hot path if SEEN timing tightens.
 - **Station, found by the ADR 0060 tests (2026-10-06):**
-  - **Position retention.** `Station.Janitor` deletes `positions` older than 7 days, and its doc cites 14.5. But 14.5 and the open question below call retention undecided. Align the code or the spec when retention is decided.
   - **Codec error atoms.** The NIF and pure-Elixir codecs return different error atoms for some malformed inputs. ADR 0022 says the backends must agree. Wire bytes are not affected.
 
     | Input | NIF | Pure |
@@ -57,5 +56,5 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
 - [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
 - [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054)
-- [ ] Rider-data consent and retention: `positions` has no retention limit (14.5), and community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8)
+- [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8)
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)

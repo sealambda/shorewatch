@@ -64,7 +64,7 @@ Without operator action, the station automatically answers SOS and ALERT frames 
 | `devices` | id (u24), kind (tag / station / mobile), label, profile, last\_seq, seq\_bitmap |
 | `sessions` | id, device\_id, rider\_name, started\_at, ended\_at |
 | `frames` | id, device\_id, seq, type, received\_at, rssi, snr, decoded (JSON), receiver\_id; kept 7 days |
-| `positions` | device\_id, ts, lat, lon, speed, course, state; retention not yet decided (section 19) |
+| `positions` | device\_id, ts, lat, lon, speed, course, state; kept 7 days (ADR 0029) |
 | `alerts` | id (ULID), device\_id, level, rule, raised\_at, acked\_at, responding\_at, resolved\_at, actor, notes |
 | `events` | id (ULID), ts, kind, payload (JSON); append-only audit log and future sync outbox (`synced_at` null) |
 | `config` | key, value (JSON), including the responder's `seq_reserved` |

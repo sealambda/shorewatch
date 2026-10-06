@@ -28,6 +28,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0026](0026-frames-without-position.md) | Frames without a position (no fix since boot) | Accepted |
 | [0027](0027-drifting-from-positions.md) | Drifting is computed from positions | Accepted |
 | [0028](0028-offline-basemap.md) | Offline basemap | Proposed |
+| [0029](0029-position-retention.md) | Positions are kept 7 days | Accepted |
 | [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
 | [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan | Proposed |
