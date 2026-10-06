@@ -39,7 +39,7 @@ After `just station-setup` (and one build of each Rust crate) everything runs wi
 | M5: station MVP and real-time twin | done | after `just station-setup` (online, once), `just twin` serves the offline dashboard at http://localhost:4000 against the twin at 20× (type `sos 7`); `just e2e` runs the end-to-end suite |
 | M6: firmware bring-up [HW] | code done, **awaiting a hardware run** | `just fw-build` builds both RAK4631 images; procedures in [`docs/procedures/`](docs/procedures/README.md) |
 | M7: hardware-in-the-loop | `sim hil` implemented and tested against a pty; acceptance needs a real tag | `cargo run -p beacon-sim --bin sim -- hil --modem /dev/ttyACM0 <scenario>` |
-| M8: field kit and calibration [HW] | only `analysis/calibrate.py` (tested on synthetic surveys); Nerves image not started | — |
+| M8: field kit and calibration [HW] | `analysis/calibrate.py` (tested on synthetic surveys) and the station survey export with condition marks (ADR 0041); Nerves image not started | `just twin scenarios/upper-como-survey.toml`, then Setup → Survey → Download CSV; `cd analysis && uv run python calibrate.py <csv>` recovers the scenario's n = 3.0 and σ = 6 dB (ADR 0041) |
 
 Provisioning a tag: `just provision --help` (registry + USB console, spec 10.3).
 

@@ -19,6 +19,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0013](0013-position-age-gates-regression.md) | Position age gates the delivery regression | Accepted |
 | [0014](0014-spot-water-from-the-basemap.md) | Spot water from the basemap | Proposed |
 | [0015](0015-global-tag-ids-and-visitors-in-the-simulator.md) | Global tag IDs and visiting tags in the simulator | Proposed |
+| [0016](0016-simulator-model-gaps.md) | Simulator model gaps: incident ends, HIL on air, pessimistic SOS, channel options | Proposed |
 | [0020](0020-station-serial-transport.md) | Station serial transport (circuits_uart, smoke test) | Accepted |
 | [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
 | [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |
@@ -35,6 +36,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
+| [0041](0041-station-survey-export.md) | Station survey export and condition marks | Proposed |
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
 | [0051](0051-global-ids-and-roaming-tags.md) | Manufacturer-allocated global IDs; tags work at any spot | Accepted |
 | [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
