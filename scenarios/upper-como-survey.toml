@@ -1,0 +1,39 @@
+# Survey round trip (ADR 0041): one tag in test mode on a known channel, no
+# falls, so every missed frame is below sensitivity. Run it in the twin, export
+# Setup → Survey → Download CSV, and calibrate.py should recover n and sigma.
+# n is deliberately not the 2.8 default, so a fit that only returns its prior
+# shows up.
+name = "upper-como-survey"
+seed = 4141
+duration_s = 3600
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[channel]
+model = "log_distance"
+n = 3.0
+sigma_db = 6.0
+mount_loss_db = 3.0
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 1
+profile_mix = { wing = 1.0, kite = 0.0 }
+start_on_water = true
+max_distance_m = 4000
+
+[behaviour]
+fall_rate_per_hour = 0.0
+
+[tag]
+test_mode = true

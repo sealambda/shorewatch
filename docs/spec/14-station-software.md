@@ -22,6 +22,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | `Station.Alarm` | Behaviour with `Console` (dev) and `Gpio` (Nerves relay driving buzzer and strobe) implementations; pattern per level |
 | `Station.Roster` | Maps tag IDs to rider names for the day; check-in and check-out |
 | `Station.Config` | Spot config: water polygon, launch zones, boundary, thresholds |
+| `Station.Survey` | Survey condition marks and the CSV export for channel calibration (14.8) |
 | `StationWeb` | LiveView pages (14.4) |
 
 ### 14.2 Station-side rules
@@ -54,7 +55,7 @@ Without operator action, the station automatically answers SOS and ALERT frames 
 - **Live map (default):** a marker per tag coloured by level, track tails, the station marker. Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, and bearing and distance from the station.
 - **Roster:** every tag sorted by level, then last seen.
 - **Alerts:** open and recent alerts with their actions.
-- **Setup:** device registry (ID ↔ rider name), spot config as GeoJSON upload, radio config, alarm test button.
+- **Setup:** device registry (ID ↔ rider name), spot config as GeoJSON upload, radio config, alarm test button, and a link to **Survey** (condition marks and the CSV export for M8, 14.8).
 - High-contrast theme readable in sunlight, usable on a phone. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi.
 
 ### 14.5 Data model (SQLite)
@@ -81,18 +82,19 @@ On the basemap the station draws only the launch zones, the station and the tags
 - `station_fw` is a poncho project depending on `station`. Target `rpi4`, or `rpi5` if the Nerves system supports it by then.
 - VintageNet runs a WPA2 Wi-Fi access point per spot with a static IP, DHCP server and mDNS name `rescue.local`. Ethernet or a 4G router is an optional uplink.
 - `circuits_gpio` drives the alarm relay. SQLite lives on the writable application partition.
-- Clock: NTP when online; otherwise the Pi 5 RTC with its battery, or an RTC module on a Pi 4. Timestamps only matter for logs.
+- Clock: NTP when online; otherwise the Pi 5 RTC with its battery, or an RTC module on a Pi 4. Timestamps matter for logs and for survey marks entered with an explicit time (14.8).
 - Updates by SD card or USB in v0; NervesHub later.
+- **Web access.** The release serves plain HTTP and starts the web server without `PHX_SERVER`. The access point is WPA2, and a closed network has no certificate authority, so TLS would only add browser warnings. The URL host defaults to `rescue.local` (`PHX_HOST`). The LiveView socket accepts the origin the page was loaded from (`check_origin: :conn`), so the dashboard works at `rescue.local` and at the access point's IP while other sites still cannot open the socket. `PHX_CHECK_ORIGIN` (comma-separated, e.g. `//rescue.local,//192.168.4.1`) pins a fixed list instead.
 
 **Hybrid and cloud (post-v0):** a `Sync` process pushes unsynced `events` rows in batches whenever an uplink exists. Not built in v0, but IDs are ULIDs and the log is append-only so it can be added without migration pain.
 
 ### 14.7 Clarifications (v0 decisions, ADRs 0020–0023)
 
-- **Codec backends.** `Station.Codec` has two interchangeable backends: the Rustler NIF around `beacon-core` (default) and pure Elixir on `:crypto` (`BEACON_CODEC=pure`, the Nerves fallback). `mix test` runs both against `spec/test-vectors/v0.json` and `modem-v0.json` (ADR 0022).
+- **Codec backends.** `Station.Codec` has two interchangeable backends: the Rustler NIF around `beacon-core` (default) and pure Elixir on `:crypto` (`BEACON_CODEC=pure`, the Nerves fallback). `mix test` runs both against `spec/test-vectors/v0.json` and `modem-v0.json` (ADR 0022). Both return the same error atom for the same malformed input, and both refuse out-of-range values on encode instead of truncating them (ADR 0022 amendment).
 - **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020).
 - **Rule clock.** Station rules run on `Station.Clock`, scaled by `BEACON_TIME_SCALE` to match `sim twin --speed`. SEEN timing uses only the modem clock (`tx_at_us = rx_done_us + 400 ms ± 50 ms`). Wall-clock UTC timestamps are written to the database for logs (ADR 0023).
 - **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
-- **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt.
+- **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt. A frame the serial protocol cannot carry (over 255 bytes) is refused before it reaches the modem with reason `too_long`; only a closed link gives `not_connected`. Neither counts toward radio down, which watches the link and its PONGs (ADR 0025).
 - **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
 - **Drifting** is computed from positions, not from reported speed and course (ADR 0027). It needs at least 5 valid fixes spanning ≥ 80% of the 5-minute window:
   - "mean speed" is the net displacement between the oldest and newest fix divided by the time between them;
@@ -124,3 +126,16 @@ On the basemap the station draws only the launch zones, the station and the tags
 - **Frames without a position** (6.2: `fix_valid` = 0, lat = lon = 0) update state, flags and link statistics but add no track point, and the tag keeps its last known position. Such a tag counts as outside launch zones (ADR 0026).
 - **Spot validation.** A spot GeoJSON with malformed geometry (water, boundary, launch zone or station) is rejected on upload. A stored spot is loaded leniently at boot: invalid features are logged and dropped, so a bad polygon cannot crash-loop the rules.
 - **Replay rejections** (6.5: too old, too far ahead) are counted per device and shown in Setup with a per-device "reset replay window" action, the recovery path after a tag is re-keyed or loses its sequence (ADR 0033).
+
+### 14.8 Survey export (M8, ADR 0041)
+
+Range runs and float tests (spec 17 M8) put tags in test mode: 2 s beacons with the `test_mode` flag (7.8). The station already stores every frame it accepts; the survey export turns them into the CSV that `analysis/calibrate.py` fits.
+
+- **Condition marks.** The station cannot tell a held-up antenna from a submerged one, so an operator records it. A mark has a tag, a condition (`reference`, `riding` or `submerged`), an optional label such as "helmet", and an optional time, so the boat crew's written notes can be entered after the run. A mark applies to that tag's frames from its time until the tag's next mark; frames before any mark are `riding`. Marks are `survey_mark` rows in `events`. A wrong one is withdrawn with a `survey_mark_void` row, so the log stays append-only.
+- **Rows.** One row per BEACON or SOS frame that the station's own receiver accepted from the tag. By default only frames with `test_mode` are exported. Rows without a usable position are dropped: no position (6.2), a 0,0 position, or `fix_age` above `max_fix_age_s` (30 s, initial guess).
+- **Columns.** First the columns calibrate reads: `time_iso, tag_id, lat, lon, distance_m, rssi_dbm, snr_db, seq_gap, condition`. Then `label, seq, fix_valid, fix_age_s, h_acc_m, state, test_mode`. Times are UTC; RSSI is in dBm and SNR in dB.
+- **Distance** is the horizontal great-circle distance from the spot's `station` point, as in the simulator's channel models; antenna height is not included.
+- **`seq_gap`** is the number of seqs missed just before the frame, modulo 2^24. It is computed over every frame accepted from that tag before any row is dropped: a frame without a fix was still received, so it ends a gap. A reboot jumps to the next reserved seq block (6.5), so a gap is capped at round(elapsed / `test_mode_interval_s`) − 1, with the interval in station config (2 s, initial guess).
+- **Access.** Rider positions are personal data. Adding marks and downloading the export (`GET /survey/export.csv?from=…&to=…&tag=…`) need the operator PIN when one is set, like every action (14.4). Each download is logged as a `survey_export` event.
+- **Retention.** Frames are kept 7 days (14.5), so export within a week of the run. Marks stay in `events`.
+- **Clock.** Marks with an explicit time are compared with `frames.received_at`, so the station clock must be right on survey days (NTP or the RTC, 14.6). The page shows the station clock in UTC.

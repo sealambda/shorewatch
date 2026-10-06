@@ -14,6 +14,13 @@ defmodule StationWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # Operator downloads: the session (operator PIN) without the HTML-only accepts.
+  pipeline :download do
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_secure_browser_headers
+  end
+
   scope "/", StationWeb do
     pipe_through :browser
 
@@ -22,11 +29,19 @@ defmodule StationWeb.Router do
       live "/roster", RosterLive
       live "/alerts", AlertsLive
       live "/setup", SetupLive
+      live "/survey", SurveyLive
     end
 
     get "/operator", OperatorController, :new
     post "/operator", OperatorController, :create
     delete "/operator", OperatorController, :delete
+  end
+
+  # Survey CSV for analysis/calibrate.py (spec 14.8): rider positions, so it
+  # needs the operator PIN like any action.
+  scope "/", StationWeb do
+    pipe_through :download
+    get "/survey/export.csv", SurveyController, :export
   end
 
   # Local basemap with HTTP Range support, plus its glyphs and sprites (no

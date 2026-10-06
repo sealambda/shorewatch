@@ -1,7 +1,8 @@
 defmodule StationWeb.SetupLive do
   @moduledoc """
   Setup (spec 14.4): device registry (ID ↔ label/profile), spot config as a
-  GeoJSON upload, radio config, alarm test, operator PIN and link status.
+  GeoJSON upload, radio config, alarm test, operator PIN, link status and the
+  way to the survey page (14.8).
   """
   use StationWeb, :live_view
 
@@ -350,6 +351,13 @@ defmodule StationWeb.SetupLive do
       <section id="alarm" class="mb-6">
         <h2 class="font-black text-lg mb-1">Alarm</h2>
         <button phx-click="alarm_test" class="btn-hc" disabled={not @can_act}>Test alarm</button>
+      </section>
+
+      <section id="survey" class="mb-6">
+        <h2 class="font-black text-lg mb-1">Survey (M8)</h2>
+        <p class="text-sm">
+          Range runs and float tests: <.link navigate={~p"/survey"} class="underline font-bold">condition marks and the CSV export</.link>.
+        </p>
       </section>
 
       <section id="pin" class="mb-6">

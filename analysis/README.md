@@ -54,6 +54,8 @@ uv run python calibrate.py survey.csv [more.csv …]   # → out/calibration/{ca
 
 Survey CSV columns: `time_iso, tag_id, lat, lon, distance_m, rssi_dbm, snr_db, seq_gap[, condition]`.
 
+The station writes these files: Setup → Survey marks each tag's condition and downloads the CSV (spec 14.8, ADR 0041). `tests/fixtures/station_survey.csv` is its golden export, and `tests/test_station_survey.py` keeps the two sides in step.
+
 - `condition` is `reference`, `riding` or `submerged`.
 - The fit is a censored (Tobit) maximum-likelihood fit: frames lost below sensitivity, counted in `seq_gap`, would otherwise bias n and σ low.
 - Mount loss is identified only when the survey includes `reference` rows (antenna in free air).

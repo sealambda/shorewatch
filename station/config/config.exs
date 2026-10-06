@@ -72,6 +72,14 @@ config :station, Station.Radio, ping_interval_ms: 10_000
 
 config :station, Station.Janitor, frames_retention_days: 7, interval_ms: 3_600_000
 
+config :station, Station.Survey,
+  # spec 14.8, ADR 0041 (initial guesses). The tag's test-mode interval (spec
+  # 7.8, beacon_core::params::test_mode_interval) caps sequence gaps across a
+  # reboot; rows whose fix is older than max_fix_age_s are dropped (the tag
+  # itself trusts a fix for 30 s, spec 7.8).
+  test_mode_interval_s: 2.0,
+  max_fix_age_s: 30
+
 # Configure the endpoint
 config :station, StationWeb.Endpoint,
   url: [host: "localhost"],

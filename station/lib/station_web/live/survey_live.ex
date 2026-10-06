@@ -1,0 +1,222 @@
+defmodule StationWeb.SurveyLive do
+  @moduledoc """
+  Survey (spec 14.8, M8): condition marks for range runs and float tests, and
+  the CSV download for `analysis/calibrate.py`. Linked from Setup. Times are
+  UTC, like everywhere on the station.
+  """
+  use StationWeb, :live_view
+
+  alias Station.{Clock, Roster, Survey}
+  alias StationWeb.{LiveCommon, OperatorAuth}
+
+  @impl true
+  def mount(_params, _session, socket) do
+    if connected?(socket) do
+      LiveCommon.subscribe()
+      Phoenix.PubSub.subscribe(Station.PubSub, "events")
+      :timer.send_interval(2000, :tick)
+    end
+
+    {:ok,
+     socket
+     |> assign(:page_title, "Survey")
+     |> assign(:mark_error, nil)
+     |> assign(:export_from, Calendar.strftime(Clock.utc_now(), "%Y-%m-%dT00:00"))
+     |> LiveCommon.assign_alerts()
+     |> assign_marks()
+     |> assign_live()}
+  end
+
+  defp assign_marks(socket), do: assign(socket, :marks, Enum.reverse(Survey.marks()))
+
+  defp assign_live(socket) do
+    test_tags =
+      for t <- Station.Tracker.all(),
+          t.frame != nil and t.frame.type in [:beacon, :sos] and t.frame.flags.test_mode,
+          do: t.id
+
+    assign(socket, now: Clock.utc_now(), test_tags: Enum.sort(test_tags))
+  end
+
+  @impl true
+  def handle_event("add_mark", %{"mark" => p}, socket) do
+    OperatorAuth.guarded(socket, fn ->
+      result =
+        with {:ok, tag} <- Survey.parse_tag(p["tag"]),
+             {:ok, at} <- Survey.parse_time(p["at"]) do
+          Survey.add_mark(
+            %{tag_id: tag, condition: p["condition"], label: p["label"], at: at},
+            OperatorAuth.actor(socket)
+          )
+        end
+
+      case result do
+        {:ok, m} ->
+          {:noreply,
+           socket
+           |> assign(:mark_error, nil)
+           |> put_flash(:info, "Marked #{Roster.format_id(m.tag_id)} #{m.condition}")
+           |> assign_marks()}
+
+        {:error, msg} ->
+          {:noreply, assign(socket, :mark_error, msg)}
+      end
+    end)
+  end
+
+  def handle_event("void_mark", %{"id" => id}, socket) do
+    OperatorAuth.guarded(socket, fn ->
+      Survey.void_mark(id, OperatorAuth.actor(socket))
+      {:noreply, assign_marks(socket)}
+    end)
+  end
+
+  @impl true
+  def handle_info(:tick, socket), do: {:noreply, assign_live(socket)}
+  def handle_info({:alert, _}, socket), do: {:noreply, LiveCommon.assign_alerts(socket)}
+  def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
+
+  def handle_info({:event, %{kind: k}}, socket) when k in ~w(survey_mark survey_mark_void),
+    do: {:noreply, assign_marks(socket)}
+
+  def handle_info(_msg, socket), do: {:noreply, socket}
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app
+      flash={@flash}
+      current={:setup}
+      alarm={@alarm}
+      operator={@operator}
+      can_act={@can_act}
+      pin_required={@pin_required}
+    >
+      <h1 class="text-2xl font-black mb-1">Survey</h1>
+      <p class="text-sm mb-3">
+        Range runs and float tests (M8). Put the tags in test mode (<code>test on</code>, 2 s beacons),
+        mark each antenna's condition as it changes, then download the CSV for <code>calibrate.py</code>.
+        Times are UTC: station clock <b id="station-clock">{fmt(@now)}</b>.
+      </p>
+
+      <section id="test-mode" class="border-2 border-white/40 p-3 mb-4 text-sm">
+        <span class="font-bold">In test mode now:</span>
+        <span :if={@test_tags == []} class="text-yellow-300 font-bold">no tag</span>
+        <span :for={id <- @test_tags} class="mr-2 font-bold text-green-400">{Roster.format_id(id)}</span>
+      </section>
+
+      <section id="marks" class="mb-6">
+        <h2 class="font-black text-lg mb-1">Condition marks</h2>
+        <p class="text-sm mb-2">
+          A mark applies to the tag's frames from its time until the tag's next mark; unmarked frames count as riding.
+          Leave the time empty for now, or enter the boat crew's noted time (UTC).
+        </p>
+        <p :if={@mark_error} class="bg-red-600 px-2 py-1 font-bold mb-1">{@mark_error}</p>
+        <.form
+          for={%{}}
+          as={:mark}
+          id="mark-form"
+          phx-submit="add_mark"
+          class="flex flex-wrap gap-2 items-end mb-3"
+        >
+          <label>
+            Tag (hex)<input
+              name="mark[tag]"
+              class="input-hc w-28"
+              placeholder="000007"
+              list="tag-ids"
+            />
+          </label>
+          <datalist id="tag-ids">
+            <option :for={id <- @test_tags} value={Roster.format_id(id)} />
+          </datalist>
+          <label>
+            Condition
+            <select name="mark[condition]" class="input-hc w-36">
+              <option :for={c <- Survey.conditions()} value={c} selected={c == "riding"}>{c}</option>
+            </select>
+          </label>
+          <label>
+            Label<input name="mark[label]" class="input-hc w-40" placeholder="helmet" maxlength="40" />
+          </label>
+          <label>
+            Time (UTC, optional)<input
+              name="mark[at]"
+              type="datetime-local"
+              step="1"
+              class="input-hc w-56"
+            />
+          </label>
+          <button class="btn-hc" disabled={not @can_act}>Add mark</button>
+        </.form>
+
+        <p :if={@marks == []} class="text-sm">No marks yet.</p>
+        <table :if={@marks != []} class="w-full text-left text-sm">
+          <thead class="border-b-2 border-white">
+            <tr>
+              <th>Time (UTC)</th><th>Tag</th><th>Condition</th><th>Label</th><th>By</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={m <- @marks} id={"mark-#{m.id}"} class="border-b border-white/20">
+              <td>{fmt(m.at)}</td>
+              <td>{Roster.format_id(m.tag_id)}</td>
+              <td class="font-bold">{m.condition}</td>
+              <td>{m.label}</td>
+              <td>{m.actor}</td>
+              <td>
+                <button
+                  phx-click="void_mark"
+                  phx-value-id={m.id}
+                  disabled={not @can_act}
+                  data-confirm="Withdraw this mark?"
+                  class="underline"
+                >withdraw</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="export" class="mb-6">
+        <h2 class="font-black text-lg mb-1">Export</h2>
+        <p class="text-sm mb-2">
+          One row per test-mode frame with a usable fix. Frames are kept 7 days: export within a week of the run.
+          Rider positions are personal data; the download needs the operator PIN when one is set.
+        </p>
+        <form
+          action={~p"/survey/export.csv"}
+          method="get"
+          id="export-form"
+          class="flex flex-wrap gap-2 items-end"
+        >
+          <label>
+            From (UTC)<input
+              name="from"
+              type="datetime-local"
+              step="1"
+              value={@export_from}
+              class="input-hc w-56"
+            />
+          </label>
+          <label>
+            To (UTC, empty = now)<input
+              name="to"
+              type="datetime-local"
+              step="1"
+              class="input-hc w-56"
+            />
+          </label>
+          <label>Tag (hex, empty = all)<input name="tag" class="input-hc w-28" list="tag-ids" /></label>
+          <label class="flex items-center gap-1">
+            <input type="checkbox" name="all" value="1" /> include frames without test mode
+          </label>
+          <button class="btn-hc" disabled={not @can_act}>Download CSV</button>
+        </form>
+      </section>
+    </Layouts.app>
+    """
+  end
+
+  defp fmt(%DateTime{} = t), do: Calendar.strftime(t, "%Y-%m-%d %H:%M:%S")
+end

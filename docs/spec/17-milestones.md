@@ -68,7 +68,7 @@ Acceptance: the M5 end-to-end suite passes with one real tag on the desk.
 ### M8 — Field kit and calibration \[HW\] (≈ 2 weeks + field days)
 
 - [ ] `station_fw` Nerves image: access point, mDNS, GPIO alarm
-- [ ] Tag test mode and a station survey export (CSV: time, tag position, distance to station, RSSI, SNR, seq gaps)
+- [ ] Tag test mode and a station survey export (CSV: time, tag position, distance to station, RSSI, SNR, seq gaps, and the operator's condition marks; 14.8)
 - [ ] `analysis/calibrate.py` fits n, σ, mount loss and submersion loss from survey CSVs and updates scenario defaults
 - [ ] Procedures: range run from a boat; float test with the tag on helmet, vest shoulder and board
 

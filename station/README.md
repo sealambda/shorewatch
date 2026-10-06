@@ -29,6 +29,8 @@ The Rustler NIF (`native/beacon_nif`, a wrapper of `rust/core`) compiles automat
 | `BEACON_DB` | SQLite database path | `station_dev.db` |
 | `PORT` | HTTP port | `4000` |
 
+A prod release (`MIX_ENV=prod mix release`, the Nerves appliance, spec 14.6) always starts the web server and serves plain HTTP. It needs `DATABASE_PATH` and `SECRET_KEY_BASE`. `PHX_HOST` sets the URL host (default `rescue.local`). The LiveView socket accepts the origin the page was loaded from, so the dashboard works by name and by IP; `PHX_CHECK_ORIGIN=//rescue.local,//192.168.4.1` pins a fixed list instead.
+
 ## Against the digital twin (ADR 0006)
 
 ```sh
@@ -54,6 +56,15 @@ Elixir API for tests: `Station.Twin.start/1`, `apply_station_env/2`, `command/2`
 
 - `mix test --include fake_twin` runs the serial path against `test/support/fake_twin.py`, a small Python stand-in on a real pty (needs `uv`).
 - `mix test.e2e` runs `test/e2e/twin_e2e_test.exs` against the real `sim twin` at 20×.
+
+## Survey export (M8)
+
+For range runs and float tests (spec 14.8, ADR 0041), put the tags in test mode, then open **Setup → Survey**:
+
+- add a condition mark (`reference`, `riding`, `submerged`, optional label and UTC time) whenever an antenna changes condition;
+- download the CSV (`GET /survey/export.csv?from=…&to=…&tag=…`) and feed it to `analysis/calibrate.py`.
+
+Frames are kept 7 days, so export within a week. With an operator PIN set, marks and downloads need an unlocked session.
 
 ## Offline basemap
 
