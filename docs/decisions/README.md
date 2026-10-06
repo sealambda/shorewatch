@@ -46,6 +46,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0055](0055-custom-boards-from-the-bench.md) | Custom boards from the bench: rev A replaces the WisBlock tags | Accepted |
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
+| [0058](0058-conformity-strategy.md) | Conformity strategy: self-declared CE, module kept, 22 dBm kept | Proposed |
 | [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed |
 | [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 

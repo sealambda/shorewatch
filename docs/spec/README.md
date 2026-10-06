@@ -25,3 +25,4 @@ This directory is the authoritative copy of the spec, split per section (section
 19. [Risks, limitations and open questions](19-risks-limitations-and-open-questions.md)
 20. [Platform evolution](20-platform-evolution.md)
 21. [Custom boards](21-custom-boards.md)
+22. [Conformity: CE, RED, CRA and related rules](22-conformity.md)

@@ -15,7 +15,8 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | Sub-band shared with Meshtastic's EU default | Extra collisions | Background traffic in the simulator; check local traffic during M8 |
 | Rustler NIF cross-compiling for Nerves | Station build friction | Pure Elixir codec fallback validated by test vectors |
 | BLE maturity in embedded Rust | Delays BLE on tags and the RIB | Choose between S140 (`nrf-softdevice`) and the SoftDevice Controller with TrouBLE (`nrf-sdc`) before the first unit leaves the lab, because the choice fixes the flash layout (ADR 0052, 0053) |
-| Own radio device needs RED conformity before sale | Cannot sell tags | Certified modules for testing. Plan the RED assessment before any paid pilot units, with BLE in scope (ADR 0052) |
+| Own radio device needs RED conformity before sale, rental or loan | Cannot sell, rent or lend tags; the school pilot is a grey zone | Self-declared CE with harmonised standards on rev B, about €10–30k at a lab pending quotes. The module saves RF design and possibly the BLE test, but not the LoRa test. EN 18031-2 and the CRA are designed into the firmware. Pilot as a supervised pre-production validation, or after CE (section 22, ADR 0058) |
+| A wearable intended for under-14s becomes a CRA "important" product from Dec 2027 | Notified body needed for junior use | Decide the intended use (22.5) |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
@@ -44,6 +45,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [x] Custom PCB from the start? Yes; rev A is the bench board (Giorgio, 2026-10-06; ADR 0055)
 - [x] GNSS? MAX-M10S now, with the MAX footprint and UART so a MAX-M10N or MAX-M11N drops in later (Giorgio, 2026-10-06; 21.5)
 - [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
+- [ ] Conformity: the manufacturer's entity (Swiss or Italian), first market, pilot form, riders under 14, lab budget (section 22.9, ADR 0058)
 - [ ] Reflow: is JLCPCB Economic's 255 ± 5 °C peak acceptable for the MAX-M10S (u-blox recommends 245 °C) and the RAK4630 (no published limit)? Giorgio is asking JLCPCB. Otherwise use Standard PCBA at 240 °C, about $55 more per order (21.6)
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)

@@ -102,8 +102,13 @@ The downlink takes a reserved message type, so it needs a protocol version bump,
 
 ### 20.8 Before units leave the lab
 
-Before the first tag is sold or rented:
+Before the first tag is sold, rented or lent (section 22):
 
+- [ ] Self-declared CE on the sold version: EN 300 220-2 V3.3.1, EN 300 328 (or the module's results), EN 303 413, EN 301 489, EN 62368-1, the RF-exposure calculation, EN 18031-2. Technical file and DoC (ADR 0058)
+- [ ] Authenticated provisioning over USB and BLE, with no password-less option (22.4)
+- [ ] Airtime capped at 10 % over any 6 minutes, for the RF-exposure exclusion (22.2)
+- [ ] Vulnerability handling: security contact, SBOM, CRA Art. 14 reporting (22.4)
+- [ ] Producer registrations (WEEE, batteries) and, if the manufacturer is Swiss, an EU economic operator for Italy (22.6)
 - [ ] Field-update bootloader on tags and modems (ADR 0053)
 - [ ] BLE stack chosen and flash layout fixed (ADR 0052, 0053)
 - [ ] BLE in the RED assessment scope (ADR 0052, section 19)
