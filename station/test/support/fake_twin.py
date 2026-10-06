@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "spec" / "test-vectors"))
-from check_vectors import crc16, cobs_decode, ctr, derive, mic  # noqa: E402
+from check_vectors import cobs_decode, crc16, ctr, derive, mic  # noqa: E402
 
 KEY = bytes.fromhex("000102030405060708090a0b0c0d0e0f")
 K_ENC, K_MIC = derive(KEY)
@@ -101,7 +101,6 @@ def reader():
                         rejected.append({"tx_at_us": at, "now_us": n})
                         send(b"\x83\x02")
                     else:
-                        tgt = int.from_bytes(frame[7:10], "little")
                         txs.append({"tx_at_us": at, "now_us": n, "len": len(frame)})
                         send(b"\x82" + struct.pack("<QI", max(at, n) + 51456, 51456))
 

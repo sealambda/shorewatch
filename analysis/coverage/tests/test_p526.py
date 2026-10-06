@@ -68,5 +68,5 @@ def test_ridge_shadow_adds_loss():
     hi = np.full_like(di, 200.0)
     hi[1, 50] = 280.0  # a ridge mid-path on the second profile
     g = np.full(2, 200.0)
-    l = p526.delta_bullington(d, di, hi, g, g, np.full(2, 212.0), np.full(2, 201.0), F)
-    assert l[1] > l[0] + 15.0
+    loss = p526.delta_bullington(d, di, hi, g, g, np.full(2, 212.0), np.full(2, 201.0), F)
+    assert loss[1] > loss[0] + 15.0
