@@ -125,6 +125,8 @@ pub type ActionBuf = ArrayVec<Action, 12>;
 pub struct TagStats {
     pub tx_frames: u32,
     pub tx_airtime_us: u64,
+    /// Transmissions the duty-cycle budget held back, each counted once however
+    /// often it was retried before it went out.
     pub tx_deferred_duty: u32,
     pub rx_frames: u32,
     pub rx_rejected: u32,
@@ -152,6 +154,8 @@ pub struct TagApp {
     next_tx_at: Option<Instant>,
     last_tx_at: Option<Instant>,
     pending_now: bool,
+    /// The next transmission is waiting for duty-cycle budget.
+    duty_deferred: bool,
     last_tx_emergency: bool,
     next_low_battery_beep: Option<Instant>,
     replay: ReplayTable<4>,
@@ -182,6 +186,7 @@ impl TagApp {
             next_tx_at: None,
             last_tx_at: None,
             pending_now: false,
+            duty_deferred: false,
             last_tx_emergency: false,
             next_low_battery_beep: None,
             replay: ReplayTable::default(),
@@ -392,7 +397,10 @@ impl TagApp {
         let airtime_us = airtime::airtime_us(&self.cfg.radio.modulation(), POSITION_FRAME_LEN);
         let now_us = now.as_micros();
         if !self.ledger.can_transmit(now_us, u64::from(airtime_us)) {
-            self.stats.tx_deferred_duty = self.stats.tx_deferred_duty.saturating_add(1);
+            if !self.duty_deferred {
+                self.duty_deferred = true;
+                self.stats.tx_deferred_duty = self.stats.tx_deferred_duty.saturating_add(1);
+            }
             let next_us = self
                 .ledger
                 .next_allowed(now_us, u64::from(airtime_us))
@@ -436,6 +444,7 @@ impl TagApp {
         self.last_tx_at = Some(now);
         self.last_tx_emergency = state.is_emergency();
         self.pending_now = false;
+        self.duty_deferred = false;
         let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
         self.next_tx_at = Some(now + iv);
         Ok(())

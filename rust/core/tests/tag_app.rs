@@ -458,10 +458,31 @@ fn duty_cycle_budget_defers_transmissions() {
     let mut r = Rig::with(cfg, 0);
     r.run(600, Some(0));
     assert_eq!(r.tx.len(), 16);
-    assert!(r.app.stats().tx_deferred_duty > 0);
+    // One frame is waiting, however often it was retried.
+    assert_eq!(r.app.stats().tx_deferred_duty, 1);
     // An SOS is deferred too rather than breaking the budget.
     r.handle(Event::Button(Press::Hold3s)).unwrap();
     assert_eq!(r.tx.len(), 16);
+}
+
+#[test]
+fn each_deferred_transmission_is_counted_once() {
+    // A tight budget defers again and again, and the tag retries a deferred
+    // frame many times before it fits. Each deferral ends in a transmission
+    // (bar the last), and each long gap holds at least one deferral.
+    let mut cfg = TagConfig::new(TAG, SportProfile::Wing);
+    cfg.test_mode = true;
+    cfg.sched.duty_window = Duration::from_secs(60);
+    cfg.sched.duty_budget = Duration::from_millis(200); // 3 frames a minute
+    let mut r = Rig::with(cfg, 0);
+    r.run(600, Some(0));
+    let long_gaps =
+        r.tx.windows(2)
+            .filter(|w| w[1].0 - w[0].0 > Duration::from_millis(2300))
+            .count();
+    let deferred = r.app.stats().tx_deferred_duty as usize;
+    assert!(long_gaps > 3, "{long_gaps}");
+    assert!((long_gaps..=r.tx.len()).contains(&deferred), "{deferred}");
 }
 
 #[test]
