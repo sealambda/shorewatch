@@ -376,8 +376,10 @@ fn main_loop(
                                 snr_db_x10,
                                 frame,
                             } => match world.inject_real_frame(&frame, rssi_dbm_x10, snr_db_x10) {
-                                Ok(id) => {
-                                    let twin_us = world.now as i64 * 1000;
+                                // The twin replays the frame one airtime
+                                // later; offset from its twin rx_done.
+                                Ok((id, twin_rx_done_ms)) => {
+                                    let twin_us = twin_rx_done_ms as i64 * 1000;
                                     h.offset_us.insert(id, rx_done_us as i64 - twin_us);
                                 }
                                 Err(e) => {

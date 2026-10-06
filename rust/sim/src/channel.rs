@@ -1,8 +1,17 @@
 //! Radio channel model (spec 11.1): link budget, path-loss models, noise
-//! floor and SNR decode thresholds.
+//! floor, SNR decode thresholds and the slow shadowing field.
+
+use std::f64::consts::PI;
+
+use crate::rng;
 
 /// Speed of light, m/s.
 const C: f64 = 299_792_458.0;
+
+/// Cosines in the spectral sum of one link's slow shadowing field.
+pub const SLOW_TERMS: u64 = 64;
+/// Domain word that keeps the slow field's hashes apart from the per-frame ones.
+const SLOW_DOMAIN: u64 = 0x5_1047_5AD0;
 
 /// Thermal noise floor: −174 dBm/Hz + 10·log10(BW) + NF.
 pub fn noise_floor_dbm(bw_hz: f64, nf_db: f64) -> f64 {
@@ -58,6 +67,39 @@ impl Budget {
     }
 }
 
+/// Slow shadowing on one link, in dB (spec 11.7, ADR 0016): a zero-mean
+/// field of SD `sigma_db` over the position `p` (m) of the link's moving end
+/// and time `t_s`, with Gudmundson's exponential correlation
+/// exp(−Δd / `decorr_m`), times exp(−Δt / `decorr_s`) when that is set.
+///
+/// A sum of [`SLOW_TERMS`] random cosines, √(2/M)·Σ cos(k·p + ω·t + φ), with
+/// wave vectors k drawn from the 2-D spectrum of exp(−r/d), frequencies ω
+/// from the Cauchy spectrum of exp(−|t|/τ), and uniform phases φ, all from a
+/// hash of (seed, link): a pure function, independent of evaluation order,
+/// frame IDs and other links. Its covariance is exactly the target; its
+/// marginal is close to Gaussian.
+pub fn slow_shadow_db(
+    seed: u64,
+    link: u64,
+    p: (f64, f64),
+    t_s: f64,
+    sigma_db: f64,
+    decorr_m: f64,
+    decorr_s: Option<f64>,
+) -> f64 {
+    let mut sum = 0.0;
+    for m in 0..SLOW_TERMS {
+        let u = |k: u64| rng::hashed_unit(&[seed, SLOW_DOMAIN, link, m, k]);
+        // Radial wavenumber: CDF 1 − (1 + (κd)²)^(−1/2), inverted.
+        let kappa = ((1.0 - u(0)).powi(-2) - 1.0).sqrt() / decorr_m;
+        let theta = 2.0 * PI * u(1);
+        let omega = decorr_s.map_or(0.0, |tau| (PI * (u(2) - 0.5)).tan() / tau);
+        let phase = 2.0 * PI * u(3);
+        sum += (kappa * (theta.cos() * p.0 + theta.sin() * p.1) + omega * t_s + phase).cos();
+    }
+    sigma_db * (2.0 / SLOW_TERMS as f64).sqrt() * sum
+}
+
 /// Converts dBm to milliwatts.
 pub fn dbm_to_mw(dbm: f64) -> f64 {
     10f64.powf(dbm / 10.0)
@@ -102,6 +144,55 @@ mod tests {
             (b - a - 12.04).abs() < 0.01,
             "40 dB/decade beyond crossover"
         );
+    }
+
+    /// Mean, SD and correlation of the slow field over many links (ADR 0016).
+    fn slow_stats(lag: (f64, f64), dt: f64, decorr_s: Option<f64>) -> (f64, f64, f64) {
+        let n = 4000u64;
+        let (mut sa, mut sb, mut saa, mut sbb, mut sab) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for link in 0..n {
+            let p = (link as f64 * 37.0, -(link as f64) * 11.0);
+            let a = slow_shadow_db(7, link, p, 100.0, 4.0, 50.0, decorr_s);
+            let q = (p.0 + lag.0, p.1 + lag.1);
+            let b = slow_shadow_db(7, link, q, 100.0 + dt, 4.0, 50.0, decorr_s);
+            (sa, sb, saa, sbb, sab) = (sa + a, sb + b, saa + a * a, sbb + b * b, sab + a * b);
+        }
+        let n = n as f64;
+        let (ma, mb) = (sa / n, sb / n);
+        let (va, vb) = (saa / n - ma * ma, sbb / n - mb * mb);
+        (ma, va.sqrt(), (sab / n - ma * mb) / (va * vb).sqrt())
+    }
+
+    #[test]
+    fn slow_field_has_the_gudmundson_correlation() {
+        let (mean, sd, rho) = slow_stats((0.0, 0.0), 0.0, None);
+        assert!(mean.abs() < 0.2 && (sd - 4.0).abs() < 0.2, "{mean} {sd}");
+        assert!((rho - 1.0).abs() < 1e-12, "static: same place, same value");
+        // exp(−Δd / 50 m) in any direction.
+        for (lag, want) in [
+            ((50.0, 0.0), (-1.0f64).exp()),
+            ((0.0, 100.0), (-2.0f64).exp()),
+        ] {
+            let (_, _, rho) = slow_stats(lag, 0.0, None);
+            assert!((rho - want).abs() < 0.05, "{lag:?}: {rho} vs {want}");
+        }
+        // Time decorrelation multiplies in: exp(−1) · exp(−1).
+        let (_, _, rho) = slow_stats((50.0, 0.0), 30.0, Some(30.0));
+        assert!((rho - (-2.0f64).exp()).abs() < 0.05, "{rho}");
+        let (_, _, rho) = slow_stats((0.0, 0.0), 30.0, None);
+        assert!((rho - 1.0).abs() < 1e-12, "no decorrelation time: static");
+    }
+
+    #[test]
+    fn slow_field_is_a_pure_function_of_link_and_place() {
+        let f = |link, p| slow_shadow_db(1, link, p, 5.0, 3.0, 50.0, None);
+        assert_eq!(f(9, (10.0, 20.0)), f(9, (10.0, 20.0)));
+        assert_ne!(
+            f(9, (10.0, 20.0)),
+            f(10, (10.0, 20.0)),
+            "links are independent"
+        );
+        assert_eq!(slow_shadow_db(1, 9, (0.0, 0.0), 5.0, 0.0, 50.0, None), 0.0);
     }
 
     #[test]

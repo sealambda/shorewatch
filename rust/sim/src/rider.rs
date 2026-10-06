@@ -152,7 +152,7 @@ impl Rider {
     }
 
     pub fn submerged(&self, t: f64) -> bool {
-        t < self.submerged_until || (self.activity == Activity::Crashed && self.crash_submerged)
+        t < self.submerged_until || (self.crash_range.is_some() && self.crash_submerged)
     }
 
     /// On the water (counts toward rider-hours).
@@ -192,8 +192,14 @@ impl Rider {
         self.activity = Activity::Crashed;
         self.condition = Condition::Crashed;
         self.speed = 0.0;
+        self.submerge_intermittently(t, submerged_s.unwrap_or(b.crash_submerged_s));
+    }
+
+    /// From `t` the antenna is under water for intervals drawn from `r`,
+    /// separated by `crash_surface_s` above it: a crash, or an SOS with
+    /// `submerged_s` (spec 11.2, ADR 0016).
+    pub fn submerge_intermittently(&mut self, t: f64, r: [f64; 2]) {
         self.crash_submerged = true;
-        let r = submerged_s.unwrap_or(b.crash_submerged_s);
         self.crash_toggle_at = t + rng::range(&mut self.rng, r);
         self.crash_range = Some(r);
     }
@@ -201,6 +207,18 @@ impl Rider {
     pub fn sos(&mut self) {
         self.activity = Activity::Sos;
         self.condition = Condition::Sos;
+    }
+
+    /// The rider cancelled their own SOS (10 s hold): they are fine and ride
+    /// on (ADR 0016). Riders in other trouble stay in it.
+    pub fn cancel_sos(&mut self) {
+        if self.condition == Condition::Sos {
+            self.activity = Activity::Riding;
+            self.condition = Condition::Normal;
+            self.crash_range = None;
+            self.crash_submerged = false;
+            self.crash_toggle_at = f64::INFINITY;
+        }
     }
 
     pub fn wind_drop(&mut self, t: f64, b: &Behaviour) {
@@ -247,7 +265,7 @@ impl Rider {
     /// Advances one step of `dt` seconds ending at time `t`.
     pub fn step(&mut self, t: f64, dt: f64, env: &Env) {
         let b = env.b;
-        if self.activity == Activity::Crashed && t >= self.crash_toggle_at {
+        if self.crash_range.is_some() && t >= self.crash_toggle_at {
             self.crash_submerged = !self.crash_submerged;
             let r = if self.crash_submerged {
                 self.crash_range.unwrap_or(b.crash_submerged_s)
@@ -326,7 +344,17 @@ impl Rider {
             Activity::Drifting { speed } => {
                 self.heading = beacon_core::geo::normalize_deg(env.wind_from + 180.0);
                 self.speed = speed;
-                self.move_inside(env, speed * dt);
+                let next = advance(self.pos, self.heading, speed * dt);
+                if Self::outside(env, next) && !Self::outside(env, self.pos) {
+                    // Drifted onto the shore: ashore and out of trouble,
+                    // which ends the wind-drop incident (ADR 0016).
+                    self.activity = Activity::Ashore;
+                    self.condition = Condition::Normal;
+                    self.speed = 0.0;
+                    self.start_at = f64::INFINITY;
+                } else {
+                    self.pos = next;
+                }
             }
             Activity::Crashed => {
                 self.speed = rng::range(&mut self.rng, [0.0, 0.1]);
@@ -567,6 +595,108 @@ mod tests {
         assert!(matches!(r.activity, Activity::Drifting { .. }));
         assert!((0.3..=0.8).contains(&r.speed));
         assert_eq!(r.condition, Condition::Stranded);
+    }
+
+    #[test]
+    fn a_stranded_rider_who_drifts_ashore_is_out_of_trouble() {
+        // ADR 0016: the wind-drop incident ends at the shore.
+        let b = Behaviour::default();
+        let w = square();
+        let env = Env {
+            water: Some(&w),
+            centroid: (0.0, 0.0),
+            wind_from: 180.0, // drift due north
+            b: &b,
+        };
+        let mut r = Rider::new(
+            1,
+            SportProfile::Wing,
+            (0.0, 0.0),
+            100.0,
+            0.0,
+            None,
+            rng::stream(1, 4),
+            &b,
+        );
+        r.start_riding_at((0.0, 2700.0));
+        r.speed = 0.0;
+        r.wind_drop(0.0, &b);
+        let mut ashore_at = None;
+        for s in 1..=3600 {
+            r.step(s as f64, 1.0, &env);
+            if ashore_at.is_none() && r.activity == Activity::Ashore {
+                ashore_at = Some(s);
+                assert_eq!(r.condition, Condition::Normal);
+                assert!(w.contains(r.pos) && r.pos.1 > 2999.0, "{:?}", r.pos);
+            }
+        }
+        // 300 m at 0.3–0.8 m/s, after a deceleration of 2–5 min.
+        assert!(ashore_at.is_some_and(|s| s < 1400), "{ashore_at:?}");
+        assert_eq!(r.activity, Activity::Ashore, "stays ashore");
+        assert!(!r.on_water());
+    }
+
+    #[test]
+    fn an_sos_rider_can_be_washed_over_until_cancelling() {
+        // ADR 0016: the pessimistic SOS regression variant.
+        let b = Behaviour::default();
+        let env = Env {
+            water: None,
+            centroid: (0.0, 0.0),
+            wind_from: 200.0,
+            b: &b,
+        };
+        let mut r = Rider::new(
+            1,
+            SportProfile::Wing,
+            (0.0, 0.0),
+            100.0,
+            0.0,
+            None,
+            rng::stream(1, 6),
+            &b,
+        );
+        r.start_riding_at((0.0, 0.0));
+        r.sos();
+        assert!(!r.submerged(10.0), "a plain SOS stays above water");
+        r.submerge_intermittently(10.0, [5.0, 20.0]);
+        assert!(r.submerged(10.0));
+        let mut under = 0;
+        for s in 11..=600 {
+            r.step(s as f64, 1.0, &env);
+            under += usize::from(r.submerged(s as f64));
+        }
+        // Under 5–20 s, above 10–60 s: about a third of the time.
+        assert!((100..=350).contains(&under), "{under}");
+        r.cancel_sos();
+        for s in 601..=700 {
+            r.step(s as f64, 1.0, &env);
+            assert!(!r.submerged(s as f64), "riding again at {s}");
+        }
+    }
+
+    #[test]
+    fn only_an_sos_rider_recovers_by_cancelling() {
+        let b = Behaviour::default();
+        let mut r = Rider::new(
+            1,
+            SportProfile::Kite,
+            (0.0, 0.0),
+            100.0,
+            0.0,
+            None,
+            rng::stream(1, 5),
+            &b,
+        );
+        r.sos();
+        r.cancel_sos();
+        assert_eq!(
+            (r.activity, r.condition),
+            (Activity::Riding, Condition::Normal)
+        );
+        r.crash(10.0, &b, None);
+        r.cancel_sos();
+        assert_eq!(r.condition, Condition::Crashed, "a crash is not cancelled");
     }
 
     #[test]

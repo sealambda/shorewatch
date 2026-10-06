@@ -6,8 +6,12 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::batch;
-use crate::metrics::{Latency, Summary};
+use crate::metrics::{Latency, RunMetrics, Summary};
 use crate::scenario::Scenario;
+
+/// The SOS rows count an SOS only from a tag this close to a station when
+/// it pressed (spec 16: line of sight, ≤ 2 km; ADR 0016).
+pub const SOS_LOS_MAX_M: f64 = 2000.0;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Check {
@@ -19,6 +23,36 @@ pub struct Check {
     pub pass: bool,
     /// False for report-only lines, which never fail the run.
     pub gating: bool,
+    /// Episodes the value is computed over, where that differs from `runs`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub samples: Option<usize>,
+}
+
+/// SOS detection within 15 s and SEEN within 30 s, over the first SOS of
+/// each run that started within [`SOS_LOS_MAX_M`] of a station. `complete`
+/// guards the scenario's premise: every run has an SOS, and none stayed
+/// submerged throughout.
+struct SosShares {
+    detected_15s: Option<f64>,
+    seen_30s: Option<f64>,
+    samples: usize,
+    complete: bool,
+}
+
+fn sos_shares(runs: &[RunMetrics]) -> SosShares {
+    let first: Vec<_> = runs.iter().flat_map(|r| r.sos.first()).collect();
+    let eps: Vec<_> = first
+        .iter()
+        .filter(|e| e.station_distance_m.is_some_and(|d| d <= SOS_LOS_MAX_M))
+        .collect();
+    let det: Vec<Option<f64>> = eps.iter().map(|e| e.detect_latency()).collect();
+    let seen: Vec<Option<f64>> = eps.iter().map(|e| e.seen_latency()).collect();
+    SosShares {
+        detected_15s: Latency::share_within(&det, 15.0),
+        seen_30s: Latency::share_within(&seen, 30.0),
+        samples: eps.len(),
+        complete: first.len() == runs.len() && first.iter().all(|e| !e.continuously_submerged),
+    }
 }
 
 fn load(dir: &Path, f: &str) -> Result<Scenario, String> {
@@ -51,6 +85,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         threshold: ">= 0.95 of riding time".into(),
         value: fresh,
         pass: fresh.is_some_and(|v| v >= 0.95),
+        samples: None,
     });
     let pdr = summary.station_pdr_riding_3km;
     out.push(Check {
@@ -61,41 +96,58 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         threshold: "report only (was >= 0.85)".into(),
         value: pdr,
         pass: true,
+        samples: None,
     });
 
     // Rows 2 and 3: SOS detection within 15 s in ≥ 99% of runs; SEEN within
-    // 30 s in ≥ 95% of runs. Episodes that stayed submerged are excluded.
-    // 2000 runs: at n = 200 the 95% interval around 0.99 is ±0.014, too wide
-    // to tell a pass from a fail (5000 runs at spec defaults give 0.990).
+    // 30 s in ≥ 95% of runs. Only SOS pressed within 2 km of the station
+    // count (about three runs in four; ADR 0016). 2000 runs: at n = 200 the
+    // 95% interval around 0.99 is ±0.014, too wide to tell a pass from a
+    // fail.
     let sc = load(dir, "sos-los.toml")?;
     let runs = batch::run_many(&sc, n(2000), threads)?;
-    let eps: Vec<_> = runs
-        .iter()
-        .flat_map(|r| r.sos.first())
-        .filter(|e| !e.continuously_submerged)
-        .collect();
-    let det: Vec<Option<f64>> = eps.iter().map(|e| e.detect_latency()).collect();
-    let seen: Vec<Option<f64>> = eps.iter().map(|e| e.seen_latency()).collect();
-    let d = Latency::share_within(&det, 15.0);
+    let sos = sos_shares(&runs);
     out.push(Check {
         name: "sos_detection_15s",
         gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
         threshold: ">= 0.99 of runs".into(),
-        value: d,
-        pass: d.is_some_and(|v| v >= 0.99) && eps.len() == runs.len(),
+        value: sos.detected_15s,
+        pass: sos.detected_15s.is_some_and(|v| v >= 0.99) && sos.complete,
+        samples: Some(sos.samples),
     });
-    let s = Latency::share_within(&seen, 30.0);
     out.push(Check {
         name: "seen_round_trip_30s",
         gating: true,
         scenario: sc.name.clone(),
         runs: runs.len(),
         threshold: ">= 0.95 of runs".into(),
-        value: s,
-        pass: s.is_some_and(|v| v >= 0.95),
+        value: sos.seen_30s,
+        pass: sos.seen_30s.is_some_and(|v| v >= 0.95) && sos.complete,
+        samples: Some(sos.samples),
     });
+
+    // Report only: the same SOS with the antenna washed over after the first
+    // frame (ADR 0016). No threshold until Giorgio sets one (spec 16, 19).
+    let sc = load(dir, "sos-los-submerged.toml")?;
+    let runs = batch::run_many(&sc, n(2000), threads)?;
+    let wet = sos_shares(&runs);
+    for (name, value) in [
+        ("sos_detection_15s_submerged", wet.detected_15s),
+        ("seen_round_trip_30s_submerged", wet.seen_30s),
+    ] {
+        out.push(Check {
+            name,
+            gating: false,
+            scenario: sc.name.clone(),
+            runs: runs.len(),
+            threshold: "report only (pessimistic; no target yet)".into(),
+            value,
+            pass: true,
+            samples: Some(wet.samples),
+        });
+    }
 
     // Row 4: lost-contact false alarms ≤ 1 WATCH per 10 rider-hours.
     let sc = load(dir, "baseline-no-incidents.toml")?;
@@ -109,6 +161,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         threshold: "<= 0.1 WATCH per rider-hour".into(),
         value: Some(lc),
         pass: lc <= 0.1,
+        samples: None,
     });
 
     // Row 5: virtual RIB reaches within 20 m using RF frames only.
@@ -131,6 +184,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         threshold: "every run within 20 m".into(),
         value: Some(reached),
         pass: reached >= 1.0,
+        samples: None,
     });
     Ok(out)
 }
@@ -139,8 +193,9 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
 pub fn report(checks: &[Check]) -> String {
     let mut s = String::new();
     for c in checks {
+        let samples = c.samples.map_or(String::new(), |n| format!(" (n={n})"));
         s.push_str(&format!(
-            "{} {:<28} {:<40} runs={:<4} value={:<8} threshold {}\n",
+            "{} {:<30} {:<40} runs={:<4} value={:<8} threshold {}{}\n",
             match (c.gating, c.pass) {
                 (false, _) => "INFO",
                 (true, true) => "PASS",
@@ -150,10 +205,55 @@ pub fn report(checks: &[Check]) -> String {
             c.scenario,
             c.runs,
             c.value.map_or("-".into(), |v| format!("{v:.4}")),
-            c.threshold
+            c.threshold,
+            samples
         ));
     }
     s
 }
 
 pub use batch::default_threads;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metrics::Episode;
+
+    fn run(distance_m: f64, detected_s: Option<f64>, submerged: bool) -> RunMetrics {
+        RunMetrics {
+            sos: vec![Episode {
+                rider: 3,
+                start_s: 600.0,
+                detected_s,
+                seen_s: detected_s.map(|d| d + 1.0),
+                seen_level: 1,
+                true_incident: true,
+                continuously_submerged: submerged,
+                station_distance_m: Some(distance_m),
+                visitor: false,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sos_rows_count_only_an_sos_within_2_km_when_pressed() {
+        // ADR 0016: the far SOS (not decoded) is outside the row's premise.
+        let runs = [
+            run(1500.0, Some(601.0), false),
+            run(1999.0, Some(620.0), false),
+            run(2500.0, None, false),
+        ];
+        let s = sos_shares(&runs);
+        assert_eq!(s.samples, 2);
+        assert_eq!(s.detected_15s, Some(0.5));
+        assert_eq!(s.seen_30s, Some(1.0));
+        assert!(s.complete);
+        // A run without an SOS, or one submerged throughout, breaks the
+        // premise and fails the gate.
+        assert!(!sos_shares(&[run(100.0, None, true)]).complete);
+        let mut none = run(100.0, Some(601.0), false);
+        none.sos.clear();
+        assert!(!sos_shares(&[runs[0].clone(), none]).complete);
+    }
+}

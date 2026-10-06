@@ -14,7 +14,7 @@ use beacon_core::frame::{self, IdKind, MsgType, POSITION_FRAME_LEN, Position, SE
 use beacon_core::geo::{Circle, LatLon};
 use beacon_core::modem_proto::{HostMsg, RejectReason};
 use beacon_core::params::{RadioConfig, SportProfile, TagConfig};
-use beacon_core::state::{Pattern, Press, State};
+use beacon_core::state::{Cause, Pattern, Press, State};
 use beacon_core::tag::{Action, ActionBuf, Event, RxFrame, TagApp};
 use beacon_core::{Duration, Instant};
 use serde_json::{Value, json};
@@ -32,7 +32,7 @@ use crate::rib::Responder;
 use crate::rider::{Activity, Condition, Env, GnssSim, Rider};
 use crate::rng::{self, SimRng};
 use crate::scenario::{
-    EventKind, EventSpec, PathLossModel, RibBehaviour, Scenario, Submerged, VisitorZones,
+    Capture, EventKind, EventSpec, PathLossModel, RibBehaviour, Scenario, Submerged, VisitorZones,
 };
 use crate::station::{StationModel, StationOut};
 
@@ -41,6 +41,9 @@ pub const BIN_M: f64 = 250.0;
 pub const N_BINS: usize = 40;
 /// Frames ending earlier than this before now can no longer interfere.
 const AIR_RETENTION_MS: u64 = 5_000;
+/// Without a water polygon, HIL positions farther than this from the spot
+/// origin are off the spot (ADR 0016).
+const HIL_SPOT_RADIUS_M: f64 = 10_000.0;
 
 /// Who is transmitting or receiving.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -49,6 +52,8 @@ pub enum Node {
     Station(usize),
     Rib(usize),
     Foreign,
+    /// A real tag heard by the real modem (HIL, spec 11.5), by tag ID.
+    Hil(u32),
 }
 
 /// Batch runs use internal station models; the twin exposes virtual modems.
@@ -84,6 +89,17 @@ struct Tx {
     /// Frequency, SF, bandwidth and sync word it went out on: a receiver
     /// configured differently does not hear it (twin CONFIG fidelity).
     channel: RadioConfig,
+    /// HIL: RSSI and SNR (×10) the real modem measured. Twin hosts see these;
+    /// without a usable position the RSSI is also the frame's power at
+    /// every twin receiver (ADR 0016).
+    real: Option<(i16, i16)>,
+}
+
+/// Preamble plus sync word and SFD (4.25 symbols), µs: until then a receiver
+/// can still switch to a stronger frame (`preamble_lock`, ADR 0016).
+fn preamble_us(c: &RadioConfig) -> u64 {
+    let m = c.modulation();
+    (4 * u64::from(m.preamble) + 17) * m.symbol_time_us() / 4
 }
 
 /// Same LoRa channel: a receiver hears a frame only if these all match.
@@ -141,8 +157,12 @@ pub struct TagSim {
     wake_at: Option<u64>,
     battery: f64,
     cancel_pending: bool,
+    /// Start of the rider's open incident; `None` while out of trouble
+    /// (ADR 0016).
     pub incident_since: Option<f64>,
     incident_idx: Option<usize>,
+    /// The open incident is a manual SOS: it lasts while the tag is in SOS.
+    manual_sos: bool,
     pub last_frame: Option<(MsgType, Position)>,
     /// When any station last decoded a frame from this tag (ms).
     pub station_heard_ms: Option<u64>,
@@ -160,7 +180,8 @@ pub struct StationSim {
     pub modem: Option<VirtualModem>,
     ledger: beacon_core::duty::DutyLedger,
     rasters: Vec<(f64, Raster)>,
-    busy_until: u64,
+    /// Transmissions the internal responder accepted, `(start_ms, end_ms)`.
+    accepted: Vec<(u64, u64)>,
 }
 
 pub struct RibSim {
@@ -175,7 +196,8 @@ pub struct RibSim {
     pub modem: Option<VirtualModem>,
     ledger: beacon_core::duty::DutyLedger,
     rng: SimRng,
-    busy_until: u64,
+    /// Transmissions the autopilot accepted, `(start_ms, end_ms)`.
+    accepted: Vec<(u64, u64)>,
     record: RibRecord,
 }
 
@@ -216,6 +238,8 @@ pub struct World {
     pub hil_tags: BTreeSet<u32>,
     /// HIL: SEENs for real tags transmitted by twin hosts, `(start_ms, frame)`.
     pub hil_out: Vec<(u64, Vec<u8>)>,
+    /// HIL: last on-spot position of each real tag (ADR 0016).
+    hil_pos: HashMap<u32, LatLon>,
 }
 
 impl World {
@@ -355,6 +379,7 @@ impl World {
                 station_heard_ms: None,
                 incident_since: None,
                 incident_idx: None,
+                manual_sos: false,
                 last_frame: None,
                 seen_level: 0,
                 open_sos: None,
@@ -393,7 +418,7 @@ impl World {
                 modem: (mode == Mode::Twin).then(|| VirtualModem::new(station_radio)),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rasters,
-                busy_until: 0,
+                accepted: Vec::new(),
             });
         }
         let mut ribs = Vec::new();
@@ -419,7 +444,7 @@ impl World {
                 }),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rng: rng::stream(seed, 6000 + k as u64),
-                busy_until: 0,
+                accepted: Vec::new(),
                 record: RibRecord {
                     id: r.id,
                     target_rider: None,
@@ -491,6 +516,7 @@ impl World {
             log: Vec::new(),
             hil_tags: BTreeSet::new(),
             hil_out: Vec::new(),
+            hil_pos: HashMap::new(),
             sc,
         };
         w.push(0, Ev::Second);
@@ -511,8 +537,15 @@ impl World {
     }
 
     /// Schedules a responder transmission; SEENs for HIL tags are also
-    /// handed to the real modem ahead of time (spec 11.5).
+    /// handed to the real modem ahead of time (spec 11.5). A host-driven
+    /// (`external`) one was already accepted by its virtual modem; an
+    /// internal responder's is accepted or refused here, as a modem would
+    /// on request, so only accepted SEENs reach the real modem (ADR 0016).
     fn schedule_node_tx(&mut self, t: u64, node: Node, bytes: Vec<u8>, external: bool) {
+        if !external && !self.accept_internal_tx(t, node, bytes.len()) {
+            self.metrics.seen_dropped_duty += 1;
+            return;
+        }
         if !self.hil_tags.is_empty()
             && let Ok(f) = frame::decode(&self.keys, &bytes)
             && let Some(seen) = f.seen_body()
@@ -682,6 +715,9 @@ impl World {
                     }
                 }
                 fixes.push(fix);
+            }
+            for i in 0..self.tags.len() {
+                self.update_incident(i);
             }
             let drain = self.sc.riders.battery_drain_pct_per_hour / 3600.0;
             for (i, fix) in fixes.into_iter().enumerate() {
@@ -875,7 +911,7 @@ impl World {
             Node::Tag(i) => Some(self.tag_ep(i)),
             Node::Station(j) => Some(self.station_ep(j)),
             Node::Rib(k) => Some(self.rib_ep(k)),
-            Node::Foreign => None,
+            Node::Foreign | Node::Hil(_) => None,
         }
     }
 
@@ -885,6 +921,7 @@ impl World {
             Node::Station(j) => u64::from(self.stations[j].id),
             Node::Rib(k) => u64::from(self.ribs[k].id),
             Node::Foreign => 0,
+            Node::Hil(id) => (1 << 32) | u64::from(id),
         }
     }
 
@@ -937,6 +974,11 @@ impl World {
             Action::Buzz(_) | Action::Persist(_) => {}
             Action::StateChanged { from, to, cause } => {
                 let t = self.now_s();
+                let station_distance_m = self
+                    .stations
+                    .iter()
+                    .map(|s| dist(s.pos, self.tags[i].rider.pos))
+                    .min_by(f64::total_cmp);
                 let tag = &mut self.tags[i];
                 if from == State::PreAlert {
                     tag.cancel_pending = false;
@@ -953,9 +995,18 @@ impl World {
                     *causes.entry(format!("{cause:?}")).or_default() += 1;
                     *on_beach += ashore;
                 }
-                if to == State::Sos && tag.rider.condition == Condition::Normal {
-                    // A manual SOS is an incident by definition.
-                    tag.incident_since.get_or_insert(t);
+                if to == State::Sos
+                    && tag.rider.condition == Condition::Normal
+                    && tag.incident_since.is_none()
+                {
+                    // A manual SOS is an incident by definition, until the
+                    // tag leaves SOS (ADR 0016).
+                    tag.incident_since = Some(t);
+                    tag.manual_sos = true;
+                }
+                if from == State::Sos && cause == Cause::SosCancelled {
+                    // The rider's own cancel: an injected SOS is over.
+                    tag.rider.cancel_sos();
                 }
                 let true_incident = tag.incident_since.is_some_and(|s| s <= t);
                 let ep = |rider: u32| Episode {
@@ -966,6 +1017,7 @@ impl World {
                     seen_level: 0,
                     true_incident,
                     continuously_submerged: tag.rider.submerged(t),
+                    station_distance_m,
                     visitor: tag.visitor,
                 };
                 let rider = tag.rider.number;
@@ -988,6 +1040,7 @@ impl World {
                     tag.seen_level = 0;
                 }
                 self.log_event(json!({"event": "state", "t_ms": self.now, "rider": rider, "id": id, "from": from.name(), "to": to.name(), "cause": format!("{cause:?}")}));
+                self.update_incident(i);
             }
             Action::SeenAccepted { level, from_id } => {
                 let t = self.now_s();
@@ -1020,17 +1073,10 @@ impl World {
         airtime_us: u32,
         channel: RadioConfig,
     ) {
-        let id = self.next_tx_id;
-        self.next_tx_id += 1;
         let start = self.now;
         let end = start + u64::from(airtime_us).div_ceil(1000).max(1);
-        match src {
-            Node::Station(j) => self.stations[j].busy_until = end,
-            Node::Rib(k) => self.ribs[k].busy_until = end,
-            _ => {}
-        }
-        self.air.push(Tx {
-            id,
+        self.push_tx(Tx {
+            id: 0,
             src,
             start,
             end,
@@ -1040,8 +1086,50 @@ impl World {
             tag_state,
             airtime_us,
             channel,
+            real: None,
         });
+    }
+
+    /// Puts a frame on the shared channel; it is resolved at its end.
+    fn push_tx(&mut self, mut tx: Tx) -> u64 {
+        tx.id = self.next_tx_id;
+        self.next_tx_id += 1;
+        let (id, end) = (tx.id, tx.end);
+        self.air.push(tx);
         self.push(end, Ev::TxEnd(id));
+        end
+    }
+
+    /// An internal responder (batch station model, RIB autopilot) asks its
+    /// radio to transmit `len` bytes at `t`. As a modem does on request
+    /// (spec 8, ADR 0012), it refuses when the slot overlaps a transmission
+    /// the radio already accepted, or when the duty ledger is full, which is
+    /// charged on acceptance.
+    fn accept_internal_tx(&mut self, t: u64, node: Node, len: usize) -> bool {
+        let air = airtime::airtime_us(&self.modulation, len);
+        let end = t + u64::from(air).div_ceil(1000).max(1);
+        let now = self.now;
+        let (ledger, accepted, modem) = match node {
+            Node::Station(j) => {
+                let s = &mut self.stations[j];
+                (&mut s.ledger, &mut s.accepted, s.modem.as_ref())
+            }
+            Node::Rib(k) => {
+                let r = &mut self.ribs[k];
+                (&mut r.ledger, &mut r.accepted, r.modem.as_ref())
+            }
+            _ => return false,
+        };
+        accepted.retain(|&(_, e)| e > now);
+        // The same radio may also carry a twin host's transmissions.
+        let busy = accepted.iter().any(|&(s, e)| overlaps(s, e, t, end))
+            || modem.is_some_and(|m| m.busy(t, end));
+        if busy || !ledger.can_transmit(t * 1000, u64::from(air)) {
+            return false;
+        }
+        ledger.record(t * 1000, u64::from(air));
+        accepted.push((t, end));
+        true
     }
 
     fn path_loss(&self, a: &Ep, b: &Ep) -> f64 {
@@ -1080,6 +1168,10 @@ impl World {
         let c = &self.sc.channel;
         let key = self.node_key(rx);
         let Some(src) = tx.ep else {
+            if let Some((rssi_x10, _)) = tx.real {
+                // HIL frame without a usable position (ADR 0016).
+                return f64::from(rssi_x10) / 10.0;
+            }
             return c.background_rssi_mean_dbm
                 + c.background_rssi_sd_db * rng::hashed_normal(&[self.seed, tx.id, key, 77]);
         };
@@ -1096,7 +1188,35 @@ impl World {
         if !pl.is_finite() {
             return f64::NEG_INFINITY;
         }
-        let shadow = c.sigma_db * rng::hashed_normal(&[self.seed, tx.id, key]);
+        let shadow = if c.slow_sigma_db > 0.0 {
+            // Part of σ is slow and correlated over the link's moving end
+            // (ADR 0016); the variance of the whole is unchanged.
+            let fast = (c.sigma_db.powi(2) - c.slow_sigma_db.powi(2))
+                .max(0.0)
+                .sqrt();
+            let a = self.node_key(tx.src);
+            let link = rng::hash(&[a.min(key), a.max(key)]);
+            let at = match (src.station, rx_ep.station) {
+                (Some(_), None) => rx_ep.pos,
+                (None, Some(_)) => src.pos,
+                _ => (
+                    (src.pos.0 + rx_ep.pos.0) / 2.0,
+                    (src.pos.1 + rx_ep.pos.1) / 2.0,
+                ),
+            };
+            fast * rng::hashed_normal(&[self.seed, tx.id, key])
+                + channel::slow_shadow_db(
+                    self.seed,
+                    link,
+                    at,
+                    tx.start as f64 / 1000.0,
+                    c.slow_sigma_db,
+                    c.slow_decorr_m,
+                    c.slow_decorr_s,
+                )
+        } else {
+            c.sigma_db * rng::hashed_normal(&[self.seed, tx.id, key])
+        };
         Budget {
             tx_power_dbm: tx.power_dbm,
             gains_dbi: src.gain + rx_ep.gain,
@@ -1127,11 +1247,77 @@ impl World {
             .map(|g| self.rssi(g, rx, &rx_ep))
             .filter(|r| *r > floor)
             .collect();
-        (
-            resolve(rssi, snr, self.snr_thr, &inter, self.sc.channel.capture_db),
-            rssi,
-            snr,
-        )
+        let mut outcome = resolve(rssi, snr, self.snr_thr, &inter, self.sc.channel.capture_db);
+        if outcome == Outcome::Decoded
+            && self.sc.channel.capture == Capture::PreambleLock
+            && !self.takes_lock(tx, rx, &rx_ep, rssi)
+        {
+            outcome = Outcome::Collision;
+        }
+        (outcome, rssi, snr)
+    }
+
+    /// `capture = "preamble_lock"` (spec 11.7, ADR 0016): does the receiver
+    /// lock onto `w` when it arrives? Replays, in arrival order, the frames
+    /// that reached `rx` before `w`: an idle receiver locks onto any frame
+    /// whose SNR clears the threshold; a frame arriving during the locked
+    /// frame's preamble takes the lock if it is `capture_db` stronger; a
+    /// later one is ignored. A tag's receiver is idle from the start of its
+    /// RX window, and frames that overlap the receiver's own transmission
+    /// never lock it. Frames older than the air retention (5 s) are gone.
+    fn takes_lock(&self, w: &Tx, rx: Node, rx_ep: &Ep, w_dbm: f64) -> bool {
+        let capture_db = self.sc.channel.capture_db;
+        let listening_from = match rx {
+            Node::Tag(i) => self.tags[i]
+                .rx_windows
+                .iter()
+                .filter(|win| win.0 <= w.start && w.end <= win.1)
+                .map(|win| win.0)
+                .min(),
+            _ => None,
+        };
+        let rx_channel = self.rx_channel(rx);
+        let own: Vec<(u64, u64)> = self
+            .air
+            .iter()
+            .filter(|g| g.src == rx)
+            .map(|g| (g.start, g.end))
+            .collect();
+        let mut earlier: Vec<&Tx> = self
+            .air
+            .iter()
+            .filter(|g| {
+                g.src != rx
+                    && (g.start, g.id) < (w.start, w.id)
+                    && listening_from.is_none_or(|from| g.start >= from)
+                    && same_channel(&g.channel, &rx_channel)
+                    && !own.iter().any(|&(s, e)| overlaps(s, e, g.start, g.end))
+            })
+            .collect();
+        earlier.sort_by_key(|g| (g.start, g.id));
+        // (preamble end µs, frame end ms, power dBm) of the locked frame.
+        let lock_of = |g: &Tx, dbm: f64| (g.start * 1000 + preamble_us(&g.channel), g.end, dbm);
+        let mut lock: Option<(u64, u64, f64)> = None;
+        for g in earlier {
+            if lock.is_some_and(|l| l.1 <= g.start) {
+                lock = None;
+            }
+            let dbm = self.rssi(g, rx, rx_ep);
+            if dbm - self.noise_dbm < self.snr_thr {
+                continue;
+            }
+            match lock {
+                None => lock = Some(lock_of(g, dbm)),
+                Some(l) if g.start * 1000 < l.0 && dbm >= l.2 + capture_db => {
+                    lock = Some(lock_of(g, dbm));
+                }
+                Some(_) => {}
+            }
+        }
+        match lock {
+            Some(l) if l.1 > w.start => w.start * 1000 < l.0 && w_dbm >= l.2 + capture_db,
+            _ => true,
+        }
     }
 
     fn tx_end(&mut self, id: u64) {
@@ -1141,8 +1327,9 @@ impl World {
         if tx.src == Node::Foreign {
             return;
         }
-        let from_tag = matches!(tx.src, Node::Tag(_));
-        let from_visitor = matches!(tx.src, Node::Tag(i) if self.tags[i].visitor);
+        // Tags hear neither virtual nor real (HIL) tag frames.
+        let from_tag = matches!(tx.src, Node::Tag(_) | Node::Hil(_));
+        let home_tag = matches!(tx.src, Node::Tag(i) if !self.tags[i].visitor);
         // Stations and RIBs hear everything.
         let mut receivers: Vec<Node> = (0..self.stations.len()).map(Node::Station).collect();
         receivers.extend((0..self.ribs.len()).map(Node::Rib));
@@ -1151,10 +1338,7 @@ impl World {
                 continue;
             }
             let (outcome, rssi, snr) = self.receive(&tx, rx);
-            if from_tag
-                && !from_visitor
-                && let Some(src_ep) = tx.ep
-            {
+            if home_tag && let Some(src_ep) = tx.ep {
                 let d = dist(src_ep.pos, self.ep(rx).map_or(src_ep.pos, |e| e.pos));
                 let idx = match rx {
                     Node::Station(j) => j,
@@ -1244,10 +1428,15 @@ impl World {
 
     fn deliver(&mut self, rx: Node, tx: &Tx, rssi: f64, snr: f64) {
         let rx_done = tx.end;
+        // A real tag's frame reports what the real modem measured.
+        let (rssi_dbm_x10, snr_db_x10) = tx.real.unwrap_or((
+            (rssi * 10.0).clamp(-32768.0, 32767.0) as i16,
+            (snr * 10.0).clamp(-32768.0, 32767.0) as i16,
+        ));
         let ev = ModemEvent::Rx {
             rx_done_us: rx_done * 1000,
-            rssi_dbm_x10: (rssi * 10.0).clamp(-32768.0, 32767.0) as i16,
-            snr_db_x10: (snr * 10.0).clamp(-32768.0, 32767.0) as i16,
+            rssi_dbm_x10,
+            snr_db_x10,
             frame: tx.bytes.clone(),
         };
         match rx {
@@ -1351,7 +1540,6 @@ impl World {
         };
         let channel = modem_cfg.filter(|_| external).unwrap_or(self.radio);
         let airtime = airtime::airtime_us(&channel.modulation(), bytes.len());
-        let now_us = self.now * 1000;
         let (power, ep) = match node {
             Node::Station(j) => {
                 let s = &self.stations[j];
@@ -1368,23 +1556,8 @@ impl World {
             _ => return,
         };
         if !external {
-            // Internal responders: modem-side duty cycle and busy checks.
-            let (ledger, busy) = match node {
-                Node::Station(j) => {
-                    let st = &mut self.stations[j];
-                    (&mut st.ledger, st.busy_until)
-                }
-                Node::Rib(k) => {
-                    let rb = &mut self.ribs[k];
-                    (&mut rb.ledger, rb.busy_until)
-                }
-                _ => return,
-            };
-            if busy > self.now || !ledger.can_transmit(now_us, u64::from(airtime)) {
-                self.metrics.seen_dropped_duty += 1;
-                return;
-            }
-            ledger.record(now_us, u64::from(airtime));
+            // Internal responders: accepted when scheduled (busy and duty
+            // checks in `accept_internal_tx`); count what goes on air.
             self.metrics.seen_sent += 1;
             if let Node::Rib(k) = node {
                 self.ribs[k].record.seen_sent += 1;
@@ -1406,6 +1579,48 @@ impl World {
         Ok(rider as usize - 1)
     }
 
+    /// An injected incident starts now, unless one is already open; it
+    /// supersedes a manual SOS, which ended only when the tag left SOS.
+    fn begin_incident(&mut self, i: usize, kind: &str) {
+        let t = self.now_s();
+        let tag = &mut self.tags[i];
+        tag.incident_since.get_or_insert(t);
+        tag.manual_sos = false;
+        self.open_incident(i, kind);
+    }
+
+    /// Ends tag `i`'s open incident once the rider is out of trouble by
+    /// ground truth (ADR 0016): a manual SOS when the tag leaves SOS, any
+    /// other incident when the rider's condition is normal again. A killed
+    /// tag's incident never ends. Later alerts for the rider are false.
+    fn update_incident(&mut self, i: usize) {
+        let t = self.now_s();
+        let tag = &mut self.tags[i];
+        if tag.incident_since.is_none() {
+            return;
+        }
+        let over = if tag.manual_sos {
+            tag.app.state() != State::Sos
+        } else {
+            tag.alive && tag.rider.condition == Condition::Normal
+        };
+        if !over {
+            return;
+        }
+        if let Some(inc) = tag
+            .incident_idx
+            .and_then(|k| self.metrics.incidents.get_mut(k))
+        {
+            inc.end_s = Some(t);
+        }
+        tag.incident_since = None;
+        tag.incident_idx = None;
+        tag.manual_sos = false;
+        // The rider's answer to the next pre-alert buzz follows their new
+        // condition rather than the one they were in.
+        tag.cancel_pending = false;
+    }
+
     fn open_incident(&mut self, i: usize, kind: &str) {
         let t = self.now_s();
         if self.tags[i].incident_idx.is_some() {
@@ -1420,6 +1635,7 @@ impl World {
             first_alert_rule: None,
             first_alert_level: None,
             visitor: self.tags[i].visitor,
+            end_s: None,
         });
     }
 
@@ -1430,8 +1646,7 @@ impl World {
         match (e.kind, idx) {
             (EventKind::Crash, Some(i)) => {
                 self.tags[i].rider.crash(t, &b, e.submerged_s);
-                self.tags[i].incident_since.get_or_insert(t);
-                self.open_incident(i, "crash");
+                self.begin_incident(i, "crash");
                 if self.tags[i].alive {
                     self.tag_handle(
                         i,
@@ -1443,16 +1658,19 @@ impl World {
             }
             (EventKind::Sos, Some(i)) => {
                 self.tags[i].rider.sos();
-                self.tags[i].incident_since.get_or_insert(t);
-                self.open_incident(i, "sos");
+                self.begin_incident(i, "sos");
                 if self.tags[i].alive {
                     self.tag_handle(i, Event::Button(Press::Hold3s));
+                }
+                // The first SOS frame is on air; then the antenna is washed
+                // over (spec 11.2, ADR 0016).
+                if let Some(r) = e.submerged_s {
+                    self.tags[i].rider.submerge_intermittently(t, r);
                 }
             }
             (EventKind::Kill, Some(i)) => {
                 self.tags[i].alive = false;
-                self.tags[i].incident_since.get_or_insert(t);
-                self.open_incident(i, "kill");
+                self.begin_incident(i, "kill");
             }
             (EventKind::Submerge, Some(i)) => {
                 let secs = e.duration_s.unwrap_or(30.0);
@@ -1474,8 +1692,7 @@ impl World {
                     let was_on_water = tag.rider.on_water();
                     tag.rider.wind_drop(t, &b);
                     if was_on_water && tag.rider.condition == Condition::Stranded {
-                        tag.incident_since.get_or_insert(t);
-                        self.open_incident(i, "wind_drop");
+                        self.begin_incident(i, "wind_drop");
                     }
                 }
             }
@@ -1710,15 +1927,21 @@ impl World {
         }
     }
 
-    /// HIL (spec 11.5): a frame a real modem received from a real tag enters
-    /// the twin as one more tag. It reaches every twin receiver now with the
-    /// real RSSI/SNR, bypassing the channel model (it already crossed real RF).
+    /// HIL (spec 11.5, ADR 0016): a frame a real modem received from a real
+    /// tag enters the twin as one more tag. It becomes a transmission on the
+    /// shared channel over `[now, now + airtime)`: every frame it overlaps
+    /// is still unresolved, so it collides with virtual frames, and blocks
+    /// them, under the same capture rule. It is sent from the position in
+    /// the frame or the tag's last on-spot position; without either, every
+    /// twin receiver gets it at the real RSSI. Twin hosts see the real RSSI
+    /// and SNR. Returns the tag ID and the twin `rx_done` (ms) at which
+    /// receivers will get it, for the real-to-twin clock offset.
     pub fn inject_real_frame(
         &mut self,
         bytes: &[u8],
         rssi_dbm_x10: i16,
         snr_db_x10: i16,
-    ) -> Result<u32, String> {
+    ) -> Result<(u32, u64), String> {
         let f = frame::decode(&self.keys, bytes).map_err(|e| format!("{e:?}"))?;
         let id = f.header.src_id;
         if IdKind::of(id) != IdKind::Tag {
@@ -1730,45 +1953,60 @@ impl World {
             ));
         }
         self.hil_tags.insert(id);
-        let rx_done = self.now;
-        for j in 0..self.stations.len() {
-            if let Some(m) = self.stations[j].modem.as_mut() {
-                m.rx_count += 1;
-                m.outbox.push(ModemEvent::Rx {
-                    rx_done_us: rx_done * 1000,
-                    rssi_dbm_x10,
-                    snr_db_x10,
-                    frame: bytes.to_vec(),
-                });
-            }
-            let outs = match self.stations[j].model.as_mut() {
-                Some(model) => model.on_frame(rx_done, bytes),
-                None => Vec::new(),
-            };
-            self.station_outputs(j, outs);
+        let body = f.position_body().copied();
+        if let Some(p) = body.filter(Position::has_position)
+            && self.on_spot(p.latlon())
+        {
+            self.hil_pos.insert(id, p.latlon());
         }
-        for k in 0..self.ribs.len() {
-            if let Some(m) = self.ribs[k].modem.as_mut() {
-                m.rx_count += 1;
-                m.outbox.push(ModemEvent::Rx {
-                    rx_done_us: rx_done * 1000,
-                    rssi_dbm_x10,
-                    snr_db_x10,
-                    frame: bytes.to_vec(),
-                });
-            }
-            let rib = &mut self.ribs[k];
-            if let Some((at, b)) = rib
-                .auto
-                .as_mut()
-                .and_then(|a| a.on_frame(rx_done, bytes, &mut rib.rng))
-            {
-                let t = at.max(self.now);
-                self.schedule_node_tx(t, Node::Rib(k), b, false);
-            }
+        let riding = body.is_some_and(|p| p.state <= State::Riding as u8);
+        let r = &self.sc.radio;
+        let ep = self.hil_pos.get(&id).map(|&ll| Ep {
+            pos: self.proj.to_xy(ll),
+            ll,
+            h: if riding {
+                r.tag_antenna_height_m
+            } else {
+                r.tag_in_water_height_m
+            },
+            gain: r.tag_antenna_gain_dbi,
+            loss: self.sc.channel.mount_loss_db,
+            submerged: false,
+            station: None,
+        });
+        let airtime_us = airtime::airtime_us(&self.modulation, bytes.len());
+        let start = self.now;
+        let rx_done = self.push_tx(Tx {
+            id: 0,
+            src: Node::Hil(id),
+            start,
+            end: start + u64::from(airtime_us).div_ceil(1000).max(1),
+            bytes: bytes.to_vec(),
+            power_dbm: f64::from(r.tag_tx_power_dbm),
+            ep,
+            tag_state: None,
+            airtime_us,
+            channel: self.radio,
+            real: Some((rssi_dbm_x10, snr_db_x10)),
+        });
+        let placed = if ep.is_some() {
+            "position"
+        } else {
+            "real_rssi"
+        };
+        self.log_event(json!({"event": "hil_rx", "t_ms": self.now, "id": id, "seq": f.header.seq, "rx_done_ms": rx_done, "placed": placed}));
+        Ok((id, rx_done))
+    }
+
+    /// On the spot for HIL placement: inside the water polygon, or within
+    /// 10 km of the spot origin when the scenario has none. A real tag on a
+    /// desk somewhere else is not (ADR 0016).
+    fn on_spot(&self, ll: LatLon) -> bool {
+        let p = self.proj.to_xy(ll);
+        match &self.water {
+            Some(w) => w.contains(p),
+            None => dist(p, (0.0, 0.0)) <= HIL_SPOT_RADIUS_M,
         }
-        self.log_event(json!({"event": "hil_rx", "t_ms": self.now, "id": id, "seq": f.header.seq}));
-        Ok(id)
     }
 
     /// Drains the outbox of a virtual modem.

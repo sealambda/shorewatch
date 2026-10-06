@@ -23,9 +23,12 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 | Check | Scenario | Threshold |
 | --- | --- | --- |
 | Station position age | 30 riders, 15 s interval, SF7, riding tags within 3 km | The station holds a position younger than 30 s for ≥ 95% of riding time (ADR 0013). Per-frame delivery is reported, not gated (it was ≥ 85%, ADR 0010) |
-| SOS detection | SOS from a tag in line of sight, not continuously submerged | Decoded within 15 s in ≥ 99% of runs |
+| SOS detection | SOS from a tag in line of sight, ≤ 2 km from the station when it presses SOS, not continuously submerged | Decoded within 15 s in ≥ 99% of runs |
 | SEEN round trip | Same | Delivered to the tag within 30 s of the SOS in ≥ 95% of runs |
+| SOS detection and SEEN round trip, submerged (pessimistic) | Same, but the antenna is intermittently submerged after the first SOS frame (crash submersion model) | **Report only**: no threshold until Giorgio sets one (spec 19, ADR 0016) |
 | Lost-contact false alarms | Baseline scenario, no incidents | ≤ 1 WATCH per 10 rider-hours |
 | Virtual RIB | Crash scenario with dispatch | Reaches within 20 m of the target using RF frames only |
+
+Report-only rows print as `INFO` lines in `sim regress` and never fail it.
 
 **CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `e2e-twin` and `coverage` on every push; `audit` on every push and nightly; `scenario-regression` nightly.

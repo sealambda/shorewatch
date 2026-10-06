@@ -4,6 +4,7 @@ use beacon_core::geo::LatLon;
 use beacon_sim::batch;
 use beacon_sim::metrics::Summary;
 use beacon_sim::raster::free_space_fixture;
+use beacon_sim::rider::{Activity, Condition};
 use beacon_sim::scenario::Scenario;
 use beacon_sim::world::{Mode, World};
 
@@ -75,6 +76,182 @@ fn killed_tag_raises_lost_contact_watch_then_alert() {
     assert_eq!(lc[1].level, "ALERT");
     assert!(lc[0].true_incident && lc[1].true_incident);
     assert!((lc[1].t_s - lc[0].t_s - 180.0).abs() < 15.0);
+}
+
+fn ev(at: u64, kind: &str, rider: u32, extra: &str) -> String {
+    format!("[[events]]\nat_s = {at}\nkind = \"{kind}\"\nrider = {rider}\n{extra}\n")
+}
+
+/// Lost-contact alerts for `rider` (a long submersion silences the tag).
+fn lost_contact(m: &beacon_sim::metrics::RunMetrics, rider: u32) -> Vec<(f64, bool)> {
+    m.alerts
+        .iter()
+        .filter(|a| a.rider == rider && a.rule == "lost_contact")
+        .map(|a| (a.t_s, a.true_incident))
+        .collect()
+}
+
+#[test]
+fn a_cancelled_sos_ends_the_incident_and_later_alerts_are_false() {
+    // ADR 0016. Rider 2: injected SOS, cancelled with a 10 s hold. Rider 3:
+    // a manual SOS (hold 3 s), cancelled the same way. Both are then held
+    // under water for 200 s, so the station loses contact with a rider who
+    // is not in trouble: a false alert.
+    let mut events = String::new();
+    for e in [
+        ev(60, "sos", 2, ""),
+        ev(60, "press", 3, "press = \"hold3\""),
+        ev(120, "press", 2, "press = \"hold10\""),
+        ev(120, "press", 3, "press = \"hold10\""),
+        ev(200, "submerge", 2, "duration_s = 200"),
+        ev(200, "submerge", 3, "duration_s = 200"),
+    ] {
+        events.push_str(&e);
+    }
+    let m = World::new(base(&format!("{STATION}{events}")), 5, Mode::Batch)
+        .unwrap()
+        .run();
+    for rider in [2, 3] {
+        let sos = m
+            .alerts
+            .iter()
+            .find(|a| a.rider == rider && a.rule == "sos")
+            .unwrap();
+        assert!(sos.true_incident && sos.t_s < 120.0, "{sos:?}");
+        let lc = lost_contact(&m, rider);
+        assert!(!lc.is_empty() && lc[0].0 > 300.0, "{lc:?}");
+        assert!(lc.iter().all(|(_, truth)| !truth), "rider {rider}: {lc:?}");
+    }
+    // Only the injected SOS is an incident entry; it ended at the cancel.
+    assert_eq!(m.incidents.len(), 1, "{:?}", m.incidents);
+    let inc = &m.incidents[0];
+    assert_eq!((inc.rider, inc.kind.as_str()), (2, "sos"));
+    assert_eq!(inc.end_s, Some(120.0));
+    assert_eq!(m.sos.len(), 2);
+}
+
+#[test]
+fn a_cancelled_sos_rider_rides_on() {
+    let sc = base(&format!(
+        "{STATION}{}{}",
+        ev(60, "sos", 2, ""),
+        ev(120, "press", 2, "press = \"hold10\"")
+    ));
+    let mut w = World::new(sc, 5, Mode::Batch).unwrap();
+    w.advance_to(100_000);
+    assert!(w.tags[1].incident_since.is_some());
+    w.advance_to(200_000);
+    assert!(w.tags[1].incident_since.is_none());
+    assert_eq!(w.tags[1].rider.activity, Activity::Riding);
+    assert_eq!(w.tags[1].rider.condition, Condition::Normal);
+}
+
+#[test]
+fn alerts_are_true_exactly_while_an_incident_is_open() {
+    // A wind drop strands every rider; some drift ashore before the end and
+    // their incidents end there (ADR 0016). Every alert must be labelled by
+    // the incident intervals of its rider.
+    let mut sc = base(&format!(
+        "{STATION}[[events]]\nat_s = 60\nkind = \"wind_drop\"\n"
+    ));
+    sc.duration_s = 3600;
+    let runs = batch::run_many(&sc, 2, 2).unwrap();
+    let mut ended = 0;
+    let mut false_after_end = 0;
+    for m in &runs {
+        for a in &m.alerts {
+            let open = m
+                .incidents
+                .iter()
+                .any(|i| i.rider == a.rider && i.t_s <= a.t_s && i.end_s.is_none_or(|e| a.t_s < e));
+            assert_eq!(a.true_incident, open, "{a:?}");
+            false_after_end += usize::from(!a.true_incident);
+        }
+        ended += m.incidents.iter().filter(|i| i.end_s.is_some()).count();
+    }
+    assert!(ended > 0, "some stranded riders reach the shore");
+    assert!(false_after_end > 0, "and later pre-alert on the beach");
+}
+
+/// Both ADR 0016 options on: slow shadowing with time decorrelation, and
+/// the preamble-lock capture rule.
+const OPTIONS: &str = "[channel]\nslow_sigma_db = 4.0\nslow_decorr_m = 50.0\n\
+                       slow_decorr_s = 120.0\ncapture = \"preamble_lock\"\n";
+
+#[test]
+fn channel_options_keep_runs_deterministic_for_any_thread_count() {
+    let sc = base(&format!("{OPTIONS}{STATION}"));
+    let a = batch::run_many(&sc, 3, 3).unwrap();
+    assert_eq!(a, batch::run_many(&sc, 3, 1).unwrap());
+    assert_ne!(
+        a,
+        batch::run_many(&base(STATION), 3, 3).unwrap(),
+        "options act"
+    );
+}
+
+#[test]
+fn adding_a_listening_receiver_changes_no_other_link() {
+    // ADR 0011, 0016: shadowing (fast and slow) and the lock replay depend
+    // only on each link, so an idle RIB, which never transmits, leaves the
+    // station's view, and so every metric, unchanged.
+    const IDLE_RIB: &str = "[[rib]]\nid = 0xF10001\nstart = { lat = 46.149109, lon = 9.333255 }\nbehaviour = \"idle\"\n";
+    for options in ["", OPTIONS] {
+        let alone = World::new(base(&format!("{options}{STATION}")), 8, Mode::Batch)
+            .unwrap()
+            .run();
+        let mut with_rib = World::new(
+            base(&format!("{options}{STATION}{IDLE_RIB}")),
+            8,
+            Mode::Batch,
+        )
+        .unwrap()
+        .run();
+        assert_eq!(with_rib.receivers.len(), 2);
+        assert!(
+            with_rib.receivers[1].all.decoded.iter().sum::<u64>() > 0,
+            "the RIB hears"
+        );
+        with_rib.receivers.truncate(1);
+        with_rib.ribs.clear();
+        assert_eq!(alone, with_rib, "options {options:?}");
+    }
+}
+
+#[test]
+fn preamble_lock_is_never_more_optimistic_than_sum() {
+    // Without SEENs nothing the station decodes feeds back into the tags,
+    // so the same frames are on air under both rules, and the lock only
+    // adds a condition (spec 11.7).
+    let pdr = |capture: &str| {
+        let sc = base(&format!(
+            "[channel]\ncapture = \"{capture}\"\n{STATION}[station_rules]\nauto_seen = false\n\
+             [tag]\ninterval_s = [5.0, 5.0, 5.0, 5.0, 5.0, 5.0]\n"
+        ));
+        let m = World::new(sc, 6, Mode::Batch).unwrap().run();
+        let r = &m.receivers[0].all;
+        (r.sent.iter().sum::<u64>(), r.decoded.iter().sum::<u64>())
+    };
+    let (sent, sum) = pdr("sum");
+    let (sent_lock, lock) = pdr("preamble_lock");
+    assert_eq!(sent, sent_lock);
+    assert!(lock < sum, "{lock} vs {sum} of {sent}");
+}
+
+#[test]
+fn channel_options_are_validated() {
+    for (extra, msg) in [
+        ("slow_sigma_db = 7.0", "slow_sigma_db"),
+        ("slow_sigma_db = -1.0", "slow_sigma_db"),
+        ("slow_decorr_m = 0.0", "slow_decorr_m"),
+        ("slow_decorr_s = -5.0", "slow_decorr_s"),
+    ] {
+        let e = base(&format!("[channel]\n{extra}\n{STATION}"))
+            .validate()
+            .unwrap_err();
+        assert!(e.contains(msg), "{extra}: {e}");
+    }
+    assert!(Scenario::from_toml("name='x'\nduration_s=1\n[spot]\norigin={lat=0,lon=0}\n[riders]\ncount=1\n[channel]\ncapture='first'").is_err());
 }
 
 #[test]

@@ -1,7 +1,9 @@
 # Spec 16 regression rows "SOS detection" and "SEEN round trip": SOS from a
-# tag in line of sight (log-distance channel, ≤ 2 km), not continuously
-# submerged. Thresholds: decoded within 15 s in ≥ 99% of runs; SEEN delivered
-# within 30 s of the SOS in ≥ 95% of runs. Spot: upper-como (ADR 0014).
+# tag in line of sight (log-distance channel), not continuously submerged.
+# Riders start within 2 km of the station; `sim regress` counts only runs in
+# which rider 3 is still within 2 km when it presses SOS (ADR 0016).
+# Thresholds: decoded within 15 s in ≥ 99% of runs; SEEN delivered within
+# 30 s of the SOS in ≥ 95% of runs. Spot: upper-como (ADR 0014).
 name = "regression-sos-los"
 seed = 1602
 duration_s = 660

@@ -1,0 +1,34 @@
+# Spec 16 report-only row "SOS detection and SEEN round trip, submerged":
+# regression/sos-los, but after its first SOS frame the rider's antenna is
+# washed over: under water for 5–20 s, then above it for 10–60 s
+# (behaviour.crash_surface_s), as after a crash. The pessimistic case beside
+# the best case. `sim regress` reports it and does not gate on it: the
+# threshold is Giorgio's decision (spec 16, 19; ADR 0016).
+name = "regression-sos-los-submerged"
+seed = 1602
+duration_s = 660
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 2000
+
+[[events]]
+at_s = 600
+kind = "sos"
+rider = 3
+submerged_s = [5, 20]

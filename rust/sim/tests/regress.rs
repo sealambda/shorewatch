@@ -7,11 +7,13 @@ use std::path::Path;
 use beacon_sim::regress::{self, Check};
 use beacon_sim::scenario::repo_root;
 
-const ROWS: [(&str, bool); 6] = [
+const ROWS: [(&str, bool); 8] = [
     ("position_fresh_30s", true),
     ("station_delivery_ratio", false),
     ("sos_detection_15s", true),
     ("seen_round_trip_30s", true),
+    ("sos_detection_15s_submerged", false),
+    ("seen_round_trip_30s_submerged", false),
     ("lost_contact_false_alarms", true),
     ("virtual_rib_reaches_target", true),
 ];
@@ -65,6 +67,7 @@ fn the_gate_passes_on_the_committed_scenarios() {
         assert!(c.pass, "{report}");
     }
     assert!(line(&report, "station_delivery_ratio").starts_with("INFO"));
+    assert!(line(&report, "sos_detection_15s_submerged").starts_with("INFO"));
     assert!(line(&report, "position_fresh_30s").starts_with("PASS"));
 }
 

@@ -11,7 +11,8 @@
   - `raster`: bilinear sample of a coverage raster from section 12, plus Xσ.
 - **Decode threshold** by SNR: SF7 −7.5 dB, SF8 −10, SF9 −12.5, SF10 −15, SF11 −17.5, SF12 −20.
 - **Mount and water:** mount loss 3 dB while riding (initial guess). While a tag is submerged, the default is total loss (`submerged = "drop"`); a `partial` option adds a configurable loss. Field data replaces both in M8.
-- **Collisions:** frames on the same frequency and SF that overlap in time collide. The strongest survives only if it is ≥ 6 dB (configurable) above the sum of the others; otherwise all are lost.
+- **Shadowing:** Xσ is drawn per frame and link by default. An optional slow component takes part of the variance and is correlated over distance, and optionally time, on each link; the total σ stays the same (11.7, ADR 0016). M8 survey data sets the split.
+- **Collisions:** frames on the same frequency and SF that overlap in time collide. The strongest survives only if it is ≥ 6 dB (configurable) above the sum of the others; otherwise all are lost. This default ignores arrival order; an optional preamble-lock rule adds it (11.7, ADR 0016). M6 bench data decides between them.
 - **Half-duplex:** a transmitting receiver hears nothing.
 - **Background traffic:** optional Poisson foreign frames with a given rate, airtime and RSSI distribution.
 - **Timing:** discrete events at 1 ms resolution; every frame is an interval in time.
@@ -81,8 +82,9 @@ kind = "wind_drop"
 - Reaches at 60–110° to the wind; riding speed 7–10 m/s for wing, 8–13 m/s for kite.
 - Gybes every 300–1200 m.
 - Falls as a Poisson process, lasting 5–60 s; rests of 1–4 min on the board; kite relaunches of 2–6 min.
-- `wind_drop`: speeds decay over 2–5 min, then riders drift downwind at 0.3–0.8 m/s.
+- `wind_drop`: speeds decay over 2–5 min, then riders drift downwind at 0.3–0.8 m/s until they reach the shore, where they are ashore and safe.
 - `crash`: speed to zero with random submersion intervals.
+- `sos`: the rider holds the button 3 s and then drifts. With `submerged_s`, the antenna goes under right after the first SOS frame and then alternates as in a crash. A 10 s hold (`press hold10`) cancels the SOS, and the rider rides on.
 - `kill`: the tag goes silent, as with a dead battery.
 
 ### 11.3 Batch mode
@@ -122,7 +124,7 @@ kind = "wind_drop"
 | --- | --- |
 | `sim batch <scenario> --runs N --out DIR [--riders --interval --sf --duration-s]` | Per-run JSON (`run-NNNN.json`) plus `summary.json`; runs are seeded `hash(seed, run index)` and are identical for any thread count |
 | `sim sweep [--scenario scenarios/capacity.toml] --out results/sweep.csv` | Grid riders × interval × SF; `uv run analysis/plots.py results/sweep.csv` draws the capacity curves |
-| `sim regress [--scale 1.0]` | One check per spec 16 threshold row, using `scenarios/regression/*.toml` with fixed seeds; exits 1 on failure |
+| `sim regress [--scale 1.0]` | One check per spec 16 threshold row, using `scenarios/regression/*.toml` with fixed seeds, plus report-only `INFO` lines; exits 1 when a gating row fails |
 | `sim twin <scenario> --speed S` | Real-time twin (ADR 0006) |
 | `sim hil --modem /dev/ttyACM0 <scenario>` | HIL bridge (11.5); real time only |
 | `sim replay …`, `sim gen-tracks …` | Spec 13 |
@@ -141,10 +143,26 @@ kind = "wind_drop"
 - per station: `model`, `coverage_raster(s)`, `tx_power_dbm`
 - per RIB: `antenna_height_m`, `antenna_gain_dbi`, `cable_loss_db`, `tx_power_dbm`
 - RIB `behaviour`: `dispatch_on_alert`, `external` or `idle`
+- `[channel] slow_sigma_db` (default 0, off), `slow_decorr_m` (50 m) and `slow_decorr_s` (unset: a static environment): the slow shadowing component (ADR 0016)
+- `[channel] capture`: `"sum"` (default) or `"preamble_lock"` (ADR 0016)
+- `submerged_s` on an `sos` event: the SOS rider's antenna is then intermittently submerged (11.2)
 
 **Channel details.**
 
-- Shadow fading Xσ is drawn independently per frame and per receiving link, from a hash of (seed, frame, receiver). Results therefore do not depend on evaluation order.
+- Shadow fading Xσ has a fast and a slow part, with σ² = σ_fast² + σ_slow²:
+  - The fast part is drawn independently per frame and per receiving link, from a hash of (seed, frame, receiver). With the default `slow_sigma_db = 0` it is all of σ.
+  - The slow part, of SD `slow_sigma_db`, is a Gaussian field per link with exponential (Gudmundson) correlation exp(−Δd / `slow_decorr_m`), times exp(−Δt / `slow_decorr_s`) when that is set.
+  - The field's argument is the position of the link's moving end (the tag or RIB; the midpoint when both ends move). The link is the unordered pair of its ends, so a link fades the same in both directions.
+  - Each link's field is a sum of 64 random cosines drawn from a hash of (seed, link). It is a pure function of position and time: it does not depend on evaluation order, frame IDs or other receivers.
+- **Capture** (`[channel] capture`):
+  - `sum` (default): a frame survives only if it is ≥ `capture_db` above the summed power of every overlapping frame, whatever the arrival order.
+  - `preamble_lock`: a receiver also locks onto the first preamble it hears:
+    - An idle receiver locks onto an arriving frame whose SNR clears the decode threshold. A tag's receiver is idle from the start of its RX window. Frames that overlap the receiver's own transmission never lock it.
+    - A frame that arrives during the locked frame's preamble (preamble + 4.25 symbols) takes the lock if it is ≥ `capture_db` above the locked frame.
+    - A frame that arrives later is lost, whatever its power: the receiver does not resynchronise during a header or payload.
+    - The frame holding the lock must still pass the `sum` rule.
+
+    When every frame arrives inside the preamble of the frame it meets, the two rules agree, so `preamble_lock` is never more optimistic than `sum`. M6 bench data on the SX1262 decides between them.
 - Mount loss applies to every tag link.
 - The tag antenna is `tag_antenna_height_m` while riding and `tag_in_water_height_m` while in the water. Height matters only for `two_ray` and `raster`.
 - `two_ray` is max(free space, plane-earth 40·log10 d − 20·log10(ht·hr)).
@@ -160,11 +178,14 @@ kind = "wind_drop"
 
 The full rule set lives in the Elixir station.
 
+The batch station model and the RIB autopilot accept or refuse each SEEN when they schedule it, as a modem does (spec 8, ADR 0012). A SEEN is refused if it overlaps a transmission the same radio has already accepted, or if it would exceed the 10% duty ledger, which is charged on acceptance (ADR 0016).
+
 **Metrics.** Everything listed in 11.3, plus:
 
-- per-incident time to the first station alert of WATCH or higher (`time_to_alarm_s`);
+- per-incident time to the first station alert of WATCH or higher (`time_to_alarm_s`), and when the incident ended (`end_s`). An incident that ended before any alert is left out of `time_to_alarm_s`: the rider was safe before the station needed to know;
+- for each SOS and ALERT episode, the rider's true distance to the nearest station when it started (`station_distance_m`);
 - PRE_ALERT entries by cause, and those entered while the rider is ashore (`prealert_ashore`);
-- SEENs sent and dropped at the duty cap.
+- SEENs sent, and SEENs refused at the duty cap or because the radio was busy.
 
 **Visitors.** Rider metrics cover the deployment's own tags: frames sent, delivery, position age, episodes, alerts, incidents, rider-hours, duty cycle and PRE_ALERT counts. Visiting tags still load the channel. They are reported separately under `visitors`, with:
 
@@ -179,4 +200,24 @@ These measure the two roaming risks of ADR 0051. A visitor under a foreign key i
 
 **Identities.** Rider numbers (`1..=riders.count`, then visitors) address riders in scenario events, control commands and metrics. Tag IDs are what goes on air. The twin's `GET /state` reports both, plus `visitor` (ADR 0015, amending ADR 0006).
 
-**Ground truth.** Injected crash, SOS, kill and wind-drop riders (and manual SOS presses) are true incidents from their event time. Every other station alert counts as a false alert.
+**Ground truth** (ADR 0016). An incident runs from its event time until the rider is out of trouble. A station alert is true while one of that rider's incidents is open, and false otherwise, including after an incident has ended.
+
+| Incident | Starts | Ends |
+| --- | --- | --- |
+| `crash` | Event time | Never: a crashed rider stays in the water |
+| `sos` (injected) | Event time | The rider cancels the SOS with a 10 s hold and rides on |
+| Manual SOS (a hold by a rider not in trouble) | The tag enters SOS | The tag leaves SOS, by the rider's cancel or a SEEN level 3 |
+| `wind_drop` (riders on the water) | Event time | The drifting rider reaches the shore |
+| `kill` | Event time | Never: the tag stays silent |
+
+- A SEEN level 3 does not end a crash or an injected SOS. The simulator does not model the pickup, so the rider is still in the water.
+- A RIB reaching the rider does not end an incident either, for the same reason.
+- A rider can have several incidents in one run. Each injected one is a separate entry in `incidents`; a manual SOS has no entry.
+
+**HIL frames** (11.5, ADR 0016). A frame from the real modem is a transmission on the twin's shared channel, so it collides with virtual frames and blocks them under the same capture rule:
+
+- **Timing.** It occupies `[t, t + airtime)` from the twin time `t` at which it arrives. Every frame it overlaps is therefore still unresolved, and capture is symmetric. Twin hosts see it with `rx_done` = `t + airtime`, and the real-to-twin clock offset for SEENs is taken from that `rx_done`.
+- **Position.** It is sent from the position in the frame. If the frame has none, the tag's last position in a frame is used.
+- **Off the spot.** A position outside the spot does not count: outside the water polygon, or more than 10 km from the spot origin when the scenario has no polygon. A real tag on a desk is usually off the spot. With no usable position, every twin receiver gets the frame at the real RSSI, which then also sets its capture power.
+- **Reported values.** Twin hosts always see the real RSSI and SNR, as before.
+- **Autopilot SEENs.** A SEEN that the RIB autopilot addresses to a real tag goes to the real modem only after the autopilot's radio has accepted it (busy and duty checks).

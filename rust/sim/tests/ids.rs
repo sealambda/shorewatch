@@ -233,7 +233,8 @@ fn hil_refuses_only_a_real_tag_that_shares_a_virtual_id() {
     let keys = Keys::derive(&parse_hex_key(DEFAULT_KEY_HEX).unwrap());
     // ID 2 is below the rider count but no virtual tag has it.
     assert_eq!(
-        w.inject_real_frame(&pos_frame(&keys, 2, 1), -900, 70),
+        w.inject_real_frame(&pos_frame(&keys, 2, 1), -900, 70)
+            .map(|(id, _)| id),
         Ok(2)
     );
     assert!(w.hil_tags.contains(&2));

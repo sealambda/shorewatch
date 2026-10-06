@@ -135,14 +135,35 @@ pub enum Submerged {
     Partial,
 }
 
+/// Collision rule (spec 11.7, ADR 0016).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Capture {
+    /// ≥ `capture_db` above the summed overlapping power, in any order.
+    #[default]
+    Sum,
+    /// The sum rule, plus the receiver's lock on the first preamble it
+    /// hears: a later frame takes over only during that preamble.
+    PreambleLock,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Channel {
     pub model: PathLossModel,
     /// Path-loss exponent (initial guess 2.8).
     pub n: f64,
-    /// Shadow fading σ in dB (initial guess 6).
+    /// Shadow fading σ in dB (initial guess 6), fast and slow parts together.
     pub sigma_db: f64,
+    /// SD of the slow, spatially correlated part of σ in dB: σ_fast =
+    /// √(σ² − slow²), so the total is unchanged. 0 = off (ADR 0016).
+    pub slow_sigma_db: f64,
+    /// Decorrelation distance of the slow part (Gudmundson), m.
+    pub slow_decorr_m: f64,
+    /// Decorrelation time of the slow part, s; unset = a static environment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slow_decorr_s: Option<f64>,
+    pub capture: Capture,
     /// Loss at 1 m (free space at 868 MHz).
     pub ref_loss_db: f64,
     pub mount_loss_db: f64,
@@ -164,6 +185,10 @@ impl Default for Channel {
             model: PathLossModel::LogDistance,
             n: 2.8,
             sigma_db: 6.0,
+            slow_sigma_db: 0.0,
+            slow_decorr_m: 50.0,
+            slow_decorr_s: None,
+            capture: Capture::Sum,
             ref_loss_db: 31.2,
             mount_loss_db: 3.0,
             submerged: Submerged::Drop,
@@ -447,6 +472,8 @@ pub struct EventSpec {
     #[serde(default)]
     pub rider: Option<u32>,
     /// Crash: range of each submersion interval (spec example `[5, 20]`).
+    /// SOS: if set, the antenna goes under right after the first SOS frame
+    /// and then alternates as in a crash (ADR 0016).
     #[serde(default)]
     pub submerged_s: Option<[f64; 2]>,
     /// Submerge: duration.
@@ -715,6 +742,13 @@ impl Scenario {
         }
         if !(5..=12).contains(&self.radio.sf) {
             return Err("radio.sf must be 5–12".into());
+        }
+        let c = &self.channel;
+        if !(0.0..=c.sigma_db).contains(&c.slow_sigma_db) {
+            return Err("channel.slow_sigma_db must be 0–sigma_db (it is part of sigma_db)".into());
+        }
+        if c.slow_decorr_m <= 0.0 || c.slow_decorr_s.is_some_and(|s| s <= 0.0) {
+            return Err("channel.slow_decorr_m and slow_decorr_s must be positive".into());
         }
         self.community_key()?;
         Ok(())

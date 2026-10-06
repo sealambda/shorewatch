@@ -102,6 +102,10 @@ pub struct Episode {
     pub true_incident: bool,
     /// The tag was submerged for the whole episode (excluded from LOS checks).
     pub continuously_submerged: bool,
+    /// The rider's true distance to the nearest station when the episode
+    /// started; `None` without stations (ADR 0016).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub station_distance_m: Option<f64>,
     /// A visiting tag (ADR 0015); excluded from the home-rider summary.
     #[serde(default, skip_serializing_if = "is_false")]
     pub visitor: bool,
@@ -143,11 +147,21 @@ pub struct Incident {
     pub first_alert_level: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub visitor: bool,
+    /// When the rider was out of trouble again (ADR 0016); `None` while
+    /// the incident is still open at the end of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_s: Option<f64>,
 }
 
 impl Incident {
     pub fn time_to_alarm(&self) -> Option<f64> {
         self.first_alert_s.map(|a| a - self.t_s)
+    }
+
+    /// Ended before any alarm: the rider was safe before the station needed
+    /// to know, so it is neither a detection nor a miss (ADR 0016).
+    pub fn resolved_unalarmed(&self) -> bool {
+        self.end_s.is_some() && self.first_alert_s.is_none()
     }
 }
 
@@ -303,7 +317,10 @@ fn time_to_alarm<'a>(
     visitor: bool,
 ) -> BTreeMap<String, Latency> {
     let mut by_kind: BTreeMap<String, Vec<Option<f64>>> = BTreeMap::new();
-    for i in incidents.into_iter().filter(|i| i.visitor == visitor) {
+    for i in incidents
+        .into_iter()
+        .filter(|i| i.visitor == visitor && !i.resolved_unalarmed())
+    {
         by_kind
             .entry(i.kind.clone())
             .or_default()
@@ -603,6 +620,7 @@ mod tests {
             seen_level: 1,
             true_incident: true,
             continuously_submerged: false,
+            station_distance_m: Some(500.0),
             visitor,
         }
     }
@@ -628,6 +646,7 @@ mod tests {
             first_alert_rule: alarm.map(|_| "sos".into()),
             first_alert_level: alarm.map(|_| "SOS".into()),
             visitor,
+            end_s: None,
         }
     }
 
@@ -716,6 +735,28 @@ mod tests {
         assert_eq!(v.prealert_ashore, 6);
         assert_eq!(v.false_alerts_per_rider_hour["tag_prealert"], 4.0);
         assert_eq!(v.false_alerts_per_rider_hour["tag_alert"], 2.0);
+    }
+
+    #[test]
+    fn incidents_that_ended_before_any_alarm_are_not_misses() {
+        // ADR 0016: a stranded rider who reached the shore before any alarm
+        // was never missed by the station.
+        let mut r = mixed_run();
+        r.incidents = vec![
+            incident(1, Some(12.0), false),
+            incident(2, None, false),
+            Incident {
+                end_s: Some(50.0),
+                ..incident(3, None, false)
+            },
+            Incident {
+                end_s: Some(50.0),
+                ..incident(4, Some(30.0), false)
+            },
+        ];
+        let l = &Summary::of(&[r]).time_to_alarm_s["sos"];
+        assert_eq!((l.n, l.detected), (3, 2), "{l:?}");
+        assert!(!incident(2, None, false).resolved_unalarmed());
     }
 
     #[test]

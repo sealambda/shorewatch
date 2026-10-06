@@ -62,3 +62,13 @@ A code review found no bug in the channel engine: link budget, linear-sum captur
   - **The incident flag is sticky** (`incident_since` never clears), so false alerts are only measurable in incident-free scenarios.
   - **`regression/sos-los` is the best case.** The SOS rider is never submerged, and "≤ 2 km" applies only to the start position.
   - **HIL frames bypass the air model.** Frames from the real modem enter the twin without colliding with, or being blocked by, virtual traffic. Autopilot SEENs are recorded for the real modem before the busy and duty checks.
+
+## Amendment 2026-10-06: the open items go to ADR 0016
+
+ADR 0016 (Proposed) takes over the "Still open" list above:
+
+- **Shadowing:** an optional slow component, correlated over distance and optionally time, with the total σ unchanged (`slow_sigma_db`, default 0). The default stays per frame until M8 survey data sets the split.
+- **Capture:** an optional `capture = "preamble_lock"`. The default stays `sum` until M6 bench data.
+- **Incident flag:** incidents now end at a ground-truth point (spec 11.7), which supersedes the "Ground truth" bullet of the decision above. `sim regress` is unchanged.
+- **`regression/sos-los`:** the SOS rows count only SOS pressed within 2 km. A report-only variant, `regression/sos-los-submerged`, adds an intermittently submerged antenna after the SOS.
+- **HIL:** real frames are transmissions on the twin's channel. Autopilot SEENs reach the real modem only once the RIB's radio has accepted them.

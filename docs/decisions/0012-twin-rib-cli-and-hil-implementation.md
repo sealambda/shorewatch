@@ -25,7 +25,7 @@ Date: 2026-10-03 · Status: Accepted (implements ADR 0006)
   - `--seq-file` persists a 1024-ahead reservation, as tags do (6.5).
 - **HIL bridge (`sim hil`).**
   - It runs in real time only.
-  - Frames from the real modem are injected into every twin receiver with the real RSSI and SNR, bypassing the channel model.
+  - Frames from the real modem are injected into every twin receiver with the real RSSI and SNR, bypassing the channel model. *Amended by ADR 0016: real frames are now transmissions on the twin's channel, so they collide with virtual traffic.*
   - The real tag's ID must not clash with a virtual rider number.
   - SEENs for real tags are captured when a host *requests* them, and sent to the real modem at `tx_at = twin tx time + (real rx_done − twin rx time)` of that tag's last frame, so the real tag's RX window is hit.
 
