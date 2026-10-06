@@ -215,7 +215,7 @@ The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in t
 **Pipeline** (`just hw-layout`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
 1. KiCad's Python builds the board from JSON. Everything it lays is locked:
    - every GND pad gets a fan-out track and via to In1, every 3V3 pad one to In2; vias of the two nets keep clear of each other;
-   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it;
+   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it. The vias are open, inside the pad's paste aperture; whether JLCPCB wants them plugged is an open question (19);
    - adjacent same-net pins are bridged;
    - escape vias where a pad has no room to fan out (`ESCAPES`: VBAT between the charger's TS and CE pins);
    - the RF feed, plus a short stub from the bias-T inductor's pad down to it (`RF_STUBS`).

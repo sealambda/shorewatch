@@ -6,6 +6,7 @@ Spec 21.6 and 21.8. Claude prepared the files; **Giorgio reviews and places the 
 
 1. **Settle the open items** (spec 19):
    - **Reflow.** JLCPCB Economic reflows at 255 ± 5 °C; u-blox recommends a 245 °C peak for the MAX-M10S. Ask JLCPCB support, or choose Standard PCBA at 240 °C.
+   - **Charger thermal vias.** U1's exposed pad has four open 0.3 mm vias inside the paste opening, so solder may wick into them. Ask JLCPCB whether Economic PCBA accepts that, or whether the vias should be plugged or filled (via-in-pad, a paid option). If they suggest splitting the paste aperture instead, tell Claude: the footprint changes, not the order.
    - **Reference kit.** Order one RAK4631 and one RAK19007 separately (spec 18).
 2. **Generate and check the files:**
    ```sh
@@ -63,6 +64,7 @@ If a part is wrong, correct the rotation in JLCPCB's tool, and tell Claude the p
 
 ## Paste back
 
+- JLCPCB's answers on reflow and on U1's thermal vias.
 - The JLCPCB order number and the options chosen, especially Economic or Standard, the finish and the quantity.
 - Any parts you rotated in the preview, with the angle.
 - The quoted total, to update spec 21.6's estimates.
