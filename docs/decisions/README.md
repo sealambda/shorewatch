@@ -20,6 +20,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0014](0014-spot-water-from-the-basemap.md) | Spot water from the basemap | Proposed |
 | [0015](0015-global-tag-ids-and-visitors-in-the-simulator.md) | Global tag IDs and visiting tags in the simulator | Proposed |
 | [0016](0016-simulator-model-gaps.md) | Simulator model gaps: incident ends, HIL on air, pessimistic SOS, channel options | Proposed |
+| [0017](0017-simulator-review-fixes.md) | Simulator review fixes: interference by channel, one radio per node, one raster sampler | Accepted |
 | [0020](0020-station-serial-transport.md) | Station serial transport (circuits_uart, smoke test) | Accepted |
 | [0021](0021-station-alert-semantics.md) | Station alert semantics | Accepted |
 | [0022](0022-station-codec-backends.md) | Station codec backends (NIF and pure Elixir) | Accepted |
@@ -37,6 +38,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0035](0035-reg0-output-voltage.md) | The firmware sets the nRF52840 REG0 output to 3.3 V | Accepted |
 | [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART, soft off | Accepted |
+| [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 | [0041](0041-station-survey-export.md) | Station survey export and condition marks | Proposed |
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
@@ -48,9 +50,15 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
 | [0058](0058-conformity-strategy.md) | Conformity strategy: self-declared CE, module kept, 22 dBm kept | Proposed |
+| [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Proposed |
 | [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed |
 | [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Accepted |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted |
+| [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Accepted |
+| [0070](0070-no-database-write-on-the-seen-path.md) | No database write on the SEEN path | Accepted |
+| [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Proposed |
+| [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |
+| [0073](0073-operator-view-fixes.md) | Operator view: last seen in real time, a chime on every page, a PIN that fails closed | Accepted |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality.
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 and 0070–0079 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality.

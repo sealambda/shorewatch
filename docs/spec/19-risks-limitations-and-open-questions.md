@@ -22,7 +22,6 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 **Known issues (review of 2026-10-04, not yet fixed)**
 
 - **Station, M8 appliance config:** a prod release now serves plain HTTP at `rescue.local` and by IP (14.6). `station_fw` must still supply `DATABASE_PATH` and a per-device `SECRET_KEY_BASE` (prod raises without them; generate one on first boot), run `mix assets.deploy` for the digest manifest, and carry the station's endpoint config into the poncho firmware's own `config/`.
-- **Station:** each SEEN writes an `events` row synchronously in `Station.Responder`, which delays the SEENs behind it. Move it off the hot path if SEEN timing tightens.
 - **Simulator** (ADR 0011, 0016):
   - per-frame shadowing and order-agnostic capture are still the defaults; a slow correlated shadowing component and a preamble-lock capture rule exist as options and wait for M8 survey and M6 bench data;
   - the pickup is not modelled, so a crash, or an injected SOS the rider does not cancel, never ends;
@@ -47,6 +46,6 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
 - [ ] Conformity: the manufacturer's entity (Swiss or Italian), first market, pilot form, riders under 14, lab budget (section 22.9, ADR 0058)
 - [ ] Reflow: is JLCPCB Economic's 255 ± 5 °C peak acceptable for the MAX-M10S (u-blox recommends 245 °C) and the RAK4630 (no published limit)? Giorgio is asking JLCPCB. Otherwise use Standard PCBA at 240 °C, about $55 more per order (21.6)
-- [ ] Charger thermal vias: U1's exposed pad has four open 0.3 mm vias inside its solder-mask and paste openings (21.8, ADR 0063). Solder may wick into them. Does JLCPCB accept that on Economic PCBA, or should they be plugged or filled (via-in-pad, a paid option), or the paste aperture split around them? Giorgio asks JLCPCB with the reflow question
+- [x] Charger thermal vias: U1's exposed pad has four 0.3 mm vias inside its paste opening (21.8, ADR 0063). They are tented on the bottom, and TI's RGT0016C land pattern accepts vias under paste that are "filled, plugged or tented" (note 5), so no paid via-in-pad option is needed (ADR 0059). JLCPCB's view is still welcome with the reflow question (procedure 08)
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)
