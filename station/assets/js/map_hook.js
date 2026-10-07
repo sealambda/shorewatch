@@ -135,7 +135,6 @@ export const MapHook = {
       if (fly && t && t.lat != null) this.map.flyTo({center: [t.lon, t.lat], zoom: Math.max(this.map.getZoom(), 14)})
       this.render()
     })
-    this.handleEvent("chime", ({level}) => chime(level))
   },
 
   render() {
@@ -159,26 +158,4 @@ export const MapHook = {
     clearInterval(this.flash)
     this.map && this.map.remove()
   },
-}
-
-// Soft chime for WATCH, a sharper triple beep for ALERT / SOS (spec 14.2).
-// Browsers only allow audio after a user gesture; the physical alarm is primary.
-let audio = null
-function chime(level) {
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)()
-    const beeps = level === "watch" ? [[660, 0, 0.25]] : [[1200, 0, 0.15], [1200, 0.25, 0.15], [1200, 0.5, 0.15]]
-    for (const [freq, at, dur] of beeps) {
-      const o = audio.createOscillator()
-      const g = audio.createGain()
-      o.frequency.value = freq
-      g.gain.setValueAtTime(level === "watch" ? 0.15 : 0.4, audio.currentTime + at)
-      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + at + dur)
-      o.connect(g).connect(audio.destination)
-      o.start(audio.currentTime + at)
-      o.stop(audio.currentTime + at + dur)
-    }
-  } catch (_e) {
-    // Audio unavailable: visual cues remain.
-  }
 }

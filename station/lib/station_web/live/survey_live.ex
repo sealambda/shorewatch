@@ -73,7 +73,7 @@ defmodule StationWeb.SurveyLive do
 
   @impl true
   def handle_info(:tick, socket), do: {:noreply, assign_live(socket)}
-  def handle_info({:alert, _}, socket), do: {:noreply, LiveCommon.assign_alerts(socket)}
+  def handle_info({:alert, alert}, socket), do: {:noreply, LiveCommon.on_alert(socket, alert)}
   def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
 
   def handle_info({:event, %{kind: k}}, socket) when k in ~w(survey_mark survey_mark_void),

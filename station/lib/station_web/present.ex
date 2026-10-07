@@ -35,7 +35,7 @@ defmodule StationWeb.Present do
   end
 
   @doc "Row data for roster and drawer."
-  def tag_row(%Tag{} = tag, levels, now_ms \\ Clock.now_ms()) do
+  def tag_row(%Tag{} = tag, levels, now \\ Clock.utc_now()) do
     f = tag.frame
     pos = Tag.position(tag)
     station = Config.station_position()
@@ -67,7 +67,7 @@ defmodule StationWeb.Present do
       responder_coming: f && f.flags.responder_coming,
       impact: f && f.flags.impact_detected,
       test_mode: f && f.flags.test_mode,
-      last_seen_s: tag.last_seen_ms && max(0, div(now_ms - tag.last_seen_ms, 1000)),
+      last_seen_s: seen_age_s(tag.last_seen_at, now),
       rssi: tag.rssi,
       snr: tag.snr,
       delivery: Tag.delivery_ratio(tag),
@@ -78,6 +78,17 @@ defmodule StationWeb.Present do
       seen_by: tag.seen_by,
       seen_sent: tag.seen_sent
     }
+  end
+
+  # Real time since the station last heard the tag, in rule-clock seconds (the
+  # twin's simulated seconds). Not `last_seen_ms`: deaf time and restarts move
+  # that forward so they do not count as silence (ADR 0024, 0025), which is
+  # right for lost contact but would tell an operator a tag was heard more
+  # recently than it was.
+  defp seen_age_s(nil, _now), do: nil
+
+  defp seen_age_s(%DateTime{} = at, now) do
+    max(0, trunc(DateTime.diff(now, at, :millisecond) * Clock.time_scale() / 1000))
   end
 
   @doc "Tags sorted by level (highest first), then most recently seen."

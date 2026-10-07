@@ -9,8 +9,14 @@ defmodule Station.Rules do
   * **Deaf time.** While the modem link is closed or unresponsive, or every
     active tag has gone quiet at once, the station is deaf. Lost-contact
     clocks are frozen at the start of the deaf period and, when it ends,
-    moved forward by its length (`Station.Tracker.discount_deaf/2`).
+    moved forward by its length (`Station.Tracker.discount_deaf/2`). The
+    period is recorded in `Station.Tracker`, so a restart of this process
+    resumes it.
   * **Radio down.** One ALERT for the station's own ID, rule `radio_down`.
+    It clears only on proof that the station hears again: a fresh PONG on an
+    open link, and for a silence trigger a frame. While the radio state is
+    unknown, such as the first 30 s after a restart with the modem still
+    unplugged, an open alert and its acknowledgement are left alone.
   * **Listening heartbeat.** While not deaf it writes `listening_at` to the
     `config` table, so a restart knows when the station stopped listening
     (ADR 0024).
@@ -43,11 +49,24 @@ defmodule Station.Rules do
   def init(opts) do
     auto = Keyword.get(opts, :auto_tick, not Clock.manual?())
     if auto, do: schedule()
-    {:ok, %{last: %{}, auto: auto, deaf: nil, heartbeat_at: nil}}
+    deaf = Tracker.deaf_period()
+
+    {:ok,
+     %{
+       last: %{},
+       auto: auto,
+       deaf: deaf,
+       # A radio_down alert left open by an earlier run, with no deaf period
+       # to say why: this run cannot know which trigger raised it, so it
+       # clears only once a frame proves the station hears (ADR 0025).
+       unconfirmed: deaf == nil and radio_down_open?(),
+       heartbeat_at: nil
+     }}
   end
 
   @impl true
-  def handle_cast({:frame, id}, s), do: {:noreply, evaluate(Tracker.get(id), s)}
+  def handle_cast({:frame, id}, s),
+    do: {:noreply, evaluate(Tracker.get(id), %{s | unconfirmed: false})}
 
   @impl true
   def handle_call(:tick, _from, s), do: {:reply, :ok, tick(s)}
@@ -74,15 +93,19 @@ defmodule Station.Rules do
   defp evaluate(tag, s) do
     cfg = Map.put(config(), :deaf_since_ms, s.deaf && s.deaf.since)
     conditions = Engine.evaluate(tag, Clock.now_ms(), cfg, Config.spot())
-    reconcile(s, tag.id, conditions, %{state: tag.frame.state})
+    reconcile(s, tag.id, conditions, %{state: tag.frame.state, episode: tag.episode})
   end
 
+  # Only changes reach `Alerts`; a new emergency episode (ADR 0071) is a change
+  # even when the conditions read the same, such as SOS again after a resolved SOS.
   defp reconcile(s, id, conditions, ctx) do
-    if Map.get(s.last, id) == conditions do
+    key = {Map.get(ctx, :episode), conditions}
+
+    if Map.get(s.last, id) == key do
       s
     else
       Alerts.reconcile(id, conditions, ctx)
-      %{s | last: Map.put(s.last, id, conditions)}
+      %{s | last: Map.put(s.last, id, key)}
     end
   end
 
@@ -93,18 +116,18 @@ defmodule Station.Rules do
     now = Clock.now_ms()
     h = health()
     after_ms = round((cfg[:radio_down_after_s] || 30) * 1000)
-    link_bad = link_bad?(h, after_ms)
+    link_ok = link_ok?(h, after_ms)
 
     s =
       cond do
-        s.deaf == nil and link_bad ->
+        s.deaf == nil and link_bad?(h, after_ms) ->
           since = min(h[:link_down_since_ms] || now, now)
           start_deaf(s, since, :link)
 
         s.deaf == nil and silent?(now, cfg) ->
           start_deaf(s, now, :silence)
 
-        s.deaf != nil and still_deaf?(s.deaf, link_bad) ->
+        s.deaf != nil and still_deaf?(s.deaf, link_ok) ->
           s
 
         s.deaf != nil ->
@@ -114,11 +137,13 @@ defmodule Station.Rules do
           s
       end
 
-    # A Radio too busy to answer cannot say when its link went down: count
-    # from the start of the deaf period, or the alert would never fire.
+    # A Radio too busy to answer, or restarted after this process, cannot say
+    # when the link went down: count from the start of the deaf period too,
+    # or the alert would fire late or never.
     link_down_since =
-      h[:link_down_since_ms] || (s.deaf != nil and s.deaf.reason == :link and s.deaf.since) ||
-        now
+      [h[:link_down_since_ms], s.deaf != nil and s.deaf.reason == :link and s.deaf.since]
+      |> Enum.filter(&is_integer/1)
+      |> Enum.min(fn -> now end)
 
     down =
       (s.deaf != nil and s.deaf.reason == :silence) or
@@ -126,8 +151,17 @@ defmodule Station.Rules do
            ((h[:link_up] == false and now - link_down_since >= after_ms) or
               (h[:link_up] == true and (h[:pong_age_ms] || 0) >= after_ms)))
 
-    conditions = if down, do: %{radio_down: :alert}, else: %{}
-    reconcile(s, Config.station_id(), conditions, %{})
+    cond do
+      # Seen down by this run: its own trigger now decides when it clears.
+      down ->
+        reconcile(%{s | unconfirmed: false}, Config.station_id(), %{radio_down: :alert}, %{})
+
+      s.deaf == nil and link_ok and not s.unconfirmed ->
+        reconcile(s, Config.station_id(), %{}, %{})
+
+      true ->
+        s
+    end
   end
 
   defp health do
@@ -152,6 +186,21 @@ defmodule Station.Rules do
 
   defp link_bad?(_h, _after_ms), do: false
 
+  # Proof that the modem hears: the link is open and a PONG has arrived since
+  # it opened, recently. An opened port alone is not proof (ADR 0025).
+  defp link_ok?(%{configured: true} = h, after_ms) do
+    h[:link_up] == true and h[:ponged] == true and is_integer(h[:pong_age_ms]) and
+      h[:pong_age_ms] < after_ms
+  end
+
+  defp link_ok?(_h, _after_ms), do: true
+
+  # `Station.Alerts` starts before this process and has loaded the open alerts.
+  defp radio_down_open? do
+    Process.whereis(Alerts) != nil and
+      Enum.any?(Alerts.open_for(Config.station_id()), &(&1.rule == "radio_down"))
+  end
+
   # Every active tag has gone quiet at once: no frame from anyone for
   # `radio_silent_after_s` while at least `radio_silent_min_active` tags were
   # active (last state not IDLE, outside launch zones, heard recently).
@@ -174,17 +223,19 @@ defmodule Station.Rules do
       active >= (cfg[:radio_silent_min_active] || 3)
   end
 
-  defp still_deaf?(%{reason: :link}, link_bad), do: link_bad
+  defp still_deaf?(%{reason: :link}, link_ok), do: not link_ok
 
-  defp still_deaf?(%{reason: :silence, since: since}, link_bad) do
-    link_bad or
+  defp still_deaf?(%{reason: :silence, since: since}, link_ok) do
+    not link_ok or
       not Enum.any?(Tracker.all(), &(&1.last_seen_ms != nil and &1.last_seen_ms >= since))
   end
 
   defp start_deaf(s, since, reason) do
     Logger.warning("station deaf since #{since} ms (#{reason})")
     Station.Events.log(:station_deaf, %{reason: reason})
-    %{s | deaf: %{since: since, reason: reason}}
+    deaf = %{since: since, reason: reason}
+    Tracker.deaf_started(deaf)
+    %{s | deaf: deaf}
   end
 
   defp end_deaf(s, now) do

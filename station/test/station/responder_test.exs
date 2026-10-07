@@ -20,10 +20,11 @@ defmodule Station.ResponderTest do
     assert Enum.min(offsets) < 380_000 and Enum.max(offsets) > 420_000, "jitter spans the slot"
   end
 
-  test "seq_reserved is persisted before the first SEEN and the counter resumes after restart", %{
-    fake: fake
-  } do
-    assert Station.Config.get("responder_seq_reserved") == nil
+  test "seq_reserved is persisted at start, before any SEEN, and the counter resumes after restart",
+       %{fake: fake} do
+    assert Station.Config.get("responder_seq_reserved") == 1024,
+           "reserved at start-up, so the first SEEN never waits for SQLite (ADR 0070)"
+
     receive_frame(fake, position_frame(0x32, 1, state: :sos), 1_000_000)
     assert Station.Config.get("responder_seq_reserved") == 1024
     [tx] = seen_txs(fake)
@@ -46,6 +47,41 @@ defmodule Station.ResponderTest do
 
     assert Enum.map(seen_txs(fake), & &1.seen.seq) == [2, 3, 4]
     assert Station.Config.get("responder_seq_reserved") == 2 + 1024
+  end
+
+  test "tops up the reservation right after a SEEN once few numbers are left (ADR 0070)", %{
+    fake: fake
+  } do
+    cfg = Application.get_env(:station, Station.Responder, [])
+    on_exit(fn -> Application.put_env(:station, Station.Responder, cfg) end)
+
+    Application.put_env(
+      :station,
+      Station.Responder,
+      Keyword.merge(cfg, seq_reserve_step: 16, seq_low_water: 4)
+    )
+
+    Station.Config.put("responder_seq_reserved", 1000)
+    restart_responder()
+    assert Station.Config.get("responder_seq_reserved") == 1016, "start-up reserves 1000..1015"
+
+    for seq <- 1..12,
+        do: receive_frame(fake, position_frame(0x3A, seq, state: :sos), seq * 5_000_000)
+
+    assert Station.Config.get("responder_seq_reserved") == 1016, "4 numbers left: not yet"
+
+    receive_frame(fake, position_frame(0x3A, 13, state: :sos), 13 * 5_000_000)
+
+    assert Station.Config.get("responder_seq_reserved") == 1032,
+           "3 left: topped up after the SEEN"
+
+    assert Enum.map(seen_txs(fake), & &1.seen.seq) == Enum.to_list(1000..1012)
+  end
+
+  test "the SEEN's event row is written by the store's next batch", %{fake: fake} do
+    receive_frame(fake, position_frame(0x3B, 1, state: :sos), 1_000_000)
+    Station.Store.flush()
+    assert [%{payload: %{"target_id" => 0x3B, "level" => 1}}] = Station.Events.by_kind(:seen_tx)
   end
 
   test "operator level resets when the tag leaves its emergency", %{fake: fake} do

@@ -14,7 +14,9 @@ defmodule Station.RestartTest do
   @c 0x000053
   @on_water [lat: 46.15, lon: 9.35]
 
-  defp restart_pipeline(fake, gap_ms \\ 0) do
+  @no_modem "/dev/rescue-beacon-test-no-such-modem"
+
+  defp restart_pipeline(fake, gap_ms \\ 0, opts \\ []) do
     Station.Store.flush()
 
     for child <- Enum.reverse(Station.Application.pipeline_children()) do
@@ -25,9 +27,30 @@ defmodule Station.RestartTest do
     Clock.advance(gap_ms)
 
     for child <- Station.Application.pipeline_children(), do: start_supervised!(child)
-    :ok = Radio.connect({:fake, fake})
+    connect(Keyword.get(opts, :modem, {:fake, fake}))
+  end
+
+  # A crash of `child` under `Station.Pipeline` (rest_for_one): it and every
+  # process started after it restart; the earlier ones keep their state.
+  defp crash_restart(child, fake, opts) do
+    after_it = Enum.drop_while(Station.Application.pipeline_children(), &(&1 != child))
+    for c <- Enum.reverse(after_it), do: :ok = stop_supervised(c)
+    for c <- after_it, do: start_supervised!(c)
+    connect(Keyword.get(opts, :modem, {:fake, fake}))
+  end
+
+  # The configured modem device, opened at start; a missing one keeps failing.
+  defp connect(@no_modem) do
+    ExUnit.CaptureLog.capture_log(fn -> assert {:error, _} = Radio.connect(@no_modem) end)
     settle()
   end
+
+  defp connect(device) do
+    :ok = Radio.connect(device)
+    settle()
+  end
+
+  defp station_id, do: Station.Config.station_id()
 
   # A in SOS keeps transmitting every 5 s; B rides off and goes silent.
   defp sos_and_silent_rider(fake) do
@@ -188,6 +211,136 @@ defmodule Station.RestartTest do
       receive_frame(fake, position_frame(@a, 3, riding), 130_000_000)
       advance(1_000)
       assert Alerts.open_for(Station.Config.station_id()) == []
+    end
+
+    test "a restart with the modem still unplugged keeps radio_down and its acknowledgement",
+         %{fake: fake} do
+      receive_frame(
+        fake,
+        position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345),
+        1_000_000
+      )
+
+      :ok = Radio.disconnect()
+      advance(31_000)
+      [alert] = Alerts.open_for(station_id())
+      {:ok, _} = Alerts.ack(alert.id, "anna")
+
+      restart_pipeline(fake, 0, modem: @no_modem)
+
+      # The first 30 s after the restart cannot tell a dead modem from one
+      # still opening; then the station sees the link down itself.
+      for _ <- 1..40 do
+        advance(1_000)
+        assert [%{id: id, acked_at: acked}] = Alerts.open_for(station_id())
+        assert id == alert.id, "never closed as restored, never raised again"
+        assert acked != nil, "the operator's acknowledgement stands"
+      end
+
+      assert Station.Alarm.current() == nil, "acknowledged: the alarm stays quiet"
+
+      # A link fault this run saw clears on the modem's first PONG.
+      connect({:fake, fake})
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+      assert Alerts.get(alert.id).notes =~ "radio restored"
+    end
+
+    test "after a restart an inherited radio_down clears on a frame, not on the link alone",
+         %{fake: fake} do
+      riding = [state: :riding, lat: 46.15, lon: 9.35]
+
+      for {id, k} <- Enum.with_index([@a, @b, @c], 1),
+          do: receive_frame(fake, position_frame(id, 1, riding), k * 100_000)
+
+      advance(61_000)
+      [alert] = Alerts.open_for(station_id())
+
+      # This run cannot know that silence raised it: an answering modem is
+      # not proof that the station hears tags.
+      restart_pipeline(fake)
+      advance(1_000)
+      assert [%{id: id}] = Alerts.open_for(station_id())
+      assert id == alert.id
+      advance(30_000)
+      assert [%{id: ^id}] = Alerts.open_for(station_id())
+
+      receive_frame(fake, position_frame(@a, 2, riding), 100_000_000)
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+      assert Alerts.get(alert.id).notes =~ "radio restored"
+    end
+
+    test "a link that opens but never answers PING does not clear radio_down", %{fake: fake} do
+      :ok = Radio.disconnect()
+      advance(31_000)
+      [alert] = Alerts.open_for(station_id())
+
+      FakeModem.mute(fake, true)
+      connect({:fake, fake})
+      advance(1_000)
+      assert [%{id: id}] = Alerts.open_for(station_id())
+      assert id == alert.id, "an opened port is not a working modem"
+
+      # The modem wakes up and answers the next PING.
+      FakeModem.mute(fake, false)
+      send(Process.whereis(Station.Radio), :ping)
+      settle()
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+    end
+
+    test "last seen shows the real time since the tag was heard, deaf time included", %{
+      fake: fake
+    } do
+      receive_frame(
+        fake,
+        position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345),
+        1_000_000
+      )
+
+      :ok = Radio.disconnect()
+      advance(600_000)
+      connect({:fake, fake})
+      receive_frame(fake, position_frame(@c, 1, state: :idle), 900_000_000)
+      advance(1_000)
+      assert Rules.deaf() == nil, "the outage has been discounted from the silence clocks"
+
+      assert StationWeb.Present.tag_row(Tracker.get(@b), %{}).last_seen_s == 601
+    end
+
+    test "a crash of the rules process during an outage resumes the deaf period", %{fake: fake} do
+      receive_frame(
+        fake,
+        position_frame(@b, 1, state: :riding, lat: 46.145, lon: 9.345),
+        1_000_000
+      )
+
+      advance(100_000)
+      :ok = Radio.disconnect()
+      advance(31_000)
+      [alert] = Alerts.open_for(station_id())
+
+      # Ten minutes into the outage, Rules crashes; the Radio restarts with it.
+      advance(600_000)
+      crash_restart(Station.Rules, fake, modem: @no_modem)
+      assert %{reason: :link} = Rules.deaf()
+
+      advance(1_000)
+      assert [%{id: id}] = Alerts.open_for(station_id())
+      assert id == alert.id
+      assert Alerts.open_for(@b) == [], "the outage so far is not counted as silence"
+
+      connect({:fake, fake})
+      receive_frame(fake, position_frame(@c, 1, state: :idle), 900_000_000)
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+
+      # B was silent 100 s before the outage: WATCH 20 s of listening later.
+      advance(15_000)
+      assert Alerts.open_for(@b) == []
+      advance(6_000)
+      assert [%{rule: "lost_contact", level: "watch"}] = Alerts.open_for(@b)
     end
   end
 

@@ -59,6 +59,7 @@ Without a current fix, the tag still transmits its last known position with `fix
 ### 6.5 Sequence numbers and replay
 
 - **Persistence.** Each sender stores `seq_reserved` in flash (or SQLite for the station). On boot it sets `seq = seq_reserved`, then writes `seq_reserved += 1024` before the first transmission, and again whenever `seq` reaches it.
+- **Station.** The station writes its first reservation at start-up, and extends it by another 1024 once fewer than 64 numbers are left, right after a transmission. So no SQLite write sits between a received emergency frame and its SEEN; writing early never hands out a number that was not persisted first (ADR 0070).
 - **Wrap.** At 2^24 the sender stops transmitting and logs an error requiring re-provisioning. At one frame per 5 s that is about 2.6 years of continuous use.
 - **Receivers** keep, per `src_id`, the highest seq seen plus a 64-entry bitmap. Accept a higher seq (forward jumps up to 2^20) or an unseen seq up to 64 behind; drop duplicates but record their RSSI. Station state survives restarts via SQLite.
 

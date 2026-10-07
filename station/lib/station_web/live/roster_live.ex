@@ -20,7 +20,7 @@ defmodule StationWeb.RosterLive do
   end
 
   defp assign_rows(socket) do
-    now = Clock.now_ms()
+    now = Clock.utc_now()
     live = Map.new(Tracker.all(), &{&1.id, &1})
     # Registered tags that have not transmitted yet still appear.
     registered =
@@ -73,8 +73,8 @@ defmodule StationWeb.RosterLive do
   end
 
   @impl true
-  def handle_info({:alert, _}, socket),
-    do: {:noreply, socket |> LiveCommon.assign_alerts() |> assign_rows()}
+  def handle_info({:alert, alert}, socket),
+    do: {:noreply, socket |> LiveCommon.on_alert(alert) |> assign_rows()}
 
   def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
   def handle_info(:tick, socket), do: {:noreply, assign_rows(socket)}

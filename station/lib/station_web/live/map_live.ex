@@ -22,7 +22,7 @@ defmodule StationWeb.MapLive do
       |> assign(:selected, nil)
       |> assign(:dirty, MapSet.new())
       |> assign(:flush_pending, false)
-      |> assign(:now_ms, Clock.now_ms())
+      |> assign(:now, Clock.utc_now())
       |> LiveCommon.assign_alerts()
       |> assign_rows()
 
@@ -42,7 +42,7 @@ defmodule StationWeb.MapLive do
 
   defp assign_rows(socket) do
     rows =
-      Enum.map(Tracker.all(), &Present.tag_row(&1, socket.assigns.levels, socket.assigns.now_ms))
+      Enum.map(Tracker.all(), &Present.tag_row(&1, socket.assigns.levels, socket.assigns.now))
 
     assign(socket, :rows, Present.sort_rows(rows))
   end
@@ -93,20 +93,8 @@ defmodule StationWeb.MapLive do
      |> assign_rows()}
   end
 
-  def handle_info({:alert, alert}, socket) do
-    before = MapSet.new(socket.assigns.open_alerts, & &1.id)
-    socket = LiveCommon.assign_alerts(socket)
-
-    socket =
-      if is_nil(alert.resolved_at) and not MapSet.member?(before, alert.id) and
-           alert.level != "info" do
-        push_event(socket, "chime", %{level: alert.level})
-      else
-        socket
-      end
-
-    {:noreply, socket |> push_all() |> assign_rows()}
-  end
+  def handle_info({:alert, alert}, socket),
+    do: {:noreply, socket |> LiveCommon.on_alert(alert) |> push_all() |> assign_rows()}
 
   def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
   def handle_info(:roster_changed, socket), do: {:noreply, socket |> push_all() |> assign_rows()}
@@ -119,7 +107,7 @@ defmodule StationWeb.MapLive do
   end
 
   def handle_info(:tick, socket),
-    do: {:noreply, socket |> assign(:now_ms, Clock.now_ms()) |> assign_rows()}
+    do: {:noreply, socket |> assign(:now, Clock.utc_now()) |> assign_rows()}
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 

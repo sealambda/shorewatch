@@ -10,23 +10,37 @@ defmodule Station.Events do
   import Ecto.Query
 
   def log(kind, payload \\ %{}) when is_binary(kind) or is_atom(kind) do
-    ts = DateTime.utc_now()
-
-    row = %Event{
-      id: Station.ULID.generate(DateTime.to_unix(ts, :millisecond)),
-      ts: ts,
-      kind: to_string(kind),
-      payload: stringify(payload)
-    }
-
-    case Repo.insert(row) do
+    case Repo.insert(build(kind, payload)) do
       {:ok, ev} ->
-        Phoenix.PubSub.broadcast(Station.PubSub, "events", {:event, ev})
+        broadcast(ev)
         {:ok, ev}
 
       err ->
         err
     end
+  end
+
+  @doc """
+  Logs without waiting for SQLite: the row is built now, with this call's ULID
+  and timestamp, and `Station.Store` inserts it with its next batch, then
+  broadcasts it. For the SEEN path (ADR 0070).
+  """
+  def log_async(kind, payload \\ %{}) when is_binary(kind) or is_atom(kind),
+    do: Station.Store.event(build(kind, payload))
+
+  @doc "Announces events once they are stored (`log/2` and `Station.Store`)."
+  def broadcast(%Event{} = ev),
+    do: Phoenix.PubSub.broadcast(Station.PubSub, "events", {:event, ev})
+
+  defp build(kind, payload) do
+    ts = DateTime.utc_now()
+
+    %Event{
+      id: Station.ULID.generate(DateTime.to_unix(ts, :millisecond)),
+      ts: ts,
+      kind: to_string(kind),
+      payload: stringify(payload)
+    }
   end
 
   def recent(limit \\ 100) do

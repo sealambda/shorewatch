@@ -78,7 +78,16 @@ defmodule Station.SosFlowTest do
       assert resolved.resolved_at
       assert Alerts.list_open() == []
 
-      receive_frame(fake, position_frame(@tag_id, 103, state: :sos), 25_000_000)
+      # Still the same SOS: its flags stay set until the tag leaves it (spec 7.8).
+      receive_frame(
+        fake,
+        position_frame(@tag_id, 103,
+          state: :sos,
+          flags: [fix_valid: true, seen_received: true, responder_coming: true]
+        ),
+        25_000_000
+      )
+
       assert List.last(seen_txs(fake)).seen.level == 3
 
       assert Alerts.list_open() == [],
@@ -89,6 +98,8 @@ defmodule Station.SosFlowTest do
       assert length(seen_txs(fake)) == 3
       assert Alerts.list_open() == []
 
+      # `seen_tx` rows come with the store's next batch (ADR 0070).
+      Station.Store.flush()
       kinds = Station.Events.recent(50) |> Enum.map(& &1.kind)
 
       for k <- ~w(alert_raised alert_acked alert_responding alert_resolved seen_tx),

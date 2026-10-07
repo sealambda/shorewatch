@@ -32,7 +32,9 @@ defmodule Station.Tracker do
               gaps: 0,
               seen_by: %{},
               seen_sent: nil,
-              replay_rejected: 0
+              replay_rejected: 0,
+              # Emergency episode counter (ADR 0071): see `next_episode/3`.
+              episode: 0
 
     def delivery_ratio(%__MODULE__{window: w, first_seq: f}),
       do: Station.ReplayWindow.recent_delivery(w, f)
@@ -67,15 +69,25 @@ defmodule Station.Tracker do
   def note_seen_sent(id, level), do: GenServer.cast(__MODULE__, {:seen_sent, id, level})
 
   @doc """
+  Records the deaf period `Station.Rules` has started (`%{since: rule_ms,
+  reason: atom}`). It lives here, with the silence clocks it pauses, so a
+  restart of `Station.Rules` alone resumes it instead of counting the outage
+  so far as silence. A restart of the Tracker rebuilds the clocks without the
+  down time (ADR 0024) and starts with none.
+  """
+  def deaf_started(deaf), do: GenServer.call(__MODULE__, {:deaf_started, deaf})
+
+  @doc "The deaf period recorded by `deaf_started/1`, or nil."
+  def deaf_period, do: GenServer.call(__MODULE__, :deaf_period)
+
+  @doc """
   Deaf time (ADR 0025): the station could not hear from `since_ms` for
   `deaf_ms` of rule time. Every tag last heard at or before `since_ms` has its
   silence clock moved forward by `deaf_ms`, so the outage does not count
-  towards lost contact.
+  towards lost contact. Ends the recorded deaf period.
   """
-  def discount_deaf(since_ms, deaf_ms) when deaf_ms > 0,
+  def discount_deaf(since_ms, deaf_ms),
     do: GenServer.call(__MODULE__, {:discount_deaf, since_ms, deaf_ms})
-
-  def discount_deaf(_since_ms, _deaf_ms), do: :ok
 
   @doc """
   Forgets a device's replay window (spec 6.5), in memory and in `devices`:
@@ -109,7 +121,7 @@ defmodule Station.Tracker do
     if Process.whereis(Store), do: Store.flush()
     load_windows()
     restore_frames()
-    {:ok, %{}}
+    {:ok, %{deaf: nil}}
   end
 
   # Restart recovery (ADR 0024): rebuild the last frame and track of every tag
@@ -259,12 +271,17 @@ defmodule Station.Tracker do
   end
 
   def handle_call({:discount_deaf, since_ms, deaf_ms}, _from, state) do
-    for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table), t != nil, t <= since_ms do
-      :ets.insert(@table, {id, %{tag | last_seen_ms: t + deaf_ms}})
+    if deaf_ms > 0 do
+      for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table), t != nil, t <= since_ms do
+        :ets.insert(@table, {id, %{tag | last_seen_ms: t + deaf_ms}})
+      end
     end
 
-    {:reply, :ok, state}
+    {:reply, :ok, %{state | deaf: nil}}
   end
+
+  def handle_call({:deaf_started, deaf}, _from, state), do: {:reply, :ok, %{state | deaf: deaf}}
+  def handle_call(:deaf_period, _from, state), do: {:reply, state.deaf, state}
 
   def handle_call({:reset_window, id}, _from, state) do
     if tag = get(id) do
@@ -318,7 +335,7 @@ defmodule Station.Tracker do
 
   def handle_call(:reset, _from, state) do
     :ets.delete_all_objects(@table)
-    {:reply, :ok, state}
+    {:reply, :ok, %{state | deaf: nil}}
   end
 
   @impl true
@@ -337,9 +354,13 @@ defmodule Station.Tracker do
     # A frame without a position (spec 6.2) adds no track point.
     track = if Frame.position?(frame), do: [track_point(frame, now_ms) | recent], else: recent
 
+    # A late frame from the replay window's past (spec 6.5) still counts as heard,
+    # but the tag's last frame, which the rules read, only moves forward.
+    newest? = window.highest == frame.seq
+
     %{
       tag
-      | frame: frame,
+      | frame: if(newest? or tag.frame == nil, do: frame, else: tag.frame),
         last_seen_ms: now_ms,
         last_seen_at: meta[:received_at] || Clock.utc_now(),
         rssi: meta[:rssi],
@@ -350,8 +371,29 @@ defmodule Station.Tracker do
         received: tag.received + 1,
         gaps: tag.gaps + gap,
         # A new emergency starts with a clean slate of third-party SEENs.
-        seen_by: if(Frame.emergency?(frame), do: tag.seen_by, else: %{})
+        seen_by: if(Frame.emergency?(frame), do: tag.seen_by, else: %{}),
+        episode: next_episode(tag, frame, window)
     }
+  end
+
+  # An emergency episode (ADR 0071) is one stretch of SOS or ALERT frames. A
+  # new one starts when an emergency frame follows a non-emergency one, when
+  # the tag switches between ALERT and SOS, or when it shows that it left and
+  # re-entered its state in between: `seen_received` back to 0 (the flags clear
+  # only on entering IDLE, RIDING or STOPPED, spec 7.8) or a lower `state_age`.
+  # Only the newest frame counts: a late frame from the replay window's past
+  # says nothing about the tag now.
+  defp next_episode(%Tag{frame: prev, episode: n}, frame, window) do
+    newest? = window.highest == frame.seq
+
+    cond do
+      not newest? or not Frame.emergency?(frame) -> n
+      prev == nil or not Frame.emergency?(prev) -> n + 1
+      prev.state != frame.state -> n + 1
+      prev.flags.seen_received and not frame.flags.seen_received -> n + 1
+      frame.state_age_s < prev.state_age_s -> n + 1
+      true -> n
+    end
   end
 
   defp track_point(frame, t_ms) do

@@ -40,8 +40,8 @@ defmodule Station.Ingest do
 
       {:ok, f} ->
         case Tracker.ingest(f, meta) do
-          {:accepted, _tag} ->
-            Responder.on_frame(f, meta)
+          {:accepted, tag} ->
+            Responder.on_frame(f, Map.put(meta, :episode, tag.episode))
             Rules.on_frame(f.src_id)
             {{:accepted, f}, %{s | accepted: s.accepted + 1}}
 

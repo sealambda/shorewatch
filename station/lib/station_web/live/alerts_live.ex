@@ -29,8 +29,8 @@ defmodule StationWeb.AlertsLive do
     do: {:noreply, push_navigate(socket, to: ~p"/?#{[tag: id]}")}
 
   @impl true
-  def handle_info({:alert, _}, socket),
-    do: {:noreply, socket |> LiveCommon.assign_alerts() |> assign_history()}
+  def handle_info({:alert, alert}, socket),
+    do: {:noreply, socket |> LiveCommon.on_alert(alert) |> assign_history()}
 
   def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
   def handle_info({:event, _}, socket), do: {:noreply, assign(socket, :events, Events.recent(40))}

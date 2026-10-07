@@ -22,3 +22,7 @@ Fewer than 3 active tags never trigger on silence: one or two riders going quiet
 - Giorgio's choice was "hold per-tag lost contact until the radio has been back for 120 s". Pausing the silence clocks implements the same intent more precisely: nothing is raised during the outage, and nothing is raised in a burst afterwards.
 - A real mass incident in which every tag goes silent at once is indistinguishable from a deaf radio. It still sounds the alarm, as `radio_down`.
 - The station's own ID appears in the alert lists with the station's label.
+
+## Note (2026-10-06)
+
+ADR 0072 makes the auto-resolution above strict (a PONG since the link opened, or a frame), leaves the alert alone while the radio state is unknown, keeps the deaf period across a restart of the rules process, and records that deaf time starts at detection.

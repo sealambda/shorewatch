@@ -28,14 +28,19 @@ defmodule Station.FakeModem do
   def received(fake), do: GenServer.call(fake, :received)
   def subscribe(fake), do: GenServer.call(fake, {:subscribe, self()})
 
+  @doc "A muted modem still takes the host's messages but answers none, like a hung modem."
+  def mute(fake, muted), do: GenServer.call(fake, {:mute, muted})
+
   @impl true
   def init(_opts) do
-    {:ok, %{radio: nil, now_us: 0, buf: "", txs: [], config: nil, received: [], subs: []}}
+    {:ok,
+     %{radio: nil, now_us: 0, buf: "", txs: [], config: nil, received: [], subs: [], muted: false}}
   end
 
   @impl true
   def handle_call({:attach, radio}, _from, s), do: {:reply, :ok, %{s | radio: radio}}
   def handle_call({:subscribe, pid}, _from, s), do: {:reply, :ok, %{s | subs: [pid | s.subs]}}
+  def handle_call({:mute, muted}, _from, s), do: {:reply, :ok, %{s | muted: muted}}
   def handle_call(:txs, _from, s), do: {:reply, Enum.reverse(s.txs), s}
   def handle_call(:config, _from, s), do: {:reply, s.config, s}
   def handle_call(:received, _from, s), do: {:reply, Enum.reverse(s.received), s}
@@ -119,6 +124,7 @@ defmodule Station.FakeModem do
   end
 
   defp reply(%{radio: nil}, _msg), do: :ok
+  defp reply(%{muted: true}, _msg), do: :ok
 
   defp reply(s, msg) do
     {:ok, wire} = Codec.modem_encode_modem(msg)

@@ -218,13 +218,21 @@ defmodule Station.Config do
 
   # ------------------------------------------------------------ operator PIN
 
-  @doc "The operator PIN, or nil when actions are open."
+  @doc """
+  The operator PIN, or nil when actions are open. `:unavailable` when the
+  database cannot be read: a PIN may be set, so callers lock actions rather
+  than open them to anyone on the Wi-Fi.
+  """
   def operator_pin do
-    case safe_get("operator_pin") do
+    case get("operator_pin") do
       nil -> Application.get_env(:station, :operator_pin)
       "" -> nil
       pin -> pin
     end
+  rescue
+    e ->
+      Logger.error("operator PIN unreadable, actions locked: #{Exception.message(e)}")
+      :unavailable
   end
 
   def put_operator_pin(nil), do: put("operator_pin", "")

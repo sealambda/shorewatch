@@ -21,6 +21,24 @@ defmodule StationWeb.LiveCommon do
     |> Phoenix.Component.assign(:alarm, Station.Alarm.current())
   end
 
+  @doc """
+  Re-assigns the open alerts after an `{:alert, alert}` broadcast and, when it
+  is a newly raised WATCH, ALERT or SOS, pushes the browser chime (spec 14.2).
+  Every page does this, so a WATCH, which has no physical alarm, is heard
+  whichever page the operator has open.
+  """
+  def on_alert(socket, alert) do
+    before = MapSet.new(socket.assigns[:open_alerts] || [], & &1.id)
+    socket = assign_alerts(socket)
+
+    if is_nil(alert.resolved_at) and alert.level != "info" and
+         not MapSet.member?(before, alert.id) do
+      Phoenix.LiveView.push_event(socket, "chime", %{level: alert.level})
+    else
+      socket
+    end
+  end
+
   @doc "Handles ack / responding / resolve events (PIN-gated)."
   def handle_alert_event(event, %{"id" => id} = params, socket) do
     OperatorAuth.guarded(socket, fn ->

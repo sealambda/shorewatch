@@ -7,7 +7,9 @@ defmodule Station.Alerts do
 
   Conditions that disappear auto-resolve their alert (actor `"auto"`). After an
   operator resolves an alert, the same rule stays quiet for that device until
-  its condition clears or rises above the resolved level (ADR 0021).
+  its condition clears or rises above the resolved level (ADR 0021), or the
+  tag starts a new emergency episode (ADR 0071): a rider who presses SOS again
+  is a new emergency, even if the frame in between was lost.
   """
   use GenServer
   import Ecto.Query
@@ -58,7 +60,7 @@ defmodule Station.Alerts do
       Repo.all(from a in Alert, where: is_nil(a.resolved_at))
       |> Map.new(fn a -> {{a.device_id, a.rule}, a} end)
 
-    state = %{open: open, suppressed: %{}}
+    state = %{open: open, suppressed: %{}, episodes: %{}}
     Alarm.refresh(Map.values(open))
 
     # Restart recovery (ADR 0024): an operator's Responding lives in the
@@ -73,6 +75,7 @@ defmodule Station.Alerts do
   @impl true
   def handle_call({:reconcile, device_id, conditions, ctx}, _from, s) do
     conditions = Map.new(conditions, fn {r, l} -> {to_string(r), l} end)
+    s = new_episode(s, device_id, Map.get(ctx, :episode))
 
     s =
       Enum.reduce(conditions, s, fn {rule, level}, s ->
@@ -116,7 +119,12 @@ defmodule Station.Alerts do
     list =
       s.open
       |> Map.values()
-      |> Enum.sort_by(&{-Engine.level_rank(level_atom(&1)), &1.raised_at}, :asc)
+      # Oldest first within a level. Not `raised_at` itself: DateTime structs
+      # compare field by field in term order, day and microsecond before
+      # minute, not chronologically.
+      |> Enum.sort_by(
+        &{-Engine.level_rank(level_atom(&1)), DateTime.to_unix(&1.raised_at, :microsecond)}
+      )
 
     {:reply, list, s}
   end
@@ -170,6 +178,34 @@ defmodule Station.Alerts do
 
         Alarm.refresh(Map.values(s.open))
         {:reply, {:ok, a}, s}
+    end
+  end
+
+  # A new emergency episode (ADR 0071) lifts an operator's suppression of the
+  # emergency rules, so its alert is raised and the alarm sounds again; and it
+  # re-applies Responding to a still-open emergency alert, since the Responder
+  # answers a new episode from level 1. The first episode seen after a start
+  # is not new.
+  defp new_episode(s, _device_id, nil), do: s
+
+  defp new_episode(s, device_id, episode) do
+    known = Map.get(s.episodes, device_id)
+    s = %{s | episodes: Map.put(s.episodes, device_id, episode)}
+
+    if known == nil or known == episode do
+      s
+    else
+      for {{^device_id, rule}, a} <- s.open,
+          rule in @emergency_rules,
+          a.responding_at != nil,
+          do: Responder.set_level(device_id, 2)
+
+      suppressed =
+        s.suppressed
+        |> Enum.reject(fn {{d, r}, _} -> d == device_id and r in @emergency_rules end)
+        |> Map.new()
+
+      %{s | suppressed: suppressed}
     end
   end
 

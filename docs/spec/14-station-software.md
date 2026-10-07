@@ -48,15 +48,24 @@ Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT 
 3. **Responding** sends SEEN level 2, so the rider hears "help coming".
 4. **Resolved** sends SEEN level 3 and closes the alert.
 
-Without operator action, the station automatically answers SOS and ALERT frames with SEEN level 1 **until the tag's frames carry `seen_received`**. After Responding it answers with level 2 until the frames carry `responder_coming`, and after Resolved with level 3 until the tag leaves SOS/ALERT. Mobile responders follow the same rule. Answering only until acknowledged keeps SEENs from crowding the channel in a mass event, and the modem's duty-cycle cap is the backstop (ADR 0009).
+Without operator action, the station automatically answers SOS and ALERT frames with SEEN level 1 **until the tag's frames carry `seen_received`**. After Responding it answers with level 2 until the frames carry `responder_coming`, and after Resolved with level 3 until the tag leaves SOS/ALERT. Mobile responders follow the same rule.
+
+An operator's level belongs to the **emergency episode** it was given in (ADR 0071). A new episode starts when the tag's newest frame shows a new emergency:
+- an SOS or ALERT after a non-emergency frame;
+- a switch between ALERT and SOS;
+- the same state re-entered, which shows as `seen_received` back to 0 or a lower `state_age`. The flags clear only on entering IDLE, RIDING or STOPPED (7.8).
+
+A new episode is answered from level 1, so a Resolved never cancels an emergency it was not given for, even when the frame in between was lost. Answering only until acknowledged keeps SEENs from crowding the channel in a mass event, and the modem's duty-cycle cap is the backstop (ADR 0009).
 
 ### 14.4 UI
 
 - **Live map (default):** a marker per tag coloured by level, track tails, the station marker. Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, and bearing and distance from the station.
 - **Roster:** every tag sorted by level, then last seen.
-- **Alerts:** open and recent alerts with their actions.
+- **Alerts:** open alerts by level, oldest first within a level, and recent alerts, with their actions.
 - **Setup:** device registry (ID ↔ rider name), spot config as GeoJSON upload, radio config, alarm test button, and a link to **Survey** (condition marks and the CSV export for M8, 14.8).
-- High-contrast theme readable in sunlight, usable on a phone. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi.
+- High-contrast theme readable in sunlight, usable on a phone. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi. If the PIN cannot be read (a database error), actions are locked, not opened.
+- **Every page chimes** for a newly raised WATCH, ALERT or SOS, so a WATCH, which has no physical alarm, is heard whichever page is open.
+- **Last seen** is the real time since the station last heard the tag. The lost-contact rules use their own silence clock, which deaf time and restarts move forward (14.7). Shown to an operator, that clock would say a tag was heard more recently than it was (ADR 0073).
 
 ### 14.5 Data model (SQLite)
 
@@ -94,6 +103,7 @@ On the basemap the station draws only the launch zones, the station and the tags
 - **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020).
 - **Rule clock.** Station rules run on `Station.Clock`, scaled by `BEACON_TIME_SCALE` to match `sim twin --speed`. SEEN timing uses only the modem clock (`tx_at_us = rx_done_us + 400 ms ± 50 ms`). Wall-clock UTC timestamps are written to the database for logs (ADR 0023).
 - **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
+- **No database write on the SEEN path.** Between a received emergency frame and its SEEN request to the modem, the station does no SQLite write. The sequence reservation is written at start-up and topped up ahead of need (6.5). The SEEN's `events` row goes to `Station.Store`, which writes it with its next batch. An SD-card fsync, or the store's batch holding SQLite's write lock, could otherwise push a SEEN past its slot (ADR 0070).
 - **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt. A frame the serial protocol cannot carry (over 255 bytes) is refused before it reaches the modem with reason `too_long`; only a closed link gives `not_connected`. Neither counts toward radio down, which watches the link and its PONGs (ADR 0025).
 - **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
 - **Drifting** is computed from positions, not from reported speed and course (ADR 0027). It needs at least 5 valid fixes spanning ≥ 80% of the 5-minute window:
@@ -104,7 +114,7 @@ On the basemap the station draws only the launch zones, the station and the tags
 - **Outside boundary** uses only frames with `fix_valid`. When the spot has no `boundary` feature, the water polygon is the boundary.
 - **Alert identity.** There is one open alert per (device, rule). Lost contact escalates the same alert from WATCH to ALERT; escalation clears the acknowledgement so the alarm sounds again.
 - **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "cleared by motion" (ALERT → RIDING, spec 7.2), "rider reported OK", "contact restored".
-- **Operator resolution** closes the alert and suppresses the same (device, rule) until the condition clears, or rises above the resolved level. A tag still in SOS while level 3 is on its way does not re-raise.
+- **Operator resolution** closes the alert and suppresses the same (device, rule) until the condition clears, rises above the resolved level, or the tag starts a new emergency episode. A tag still in SOS while level 3 is on its way does not re-raise; a rider who presses SOS again does, and Responding on a still-open emergency alert carries over to the new episode (ADR 0071).
 - **INFO alerts** (low battery, ashore) appear in the alert lists but never sound the alarm or chime.
 - **Spot file.** The spot is a GeoJSON FeatureCollection whose features carry `properties.role`:
   - `water` and `boundary`: Polygon or MultiPolygon;
@@ -122,7 +132,12 @@ On the basemap the station draws only the launch zones, the station and the tags
 
   The receive pipeline runs under its own supervisor, `rest_for_one` in start order, so a crashed process restarts everything that depends on it while the dashboard stays up.
 - **Deaf time.** Lost contact counts only time during which the station could hear. Time the station was down (restart) or deaf (radio down, 14.2) pauses every tag's silence clock, so an outage never turns into a burst of lost-contact alerts, and a tag that was already silent before the outage resumes from where it was (ADR 0024, 0025).
-- **Radio down** is one alert for the station's own ID, rule `radio_down`, level ALERT. It sounds the alarm and auto-resolves ("radio restored") when frames arrive again. While it is open, per-tag lost contact is held.
+- **Radio down** is one alert for the station's own ID, rule `radio_down`, level ALERT. It sounds the alarm. While it is open, per-tag lost contact is held. It auto-resolves ("radio restored") only on proof that the station hears again (ADR 0072):
+  - for a link fault, a PONG on the open link (an opened port alone is not proof);
+  - for the silence trigger, a frame;
+  - for an alert left open by an earlier run, a frame, unless the new run sees the fault itself.
+
+  While the radio is neither down nor proven healthy, such as the first 30 s after a restart with the modem still missing, an open alert and its acknowledgement are left alone. The deaf period is kept by the tracker, so a crash of the rules process does not count the outage so far as silence. Deaf time starts when the station detects it; the detection delay (up to 60 s) counts as silence.
 - **Frames without a position** (6.2: `fix_valid` = 0, lat = lon = 0) update state, flags and link statistics but add no track point, and the tag keeps its last known position. Such a tag counts as outside launch zones (ADR 0026).
 - **Spot validation.** A spot GeoJSON with malformed geometry (water, boundary, launch zone or station) is rejected on upload. A stored spot is loaded leniently at boot: invalid features are logged and dropped, so a bad polygon cannot crash-loop the rules.
 - **Replay rejections** (6.5: too old, too far ahead) are counted per device and shown in Setup with a per-device "reset replay window" action, the recovery path after a tag is re-keyed or loses its sequence (ADR 0033).

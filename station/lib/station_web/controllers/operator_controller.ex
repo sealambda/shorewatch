@@ -19,6 +19,13 @@ defmodule StationWeb.OperatorController do
       name == "" ->
         render(conn, :new, pin_required: pin != nil, name: name, error: "Enter your name")
 
+      pin == :unavailable ->
+        render(conn, :new,
+          pin_required: true,
+          name: name,
+          error: "The PIN cannot be checked right now (database error). Try again."
+        )
+
       pin != nil and Map.get(params, "pin") != pin ->
         Station.Events.log(:operator_pin_failed, %{name: name})
         render(conn, :new, pin_required: true, name: name, error: "Wrong PIN")

@@ -85,6 +85,21 @@ defmodule StationWeb.OperatorFlowLiveTest do
       assert_push_event(view, "chime", %{level: "watch"})
     end
 
+    test "every page chimes for a new WATCH, not only the map (spec 14.2)", %{
+      conn: conn,
+      fake: fake
+    } do
+      views = for path <- ~w(/alerts /roster /setup /survey), do: elem(live(conn, path), 1)
+
+      receive_frame(fake, position_frame(0x13, 1, [state: :pre_alert] ++ @on_water), 1_000_000)
+      for view <- views, do: assert_push_event(view, "chime", %{level: "watch"})
+
+      # Acknowledging it is not a new alert: no second chime.
+      [alert] = Alerts.open_for(0x13)
+      {:ok, _} = Alerts.ack(alert.id, "op")
+      for view <- views, do: refute_push_event(view, "chime", %{})
+    end
+
     test "tag updates reach the map in batches", %{conn: conn, fake: fake} do
       {:ok, view, _} = live(conn, ~p"/")
       receive_frame(fake, position_frame(0x12, 1, [state: :riding] ++ @on_water), 1_000_000)
@@ -257,6 +272,30 @@ defmodule StationWeb.OperatorFlowLiveTest do
 
       no_name = build_conn() |> post(~p"/operator", operator: %{name: "  ", pin: "1357"})
       assert html_response(no_name, 200) =~ "Enter your name"
+    end
+
+    test "a PIN that cannot be read locks actions instead of opening them", %{
+      conn: conn,
+      fake: fake
+    } do
+      :ok = Station.Config.put_operator_pin("1357")
+      receive_frame(fake, position_frame(0x34, 1, state: :sos), 1_000_000)
+      [a] = Alerts.list_open()
+      {:ok, view, _} = live(conn, ~p"/alerts")
+
+      # The config table becomes unreadable (the test's transaction undoes this).
+      Station.Repo.query!("ALTER TABLE config RENAME TO config_unreadable")
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert Station.Config.operator_pin() == :unavailable
+        assert render_click(view, "ack", %{"id" => a.id}) =~ "Actions are locked"
+
+        signed_in = build_conn() |> post(~p"/operator", operator: %{name: "Marco", pin: "0000"})
+        assert html_response(signed_in, 200) =~ "cannot be checked"
+      end)
+
+      Station.Repo.query!("ALTER TABLE config_unreadable RENAME TO config")
+      refute Alerts.get(a.id).acked_at
     end
 
     test "signing out locks the session again", %{conn: conn, fake: fake} do

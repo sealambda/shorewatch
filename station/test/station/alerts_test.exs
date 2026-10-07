@@ -271,4 +271,24 @@ defmodule Station.AlertsTest do
     assert [%{rule: "low_battery"}] = Alerts.list_open()
     assert Station.Alarm.current() == nil
   end
+
+  test "open alerts list the oldest first within a level, by time, not by term order" do
+    # 10:05:00.900 and 10:06:00.100: term order compares microseconds before minutes.
+    for {id, at} <- [
+          {0x71, ~U[2026-10-06 10:06:00.100000Z]},
+          {0x72, ~U[2026-10-06 10:05:00.900000Z]}
+        ] do
+      Station.Repo.insert!(%Station.Schema.Alert{
+        id: Station.ULID.generate(DateTime.to_unix(at, :millisecond)),
+        device_id: id,
+        level: "watch",
+        rule: "lost_contact",
+        raised_at: at
+      })
+    end
+
+    :ok = stop_supervised(Station.Alerts)
+    start_supervised!(Station.Alerts)
+    assert Enum.map(Alerts.list_open(), & &1.device_id) == [0x72, 0x71]
+  end
 end

@@ -46,7 +46,10 @@ defmodule Station.Radio do
   * `configured`: a modem device is set or has been connected in this run;
   * `link_up`: the serial link is open;
   * `link_down_since_ms`: rule-clock time the link closed (nil while up);
-  * `pong_age_ms`: wall-clock ms since the last PONG (nil before the first).
+  * `pong_age_ms`: wall-clock ms since the last PONG, or since the link
+    opened if no PONG has come yet (nil before the first connect);
+  * `ponged`: a PONG has arrived since the link opened. Only that proves the
+    modem answers, so radio down clears on it, not on the link opening.
   """
   def health(timeout \\ 1_000), do: GenServer.call(__MODULE__, :health, timeout)
 
@@ -84,6 +87,7 @@ defmodule Station.Radio do
       ever_connected: false,
       link_down_since_ms: Clock.now_ms(),
       last_pong_mono: nil,
+      ponged: false,
       ping_timer: nil
     }
 
@@ -132,7 +136,8 @@ defmodule Station.Radio do
        configured: s.ever_connected or s.device != nil,
        link_up: s.status == :connected,
        link_down_since_ms: if(s.status == :connected, do: nil, else: s.link_down_since_ms),
-       pong_age_ms: pong_age
+       pong_age_ms: pong_age,
+       ponged: s.status == :connected and s.ponged
      }, s}
   end
 
@@ -221,7 +226,8 @@ defmodule Station.Radio do
             link_down_since_ms: nil,
             # The PONG clock starts at connect: a modem that never answers
             # its first PING still counts as unresponsive (ADR 0025).
-            last_pong_mono: System.monotonic_time(:millisecond)
+            last_pong_mono: System.monotonic_time(:millisecond),
+            ponged: false
         }
 
         # The modem may have said HELLO before we opened the port: configure now.
@@ -361,7 +367,8 @@ defmodule Station.Radio do
           s
           | pings: pings,
             sync: %{host_us: mid, modem_us: modem_now, rtt_us: now - sent, rate: rate},
-            last_pong_mono: System.monotonic_time(:millisecond)
+            last_pong_mono: System.monotonic_time(:millisecond),
+            ponged: true
         }
     end
   end

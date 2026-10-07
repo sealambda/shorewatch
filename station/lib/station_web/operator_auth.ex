@@ -20,6 +20,7 @@ defmodule StationWeb.OperatorAuth do
   def can_act?(session) do
     case Station.Config.operator_pin() do
       nil -> true
+      :unavailable -> false
       pin -> session["operator_pin_fp"] == fingerprint(pin)
     end
   end
