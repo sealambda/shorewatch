@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "beacon") (type "KiCad") (uri "${KIPRJMOD}/../lib/beacon.pretty") (options "") (descr "Generated and checked footprints (hw/beacon_hw/footprints.py)"))
+)

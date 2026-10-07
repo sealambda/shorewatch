@@ -113,7 +113,7 @@ fw-flash-tag-rev-a:
 hw-tools:
     cd hw && uv run python -m beacon_hw tools
 
-# Tag rev A: design rules, generated files current, ngspice soft start, PCB DRC and netlist parity, JLC CPL offsets.
+# Tag rev A: design rules, generated files current, ngspice soft start, PCB DRC and netlist parity, schematic parity and ERC, JLC CPL offsets.
 hw-check: hw-tools
     cd hw && uv run python -m beacon_hw check
     cd hw && uv run pytest -q
@@ -133,6 +133,10 @@ hw-fab: hw-tools
 # Regenerate rust/fw-board/src/tag_rev_a.rs (pin map and straps) from the board.
 hw-pins:
     cd hw && uv run python -m beacon_hw pins
+
+# Regenerate the symbol library and the read-only schematic hw/tag/tag-rev-a.kicad_sch, plus its PDF in hw/out/ (ADR 0065).
+hw-schematic: hw-tools
+    cd hw && uv run python -m beacon_hw schematic
 
 # Regenerate hw/tag/review.md: every part's pins and every net's members.
 hw-review:

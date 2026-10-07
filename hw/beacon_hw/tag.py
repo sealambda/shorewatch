@@ -23,7 +23,7 @@ enables it, and soft off (ADR 0057) switches it off again.
 import builtins
 from dataclasses import dataclass
 
-from skidl import Net
+from skidl import Group, Net
 
 from beacon_hw import parts
 
@@ -66,6 +66,18 @@ NET_VMAX = {
 DEFAULT_VMAX = 3.4
 RAILS = ("3V3", "GNSS_3V3", "VSYS", "VBUS")
 
+# Schematic sheets (ADR 0065): one per `Group` in `build()`, in this order, with their titles.
+SHEETS = {
+    "usb_charger": "Dock, ESD and charger",
+    "battery_3v3": "Battery and 3.3 V LDO",
+    "mcu": "RAK4630 (nRF52840 + SX1262)",
+    "gnss": "GNSS",
+    "sensors": "Sensors on I2C",
+    "flash": "Session-log flash",
+    "rider": "Rider interface",
+    "debug": "Debug and test points",
+}
+
 # I2C 7-bit addresses set by the address straps below.
 I2C_ADDR = {"lis2dh12": 0x19, "lsm6dsv32x": 0x6A, "spa06": 0x77}
 
@@ -102,305 +114,295 @@ def build() -> Board:
         return r
 
     def jumper(a: str, b: str, tag: str):
-        jp = parts.board_only(
-            "SolderJumper_Bridged", "Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm", ["A", "B"], tag, "JP"
-        )
+        jp = parts.board_only("SolderJumper_Bridged", tag)
         jp[1] += n[a]
         jp[2] += n[b]
 
     def testpoint(net: str, tag: str):
-        tp = parts.board_only("TestPoint", "TestPoint:TestPoint_Pad_D1.0mm", ["TP"], tag)
+        tp = parts.board_only("TestPoint", tag)
         tp[1] += n[net]
 
     # --- Dock connector, ESD and charger (spec 21.4 "Power") -------------------------------
-    dock = parts.board_only(
-        "Dock",
-        "Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm",
-        ["VBUS", "D-", "D+", "GND"],
-        "j_dock",
-        "J",
-    )
-    dock[1] += n["VBUS"]
-    dock[2] += n["USB_DN"]
-    dock[3] += n["USB_DP"]
-    dock[4] += gnd
+    with Group("usb_charger"):
+        dock = parts.board_only("Dock", "j_dock")
+        dock[1] += n["VBUS"]
+        dock[2] += n["USB_DN"]
+        dock[3] += n["USB_DP"]
+        dock[4] += gnd
 
-    tvs = parts.make("smf5v0a", "d_vbus_tvs")
-    tvs[1] += n["VBUS"]
-    tvs[2] += gnd
-    esd = parts.make("h5vu13u", "d_usb_esd")
-    esd[1] += n["USB_DN"]
-    esd[2] += n["USB_DP"]
-    esd[3] += gnd
+        tvs = parts.make("smf5v0a", "d_vbus_tvs")
+        tvs[1] += n["VBUS"]
+        tvs[2] += gnd
+        esd = parts.make("h5vu13u", "d_usb_esd")
+        esd[1] += n["USB_DN"]
+        esd[2] += n["USB_DP"]
+        esd[3] += gnd
 
-    chg = parts.make("bq24073", "u_charger")
-    chg[13] += n["VBUS"]
-    chg[2, 3] += n["VBAT"]
-    chg[10, 11] += n["VSYS"]
-    chg[8, 17] += gnd
-    chg[4] += gnd  # CE low: charging enabled
-    chg[5] += gnd  # EN2 = 0, EN1 = 1: USB500 input limit (Table 7-2)
-    chg[6] += n["CHG_EN1"]
-    chg[15] += gnd  # TD low: termination enabled
-    chg[14] += nc  # TMR open: default safety timers
-    chg[7] += n["PGOOD_N"]
-    chg[9] += n["CHG_N"]
-    chg[1] += n["CHG_TS"]
-    chg[16] += n["CHG_ISET"]
-    chg[12] += n["CHG_ILIM"]
-    ntc = parts.passive("R", "NTC10k", "0402", "rt_charger")
-    ntc[1] += n["CHG_TS"]
-    ntc[2] += gnd
-    res(PARAMS["charge_iset"], "CHG_ISET", "GND", "r_iset")
-    res(PARAMS["charge_ilim"], "CHG_ILIM", "GND", "r_ilim")
-    # EN1 high only while docked (ADR 0059). EN1 and EN2 have internal pull-downs of about 285 kOhm
-    # (SLUS810N Table 7-1), so EN1 tied to OUT would draw OUT / 285 kOhm, about 15 uA, from the cell
-    # all the time. From VBUS through 100 kOhm it reads 0.58-0.74 x VBUS: above VIH (1.4 V) on USB,
-    # zero undocked, and the resistor limits the current into the pin during hot-plug overshoot.
-    res("100k", "VBUS", "CHG_EN1", "r_chg_en1")
-    cap("1u", "0402", "VBUS", "c_chg_in")
-    # 4.7-47 uF on OUT and BAT (Table 7-1); a 4.7 uF 0402 X5R keeps about half of it at 4.2 V.
-    cap("10u", "0603", "VSYS", "c_chg_out")
-    cap("10u", "0603", "VBAT", "c_chg_bat")
+        chg = parts.make("bq24073", "u_charger")
+        chg[13] += n["VBUS"]
+        chg[2, 3] += n["VBAT"]
+        chg[10, 11] += n["VSYS"]
+        chg[8, 17] += gnd
+        chg[4] += gnd  # CE low: charging enabled
+        chg[5] += gnd  # EN2 = 0, EN1 = 1: USB500 input limit (Table 7-2)
+        chg[6] += n["CHG_EN1"]
+        chg[15] += gnd  # TD low: termination enabled
+        chg[14] += nc  # TMR open: default safety timers
+        chg[7] += n["PGOOD_N"]
+        chg[9] += n["CHG_N"]
+        chg[1] += n["CHG_TS"]
+        chg[16] += n["CHG_ISET"]
+        chg[12] += n["CHG_ILIM"]
+        ntc = parts.passive("R", "NTC10k", "0402", "rt_charger")
+        ntc[1] += n["CHG_TS"]
+        ntc[2] += gnd
+        res(PARAMS["charge_iset"], "CHG_ISET", "GND", "r_iset")
+        res(PARAMS["charge_ilim"], "CHG_ILIM", "GND", "r_ilim")
+        # EN1 high only while docked (ADR 0059). EN1 and EN2 have internal pull-downs of about 285 kOhm
+        # (SLUS810N Table 7-1), so EN1 tied to OUT would draw OUT / 285 kOhm, about 15 uA, from the cell
+        # all the time. From VBUS through 100 kOhm it reads 0.58-0.74 x VBUS: above VIH (1.4 V) on USB,
+        # zero undocked, and the resistor limits the current into the pin during hot-plug overshoot.
+        res("100k", "VBUS", "CHG_EN1", "r_chg_en1")
+        cap("1u", "0402", "VBUS", "c_chg_in")
+        # 4.7-47 uF on OUT and BAT (Table 7-1); a 4.7 uF 0402 X5R keeps about half of it at 4.2 V.
+        cap("10u", "0603", "VSYS", "c_chg_out")
+        cap("10u", "0603", "VBAT", "c_chg_bat")
 
     # --- Battery: connector, current-measurement jumper, reverse-polarity P-FET -------------
-    bat = parts.make("jst_ph2", "j_battery")
-    bat[1] += n["BATT_CONN"]
-    bat[2] += gnd
-    bat["MP"] += nc
-    jumper("BATT_CONN", "BATT_MEAS", "jp_battery")
-    q_rev = parts.make("ao3401a", "q_battery_reverse")
-    q_rev[3] += n["BATT_MEAS"]  # drain to the cell: the body diode conducts with correct polarity
-    q_rev[2] += n["VBAT"]
-    q_rev[1] += gnd  # VGS = -VBAT: on both ways, so charging works; off if the cell is reversed
+    with Group("battery_3v3"):
+        bat = parts.make("jst_ph2", "j_battery")
+        bat[1] += n["BATT_CONN"]
+        bat[2] += gnd
+        bat["MP"] += nc
+        jumper("BATT_CONN", "BATT_MEAS", "jp_battery")
+        q_rev = parts.make("ao3401a", "q_battery_reverse")
+        q_rev[3] += n["BATT_MEAS"]  # drain to the cell: the body diode conducts with correct polarity
+        q_rev[2] += n["VBAT"]
+        q_rev[1] += gnd  # VGS = -VBAT: on both ways, so charging works; off if the cell is reversed
 
-    # --- 3.3 V LDO, enabled by the nRF -----------------------------------------------------
-    ldo = parts.make("rt9080", "u_ldo")
-    ldo[1] += n["VSYS"]
-    ldo[2] += gnd
-    ldo[3] += n["EN_3V3"]
-    ldo[4] += nc
-    ldo[5] += n["3V3_LDO"]
-    res("1M", "EN_3V3", "GND", "r_ldo_en")  # off until the firmware enables it
-    cap("1u", "0402", "VSYS", "c_ldo_in")
-    cap("10u", "0603", "3V3_LDO", "c_ldo_out")
-    jumper("3V3_LDO", "3V3", "jp_3v3")
+        # --- 3.3 V LDO, enabled by the nRF -----------------------------------------------------
+        ldo = parts.make("rt9080", "u_ldo")
+        ldo[1] += n["VSYS"]
+        ldo[2] += gnd
+        ldo[3] += n["EN_3V3"]
+        ldo[4] += nc
+        ldo[5] += n["3V3_LDO"]
+        res("1M", "EN_3V3", "GND", "r_ldo_en")  # off until the firmware enables it
+        cap("1u", "0402", "VSYS", "c_ldo_in")
+        cap("10u", "0603", "3V3_LDO", "c_ldo_out")
+        jumper("3V3_LDO", "3V3", "jp_3v3")
 
     # --- RAK4630 (nRF52840 + SX1262) -------------------------------------------------------
-    mcu = parts.make("rak4630", "u_mcu")
-    mcu_pins = {
-        1: "VBUS_NRF",
-        2: "USB_DN",
-        3: "USB_DP",
-        4: "I2C_SDA",
-        5: "I2C_SCL",
-        6: "GNSS_TXD",  # nRF RX <- GNSS TXD
-        7: "GNSS_RXD_MCU",  # nRF TX -> 1 kOhm -> GNSS RXD
-        8: "ACC_INT1",
-        9: "IMU_INT2",
-        10: "EN_3V3",
-        11: "IMU_INT1",
-        17: "NRF_RESET",
-        18: "SWCLK",
-        19: "SWDIO",
-        20: "3V3",
-        21: "3V3",
-        23: "CHG_N",
-        24: "PGOOD_N",
-        25: "ACC_INT2",
-        26: "GNSS_EN_N",
-        27: "LED_K",
-        28: "VIB_DRV",
-        29: "QSPI_SCK",
-        30: "QSPI_IO3",
-        31: "QSPI_IO2",
-        32: "QSPI_IO1",
-        33: "QSPI_IO0",
-        34: "QSPI_CS",
-        39: "SOS_BTN",
-        40: "GNSS_EXTINT",
-        41: "BUZZER_DRV",
-        43: "VDD_NRF",
-        44: "VSYS",
-    }
-    for pad, net in mcu_pins.items():
-        mcu[pad] += n[net]
-    mcu[14, 16, 22, 35, 36, 38, 42] += gnd
-    mcu[12, 13] += nc  # P0.10/P0.09 are the NFC pins; left unused, so UICR.NFCPINS can stay
-    mcu[15, 37] += nc  # RF pads disconnected on the IPEX build
-    cap("10u", "0603", "3V3", "c_sx_bulk")
-    cap("100n", "0402", "3V3", "c_sx")
-    cap("100n", "0402", "VSYS", "c_vddh")
-    # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. 10 Ohm
-    # into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's ringing; the
-    # nRF's few mA from VBUS drop tens of mV (ADR 0059).
-    res("10R", "VBUS", "VBUS_NRF", "r_vbus_nrf")
-    cap("100n", "0402", "VBUS_NRF", "c_vbus_nrf")
+    with Group("mcu"):
+        mcu = parts.make("rak4630", "u_mcu")
+        mcu_pins = {
+            1: "VBUS_NRF",
+            2: "USB_DN",
+            3: "USB_DP",
+            4: "I2C_SDA",
+            5: "I2C_SCL",
+            6: "GNSS_TXD",  # nRF RX <- GNSS TXD
+            7: "GNSS_RXD_MCU",  # nRF TX -> 1 kOhm -> GNSS RXD
+            8: "ACC_INT1",
+            9: "IMU_INT2",
+            10: "EN_3V3",
+            11: "IMU_INT1",
+            17: "NRF_RESET",
+            18: "SWCLK",
+            19: "SWDIO",
+            20: "3V3",
+            21: "3V3",
+            23: "CHG_N",
+            24: "PGOOD_N",
+            25: "ACC_INT2",
+            26: "GNSS_EN_N",
+            27: "LED_K",
+            28: "VIB_DRV",
+            29: "QSPI_SCK",
+            30: "QSPI_IO3",
+            31: "QSPI_IO2",
+            32: "QSPI_IO1",
+            33: "QSPI_IO0",
+            34: "QSPI_CS",
+            39: "SOS_BTN",
+            40: "GNSS_EXTINT",
+            41: "BUZZER_DRV",
+            43: "VDD_NRF",
+            44: "VSYS",
+        }
+        for pad, net in mcu_pins.items():
+            mcu[pad] += n[net]
+        mcu[14, 16, 22, 35, 36, 38, 42] += gnd
+        mcu[12, 13] += nc  # P0.10/P0.09 are the NFC pins; left unused, so UICR.NFCPINS can stay
+        mcu[15, 37] += nc  # RF pads disconnected on the IPEX build
+        cap("10u", "0603", "3V3", "c_sx_bulk")
+        cap("100n", "0402", "3V3", "c_sx")
+        cap("100n", "0402", "VSYS", "c_vddh")
+        # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. 10 Ohm
+        # into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's ringing; the
+        # nRF's few mA from VBUS drop tens of mV (ADR 0059).
+        res("10R", "VBUS", "VBUS_NRF", "r_vbus_nrf")
+        cap("100n", "0402", "VBUS_NRF", "c_vbus_nrf")
 
     # --- GNSS: MAX-M10S on UART, soft-start supply, u.FL antenna ----------------------------
-    q_gnss = parts.make("ao3401a", "q_gnss_switch")
-    q_gnss[2] += n["3V3"]
-    q_gnss[3] += n["GNSS_SW"]
-    q_gnss[1] += n["GNSS_GATE"]
-    # Off while the nRF pin floats: the pull-up once 3V3 is steady (reset, soft off), and c_gnss_cgs
-    # while 3V3 ramps, against c_gnss_cgd pulling the gate towards the discharged GNSS_SW (spec 21.7).
-    res(PARAMS["gnss_rpu"], "GNSS_GATE", "3V3", "r_gnss_pu")
-    res(PARAMS["gnss_rg"], "GNSS_EN_N", "GNSS_GATE", "r_gnss_g")
-    c_cgd = parts.passive("C", PARAMS["gnss_cgd"], "0402", "c_gnss_cgd")
-    c_cgd[1] += n["GNSS_GATE"]
-    c_cgd[2] += n["GNSS_SW"]
-    c_cgs = parts.passive("C", PARAMS["gnss_cgs"], "0402", "c_gnss_cgs")
-    c_cgs[1] += n["GNSS_GATE"]
-    c_cgs[2] += n["3V3"]
-    jumper("GNSS_SW", "GNSS_3V3", "jp_gnss")
+    with Group("gnss"):
+        q_gnss = parts.make("ao3401a", "q_gnss_switch")
+        q_gnss[2] += n["3V3"]
+        q_gnss[3] += n["GNSS_SW"]
+        q_gnss[1] += n["GNSS_GATE"]
+        # Off while the nRF pin floats: the pull-up once 3V3 is steady (reset, soft off), and c_gnss_cgs
+        # while 3V3 ramps, against c_gnss_cgd pulling the gate towards the discharged GNSS_SW (spec 21.7).
+        res(PARAMS["gnss_rpu"], "GNSS_GATE", "3V3", "r_gnss_pu")
+        res(PARAMS["gnss_rg"], "GNSS_EN_N", "GNSS_GATE", "r_gnss_g")
+        c_cgd = parts.passive("C", PARAMS["gnss_cgd"], "0402", "c_gnss_cgd")
+        c_cgd[1] += n["GNSS_GATE"]
+        c_cgd[2] += n["GNSS_SW"]
+        c_cgs = parts.passive("C", PARAMS["gnss_cgs"], "0402", "c_gnss_cgs")
+        c_cgs[1] += n["GNSS_GATE"]
+        c_cgs[2] += n["3V3"]
+        jumper("GNSS_SW", "GNSS_3V3", "jp_gnss")
 
-    gnss = parts.make("max_m10s", "u_gnss")
-    gnss[1, 10, 12] += gnd
-    gnss[8, 7] += n["GNSS_3V3"]  # VCC and V_IO together, 3.3 V design (integration manual Table 42)
-    gnss[6] += n["3V3"]  # V_BCKP: hot starts while VCC is switched off
-    gnss[2] += n["GNSS_TXD"]
-    gnss[3] += n["GNSS_RXD"]
-    gnss[5] += n["GNSS_EXTINT"]
-    gnss[9] += nc  # RESET_N: internal pull-up; reset by power cycling
-    gnss[11] += n["GNSS_RF"]
-    gnss[13] += nc
-    gnss[14] += n["GNSS_VCC_RF"]
-    gnss[4, 15, 16, 17, 18] += nc
-    res("1k", "GNSS_RXD_MCU", "GNSS_RXD", "r_gnss_rxd")
-    cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk")
-    cap("100n", "0402", "GNSS_3V3", "c_gnss")
-    cap("100n", "0402", "3V3", "c_gnss_bckp")
-    ufl = parts.make("ufl", "j_gnss_antenna")
-    ufl[1] += n["GNSS_RF"]
-    ufl[2] += gnd
-    # Active-antenna bias-T, not fitted (integration manual 4.3.4, Tables 52-54).
-    r_bias = parts.passive("R", "10R", "0402", "r_gnss_bias", dnp=True)
-    r_bias[1] += n["GNSS_VCC_RF"]
-    r_bias[2] += n["GNSS_BIAS"]
-    l_bias = parts.passive("L", "27n", "0402", "l_gnss_bias", dnp=True)
-    l_bias[1] += n["GNSS_BIAS"]
-    l_bias[2] += n["GNSS_RF"]
-    c_bias = parts.passive("C", "10n", "0402", "c_gnss_bias", dnp=True)
-    c_bias[1] += n["GNSS_VCC_RF"]
-    c_bias[2] += gnd
+        gnss = parts.make("max_m10s", "u_gnss")
+        gnss[1, 10, 12] += gnd
+        gnss[8, 7] += n["GNSS_3V3"]  # VCC and V_IO together, 3.3 V design (integration manual Table 42)
+        gnss[6] += n["3V3"]  # V_BCKP: hot starts while VCC is switched off
+        gnss[2] += n["GNSS_TXD"]
+        gnss[3] += n["GNSS_RXD"]
+        gnss[5] += n["GNSS_EXTINT"]
+        gnss[9] += nc  # RESET_N: internal pull-up; reset by power cycling
+        gnss[11] += n["GNSS_RF"]
+        gnss[13] += nc
+        gnss[14] += n["GNSS_VCC_RF"]
+        gnss[4, 15, 16, 17, 18] += nc
+        res("1k", "GNSS_RXD_MCU", "GNSS_RXD", "r_gnss_rxd")
+        cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk")
+        cap("100n", "0402", "GNSS_3V3", "c_gnss")
+        cap("100n", "0402", "3V3", "c_gnss_bckp")
+        ufl = parts.make("ufl", "j_gnss_antenna")
+        ufl[1] += n["GNSS_RF"]
+        ufl[2] += gnd
+        # Active-antenna bias-T, not fitted (integration manual 4.3.4, Tables 52-54).
+        r_bias = parts.passive("R", "10R", "0402", "r_gnss_bias", dnp=True)
+        r_bias[1] += n["GNSS_VCC_RF"]
+        r_bias[2] += n["GNSS_BIAS"]
+        l_bias = parts.passive("L", "27n", "0402", "l_gnss_bias", dnp=True)
+        l_bias[1] += n["GNSS_BIAS"]
+        l_bias[2] += n["GNSS_RF"]
+        c_bias = parts.passive("C", "10n", "0402", "c_gnss_bias", dnp=True)
+        c_bias[1] += n["GNSS_VCC_RF"]
+        c_bias[2] += gnd
 
     # --- Sensors on I2C ---------------------------------------------------------------------
-    res("4.7k", "I2C_SDA", "3V3", "r_sda")
-    res("4.7k", "I2C_SCL", "3V3", "r_scl")
+    with Group("sensors"):
+        res("4.7k", "I2C_SDA", "3V3", "r_sda")
+        res("4.7k", "I2C_SCL", "3V3", "r_scl")
 
-    acc = parts.make("lis2dh12", "u_accel")
-    acc[9, 10] += n["3V3"]
-    acc[5, 6, 7, 8] += gnd
-    acc[2] += n["3V3"]  # CS high: I2C
-    acc[3] += n["3V3"]  # SA0 high: address 0x19, no current through the internal pull-up
-    acc[1] += n["I2C_SCL"]
-    acc[4] += n["I2C_SDA"]
-    acc[12] += n["ACC_INT1"]
-    acc[11] += n["ACC_INT2"]
-    cap("100n", "0402", "3V3", "c_accel")
+        acc = parts.make("lis2dh12", "u_accel")
+        acc[9, 10] += n["3V3"]
+        acc[5, 6, 7, 8] += gnd
+        acc[2] += n["3V3"]  # CS high: I2C
+        acc[3] += n["3V3"]  # SA0 high: address 0x19, no current through the internal pull-up
+        acc[1] += n["I2C_SCL"]
+        acc[4] += n["I2C_SDA"]
+        acc[12] += n["ACC_INT1"]
+        acc[11] += n["ACC_INT2"]
+        cap("100n", "0402", "3V3", "c_accel")
 
-    imu = parts.make("lsm6dsv32x", "u_imu")
-    imu[5, 8] += n["3V3"]
-    imu[6, 7] += gnd
-    imu[12] += n["3V3"]  # CS high: I2C
-    imu[1] += gnd  # SA0 low: address 0x6A
-    imu[2, 3] += gnd  # SDx/SCx: analog hub and Qvar unused
-    imu[10, 11] += nc
-    imu[13] += n["I2C_SCL"]
-    imu[14] += n["I2C_SDA"]
-    imu[4] += n["IMU_INT1"]
-    imu[9] += n["IMU_INT2"]
-    cap("100n", "0402", "3V3", "c_imu_vdd")
-    cap("100n", "0402", "3V3", "c_imu_vddio")
+        imu = parts.make("lsm6dsv32x", "u_imu")
+        imu[5, 8] += n["3V3"]
+        imu[6, 7] += gnd
+        imu[12] += n["3V3"]  # CS high: I2C
+        imu[1] += gnd  # SA0 low: address 0x6A
+        imu[2, 3] += gnd  # SDx/SCx: analog hub and Qvar unused
+        imu[10, 11] += nc
+        imu[13] += n["I2C_SCL"]
+        imu[14] += n["I2C_SDA"]
+        imu[4] += n["IMU_INT1"]
+        imu[9] += n["IMU_INT2"]
+        cap("100n", "0402", "3V3", "c_imu_vdd")
+        cap("100n", "0402", "3V3", "c_imu_vddio")
 
-    baro = parts.make("spa06", "u_baro")
-    baro[8, 6] += n["3V3"]
-    baro[1, 7] += gnd
-    baro[2] += n["3V3"]  # CSB high: I2C
-    # SDO high: address 0x77. SDO is also the interrupt output, whose polarity follows this strap
-    # (SPA06-003 data sheet 4.4), so it is pulled up rather than tied to the rail (ADR 0059).
-    baro[5] += n["BARO_SDO"]
-    res("100k", "BARO_SDO", "3V3", "r_baro_sdo")
-    baro[3] += n["I2C_SDA"]
-    baro[4] += n["I2C_SCL"]
-    cap("100n", "0402", "3V3", "c_baro")
+        baro = parts.make("spa06", "u_baro")
+        baro[8, 6] += n["3V3"]
+        baro[1, 7] += gnd
+        baro[2] += n["3V3"]  # CSB high: I2C
+        # SDO high: address 0x77. SDO is also the interrupt output, whose polarity follows this strap
+        # (SPA06-003 data sheet 4.4), so it is pulled up rather than tied to the rail (ADR 0059).
+        baro[5] += n["BARO_SDO"]
+        res("100k", "BARO_SDO", "3V3", "r_baro_sdo")
+        baro[3] += n["I2C_SDA"]
+        baro[4] += n["I2C_SCL"]
+        cap("100n", "0402", "3V3", "c_baro")
 
     # --- Session-log flash on QSPI ----------------------------------------------------------
-    flash = parts.make("p25q32sh", "u_flash")
-    flash[8] += n["3V3"]
-    flash[4] += gnd
-    flash[1] += n["QSPI_CS"]
-    flash[6] += n["QSPI_SCK"]
-    flash[5] += n["QSPI_IO0"]
-    flash[2] += n["QSPI_IO1"]
-    flash[3] += n["QSPI_IO2"]
-    flash[7] += n["QSPI_IO3"]
-    res("100k", "QSPI_CS", "3V3", "r_flash_cs")  # deselected while the nRF pin floats
-    cap("100n", "0402", "3V3", "c_flash")
+    with Group("flash"):
+        flash = parts.make("p25q32sh", "u_flash")
+        flash[8] += n["3V3"]
+        flash[4] += gnd
+        flash[1] += n["QSPI_CS"]
+        flash[6] += n["QSPI_SCK"]
+        flash[5] += n["QSPI_IO0"]
+        flash[2] += n["QSPI_IO1"]
+        flash[3] += n["QSPI_IO2"]
+        flash[7] += n["QSPI_IO3"]
+        res("100k", "QSPI_CS", "3V3", "r_flash_cs")  # deselected while the nRF pin floats
+        cap("100n", "0402", "3V3", "c_flash")
 
     # --- Rider interface: SOS button, buzzer, vibration motor, LED --------------------------
-    btn = parts.board_only(
-        "Button", "Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm", ["SOS", "GND"], "j_button", "J"
-    )
-    btn[1] += n["SOS_WIRE"]  # to the nRF through ESD protection and 1 kOhm, below; active low (spec 10)
-    btn[2] += gnd
+    with Group("rider"):
+        btn = parts.board_only("Button", "j_button")
+        btn[1] += n["SOS_WIRE"]  # to the nRF through ESD protection and 1 kOhm, below; active low (spec 10)
+        btn[2] += gnd
 
-    buz = parts.make("mlt8540h", "bz_buzzer")
-    buz[1] += n["VSYS"]  # 2.5-4.5 V operating; VSYS is 3.0-4.4 V
-    buz[2] += n["BUZZER_NEG"]
-    q_buz = parts.make("ao3400a", "q_buzzer")
-    q_buz[3] += n["BUZZER_NEG"]
-    q_buz[2] += gnd
-    q_buz[1] += n["BUZZER_DRV"]
-    res("100k", "BUZZER_DRV", "GND", "r_buzzer_pd")
-    d_buz = parts.make("d1n4148w", "d_buzzer")
-    d_buz[1] += n["VSYS"]
-    d_buz[2] += n["BUZZER_NEG"]
+        buz = parts.make("mlt8540h", "bz_buzzer")
+        buz[1] += n["VSYS"]  # 2.5-4.5 V operating; VSYS is 3.0-4.4 V
+        buz[2] += n["BUZZER_NEG"]
+        q_buz = parts.make("ao3400a", "q_buzzer")
+        q_buz[3] += n["BUZZER_NEG"]
+        q_buz[2] += gnd
+        q_buz[1] += n["BUZZER_DRV"]
+        res("100k", "BUZZER_DRV", "GND", "r_buzzer_pd")
+        d_buz = parts.make("d1n4148w", "d_buzzer")
+        d_buz[1] += n["VSYS"]
+        d_buz[2] += n["BUZZER_NEG"]
 
-    vib = parts.board_only(
-        "Motor", "Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm", ["POS", "NEG"], "j_motor", "J"
-    )
-    vib[1] += n["3V3"]
-    vib[2] += n["VIB_NEG"]
-    q_vib = parts.make("ao3400a", "q_motor")
-    q_vib[3] += n["VIB_NEG"]
-    q_vib[2] += gnd
-    q_vib[1] += n["VIB_DRV"]
-    res("100k", "VIB_DRV", "GND", "r_motor_pd")
-    d_vib = parts.make("d1n4148w", "d_motor")
-    d_vib[1] += n["3V3"]
-    d_vib[2] += n["VIB_NEG"]
+        vib = parts.board_only("Motor", "j_motor")
+        vib[1] += n["3V3"]
+        vib[2] += n["VIB_NEG"]
+        q_vib = parts.make("ao3400a", "q_motor")
+        q_vib[3] += n["VIB_NEG"]
+        q_vib[2] += gnd
+        q_vib[1] += n["VIB_DRV"]
+        res("100k", "VIB_DRV", "GND", "r_motor_pd")
+        d_vib = parts.make("d1n4148w", "d_motor")
+        d_vib[1] += n["3V3"]
+        d_vib[2] += n["VIB_NEG"]
 
-    led = parts.make("led_red", "d_led")
-    led[1] += n["LED_K"]
-    led[2] += n["LED_A"]
-    res("1k", "3V3", "LED_A", "r_led")
+        led = parts.make("led_red", "d_led")
+        led[1] += n["LED_K"]
+        led[2] += n["LED_A"]
+        res("1k", "3V3", "LED_A", "r_led")
 
-    # The button is the one input wired off the board, to a button in the enclosure wall: an ESD array
-    # at its pad (both lines on the wire, so a bridge between them is harmless) and 1 kOhm into the nRF
-    # pin. Pressed, the pin reads 3.3 V x 1 kOhm / (1 kOhm + 13 kOhm pull-up) = 0.24 V, a solid low and
-    # a valid SENSE wake from System OFF (ADR 0059).
-    esd_btn = parts.make("h5vu13u", "d_button_esd")
-    esd_btn[1, 2] += n["SOS_WIRE"]
-    esd_btn[3] += gnd
-    res("1k", "SOS_WIRE", "SOS_BTN", "r_button")
+        # The button is the one input wired off the board, to a button in the enclosure wall: an ESD array
+        # at its pad (both lines on the wire, so a bridge between them is harmless) and 1 kOhm into the nRF
+        # pin. Pressed, the pin reads 3.3 V x 1 kOhm / (1 kOhm + 13 kOhm pull-up) = 0.24 V, a solid low and
+        # a valid SENSE wake from System OFF (ADR 0059).
+        esd_btn = parts.make("h5vu13u", "d_button_esd")
+        esd_btn[1, 2] += n["SOS_WIRE"]
+        esd_btn[3] += gnd
+        res("1k", "SOS_WIRE", "SOS_BTN", "r_button")
 
     # --- Debug: Tag-Connect TC2030 (ARM SWD pinout) and test points --------------------------
-    swd = parts.board_only(
-        "TC2030",
-        "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
-        ["VCC", "SWDIO", "NRESET", "SWCLK", "GND", "SWO"],
-        "j_swd",
-        "J",
-    )
-    swd[1] += n["VDD_NRF"]  # the probe's reference is the nRF's own VDD
-    swd[2] += n["SWDIO"]
-    swd[3] += n["NRF_RESET"]
-    swd[4] += n["SWCLK"]
-    swd[5] += gnd
-    swd[6] += nc
-    for net in ("VSYS", "VBAT", "3V3", "GNSS_3V3", "VDD_NRF", "GND"):
-        testpoint(net, f"tp_{net.lower()}")
+    with Group("debug"):
+        swd = parts.board_only("TC2030", "j_swd")
+        swd[1] += n["VDD_NRF"]  # the probe's reference is the nRF's own VDD
+        swd[2] += n["SWDIO"]
+        swd[3] += n["NRF_RESET"]
+        swd[4] += n["SWCLK"]
+        swd[5] += gnd
+        swd[6] += nc
+        for net in ("VSYS", "VBAT", "3V3", "GNSS_3V3", "VDD_NRF", "GND"):
+            testpoint(net, f"tp_{net.lower()}")
 
     return Board(circuit=circuit, mcu=mcu)
 

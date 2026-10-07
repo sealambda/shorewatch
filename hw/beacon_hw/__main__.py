@@ -8,12 +8,13 @@ Commands:
     layout   build, autoroute and finish hw/tag/tag-rev-a.kicad_pcb (Java, Freerouting)
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
     fab      Gerbers, drill, BOM and corrected CPL in hw/out/fab/
+    schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
 """
 
 import argparse
 import sys
 
-from beacon_hw import checks, env, export, fab, footprints, layout, tag
+from beacon_hw import checks, env, export, fab, footprints, layout, schematic, symbols, tag
 
 
 def _write_outputs(board: tag.Board) -> None:
@@ -41,14 +42,18 @@ def cmd_check() -> int:
     pcb = layout.board_checks(board) + [f"[jlc] {p}" for p in fab.problems(board)]
     for p in pcb:
         print(p)
+    sch = schematic.checks(board)  # last: the board stays the one built above
+    for p in sch:
+        print(p)
     _write_outputs(board)
     fitted = [r for r in export.bom_rows(board)]
     print(
         f"tag rev A: {len(board.circuit.parts)} footprints, {sum(r['Qty'] for r in fitted)} placed parts, "
         f"{len(fitted)} BOM lines, {export.extended_count(board)} extended; "
-        f"{len(findings)} findings, {len(stale)} stale files, {len(pcb)} PCB problems; outputs in {env.OUT_DIR}"
+        f"{len(findings)} findings, {len(stale)} stale files, {len(pcb)} PCB problems, "
+        f"{len(sch)} schematic problems; outputs in {env.OUT_DIR}"
     )
-    return 1 if findings or stale or pcb else 0
+    return 1 if findings or stale or pcb or sch else 0
 
 
 def cmd_pins() -> int:
@@ -73,6 +78,19 @@ def cmd_layout() -> int:
     for p in problems:
         print(p)
     print(f"{len(problems)} DRC errors and parity problems")
+    return 1 if problems else 0
+
+
+def cmd_schematic() -> int:
+    board = tag.build()
+    symbols.write()
+    schematic.write(board)
+    print(f"wrote {symbols.SYM_LIB} and {schematic.SCH} with its sheets")
+    problems = schematic.parity(board) + schematic.erc()
+    for p in problems:
+        print(p)
+    print(f"wrote {schematic.pdf()}")
+    print(f"{len(problems)} parity and ERC problems")
     return 1 if problems else 0
 
 
@@ -112,7 +130,7 @@ def cmd_tools() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
-    parser.add_argument("command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab"])
+    parser.add_argument("command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab", "schematic"])
     args = parser.parse_args()
     commands = {
         "check": cmd_check,
@@ -122,6 +140,7 @@ def main() -> int:
         "layout": cmd_layout,
         "jlc": cmd_jlc,
         "fab": cmd_fab,
+        "schematic": cmd_schematic,
     }
     return commands[args.command]()
 

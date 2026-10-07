@@ -40,6 +40,9 @@ ROLES = {
 
 JLC_CLASSES = ("basic", "preferred", "extended")
 
+# Tables in hw/parts/ that are not single parts.
+NOT_PARTS = ("passives", "jlc_cpl")
+
 
 @dataclass(frozen=True)
 class PinSpec:
@@ -138,17 +141,46 @@ def _annotate(part: Part, mpn: str, lcsc: str, jlc: str, datasheet: str, key: st
     part.fields["beacon_bom"] = "dnp" if dnp else "fit"
 
 
-def board_only(name: str, footprint: str, pins: list[str], tag: str, prefix: str = "TP") -> Part:
-    """Copper-only footprint: no part is placed, so it has no MPN, LCSC number or BOM line."""
-    template = Part(
+@dataclass(frozen=True)
+class BoardOnly:
+    footprint: str
+    pins: tuple[str, ...]
+    prefix: str
+
+
+_WIRE_PADS = "Connector_Wire:SolderWire-0.127sqmm_1x{n:02}_P3.7mm_D0.48mm_OD1mm"
+
+# Copper-only footprints, by symbol name.
+BOARD_ONLY = {
+    "SolderJumper_Bridged": BoardOnly("Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm", ("A", "B"), "JP"),
+    "TestPoint": BoardOnly("TestPoint:TestPoint_Pad_D1.0mm", ("TP",), "TP"),
+    "Dock": BoardOnly(_WIRE_PADS.format(n=4), ("VBUS", "D-", "D+", "GND"), "J"),
+    "Button": BoardOnly(_WIRE_PADS.format(n=2), ("SOS", "GND"), "J"),
+    "Motor": BoardOnly(_WIRE_PADS.format(n=2), ("POS", "NEG"), "J"),
+    "TC2030": BoardOnly(
+        "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
+        ("VCC", "SWDIO", "NRESET", "SWCLK", "GND", "SWO"),
+        "J",
+    ),
+}
+
+
+@cache
+def _board_template(name: str) -> Part:
+    b = BOARD_ONLY[name]
+    return Part(
         name=name,
         tool=SKIDL,
         dest=TEMPLATE,
-        ref_prefix=prefix,
-        footprint=footprint,
-        pins=[Pin(num=str(i + 1), name=n, func=Pin.types.PASSIVE) for i, n in enumerate(pins)],
+        ref_prefix=b.prefix,
+        footprint=b.footprint,
+        pins=[Pin(num=str(i + 1), name=n, func=Pin.types.PASSIVE) for i, n in enumerate(b.pins)],
     )
-    part = template(tag=tag)
+
+
+def board_only(name: str, tag: str) -> Part:
+    """Copper-only footprint: no part is placed, so it has no MPN, LCSC number or BOM line."""
+    part = _board_template(name)(tag=tag)
     part.fields["beacon_key"] = f"board:{name}"
     part.fields["beacon_bom"] = "board"
     return part

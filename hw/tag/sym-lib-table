@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "beacon") (type "KiCad") (uri "${KIPRJMOD}/../lib/beacon.kicad_sym") (options "") (descr "Generated from hw/parts (just hw-schematic)"))
+)

@@ -19,8 +19,15 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 **The netlist is the source of truth.**
 - `hw/beacon_hw/tag.py` builds the circuit with SKiDL, block by block.
 - `just hw-check` writes the KiCad netlist and the JLCPCB BOM to `hw/out/`.
-- There is no generated schematic. SKiDL 2.3.0's KiCad 10 schematic drew a `VIN` label on top of a `GND` symbol, and KiCad's ERC then merged the two nets.
 - Review uses `hw/tag/review.md` (`just hw-review`, committed): every part's pins with their nets, and every net's members.
+
+**Schematic (ADR 0065).** A generated, read-only KiCad schematic for reviewing the design. `tag.py` stays the source of truth.
+- `just hw-schematic` writes `hw/tag/tag-rev-a.kicad_sch` and one sheet per block (each `Group` in `tag.py`), committed. It also exports `hw/out/tag-rev-a-schematic.pdf`. A hand edit is overwritten on the next run.
+- Symbols are generated from the part tables into `hw/lib/beacon.kicad_sym` (`hw/beacon_hw/symbols.py`). Each symbol is a box: power inputs on top, grounds at the bottom, inputs on the left, outputs on the right. Pins sharing a name and role are stacked. Passives use KiCad's `Device` symbols.
+- Labels only, no wires. Parts sit on a grid in the order `tag.py` creates them, so decoupling stays next to its IC. Every connected pin carries a global label (GND a ground symbol) at its pin end, and every pin left open by design carries a no-connect flag. Grid cells never overlap, so two nets can never touch. SKiDL 2.3.0's own schematic generator was tried and rejected: it placed parts and labels over each other and shorted nets (`VIN` on `GND`, then `GNSS_RF` with `GNSS_VCC_RF` and `GNSS_TXD`).
+- PWR_FLAGs mark the nets KiCad's ERC cannot see as driven: off-board supplies and rails fed through a jumper, a resistor or a FET. They exist only on the schematic.
+- The output is byte-for-byte repeatable: UUIDs derive from stable names, there is no date, and library references use the `beacon` nickname.
+- `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin, or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic": the layout pipeline owns the board.
 
 **Parts come from datasheets.**
 - Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number and the JLCPCB library class.
