@@ -11,7 +11,7 @@
   "dem": null,
   "created": "2026-10-03T00:00:00+00:00",
   "fixture": true,
-  "note": "Synthetic flat-earth free-space fixture for raster reader tests (ADR 0007). Bilinear on pixel centres; nearest neighbour next to NaN.",
+  "note": "Synthetic flat-earth free-space fixture for raster reader tests (ADR 0007). Bilinear on pixel centres; next to NaN, the valid neighbour with the largest weight.",
   "grid": {
     "west": 9.3,
     "north": 46.16,
@@ -56,6 +56,12 @@
       "lat": 46.1598,
       "lon": 9.30025,
       "pl_db": null
+    },
+    {
+      "kind": "nodata_neighbour",
+      "lat": 46.153299999999994,
+      "lon": 9.3009,
+      "pl_db": 95.01417541503906
     }
   ]
 }

@@ -1,6 +1,6 @@
 //! The shared channel: frames in flight, collisions with capture, and
-//! half-duplex (spec 11.1). One LoRa channel, so every frame interferes
-//! with every overlapping frame.
+//! half-duplex (spec 11.1). Overlapping frames interfere when they share
+//! frequency, bandwidth and spreading factor (`world::interferes`).
 
 use crate::channel::{dbm_to_mw, mw_to_dbm};
 

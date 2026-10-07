@@ -107,6 +107,14 @@ fn same_channel(a: &RadioConfig, b: &RadioConfig) -> bool {
     a.freq_hz == b.freq_hz && a.sf == b.sf && a.bw_khz == b.bw_khz && a.sync_word == b.sync_word
 }
 
+/// Whether a frame on `a` interferes with reception on `b` (spec 11.7): the
+/// same frequency, bandwidth and spreading factor. A different sync word still
+/// jams the chirps, so it does not separate frames; other spreading factors are
+/// treated as orthogonal.
+fn interferes(a: &RadioConfig, b: &RadioConfig) -> bool {
+    a.freq_hz == b.freq_hz && a.sf == b.sf && a.bw_khz == b.bw_khz
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Ev {
     Second,
@@ -1112,19 +1120,30 @@ impl World {
         let (ledger, accepted, modem) = match node {
             Node::Station(j) => {
                 let s = &mut self.stations[j];
-                (&mut s.ledger, &mut s.accepted, s.modem.as_ref())
+                (&mut s.ledger, &mut s.accepted, s.modem.as_mut())
             }
             Node::Rib(k) => {
                 let r = &mut self.ribs[k];
-                (&mut r.ledger, &mut r.accepted, r.modem.as_ref())
+                (&mut r.ledger, &mut r.accepted, r.modem.as_mut())
             }
             _ => return false,
         };
-        accepted.retain(|&(_, e)| e > now);
-        // The same radio may also carry a twin host's transmissions.
-        let busy = accepted.iter().any(|&(s, e)| overlaps(s, e, t, end))
-            || modem.is_some_and(|m| m.busy(t, end));
-        if busy || !ledger.can_transmit(t * 1000, u64::from(air)) {
+        // A twin radio also carries its host's transmissions. It is one radio,
+        // so both use the modem's busy list and duty ledger, and each sees the
+        // other's transmissions.
+        let (ledger, accepted) = match modem {
+            Some(m) => {
+                m.prune(now);
+                (&mut m.ledger, &mut m.scheduled)
+            }
+            None => {
+                accepted.retain(|&(_, e)| e > now);
+                (ledger, accepted)
+            }
+        };
+        if accepted.iter().any(|&(s, e)| overlaps(s, e, t, end))
+            || !ledger.can_transmit(t * 1000, u64::from(air))
+        {
             return false;
         }
         ledger.record(t * 1000, u64::from(air));
@@ -1243,7 +1262,12 @@ impl World {
         let inter: Vec<f64> = self
             .air
             .iter()
-            .filter(|g| g.id != tx.id && g.src != rx && overlaps(g.start, g.end, tx.start, tx.end))
+            .filter(|g| {
+                g.id != tx.id
+                    && g.src != rx
+                    && interferes(&g.channel, &tx.channel)
+                    && overlaps(g.start, g.end, tx.start, tx.end)
+            })
             .map(|g| self.rssi(g, rx, &rx_ep))
             .filter(|r| *r > floor)
             .collect();
@@ -2097,4 +2121,81 @@ fn random_water_point(
         }
     }
     centroid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_twin_rib_s_autopilot_and_host_share_one_radio() {
+        let sc = Scenario::from_toml(
+            r#"
+name = "one-radio"
+seed = 1
+duration_s = 600
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "scenarios/upper-como/water.geojson"
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+[riders]
+count = 1
+[[rib]]
+id = 0xF10001
+start = { lat = 46.149, lon = 9.335 }
+"#,
+        )
+        .unwrap();
+        let mut w = World::new(sc, 1, Mode::Twin).unwrap();
+        let t = w.now + 1_000;
+        assert!(w.accept_internal_tx(t, Node::Rib(0), SEEN_FRAME_LEN));
+        let charged = w.ribs[0].modem.as_ref().unwrap().ledger.used_us(t * 1000);
+        assert!(
+            charged > 0,
+            "the autopilot's SEEN is charged to the radio's ledger"
+        );
+
+        // The host asks for the same slot.
+        let frame = [0u8; SEEN_FRAME_LEN];
+        let msg = HostMsg::Tx {
+            tx_at_us: t * 1000,
+            frame: &frame,
+        };
+        w.host_message(Node::Rib(0), msg, w.now * 1000);
+        let modem = w.ribs[0].modem.as_ref().unwrap();
+        assert!(
+            modem
+                .outbox
+                .iter()
+                .any(|e| matches!(e, ModemEvent::TxRejected(RejectReason::Busy))),
+            "one radio cannot transmit twice at once"
+        );
+        assert!(!w.accept_internal_tx(t, Node::Rib(0), SEEN_FRAME_LEN));
+    }
+
+    #[test]
+    fn interference_needs_the_same_frequency_bandwidth_and_spreading_factor() {
+        let base = RadioConfig::default();
+        let other_sync = RadioConfig {
+            sync_word: base.sync_word ^ 0xFF,
+            ..base
+        };
+        assert!(
+            interferes(&other_sync, &base),
+            "a foreign sync word still jams"
+        );
+        assert!(!same_channel(&other_sync, &base), "but is not received");
+        let other_sf = RadioConfig {
+            sf: base.sf + 1,
+            ..base
+        };
+        assert!(!interferes(&other_sf, &base));
+        let other_freq = RadioConfig {
+            freq_hz: base.freq_hz + 200_000,
+            ..base
+        };
+        assert!(!interferes(&other_freq, &base));
+    }
 }

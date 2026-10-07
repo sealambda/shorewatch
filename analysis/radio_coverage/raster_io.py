@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -90,17 +91,30 @@ def read_pathloss(path: Path) -> tuple[np.ndarray, Grid, dict]:
 
 
 def bilinear(data: np.ndarray, grid: Grid, lat: float, lon: float) -> float:
-    """Reference bilinear sampler matching what the simulator does (ADR 0007):
-    bilinear on pixel centres, nearest-neighbour when a neighbour is NaN."""
+    """Reference sampler, the same as the simulator's `Raster::sample` (ADR 0007):
+    bilinear on pixel centres; when a neighbour is NaN or off the raster, the
+    valid neighbour with the largest weight (the last one on a tie); NaN outside
+    the raster or when no neighbour is valid."""
     x = (lon - grid.west) / grid.dlon - 0.5
     y = (grid.north - lat) / grid.dlat - 0.5
-    x0, y0 = int(np.floor(x)), int(np.floor(y))
+    cx, cy = math.floor(x + 0.5), math.floor(y + 0.5)
+    if cx < 0 or cy < 0 or cx >= grid.width or cy >= grid.height:
+        return math.nan
+    x0, y0 = math.floor(x), math.floor(y)
     fx, fy = x - x0, y - y0
-    xs = np.clip([x0, x0 + 1], 0, grid.width - 1)
-    ys = np.clip([y0, y0 + 1], 0, grid.height - 1)
-    q = data[np.ix_(ys, xs)].astype(float)
-    if np.isnan(q).any():
-        yi = int(np.clip(round(y), 0, grid.height - 1))
-        xi = int(np.clip(round(x), 0, grid.width - 1))
-        return float(data[yi, xi])
-    return float(q[0, 0] * (1 - fx) * (1 - fy) + q[0, 1] * fx * (1 - fy) + q[1, 0] * (1 - fx) * fy + q[1, 1] * fx * fy)
+
+    def at(col: int, row: int) -> float:
+        if col < 0 or row < 0 or col >= grid.width or row >= grid.height:
+            return math.nan
+        return float(data[row, col])
+
+    q00, q01, q10, q11 = at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)
+    if all(math.isfinite(v) for v in (q00, q01, q10, q11)):
+        return float(q00 * (1 - fx) * (1 - fy) + q01 * fx * (1 - fy) + q10 * (1 - fx) * fy + q11 * fx * fy)
+    weighted = [(q00, (1 - fx) * (1 - fy)), (q01, fx * (1 - fy)), (q10, (1 - fx) * fy), (q11, fx * fy)]
+    best = math.nan
+    best_w = -math.inf
+    for v, w in weighted:
+        if math.isfinite(v) and w >= best_w:
+            best, best_w = v, w
+    return best

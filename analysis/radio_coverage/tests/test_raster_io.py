@@ -69,6 +69,27 @@ def test_fixture_checks_and_georeference():
     np.testing.assert_array_equal(data, deflate)
 
 
+def test_bilinear_matches_the_simulator_at_edges_and_next_to_nodata():
+    # Binary-exact spacing, so pixel coordinates (and weight ties) come out exact.
+    grid = Grid(west=0.0, north=1.5, dlon=0.5, dlat=0.5, width=3, height=3)
+    data = np.arange(9, dtype=np.float32).reshape(3, 3)
+
+    def at(x, y):  # x, y in pixel-centre coordinates, as in Raster::sample
+        return bilinear(data, grid, grid.north - (y + 0.5) * grid.dlat, grid.west + (x + 0.5) * grid.dlon)
+
+    assert at(0.5, 0.5) == pytest.approx(2.0)
+    assert np.isnan(at(-0.6, 1.0)), "outside the raster"
+    assert np.isnan(at(1.0, 2.6))
+    # The outer half pixel: off-raster neighbours count as no data, not as the edge repeated.
+    assert at(-0.3, 1.0) == 3.0
+    data[1, 1] = np.nan
+    # The nearest pixel (1, 1) is NaN: of the valid neighbours, (0, 1) has the largest weight.
+    assert at(0.8, 0.9) == 3.0
+    assert at(1.0, 1.0) == 8.0, "on a tie, the last neighbour, as Rust's max_by"
+    data[:] = np.nan
+    assert np.isnan(at(1.0, 1.0))
+
+
 def test_write_read_round_trip(tmp_path):
     grid = Grid.covering((9.30, 46.10, 9.32, 46.12), 30.0)
     data = np.random.default_rng(1).uniform(80, 160, (grid.height, grid.width))

@@ -167,7 +167,7 @@ kind = "wind_drop"
 - The tag antenna is `tag_antenna_height_m` while riding and `tag_in_water_height_m` while in the water. Height matters only for `two_ray` and `raster`.
 - `two_ray` is max(free space, plane-earth 40·log10 d − 20·log10(ht·hr)).
 - `raster` uses the nearest-height raster for station links and falls back to `log_distance` for links without a raster.
-- Interferers weaker than the noise floor minus `interference_floor_db` (20 dB) are ignored.
+- Only frames on the same frequency, bandwidth and spreading factor interfere. A different sync word does not separate frames (the chirps still collide); other spreading factors are treated as orthogonal. Interferers weaker than the noise floor minus `interference_floor_db` (20 dB) are ignored.
 - Tags receive SEEN only when the whole frame falls inside an RX window.
 
 **Batch station model.** A subset of 14.2 and 14.3:
@@ -178,7 +178,7 @@ kind = "wind_drop"
 
 The full rule set lives in the Elixir station.
 
-The batch station model and the RIB autopilot accept or refuse each SEEN when they schedule it, as a modem does (spec 8, ADR 0012). A SEEN is refused if it overlaps a transmission the same radio has already accepted, or if it would exceed the 10% duty ledger, which is charged on acceptance (ADR 0016).
+The batch station model and the RIB autopilot accept or refuse each SEEN when they schedule it, as a modem does (spec 8, ADR 0012). A SEEN is refused if it overlaps a transmission the same radio has already accepted, or if it would exceed the 10% duty ledger, which is charged on acceptance (ADR 0016). In the twin, a RIB's autopilot and a host attached to its modem share that radio's busy list and duty ledger, so neither can overlap or out-spend the other.
 
 **Metrics.** Everything listed in 11.3, plus:
 

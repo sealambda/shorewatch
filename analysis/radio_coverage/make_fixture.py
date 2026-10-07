@@ -8,7 +8,8 @@ reader and for the Python tests.
 Values are free-space path loss over the 3-D distance from a fictitious site
 (flat-earth, no terrain), NaN outside an elliptical "lake". Each sidecar
 lists `checks`: points with the value a correct bilinear sampler must return
-(pixel centres, an interior point, and a NaN point).
+(pixel centres, an interior point, a NaN point, and a point whose nearest
+pixel is NaN but whose neighbour is not).
 
     uv run python -m radio_coverage.make_fixture
 """
@@ -58,6 +59,10 @@ def checks(data: np.ndarray) -> list[dict]:
     out.append(
         {"kind": "nodata", "lat": GRID.north - 0.5 * GRID.dlat, "lon": GRID.west + 0.5 * GRID.dlon, "pl_db": None}
     )
+    # At the lake's west shore: the nearest pixel (col 1) is NaN, col 2 is water.
+    lat = GRID.north - 16.75 * GRID.dlat
+    lon = GRID.west + 1.8 * GRID.dlon
+    out.append({"kind": "nodata_neighbour", "lat": lat, "lon": lon, "pl_db": bilinear(data, GRID, lat, lon)})
     return out
 
 
@@ -71,7 +76,7 @@ def sidecar(data: np.ndarray) -> dict:
         "created": "2026-10-03T00:00:00+00:00",
         "fixture": True,
         "note": "Synthetic flat-earth free-space fixture for raster reader tests (ADR 0007). "
-        "Bilinear on pixel centres; nearest neighbour next to NaN.",
+        "Bilinear on pixel centres; next to NaN, the valid neighbour with the largest weight.",
         "grid": {
             "west": GRID.west,
             "north": GRID.north,
