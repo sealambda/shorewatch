@@ -6,7 +6,8 @@ live in `PARAMS`. `build()` returns a fresh SKiDL circuit.
 
 Power tree:
 
-    dock VBUS ─ TVS ─┬─ RAK4630 VBUS (USB detect)
+    dock VBUS ─ TVS ─┬─ 10 Ohm ─ RAK4630 VBUS (USB detect)
+                     ├─ 100 kOhm ─ BQ24073 EN1 (USB500 only while docked)
                      └─ BQ24073 IN ── OUT = VSYS (4.4 V on USB, else VBAT)
     LiPo ─ JP1 ─ reverse FET ─ VBAT ── BQ24073 BAT
     VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH, high-voltage mode; REG0 makes VDD = 3.3 V)
@@ -38,6 +39,10 @@ PARAMS = {
     "gnss_rg": "100k",
     "gnss_cgd": "10n",
     "gnss_rpu": "1M",
+    # Gate-source capacitor, ten times the gate-drain one: while 3V3 ramps, the gate follows the
+    # source and the switch stays off whatever GNSS_EN_N does (spec 21.7). Sized by the power-up
+    # simulation in `just hw-check`; it slows the soft start only a little.
+    "gnss_cgs": "100n",
     # Buzzer resonance (MLT-8540H specification: 2700 Hz). Firmware PWM frequency.
     "buzzer_hz": 2700,
 }
@@ -46,6 +51,10 @@ PARAMS = {
 NET_VMAX = {
     # USB 2.0 VBUS is 5.25 V; 5.5 V leaves margin for chargers at the top of their range.
     "VBUS": 5.5,
+    # Behind the 10 Ohm filter; never above VBUS.
+    "VBUS_NRF": 5.5,
+    # EN1 = VBUS x 285 kOhm / (100 kOhm + 285 kOhm) against its internal pull-down; at most VBUS.
+    "CHG_EN1": 5.5,
     # BQ24073 OUT regulates to 4.4 V on USB, else follows the battery.
     "VSYS": 4.4,
     "VBAT": 4.2,
@@ -131,7 +140,7 @@ def build() -> Board:
     chg[8, 17] += gnd
     chg[4] += gnd  # CE low: charging enabled
     chg[5] += gnd  # EN2 = 0, EN1 = 1: USB500 input limit (Table 7-2)
-    chg[6] += n["VSYS"]
+    chg[6] += n["CHG_EN1"]
     chg[15] += gnd  # TD low: termination enabled
     chg[14] += nc  # TMR open: default safety timers
     chg[7] += n["PGOOD_N"]
@@ -144,9 +153,15 @@ def build() -> Board:
     ntc[2] += gnd
     res(PARAMS["charge_iset"], "CHG_ISET", "GND", "r_iset")
     res(PARAMS["charge_ilim"], "CHG_ILIM", "GND", "r_ilim")
+    # EN1 high only while docked (ADR 0059). EN1 and EN2 have internal pull-downs of about 285 kOhm
+    # (SLUS810N Table 7-1), so EN1 tied to OUT would draw OUT / 285 kOhm, about 15 uA, from the cell
+    # all the time. From VBUS through 100 kOhm it reads 0.58-0.74 x VBUS: above VIH (1.4 V) on USB,
+    # zero undocked, and the resistor limits the current into the pin during hot-plug overshoot.
+    res("100k", "VBUS", "CHG_EN1", "r_chg_en1")
     cap("1u", "0402", "VBUS", "c_chg_in")
-    cap("4.7u", "0402", "VSYS", "c_chg_out")
-    cap("4.7u", "0402", "VBAT", "c_chg_bat")
+    # 4.7-47 uF on OUT and BAT (Table 7-1); a 4.7 uF 0402 X5R keeps about half of it at 4.2 V.
+    cap("10u", "0603", "VSYS", "c_chg_out")
+    cap("10u", "0603", "VBAT", "c_chg_bat")
 
     # --- Battery: connector, current-measurement jumper, reverse-polarity P-FET -------------
     bat = parts.make("jst_ph2", "j_battery")
@@ -174,7 +189,7 @@ def build() -> Board:
     # --- RAK4630 (nRF52840 + SX1262) -------------------------------------------------------
     mcu = parts.make("rak4630", "u_mcu")
     mcu_pins = {
-        1: "VBUS",
+        1: "VBUS_NRF",
         2: "USB_DN",
         3: "USB_DP",
         4: "I2C_SDA",
@@ -216,17 +231,27 @@ def build() -> Board:
     cap("10u", "0603", "3V3", "c_sx_bulk")
     cap("100n", "0402", "3V3", "c_sx")
     cap("100n", "0402", "VSYS", "c_vddh")
+    # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. 10 Ohm
+    # into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's ringing; the
+    # nRF's few mA from VBUS drop tens of mV (ADR 0059).
+    res("10R", "VBUS", "VBUS_NRF", "r_vbus_nrf")
+    cap("100n", "0402", "VBUS_NRF", "c_vbus_nrf")
 
     # --- GNSS: MAX-M10S on UART, soft-start supply, u.FL antenna ----------------------------
     q_gnss = parts.make("ao3401a", "q_gnss_switch")
     q_gnss[2] += n["3V3"]
     q_gnss[3] += n["GNSS_SW"]
     q_gnss[1] += n["GNSS_GATE"]
-    res(PARAMS["gnss_rpu"], "GNSS_GATE", "3V3", "r_gnss_pu")  # off while the nRF pin floats
+    # Off while the nRF pin floats: the pull-up once 3V3 is steady (reset, soft off), and c_gnss_cgs
+    # while 3V3 ramps, against c_gnss_cgd pulling the gate towards the discharged GNSS_SW (spec 21.7).
+    res(PARAMS["gnss_rpu"], "GNSS_GATE", "3V3", "r_gnss_pu")
     res(PARAMS["gnss_rg"], "GNSS_EN_N", "GNSS_GATE", "r_gnss_g")
     c_cgd = parts.passive("C", PARAMS["gnss_cgd"], "0402", "c_gnss_cgd")
     c_cgd[1] += n["GNSS_GATE"]
     c_cgd[2] += n["GNSS_SW"]
+    c_cgs = parts.passive("C", PARAMS["gnss_cgs"], "0402", "c_gnss_cgs")
+    c_cgs[1] += n["GNSS_GATE"]
+    c_cgs[2] += n["3V3"]
     jumper("GNSS_SW", "GNSS_3V3", "jp_gnss")
 
     gnss = parts.make("max_m10s", "u_gnss")
@@ -292,7 +317,10 @@ def build() -> Board:
     baro[8, 6] += n["3V3"]
     baro[1, 7] += gnd
     baro[2] += n["3V3"]  # CSB high: I2C
-    baro[5] += n["3V3"]  # SDO high: address 0x77
+    # SDO high: address 0x77. SDO is also the interrupt output, whose polarity follows this strap
+    # (SPA06-003 data sheet 4.4), so it is pulled up rather than tied to the rail (ADR 0059).
+    baro[5] += n["BARO_SDO"]
+    res("100k", "BARO_SDO", "3V3", "r_baro_sdo")
     baro[3] += n["I2C_SDA"]
     baro[4] += n["I2C_SCL"]
     cap("100n", "0402", "3V3", "c_baro")
@@ -314,7 +342,7 @@ def build() -> Board:
     btn = parts.board_only(
         "Button", "Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm", ["SOS", "GND"], "j_button", "J"
     )
-    btn[1] += n["SOS_BTN"]  # nRF internal pull-up, active low (spec 10)
+    btn[1] += n["SOS_WIRE"]  # to the nRF through ESD protection and 1 kOhm, below; active low (spec 10)
     btn[2] += gnd
 
     buz = parts.make("mlt8540h", "bz_buzzer")
@@ -348,6 +376,15 @@ def build() -> Board:
     led[2] += n["LED_A"]
     res("1k", "3V3", "LED_A", "r_led")
 
+    # The button is the one input wired off the board, to a button in the enclosure wall: an ESD array
+    # at its pad (both lines on the wire, so a bridge between them is harmless) and 1 kOhm into the nRF
+    # pin. Pressed, the pin reads 3.3 V x 1 kOhm / (1 kOhm + 13 kOhm pull-up) = 0.24 V, a solid low and
+    # a valid SENSE wake from System OFF (ADR 0059).
+    esd_btn = parts.make("h5vu13u", "d_button_esd")
+    esd_btn[1, 2] += n["SOS_WIRE"]
+    esd_btn[3] += gnd
+    res("1k", "SOS_WIRE", "SOS_BTN", "r_button")
+
     # --- Debug: Tag-Connect TC2030 (ARM SWD pinout) and test points --------------------------
     swd = parts.board_only(
         "TC2030",
@@ -371,6 +408,7 @@ def build() -> Board:
 _NET_NAMES = (
     "GND",
     "VBUS",
+    "VBUS_NRF",
     "USB_DN",
     "USB_DP",
     "VSYS",
@@ -382,6 +420,7 @@ _NET_NAMES = (
     "CHG_TS",
     "CHG_ISET",
     "CHG_ILIM",
+    "CHG_EN1",
     "EN_3V3",
     "3V3_LDO",
     "3V3",
@@ -406,6 +445,7 @@ _NET_NAMES = (
     "ACC_INT2",
     "IMU_INT1",
     "IMU_INT2",
+    "BARO_SDO",
     "QSPI_SCK",
     "QSPI_CS",
     "QSPI_IO0",
@@ -413,6 +453,7 @@ _NET_NAMES = (
     "QSPI_IO2",
     "QSPI_IO3",
     "SOS_BTN",
+    "SOS_WIRE",
     "BUZZER_DRV",
     "BUZZER_NEG",
     "VIB_DRV",

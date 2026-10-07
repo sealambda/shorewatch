@@ -6,8 +6,9 @@ KiCad footprint used here, the parts land rotated or shifted: the most common
 pre-order failure. `jlc_offsets()` (online, `just hw-jlc`) imports the EasyEDA
 footprint of every assembled LCSC part, matches its pads to ours by number,
 and records the rotation and centroid offset that maps one onto the other, with
-the residual. `cpl_rows()` applies them. A large residual means the footprints
-disagree, which is itself worth a look before ordering.
+the residual. `cpl_rows()` applies them to each part's position read from the
+board file, the same file the Gerbers come from (ADR 0064). A large residual
+means the footprints disagree, which is itself worth a look before ordering.
 """
 
 import csv
@@ -121,14 +122,19 @@ def load_offsets() -> dict:
     return tomllib.loads(OFFSETS.read_text()) if OFFSETS.exists() else {}
 
 
-def cpl_rows(board: tag.Board) -> list[dict]:
-    """JLCPCB CPL rows: centre and rotation of JLC's footprint, in KiCad position-file coordinates (y up)."""
+def cpl_rows(board: tag.Board, pcb: Path = layout.PCB) -> list[dict]:
+    """JLCPCB CPL rows: centre and rotation of JLC's footprint, in KiCad position-file coordinates (y up).
+
+    Positions come from the board file. `layout.positions` checks separately
+    that they are where `tag_layout` places them.
+    """
     offsets = load_offsets()
+    placed = layout.pcb_footprints(pcb)
     rows = []
     for part in board.circuit.parts:
         if parts.bom_state(part) != "fit":
             continue
-        x, y, rot = layout.tag_layout.PLACEMENT[part.tag]
+        x, y, rot = placed[part.ref]
         o = offsets.get(part.fields["LCSC"], {"rot": 0, "dx": 0.0, "dy": 0.0})
         ox, oy = _rot(o["dx"], o["dy"], rot)
         rows.append(
@@ -170,10 +176,37 @@ def write_fab(board: tag.Board) -> Path:
     gerbers = FAB_OUT / "gerbers"
     gerbers.mkdir(exist_ok=True)
     pcb = str(layout.PCB)
+    for old in gerbers.iterdir():
+        old.unlink()
     layers = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
-    subprocess.run(["kicad-cli", "pcb", "export", "gerbers", "-l", layers, "-o", str(gerbers) + "/", pcb], check=True)
+    # JLCPCB's KiCad guide: Protel extensions (kicad-cli's default) and silkscreen subtracted at the
+    # solder mask; Excellon in mm, decimal, absolute origin, with a drill map.
     subprocess.run(
-        ["kicad-cli", "pcb", "export", "drill", "--format", "excellon", "-o", str(gerbers) + "/", pcb], check=True
+        ["kicad-cli", "pcb", "export", "gerbers", "--subtract-soldermask", "-l", layers, "-o", str(gerbers) + "/", pcb],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "kicad-cli",
+            "pcb",
+            "export",
+            "drill",
+            "--format",
+            "excellon",
+            "--excellon-units",
+            "mm",
+            "--excellon-zeros-format",
+            "decimal",
+            "--drill-origin",
+            "absolute",
+            "--generate-map",
+            "--map-format",
+            "gerberx2",
+            "-o",
+            str(gerbers) + "/",
+            pcb,
+        ],
+        check=True,
     )
     with zipfile.ZipFile(FAB_OUT / "tag-rev-a-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(gerbers.iterdir()):

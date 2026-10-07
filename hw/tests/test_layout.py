@@ -1,5 +1,6 @@
 """PCB layout and JLC outputs (spec 21.8): the committed board matches the netlist and passes DRC."""
 
+import json
 import shutil
 
 import pytest
@@ -42,20 +43,87 @@ def test_committed_board_matches_the_netlist(board):
 
 
 @needs_kicad
-def test_committed_board_has_no_drc_errors():
-    errors, _ = layout.drc()
+def test_committed_board_has_no_drc_errors_or_warnings():
+    errors, warnings = layout.drc()
     assert errors == []
+    assert warnings == []
+
+
+def test_committed_board_is_where_tag_layout_places_it(board):
+    assert layout.positions(board) == []
+
+
+def test_committed_board_was_laid_out_from_the_current_input(board):
+    assert layout.board_digest() == layout.input_digest(layout.layout_input(board))
+    assert layout.freshness(board) == []
+
+
+def _ref(board, tag_name: str) -> str:
+    return next(p.ref for p in board.circuit.parts if p.tag == tag_name)
+
+
+def _footprint_chunks(text: str) -> list[str]:
+    """The board file split so that each footprint starts a chunk."""
+    head, *rest = text.split("\n\t(footprint ")
+    return [head] + ["\n\t(footprint " + c for c in rest]
+
+
+def _edit_footprint(text: str, ref: str, old: str, new: str) -> str:
+    """Replace the first `old` inside the footprint whose reference is `ref`."""
+    chunks = _footprint_chunks(text)
+    i = next(i for i, c in enumerate(chunks) if f'(property "Reference" "{ref}"' in c)
+    assert old in chunks[i]
+    chunks[i] = chunks[i].replace(old, new, 1)
+    return "".join(chunks)
 
 
 @pytest.fixture(scope="module")
-def planted_board(tmp_path_factory):
-    """A copy of the committed board whose first CHG_ISET pad (R2.1, R_ISET) claims GND instead."""
+def planted_board(board, tmp_path_factory):
+    """A copy of the committed board whose R_ISET pad 1 claims GND instead of CHG_ISET."""
     out = tmp_path_factory.mktemp("planted") / "planted.kicad_pcb"
     src = layout.PCB.read_text()
-    assert '(net "CHG_ISET")' in src
-    out.write_text(src.replace('(net "CHG_ISET")', '(net "GND")', 1))
+    out.write_text(_edit_footprint(src, _ref(board, "r_iset"), '(net "CHG_ISET")', '(net "GND")'))
     shutil.copy(layout.PCB.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
     return out
+
+
+@pytest.fixture(scope="module")
+def moved_board(board, tmp_path_factory):
+    """A copy of the committed board with the LDO 0.5 mm right of where tag_layout places it."""
+    out = tmp_path_factory.mktemp("moved") / "moved.kicad_pcb"
+    x, y, rot = tag_layout.PLACEMENT["u_ldo"]
+    src = layout.PCB.read_text()
+    out.write_text(_edit_footprint(src, _ref(board, "u_ldo"), f"(at {x} {y} {rot})", f"(at {x + 0.5} {y} {rot})"))
+    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
+    return out
+
+
+def test_positions_catch_a_moved_footprint(board, moved_board):
+    problems = layout.positions(board, moved_board)
+    assert len(problems) == 1
+    assert problems[0].startswith(f"{_ref(board, 'u_ldo')}: PCB at")
+
+
+def test_freshness_catches_a_placement_changed_without_a_layout(board, monkeypatch):
+    x, y, rot = tag_layout.PLACEMENT["r_led"]
+    monkeypatch.setitem(tag_layout.PLACEMENT, "r_led", (x + 1.0, y, rot))
+    assert layout.freshness(board) != []
+
+
+def test_input_digest_ignores_machine_specific_paths(board):
+    inp = layout.layout_input(board)
+    moved = json.loads(json.dumps(inp))
+    moved["footprint_root"] = "/elsewhere/footprints"
+    for part in moved["parts"]:
+        part["lib_dir"] = "/elsewhere/" + part["fp_name"]
+    assert layout.input_digest(moved) == layout.input_digest(inp)
+
+
+def test_cpl_reads_positions_from_the_board(board, moved_board):
+    ref = _ref(board, "u_ldo")
+    x, _, _ = tag_layout.PLACEMENT["u_ldo"]
+    row = next(r for r in fab.cpl_rows(board, moved_board) if r["Designator"] == ref)
+    assert float(row["Mid X"]) == pytest.approx(x + 0.5, abs=0.01)
 
 
 def test_parity_catches_a_pad_on_the_wrong_net(board, planted_board):
@@ -67,9 +135,22 @@ def test_parity_catches_a_pad_on_the_wrong_net(board, planted_board):
 @needs_kicad
 def test_drc_catches_a_pad_on_the_wrong_net(planted_board):
     errors, _ = layout.drc(planted_board)
-    assert any(e.startswith("shorting_items:") and "GND and CHG_ISET" in e for e in errors)
+    assert any(e.startswith("shorting_items:") and "CHG_ISET" in e and "GND" in e for e in errors)
     # Only the planted fault: the project's rules travelled with the copy.
     assert all("CHG_ISET" in e or "R2" in e for e in errors)
+    assert errors
+
+
+@needs_kicad
+def test_drc_catches_a_track_thinner_than_the_signal_class(tmp_path):
+    src = layout.PCB.read_text()
+    signal = f"(width {tag_layout.RULES['track_mm']})"
+    assert signal in src
+    thin = tmp_path / "thin.kicad_pcb"
+    thin.write_text(src.replace(signal, "(width 0.095)", 1))
+    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), thin.with_suffix(".kicad_pro"))
+    errors, _ = layout.drc(thin)
+    assert any(e.startswith("track_width:") for e in errors)
 
 
 def test_drc_refuses_a_board_without_its_rules(tmp_path):

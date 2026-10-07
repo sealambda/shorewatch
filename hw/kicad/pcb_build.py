@@ -31,14 +31,153 @@ def rect_outline(zone, x0, y0, x1, y1):
         outline.Append(mm(x), mm(y))
 
 
-def add_label(b, text, x, y):
-    t = pcbnew.PCB_TEXT(b)
-    b.Add(t)
-    t.SetText(text)
-    t.SetPosition(v(x, y))
-    t.SetLayer(pcbnew.F_SilkS)
-    t.SetTextSize(pcbnew.VECTOR2I(mm(1.0), mm(1.0)))
-    t.SetTextThickness(mm(0.15))
+def _box(bb):
+    """A BOX2I as (x0, y0, x1, y1) in mm."""
+    to_mm = pcbnew.ToMM
+    return (to_mm(bb.GetLeft()), to_mm(bb.GetTop()), to_mm(bb.GetRight()), to_mm(bb.GetBottom()))
+
+
+def _box_gap(a, b):
+    """Distance between two boxes; 0 when they touch or overlap."""
+    return math.hypot(max(b[0] - a[2], a[0] - b[2], 0.0), max(b[1] - a[3], a[1] - b[3], 0.0))
+
+
+def _box_overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _seg_box_gap(x0, y0, x1, y1, box):
+    """Distance from a segment to a box, sampled every 0.05 mm."""
+    n = max(2, int(math.hypot(x1 - x0, y1 - y0) / 0.05))
+    best = float("inf")
+    for i in range(n + 1):
+        px, py = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+        best = min(best, math.hypot(max(box[0] - px, 0.0, px - box[2]), max(box[1] - py, 0.0, py - box[3])))
+    return best
+
+
+class Silkscreen:
+    """Places silkscreen text clear of copper pads, other silkscreen, part bodies and the board edge.
+
+    Every pad label, part label and reference designator tries positions around
+    its anchor, nearest first and horizontal before vertical, and keeps the first
+    that fits (ADR 0064). One that fits nowhere is reported: a label is an
+    error, a reference designator is hidden on the silkscreen (it stays on the
+    fab layer and in the CPL).
+    """
+
+    def __init__(self, b, inp):
+        self.b = b
+        self.s = inp["silk"]
+        self.w, self.h = inp["board"]["w"], inp["board"]["h"]
+        self.pads, self.boxes, self.segs, self.bodies = [], [], [], []
+        to_mm = pcbnew.ToMM
+        for fp in b.GetFootprints():
+            for pad in fp.Pads():
+                self.pads.append(_box(pad.GetBoundingBox()))
+            for item in fp.GraphicalItems():
+                if item.GetLayer() != pcbnew.F_SilkS:
+                    continue
+                if isinstance(item, pcbnew.PCB_SHAPE) and item.GetShape() == pcbnew.SHAPE_T_SEGMENT:
+                    s, e = item.GetStart(), item.GetEnd()
+                    self.segs.append((to_mm(s.x), to_mm(s.y), to_mm(e.x), to_mm(e.y), to_mm(item.GetWidth())))
+                else:
+                    self.boxes.append(_box(item.GetBoundingBox()))
+            court = fp.GetCourtyard(pcbnew.F_CrtYd)
+            if court.OutlineCount() and not fp.IsExcludedFromPosFiles():
+                self.bodies.append(_box(court.BBox()))
+
+    def anchor(self, fp):
+        """The footprint's copper and silkscreen extent (its text excluded)."""
+        boxes = [_box(pad.GetBoundingBox()) for pad in fp.Pads()]
+        boxes += [_box(i.GetBoundingBox()) for i in fp.GraphicalItems() if i.GetLayer() == pcbnew.F_SilkS]
+        if not boxes:
+            x, y = pcbnew.ToMM(fp.GetPosition().x), pcbnew.ToMM(fp.GetPosition().y)
+            return (x, y, x, y)
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+    def fits(self, box, avoid_bodies):
+        s, e = self.s, self.s["edge_gap_mm"]
+        if box[0] < e or box[1] < e or box[2] > self.w - e or box[3] > self.h - e:
+            return False
+        if any(_box_gap(box, p) < s["pad_gap_mm"] for p in self.pads):
+            return False
+        if any(_box_gap(box, o) < s["silk_gap_mm"] for o in self.boxes):
+            return False
+        if any(_seg_box_gap(x0, y0, x1, y1, box) < s["silk_gap_mm"] + wd / 2 for x0, y0, x1, y1, wd in self.segs):
+            return False
+        return not (avoid_bodies and any(_box_overlap(box, body) for body in self.bodies))
+
+    def place(self, text, anchor, angles=(0, 90)):
+        """Move `text` (a PCB_TEXT or PCB_FIELD) to the first free spot around `anchor`; False if none."""
+        text.SetLayer(pcbnew.F_SilkS)
+        text.SetTextSize(pcbnew.VECTOR2I(mm(self.s["text_mm"]), mm(self.s["text_mm"])))
+        text.SetTextThickness(mm(self.s["thickness_mm"]))
+        text.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_CENTER)
+        text.SetVertJustify(pcbnew.GR_TEXT_V_ALIGN_CENTER)
+        x0, y0, x1, y1 = anchor
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        rounds = [(d, a) for d in (0.15, 0.45, 0.85) for a in angles[:1]]
+        rounds += [(d, a) for d in (0.15, 0.45, 0.85) for a in angles[1:]]
+        rounds += [(d, a) for d in (1.35, 2.0) for a in angles]
+        for avoid_bodies in (True, False):
+            for d, angle in rounds:
+                text.SetTextAngleDegrees(angle)
+                text.SetPosition(v(cx, cy))
+                tb = _box(text.GetBoundingBox())
+                hw, hh = (tb[2] - tb[0]) / 2, (tb[3] - tb[1]) / 2
+                spots = [
+                    (cx, y0 - d - hh),
+                    (cx, y1 + d + hh),
+                    (x1 + d + hw, cy),
+                    (x0 - d - hw, cy),
+                    (x0 - d - hw, y0 - d - hh),
+                    (x1 + d + hw, y0 - d - hh),
+                    (x0 - d - hw, y1 + d + hh),
+                    (x1 + d + hw, y1 + d + hh),
+                ]
+                for x, y in spots:
+                    text.SetPosition(v(x, y))
+                    box = _box(text.GetBoundingBox())
+                    if self.fits(box, avoid_bodies):
+                        self.boxes.append(box)
+                        return True
+        return False
+
+    def label(self, text, anchor, angles=(0,)):
+        t = pcbnew.PCB_TEXT(self.b)
+        self.b.Add(t)
+        t.SetText(text)
+        if not self.place(t, anchor, angles):
+            raise SystemExit(f"no room on the silkscreen for the label {text!r}")
+
+
+def place_silkscreen(b, inp):
+    """Pad labels, then part labels, then reference designators (big parts first)."""
+    silk = Silkscreen(b, inp)
+    by_ref = {p["ref"]: p for p in inp["parts"]}
+    fps = {fp.GetReference(): fp for fp in b.GetFootprints()}
+    for p in inp["parts"]:
+        fp = fps[p["ref"]]
+        for pad in fp.Pads():
+            text = p.get("pad_labels", {}).get(pad.GetNumber())
+            if text:
+                silk.label(text, _box(pad.GetBoundingBox()))
+    for p in inp["parts"]:
+        if p.get("label"):
+            silk.label(p["label"], silk.anchor(fps[p["ref"]]))
+    shown = [fp for ref, fp in fps.items() if ref in by_ref and fp.Reference().IsVisible()]
+
+    def size(fp):
+        x0, y0, x1, y1 = silk.anchor(fp)
+        return (x1 - x0) * (y1 - y0)
+
+    for fp in sorted(shown, key=lambda fp: (-size(fp), fp.GetReference())):
+        ref = fp.Reference()
+        ref.SetKeepUpright(False)
+        if not silk.place(ref, silk.anchor(fp)):
+            ref.SetVisible(False)
+            print(f"reference {fp.GetReference()} hidden on the silkscreen: no room")
 
 
 def _rect_distance(px, py, x0, y0, x1, y1):
@@ -47,14 +186,15 @@ def _rect_distance(px, py, x0, y0, x1, y1):
     return math.hypot(dx, dy)
 
 
-def plane_fanout(b, inp, net, placed):
+def plane_fanout(b, inp, net, placed, blocked=()):
     """Give every pad of a plane net (GND, 3V3) a short track to a through via on its inner plane.
 
     Each via is placed outward from its footprint's centre, at the first
     candidate position that keeps clearance to every pad of another net, to
-    the other fan-out vias, to the board edge and out of the keepouts. Exposed
-    thermal pads get a via in the pad. Vias and tracks are locked, so the
-    autorouter keeps them.
+    the vias already laid (`placed`: the escapes and the other fan-outs, as
+    (x, y, net)), to the boxes in `blocked` (the escapes' tracks), to the board
+    edge and out of the keepouts. Exposed thermal pads get a via in the pad.
+    Vias and tracks are locked, so the autorouter keeps them.
     """
     r = inp["rules"]
     via_d, drill = r["via_diameter_mm"], r["via_drill_mm"]
@@ -68,7 +208,7 @@ def plane_fanout(b, inp, net, placed):
         if z.GetIsRuleArea() and z.GetDoNotAllowVias():
             bb = z.GetBoundingBox()
             keep.append((to_mm(bb.GetLeft()), to_mm(bb.GetTop()), to_mm(bb.GetRight()), to_mm(bb.GetBottom())))
-    others = []
+    others = list(blocked)
     gnd_pads = []
     for fp in b.GetFootprints():
         for pad in fp.Pads():
@@ -268,7 +408,8 @@ def main(inp_path, pcb_path, dsn_path):
     r = inp["rules"]
 
     # Rules and net classes.
-    ds.m_TrackMinWidth = mm(0.09)
+    # No track below the signal class: DRC catches any the router thins (JLCPCB's floor is 0.09 mm).
+    ds.m_TrackMinWidth = mm(r["track_mm"])
     ds.m_MinClearance = mm(0.09)
     ds.m_MinThroughDrill = mm(0.15)
     ds.m_ViasMinSize = mm(0.25)
@@ -322,13 +463,9 @@ def main(inp_path, pcb_path, dsn_path):
         for field in fp.GetFields():
             if field.GetName() != "Reference":
                 field.SetVisible(False)
-        # References at JLCPCB's 1.0 mm minimum height, only where bring-up needs them (not on R/C/L).
-        ref = fp.Reference()
-        ref.SetTextSize(pcbnew.VECTOR2I(mm(1.0), mm(1.0)))
-        ref.SetTextThickness(mm(0.15))
-        ref.SetVisible(p["ref"].rstrip("0123456789") not in ("R", "C", "L", "TP"))
-        if p.get("label"):
-            add_label(b, p["label"], *p["label_xy"])
+        # References only where bring-up needs them (not on R/C/L or the test pads); place_silkscreen
+        # positions them.
+        fp.Reference().SetVisible(p["ref"].rstrip("0123456789") not in ("R", "C", "L", "TP"))
         if p["bom"] == "dnp":
             fp.SetDNP(True)
             fp.SetExcludedFromBOM(True)
@@ -349,6 +486,7 @@ def main(inp_path, pcb_path, dsn_path):
         hole.SetExcludedFromBOM(True)
         hole.SetExcludedFromPosFiles(True)
 
+    place_silkscreen(b, inp)
     hole_keepouts(b)
     bridge_neighbours(b)
     for esc in inp.get("escapes", []):
@@ -378,9 +516,16 @@ def main(inp_path, pcb_path, dsn_path):
             t2.SetLayer(pcbnew.F_Cu)
             t2.SetNet(b.FindNet(esc["net"]))
             t2.SetLocked(True)
-    placed = []
+    # The escapes are laid first; the fan-out keeps its vias and tracks clear of them.
+    placed = [(e["via"][0], e["via"][1], e["net"]) for e in inp.get("escapes", [])]
+    blocked = []
+    for esc in inp.get("escapes", []):
+        vx, vy = esc["via"]
+        for px, py in esc["pads"]:
+            half = 0.1  # the escape tracks are 0.2 mm wide
+            blocked.append((min(px, vx) - half, min(py, vy) - half, max(px, vx) + half, max(py, vy) + half))
     for plane in inp["planes"]:
-        plane_fanout(b, inp, plane["net"], placed)
+        plane_fanout(b, inp, plane["net"], placed, blocked)
 
     # Inner planes over the whole board: In1 ground, In2 3V3.
     for plane in inp["planes"]:

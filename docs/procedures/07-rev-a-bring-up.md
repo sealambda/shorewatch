@@ -39,6 +39,7 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
      | TP VDD | 1.8 V or 3.3 V (whatever RUI3 left in UICR.REGOUT0) |
 
    - **If TP VDD reads 1.8 V while TP 3V3 is up, go straight to step 3**: the nRF's pins are then overvolted.
+   - TP GNSS reads 0 V, or 3.3 V if RUI3 drives P1.02 low. It must not sit in between: the GNSS switch's gate-source capacitor (ADR 0059) holds it off while 3V3 comes up.
    - Then erase without delay (step 3).
 
 ## 3. Flash the rev A firmware
@@ -53,6 +54,7 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
    ```sh
    just fw-flash-tag-rev-a
    ```
+   If the log stops at `VDD is not 3.3 V (UICR.REGOUT0)`, UICR was not erased: repeat step 2, then flash again. The firmware keeps 3V3 off until VDD is 3.3 V.
 4. **Expected log.** The tasks run concurrently, so the order may vary slightly. The first line appears twice, because the first boot writes REGOUT0 and resets (ADR 0035).
    ```
    fw-tag 100 board rev-a
@@ -85,10 +87,15 @@ With the firmware running, measure:
 
 ## 5. GNSS soft start (R3), oscilloscope
 
-1. Probe TP GNSS against TP GND, triggering on a rising edge at 1.5 V.
-2. Reset the board (probe-rs `reset`, or power cycle). During reset the switch's gate pull-up holds GNSS off; the firmware switches it on right after start-up, and builds the GNSS UART only after a further second, so nothing drives the receiver beforehand.
+1. Probe TP GNSS against TP GND, triggering on a rising edge at 1.5 V. If you have a second channel, put it on TP 3V3.
+2. Reset the board (probe-rs `reset`, or power cycle). The firmware:
+   - holds the switch off (GNSS_EN_N high) for 5 ms before it enables the 3V3 rail;
+   - switches GNSS on after the rail has settled;
+   - builds the GNSS UART a second later, so nothing drives the receiver beforehand.
+
+   TP 3V3 rises first, and TP GNSS stays at 0 V until its own ramp, at least 5 ms later. **A step on TP GNSS while TP 3V3 rises means the switch turned itself on during the rail ramp (spec 21.7).** Stop and report it: the gate-source capacitor C next to Q2 should prevent it.
 3. Measure the 10 %–90 % rise time (0.33 V to 2.97 V).
-   - Expected about 1.0–1.7 ms (ngspice, spec 21.3).
+   - Expected about 1.1–2.3 ms (ngspice, spec 21.3).
    - **It must not be faster than 66 µs**: u-blox's 25 µs/V limit.
 
 ## 6. GNSS fix (R9)
@@ -107,33 +114,54 @@ With the firmware running, measure:
 
 1. Hold the SOS button 3 s: the SOS pattern plays. Note whether it is clearly audible at arm's length, and the buzzer's orientation against its silkscreen dot.
 2. Hold 10 s more: the cancel pattern plays.
+3. After each pattern, the supply current falls back to its level before the sound. A buzzer gate left high would draw 190–275 mA: VSYS across the buzzer's 16 Ω coil, which is rated 100 mA (ADR 0037).
 
 ## 9. Charger and soft off (R7, R8)
 
 1. **Charge.** Replace the bench supply with a protected LiPo (pin 1 **+**), then plug USB into the dock pads through a USB power meter.
    - The log shows `charger input ok charging yes`.
    - Note the current: about 400 mA into a partly charged cell (R_ISET 2.2 kΩ), plus a few mA for the board. Most bench supplies cannot sink current, so they cannot stand in for the cell here.
-2. **NTC.** Warm the NTC (R1, the 0402 next to the charger U1) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
-3. **Off.** On the console type `off`. The reply is `ok off` and the log shows `soft off`. Unplug USB.
-4. **Off current.**
-   - Cut solder jumper **I BAT** (JP1) and put the PPK2 or a µA meter across it, or read the bench supply if it resolves µA.
-   - Expected 10–20 µA.
-   - Re-bridge JP1 afterwards with a blob of solder.
+2. **NTC.** Warm the NTC (R1, the 0402 labelled NTC, left of jumper JP1) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
+3. **Fit the meter in the battery lead first.** The tag must be off when you read it, and cutting JP1 later would cut its power, so the next power-up would start it on.
+   1. Unplug USB and J2.
+   2. Solder a short wire to each pad of solder jumper **I BAT** (JP1), then cut the bridge between the pads.
+   3. Connect the PPK2 in ampere-meter mode across the two wires.
+
+      A µA meter's high-resistance range cannot carry the running current (mA), nor the charging current when docked (about 400 mA). If you use one, clip a lead across the wires as a bypass. Remove the bypass only to read off current (step 4), and put it back before any wake (steps 5–7).
+
+   The meter stays in place through step 7 and for section 10.
+4. **Off, with the probe detached, then the off current.** While a debugger is connected, the nRF52840 only emulates System OFF: it keeps drawing mA, and the 10 s watchdog restarts the tag.
+   1. Unplug the Tag-Connect cable.
+   2. Plug J2 back in. This power-up takes the chip out of debug mode, and the tag starts on.
+   3. Dock USB and type `off` on the console. The reply is `ok off`.
+   4. Unplug USB.
+   5. Read the current, with the µA meter's bypass removed. Expected about 5–10 µA (hardware fact R8).
 5. **Short press while off.** A press under 3 s: the current blips, and the board goes back to off within about 3 s.
 6. **Wake.** Hold the button 3 s.
-   - The log shows `start reason StartReason { button: true, ... }`.
-   - **No SOS is raised by that wake press.** Check that the log has no `Hold3s` until you press again.
-7. **Wake by docking.** Turn off again, unplug USB, plug it back. The log shows `vbus: true`.
+   - The current rises to the running level.
+   - **No SOS is raised by that wake press:** the SOS pattern does not play.
+   - Re-attach the probe to read the log so far:
+     ```sh
+     probe-rs attach --chip nRF52840_xxAA rust/fw-tag/target/thumbv7em-none-eabihf/release/fw-tag
+     ```
+     It shows `start reason StartReason { button: true, ... }`, and no `Hold3s` until you press again.
+7. **Wake by docking.**
+   1. Detach the probe.
+   2. Power cycle: unplug USB and J2, then plug J2 back in.
+   3. Dock, type `off`, and unplug USB.
+   4. Plug USB back in: the tag wakes.
+   5. Re-attach the probe: the log shows `vbus: true`.
 
 ## 10. Session current
 
-Run procedure 06 with the meter across JP1 instead of in the battery lead.
+Run procedure 06 with the meter across JP1 (step 9.3) instead of in the battery lead. Then remove the meter and its wires, and re-bridge JP1 with a blob of solder.
 
 ## Paste back
 
 - The RTT log from step 3, including the RDID bytes.
 - The table readings from steps 2 and 4.
-- The rise time from step 5, with a scope screenshot.
+- The rise time from step 5, with a scope screenshot, and whether TP GNSS stayed at 0 V while TP 3V3 rose.
+- Whether the current fell back after each buzzer pattern (step 8).
 - The first-fix time, the satellite count and the antenna model (step 6).
 - Charge current, NTC behaviour, off current, and both wake logs (step 9).
 - For R1–R9 in `00-hardware-facts.md`: **confirmed**, **different (what you found)** or **not checked**.

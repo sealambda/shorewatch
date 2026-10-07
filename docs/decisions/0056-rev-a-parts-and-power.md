@@ -21,7 +21,7 @@ The constraints:
 - **GNSS: MAX-M10S** (C4153167, $10.60, 11.8 mA tracking) on UART.
   - The MAX footprint takes the MAX-M10N and the MAX-M11N later (21.5).
   - The M11N is u-blox's newest but cannot be bought yet.
-  - A soft-start P-FET keeps the V_IO ramp within u-blox's 25–35000 µs/V; ngspice gives 380–630 µs/V.
+  - A soft-start P-FET keeps the V_IO ramp within u-blox's 25–35000 µs/V; ngspice gives 420–860 µs/V with ADR 0059's gate-source capacitor (380–630 µs/V without it).
   - Antenna on U.FL for rev A; active-antenna bias-T not fitted.
 - **Charger: BQ24073** ($0.72) rather than a $0.13 TP4054.
   - Power path, so the board runs from USB without a battery and can be a modem.
@@ -43,6 +43,6 @@ The constraints:
 
 ## Consequences
 
-- 29 BOM lines, 12 extended: about $37 in loading fees per order.
+- 29 BOM lines, 12 extended: about $37 in loading fees per order. (30 lines, still 12 extended, after ADR 0059.)
 - The firmware changes are listed in spec 21.7: 3V3 enable, GNSS over UART with VALSET, new accelerometer address, VDDH battery reading, buzzer frequency, charger status, soft off, and new drivers for the evaluation parts.
 - Reflow at JLCPCB Economic (255 ± 5 °C) against u-blox's recommended 245 °C peak is open (spec 19).

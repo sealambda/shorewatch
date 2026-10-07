@@ -75,6 +75,14 @@ dy = 0.0
 residual = 0.06
 lands = true
 
+[C25077]
+part = "0402WGF100JTCE"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.08
+lands = true
+
 [C25741]
 part = "0402WGF1003TCE"
 rot = 0

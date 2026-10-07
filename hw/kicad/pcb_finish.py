@@ -1,6 +1,10 @@
 """Import Freerouting's session, add outer ground pours, fill zones, save. Runs under KiCad's Python.
 
 Usage: pcb_finish.py input.json unrouted.kicad_pcb routes.ses out.kicad_pcb
+
+The board's title block carries the digest of the layout input it was built
+from (`title_comment`, written by `layout.run_layout`), which `just hw-check`
+compares with the current input (ADR 0064).
 """
 
 import json
@@ -24,7 +28,9 @@ def main(inp_path, unrouted, ses, out):
         z.SetLocalClearance(mm(0.25))
         z.SetMinThickness(mm(0.2))
         z.SetAssignedPriority(0)
-        z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+        # SMD pads connect solidly; through-hole pads (the hand-soldered dock, button and motor wires)
+        # get thermal relief, so an iron can heat them (ADR 0064).
+        z.SetPadConnection(pcbnew.ZONE_CONNECTION_THT_THERMAL)
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         outline = z.Outline()
         outline.NewOutline()
@@ -32,6 +38,11 @@ def main(inp_path, unrouted, ses, out):
             outline.Append(mm(x), mm(y))
         b.Add(z)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+    tb = b.GetTitleBlock()
+    tb.SetTitle("beacon tag")
+    tb.SetRevision("A")
+    tb.SetComment(0, inp["title_comment"])
+    b.SetTitleBlock(tb)
     pcbnew.SaveBoard(out, b)
 
 

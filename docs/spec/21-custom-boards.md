@@ -54,8 +54,9 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 
 **Simulation** (`hw/beacon_hw/sim.py`, ngspice). The GNSS soft start is simulated across the AO3401A threshold spread (−0.5, −0.9, −1.3 V), a GNSS load of 100 mA inrush or 11.8 mA tracking, and the SX1262 transmitting (118 mA) or idle.
 - **Limit:** u-blox allows a V_IO ramp of 25–35000 µs/V. A faster ramp "may permanently damage the device" (MAX-M10S data sheet, Table 12).
-- **Result:** 380–630 µs/V in every corner. The 3V3 rail dips 32 mV at most, and the switch drops under 9 mV.
+- **Result:** 420–860 µs/V in every corner, 1.1–2.3 ms from 10 to 90 %, starting 2–6 ms after the switch-on command. The 3V3 rail dips 31 mV at most, and the switch drops under 13 mV.
 - **Negative test:** a switch without the soft start is caught.
+- **Power-up:** the 3V3 rail is ramped over 50 µs, 200 µs and 1 ms, with GNSS_EN_N either driven high or floating. GNSS_3V3 must stay under 0.1 V; it stays under 10 mV thanks to the 100 nF gate-source capacitor (ADR 0059). The negative test is a switch without that capacitor, which reaches 1.8–2.8 V.
 
 **Not checkable before hardware** ([HW], procedures to follow with M6):
 - the antenna feeds and the GNSS sensitivity with the real ground plane;
@@ -68,23 +69,26 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 **Power (ADR 0056)**
 
 ```
-dock VBUS ─ TVS ─┬─ RAK4630 VBUS (USB, VBUS detect)
+dock VBUS ─ TVS ─┬─ 10 Ω ─ RAK4630 VBUS (USB, VBUS detect; 100 nF at the pad)
+                 ├─ 100 kΩ ─ BQ24073 EN1 (USB500 while docked)
                  └─ BQ24073 IN ─ OUT = VSYS (4.4 V on USB, else the battery)
 LiPo ─ JP1 ─ reverse-polarity P-FET ─ VBAT ─ BQ24073 BAT
 VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VDD = 3.3 V, ADR 0035)
       ├─ buzzer
       └─ RT9080 3.3 V LDO (EN from the nRF, default off) ─ JP2 ─ 3V3
 3V3 ─┬─ SX1262 supply and I/O, sensors, flash, I2C pull-ups, GNSS backup supply
-     └─ soft-start P-FET (default off) ─ JP3 ─ GNSS_3V3 (MAX VCC and V_IO)
+     └─ soft-start P-FET (default off, held off while 3V3 ramps) ─ JP3 ─ GNSS_3V3 (MAX VCC and V_IO)
 ```
 
 - **Supply arrangement.** This follows the RAK4631. The SX1262 pads are rated 3.9 V absolute maximum, so they need the 3.3 V regulator; VDDH takes the battery directly (RAK4630 datasheet).
 - **Charger: BQ24073.** Power path, input overvoltage protection at 6.6 V, IN rated 28 V. The magnetic connector is hot-plugged daily.
-  - USB500 input limit.
+  - USB500 input limit. EN1 comes from VBUS through 100 kΩ, against EN1's internal pull-down of about 285 kΩ, so it is high only while docked: about 0.74 × VBUS (0.58 at worst), above the 1.4 V logic threshold. The 100 kΩ also limits the current into the pin during hot-plug overshoot. Tied to OUT, EN1 would draw about 15 µA from the cell all the time, soft off included (ADR 0059).
   - Fast charge 405 mA (R_ISET 2.2 kΩ, an initial guess for a ~1000 mAh cell).
   - Default safety timers, termination enabled.
-  - A 10 kΩ NTC on the board stops charging outside 0–50 °C.
+  - 10 µF on OUT and on BAT. TI asks for 4.7–47 µF, and a 4.7 µF 0402 keeps only about half its capacitance at 4.2 V.
+  - A 10 kΩ NTC on the board stops charging outside 0–50 °C. It sits mid-board below the battery connector, away from the charger's own heat.
   - CHG and PGOOD go to the nRF.
+- **Module VBUS.** The RAK4630's VBUS pad (the nRF52840's VBUS) is rated 5.8 V, below the TVS's 6.4 V breakdown. A 10 Ω series resistor, with 100 nF at the pad and the module's own 4.7 µF, filters the ringing of the hot-plugged cable. The nRF's few milliamps of USB current drop only tens of millivolts across it (ADR 0059).
 - **The 3V3 rail is off until the firmware enables it.** That keeps the sensors and the SX1262 unpowered until UICR.REGOUT0 is 3.3 V (ADR 0035), and soft off (ADR 0057) switches it off again.
 - **Battery voltage** is read on the nRF's internal VDDH/5 channel, so there is no divider and no leakage. On USB, VDDH reads VSYS.
 - **Measurement.** Bridged solder jumpers JP1 (battery), JP2 (3V3) and JP3 (GNSS) are cut to insert a meter, then re-bridged. Test pads: VSYS, VBAT, 3V3, GNSS_3V3, VDD_NRF, GND.
@@ -103,7 +107,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 | Accelerometer INT1 / INT2 | P0.17 / P1.01 | 8 / 25 | INT1 as on the RAK1904 |
 | IMU INT1 / INT2 | P0.21 / P0.19 | 11 / 9 | |
 | QSPI flash CS, SCK, IO0–IO3 | P0.26, P0.03, P0.30, P0.29, P0.28, P0.02 | 34, 29, 33, 32, 31, 30 | The WisBlock slot SPI pins (ADR 0054) |
-| SOS button | P0.31 | 39 | As on the bench (spec 10) |
+| SOS button | P0.31 | 39 | As on the bench (spec 10); through 1 kΩ, with an ESD array at the pad |
 | Buzzer PWM | P0.04 | 41 | No NFC pins, so UICR.NFCPINS stays at its default |
 | Vibration motor | P1.04 | 28 | |
 | Status LED, active low | P1.03 | 27 | |
@@ -118,11 +122,11 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 **Sensors and storage**
 - **LIS2DH12 accelerometer.** Every register the LIS3DH plan in `fw-board` writes is identical (`hw/research/2026-10-06-parts.md`, section 1.0). SA0 is tied high: address 0x19, and no current through its internal pull-up.
 - **LSM6DSV32X IMU**, ±32 g plus gyroscope. Evaluation part.
-- **SPA06-003 barometer.** Evaluation part. For the submersion test it sits behind the enclosure's pressure vent.
+- **SPA06-003 barometer.** Evaluation part. For the submersion test it sits behind the enclosure's pressure vent. SDO sets the address (0x77) and is also the interrupt output, whose polarity follows the strap. So SDO goes to 3V3 through 100 kΩ rather than straight to the rail, and an enabled interrupt cannot drive against it (ADR 0059).
 - **P25Q32SH 4 MB QSPI NOR flash** for session logs (ADR 0050). Deep power-down 0.3 µA.
 
 **Rider interface**
-- **SOS button:** wire pads, nRF pull-up.
+- **SOS button:** wire pads, nRF pull-up. It is the one input wired off the board, so an H5VU13U ESD array sits at the pad and 1 kΩ in series protects the nRF pin. Pressed, the pin reads 0.24 V against the 13 kΩ pull-up: a solid low, and a valid SENSE wake from System OFF (ADR 0059).
 - **Buzzer: MLT-8540H magnetic,** 2.7 kHz, 85 dB at 10 cm. It runs from VSYS (3.0–4.4 V, inside its 2.5–4.5 V range) through an AO3400A, with a flyback diode. The firmware drives it at 2.7 kHz (`tag_rev_a::BUZZER_FREQ_HZ`).
 - **Vibration motor:** wire pads, from 3V3 through an AO3400A, with a flyback diode.
 - **One status LED.**
@@ -148,7 +152,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**Rev A's BOM** (`just hw-check` prints the counts): 29 lines, 12 of them extended, so about $37 in loading fees per order.
+**Rev A's BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended, so about $37 in loading fees per order.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. Rev A's BOM is nearer $35, so subtract about $10.
 
@@ -170,6 +174,8 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 Implemented behind the `board-rev-a` feature of `fw-tag` (`just fw-flash-tag-rev-a`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_a.rs` holds the pins; `fw_board::rev_a` holds the other facts. Unverified on hardware until procedure 07 runs.
 
 - Enable 3V3 (P0.20) after REGOUT0 is set, before touching the SX1262 or the sensors. Keep the SX1262 and sensor pins low or disconnected while 3V3 is off, so nothing back-powers them.
+  - **Check REGOUT0 first.** `embassy_nrf::init` only warns when UICR already holds another REGOUT0 value, because UICR bits only clear without an erase. In high-voltage mode, if REGOUT0 is not 3.3 V, the firmware logs it and goes to soft off with 3V3 unpowered. The fix is an erase (procedure 07 step 3).
+  - **Drive GNSS_EN_N (P1.02) high 5 ms before enabling 3V3** (`GNSS_GATE_SETTLE_MS`). While the rail ramps, the soft-start switch's gate-drain capacitor pulls its gate towards the discharged GNSS_SW node. The 1 MΩ pull-up alone needs about 10 ms to lift it. Without the board's gate-source capacitor (ADR 0059), a floating pin would let the switch half turn on: GNSS_3V3 would reach 1.8–2.8 V. The capacitor holds it off in hardware; driving the pin first is a second guard. `hw/beacon_hw/sim.py` checks both cases.
 - GNSS:
   - UART instead of I2C (DDC).
   - UBX-CFG-VALSET configuration; NAV-PVT unchanged.
@@ -177,10 +183,11 @@ Implemented behind the `board-rev-a` feature of `fw-tag` (`just fw-flash-tag-rev
   - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off.
 - Accelerometer at 0x19 (was 0x18); register plan unchanged.
 - Battery via SAADC VDDHDIV5 instead of AIN3 and the divider factor.
-- Buzzer at 2.7 kHz on P0.04, so UICR.NFCPINS can stay at its default.
+- Buzzer at 2.7 kHz on P0.04. Each sound ends with one PWM period at duty 0 with inverted polarity, then the PWM is disabled, so the MOSFET gate idles low. With normal polarity, duty 0 is high for the whole period. No NFC pin is used, so the rev A build leaves UICR.NFCPINS at its default; only the WisBlock build, whose buzzer is on P0.09, enables embassy-nrf's `nfc-pins-as-gpio`.
 - Charger status from CHG and PGOOD.
 - Soft off (ADR 0057). Every EasyDMA peripheral (UARTE0, TWIM0, SPIM2, QSPI, SAADC, PWM0, USBD) is stopped and disabled first: the nRF52840 PS asks that EasyDMA transfers have ended before System OFF.
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
+- The parked flash's inputs are held at the rails: CS high, SCK and IO0–IO1 low, IO2 (WP#) and IO3 (HOLD#) high, by the nRF's pulls. Its 0.3 µA deep power-down figure assumes no input floats, and dropping embassy-nrf's QSPI driver leaves them floating.
 
 ### 21.8 Layout (ADR 0062)
 
@@ -195,6 +202,8 @@ The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in t
 - the keepouts;
 - the silkscreen labels used in bring-up.
 
+Reference designators are placed by the build itself, clear of pads, labels and other silkscreen.
+
 **Rules** (JLCPCB multilayer capability: 0.09/0.09 mm, via 0.15/0.25 mm, ≥ 0.2 mm to edge):
 
 | Rule | Value | Note |
@@ -208,33 +217,36 @@ The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in t
 **Layers.**
 - In1 is a solid ground plane: the reference under the RF feed and the F.Cu routes.
 - In2 is the 3V3 plane (ADR 0063), so the most widespread supply needs no routing. B.Cu routes reference it, and the decoupling capacitors tie it to ground at high frequency. That is enough for the slow buses and full-speed USB.
-- The outer layers carry the routes and a ground pour: solid pad connections, islands removed.
+- The outer layers carry the routes and a ground pour, islands removed. SMD pads connect solidly; through-hole pads get thermal relief, because the dock, button and motor wires are soldered by hand.
 - No copper under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts).
 - No copper near bare holes: the Tag-Connect legs and the mounting holes.
 
 **Pipeline** (`just hw-layout`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
 1. KiCad's Python builds the board from JSON. Everything it lays is locked:
    - every GND pad gets a fan-out track and via to In1, every 3V3 pad one to In2; vias of the two nets keep clear of each other;
-   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it. The vias are open, inside the pad's paste aperture; whether JLCPCB wants them plugged is an open question (19);
+   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it. The vias sit inside the pad's paste aperture and are tented on the bottom, which TI's land pattern accepts for vias under paste ("filled, plugged or tented", RGT0016C note 5);
    - adjacent same-net pins are bridged;
    - escape vias where a pad has no room to fan out (`ESCAPES`: VBAT between the charger's TS and CE pins);
    - the RF feed, plus a short stub from the bias-T inductor's pad down to it (`RF_STUBS`).
-2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 80 passes. Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
-3. KiCad's Python imports the routes, adds the outer pours and fills the zones.
+2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 120 passes, with its own fanout stage and neckdown off, so every track keeps its net-class width: 0.127 mm signal, 0.25 mm power (ADR 0064). Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
+3. KiCad's Python imports the routes, adds the outer pours, fills the zones, and writes the digest of the layout input into the board's title block.
 4. Routing is cached by a hash of the DSN, so silkscreen-only edits do not re-route.
 
 **Checks in `just hw-check`:**
-- KiCad DRC: zero errors, including courtyard overlaps and unconnected items;
+- KiCad DRC: zero errors, including courtyard overlaps and unconnected items, and zero warnings, silkscreen included;
 - netlist parity: every PCB pad carries exactly the netlist's net;
+- position parity: every footprint sits where `tag_layout.py` puts it, and the board's layout-input digest matches the current input. An edit to the placement, rules, net classes, labels or keepouts fails the check until `just hw-layout` has run (ADR 0064);
 - the JLC CPL offsets.
 
-Both board checks have planted-fault tests: a copy of the board with one pad moved to the wrong net must fail parity and DRC. `layout.drc` refuses a board without its `.kicad_pro`, because KiCad would otherwise run on its default rules.
+The board checks have planted-fault tests: a copy of the board with one pad moved to the wrong net must fail netlist parity and DRC, and a copy with one footprint moved must fail position parity. `layout.drc` refuses a board without its `.kicad_pro`, because KiCad would otherwise run on its default rules.
 
-Rev A: **0 DRC errors, 0 parity problems.** About 20 silkscreen warnings remain (overlaps, silk on copper) and are acceptable.
+Rev A: **no DRC errors or warnings, no parity problems.**
 
 **Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints.
+- The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
+- The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
-- All 29 parts land. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs and the LED 180°, the buzzer 90°.
+- All 30 parts land. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs and the LED 180°, the buzzer 90°.
 - **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are checked in JLC's placement preview before paying (procedure 08).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:
@@ -243,6 +255,6 @@ Rev A: **0 DRC errors, 0 parity problems.** About 20 silkscreen warnings remain 
 - the supply routing.
 
 Remaining steps:
-- rev A bring-up (procedure 07);
-- the rev A firmware port (21.7);
+- the order (procedure 08);
+- rev A bring-up (procedure 07), which also verifies the firmware port (21.7);
 - the CE/RED plan (section 22).
