@@ -18,7 +18,7 @@
 | `sched` | Next TX time per state, jitter from injected RNG, RX window timing, responder slots |
 | `state` | Tag state machine (section 7) as a pure step function |
 | `params` | Sport profiles and runtime config |
-| `ubx` | Minimal u-blox UBX parser (NAV-PVT) and the legacy M8 configuration messages (CFG-PRT, CFG-MSG, CFG-RATE) |
+| `ubx` | Minimal u-blox UBX parser (NAV-PVT, ACK), the legacy M8 configuration messages (CFG-PRT, CFG-MSG, CFG-RATE) and the M10 CFG-VALSET encoder. A length above 512 bytes is a false header after lost bytes, and the parser resyncs at once (ADR 0037) |
 | `modem_proto` | COBS framing, CRC, modem message encode/decode (section 8) |
 | `replay` | Per-sender seq window used by receivers (section 6.5) |
 | `tag` | `TagApp`: the tag's whole application as events in, actions out |

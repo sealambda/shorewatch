@@ -29,7 +29,9 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 - the 3V3 rail switched off (rev A, 21.4), with the SX1262, GNSS and sensors unpowered and their pins disconnected;
 - wake on a 3 s button hold or on docking (VBUS).
 
-Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is 10–20 µA.
+Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is about 5–10 µA on rev A (ADR 0059).
+
+The GNSS task resets its UBX parser whenever the receiver has been silent past `GNSS_SILENCE`, so a parser caught mid-frame by lost bytes starts clean (ADR 0037).
 
 **Rev A board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-a`. The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 

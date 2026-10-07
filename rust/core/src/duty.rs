@@ -5,6 +5,11 @@
 //! reported usage is the sum of the last `N` buckets, which always covers the
 //! whole rolling window, so the ledger can over-count by at most one bucket
 //! but never under-counts (ADR 0004). Times are microseconds.
+//!
+//! The guarantee needs time that never goes backwards across calls: a record
+//! reuses the slot of the bucket one window older, so a later query at an
+//! earlier time could miss that bucket's airtime. The tag and the modem both
+//! call with a monotonic clock.
 
 /// Default bucket count: 61 buckets of 60 s for a one-hour window.
 pub const DEFAULT_BUCKETS: usize = 61;
@@ -76,7 +81,8 @@ impl<const N: usize> DutyLedger<N> {
     }
 
     /// Charges `airtime_us` at `now_us`. Callers check `can_transmit` first;
-    /// the modem records actual airtime after TX_DONE.
+    /// the modem records actual airtime after TX_DONE. `now_us` must not be
+    /// earlier than any earlier call's time (see the module docs).
     pub fn record(&mut self, now_us: u64, airtime_us: u64) {
         let idx = self.index_of(now_us);
         let slot = self.slot(idx);

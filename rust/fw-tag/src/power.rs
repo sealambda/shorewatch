@@ -3,11 +3,11 @@
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_futures::select::select;
-use embassy_nrf::gpio::{Input, Output};
-use embassy_nrf::pac;
+use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull as GpioPull};
 use embassy_nrf::pac::gpio::vals::{Dir, Input as InBuf, Pull, Sense};
-use embassy_nrf::qspi::Qspi;
+use embassy_nrf::qspi::{self, Qspi};
 use embassy_nrf::twim::Twim;
+use embassy_nrf::{Peri, pac, peripherals};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
@@ -38,6 +38,18 @@ pub fn start_reason() -> StartReason {
         vbus: r.vbus(),
         raw: r.0,
     }
+}
+
+/// Whether VDD is 3.3 V, which the 3V3 domain needs before it is powered
+/// (spec 21.7, ADR 0035): its I/O reaches the nRF's pins, rated VDD + 0.3 V.
+/// In high-voltage mode VDD comes from REG0 at UICR.REGOUT0. `embassy_nrf::init`
+/// programs 3.3 V there, but only warns when another value is already set,
+/// because UICR bits only clear without an erase.
+pub fn vdd_is_3v3() -> bool {
+    use pac::power::vals::Mainregstatus;
+    use pac::uicr::vals::Vout;
+    let high_voltage = pac::POWER.mainregstatus().read().mainregstatus() == Mainregstatus::High;
+    !high_voltage || pac::UICR.regout0().read().vout() == Vout::_3v3
 }
 
 /// Whether the SOS button (active low) stays pressed for `ms`.
@@ -149,11 +161,28 @@ pub async fn charger_task(mut chg_n: Input<'static>, mut pgood_n: Input<'static>
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
 
+/// The session-log flash's QSPI peripheral and pins (`fw_board::tag_rev_a`:
+/// SCK P0.03, CS P0.26, IO0 P0.30, IO1 P0.29, IO2 P0.28, IO3 P0.02).
+pub struct FlashHw {
+    pub qspi: Peri<'static, peripherals::QSPI>,
+    pub sck: Peri<'static, peripherals::P0_03>,
+    pub csn: Peri<'static, peripherals::P0_26>,
+    pub io0: Peri<'static, peripherals::P0_30>,
+    pub io1: Peri<'static, peripherals::P0_29>,
+    pub io2: Peri<'static, peripherals::P0_28>,
+    pub io3: Peri<'static, peripherals::P0_02>,
+}
+
 /// Bring-up self-test (procedure 07): the three I2C sensors answer with
 /// their IDs, the QSPI flash answers RDID, then the flash is parked in deep
 /// power-down. Logs one line per part and a summary.
+///
+/// The flash then idles for the program's life with its inputs held at the
+/// rails: its 0.3 µA deep power-down figure assumes no input floats (P25Q32SH
+/// data sheet, IDPD), and dropping the QSPI driver leaves SCK and IO0–IO3
+/// floating (embassy-nrf deconfigures them; it keeps CS driven high).
 #[embassy_executor::task]
-pub async fn selftest_task(mut i2c: Bus, mut flash: Qspi<'static>) {
+pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
     let mut ok = true;
     ok &= id_check(
         &mut i2c,
@@ -182,8 +211,21 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: Qspi<'static>) {
         rev_a::BARO_PROD_ID,
     )
     .await;
+    let mut qcfg = qspi::Config::default();
+    qcfg.capacity = 4 * 1024 * 1024;
+    let mut qspi = Qspi::new(
+        flash.qspi.reborrow(),
+        crate::Irqs,
+        flash.sck.reborrow(),
+        flash.csn.reborrow(),
+        flash.io0.reborrow(),
+        flash.io1.reborrow(),
+        flash.io2.reborrow(),
+        flash.io3.reborrow(),
+        qcfg,
+    );
     let mut id = [0u8; 3];
-    match flash
+    match qspi
         .custom_instruction(rev_a::FLASH_RDID, &[], &mut id)
         .await
     {
@@ -209,18 +251,30 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: Qspi<'static>) {
             ok = false;
         }
     }
-    if flash
+    if qspi
         .custom_instruction(rev_a::FLASH_DEEP_POWER_DOWN, &[], &mut [])
         .await
         .is_err()
     {
         defmt::warn!("flash deep power-down failed");
     }
+    drop(qspi);
+    // CS high (it also has a 100 kΩ pull-up), SCK and IO0–IO1 low, IO2 (WP#)
+    // and IO3 (HOLD#) high. Soft off disconnects them with every other pin.
+    let _parked = (
+        Output::new(flash.csn, Level::High, OutputDrive::Standard),
+        Input::new(flash.sck, GpioPull::Down),
+        Input::new(flash.io0, GpioPull::Down),
+        Input::new(flash.io1, GpioPull::Down),
+        Input::new(flash.io2, GpioPull::Up),
+        Input::new(flash.io3, GpioPull::Up),
+    );
     if ok {
         defmt::info!("selftest pass");
     } else {
         defmt::error!("selftest FAIL");
     }
+    core::future::pending().await
 }
 
 async fn id_check(i2c: &mut Bus, name: &str, addr: u8, reg: u8, mask: u8, want: u8) -> bool {

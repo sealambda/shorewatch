@@ -17,8 +17,18 @@ pub const GNSS_UART_BAUD: u32 = beacon_core::ubx::m10::UART1_DEFAULT_BAUD;
 /// The RT9080 starts in well under a millisecond into 10 µF ([RT-DS]); 5 ms is margin.
 pub const RAIL_3V3_SETTLE_MS: u64 = 5;
 
+/// Drive GNSS_EN_N high this long before enabling the 3V3 LDO (spec 21.7).
+/// While the rail ramps, the soft-start switch's 10 nF gate-drain capacitor pulls
+/// its gate towards the discharged GNSS_SW node. The board's 100 nF gate-source
+/// capacitor holds the switch off anyway (ADR 0059); driving the pin first is a
+/// second guard. Without that capacitor, a floating pin lets GNSS_3V3 reach
+/// 1.8–2.8 V. `hw/beacon_hw/sim.py`'s power-up check covers both cases, this
+/// 5 ms included (GNSS_3V3 under 10 mV).
+pub const GNSS_GATE_SETTLE_MS: u64 = 5;
+
 /// Wait after switching GNSS_3V3 on before the first UART command. The soft
-/// start takes about 1.0–1.7 ms (spec 21.3); the receiver then boots its ROM.
+/// start reaches 90 % 3–9 ms after the command (spec 21.3); the receiver then
+/// boots its ROM.
 /// An initial guess, checked in procedure 07.
 pub const GNSS_BOOT_MS: u64 = 1000;
 

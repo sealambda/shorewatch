@@ -28,7 +28,7 @@ Rev A (spec 21) changes what the tag firmware talks to: GNSS, battery, buzzer, a
   RESETREAS `OFF` (GPIO DETECT) and `VBUS` (VBUS rising) report the wake (nRF52840 register definitions).
 - **The wake press never reaches the classifier.** `fw_board::button::WakeGate` holds back samples until the first release; it is host-tested.
 - **Other changes.** Battery from the SAADC VDDH/5 input (gain 1/2). Buzzer on P0.04 at 2.7 kHz. Accelerometer at 0x19. Charger CHG and PGOOD logged.
-- **Boot self-test.** WHO_AM_I and ID registers from the data sheets, plus the flash RDID. The flash is then parked in deep power-down (B9h, 0.3 µA).
+- **Boot self-test.** WHO_AM_I and ID registers from the data sheets, plus the flash RDID. The flash is then parked in deep power-down (B9h, 0.3 µA), with its inputs held at the rails: the 0.3 µA assumes no input floats (spec 21.7).
 
 ## Consequences
 

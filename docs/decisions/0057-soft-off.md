@@ -19,6 +19,6 @@ Spec 10.1 said "a hard power switch handles off". A sealed IP67 tag has no switc
 
 ## Consequences
 
-- The off-state current is estimated at 10–20 µA: nRF System OFF, LDO and charger leakage. It is measured in M6. A year off costs roughly 90–180 mAh, well within a LiPo's own self-discharge.
+- The off-state current is estimated at 10–20 µA: nRF System OFF, LDO and charger leakage. It is measured in M6. A year off costs roughly 90–180 mAh, well within a LiPo's own self-discharge. (ADR 0059 removed a 15 µA drain into the charger's EN1; the estimate is now about 5–10 µA.)
 - The firmware must disconnect every pin that drives an unpowered part before System OFF.
 - Shipping rules for lithium batteries in equipment ask for protection against accidental activation. Off-unless-docked plus a button hold provides that; confirm when shipping.

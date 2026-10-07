@@ -160,6 +160,8 @@ pub struct TagApp {
     next_low_battery_beep: Option<Instant>,
     replay: ReplayTable<4>,
     stats: TagStats,
+    /// Whether an event has set the state clock yet (see `handle`).
+    clock_started: bool,
 }
 
 impl TagApp {
@@ -191,6 +193,7 @@ impl TagApp {
             next_low_battery_beep: None,
             replay: ReplayTable::default(),
             stats: TagStats::default(),
+            clock_started: false,
         })
     }
 
@@ -249,6 +252,14 @@ impl TagApp {
         rng: &mut impl Rng,
         out: &mut ActionBuf,
     ) -> Result<(), CoreError> {
+        // `new` takes no time, and the firmware rebuilds the app at any uptime
+        // (console reload, spec 10), so IDLE starts at the first event, not at
+        // Instant::ZERO: otherwise `state_age` (6.2) would report the whole
+        // uptime until the first state change (ADR 0037).
+        if !self.clock_started {
+            self.clock_started = true;
+            self.machine = Machine::new(now);
+        }
         let p = self.cfg.params;
         let mut inp = Inputs {
             now,

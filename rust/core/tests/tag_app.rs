@@ -728,6 +728,20 @@ fn state_age_counts_ten_second_units() {
 }
 
 #[test]
+fn state_age_starts_at_the_first_event_after_a_rebuild() {
+    // The firmware rebuilds the app at any uptime (spec 10, console reload).
+    // IDLE starts at its first event, so state_age (6.2) does not report the
+    // uptime since boot (ADR 0037).
+    let mut r = Rig::new();
+    r.now = r.now + Duration::from_secs(600);
+    r.run(5, Some(0));
+    assert_eq!(r.app.state(), State::Idle);
+    assert_eq!(r.app.position(r.now).state_age, 0);
+    r.run(20, Some(0));
+    assert_eq!(r.app.position(r.now).state_age, 2);
+}
+
+#[test]
 fn launch_zone_needs_a_fresh_fix() {
     // Spec 7.8: without a fix fresher than 30 s the zone rule does not apply.
     let mut cfg = TagConfig::new(TAG, SportProfile::Wing);

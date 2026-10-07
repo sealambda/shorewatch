@@ -83,6 +83,9 @@ pub async fn gnss_task(mut i2c: Bus, mut power: Output<'static>) -> ! {
         }
         if last_pvt.elapsed() > GNSS_SILENCE {
             last_pvt = Instant::now();
+            // Start the next frame from scratch: whatever the parser was in
+            // the middle of has not produced a fix (ADR 0037).
+            parser = UbxParser::default();
             shared::post(AppEvent::NoFix);
         }
     }
@@ -259,6 +262,9 @@ pub async fn gnss_uart_task(hw: GnssUartHw, mut power_n: Output<'static>) -> ! {
         }
         if last_pvt.elapsed() > GNSS_SILENCE {
             last_pvt = Instant::now();
+            // Start the next frame from scratch: whatever the parser was in
+            // the middle of has not produced a fix (ADR 0037).
+            parser = UbxParser::default();
             shared::post(AppEvent::NoFix);
         }
     }

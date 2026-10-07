@@ -110,6 +110,21 @@ async fn main(spawner: Spawner) {
     };
     #[cfg(feature = "board-wisblock")]
     let woke_by_button = false;
+    // Rev A: the 3V3 domain stays unpowered unless VDD is 3.3 V. A UICR left
+    // at another REGOUT0 needs an erase (procedure 07 step 3).
+    #[cfg(feature = "board-rev-a")]
+    if !power::vdd_is_3v3() {
+        defmt::error!("VDD is not 3.3 V (UICR.REGOUT0): erase UICR; 3V3 stays off, soft off");
+        power::system_off();
+    }
+    // Rev A: the GNSS switch is held off before the 3V3 rail rises, or it
+    // turns itself half on while the rail ramps (rev_a::GNSS_GATE_SETTLE_MS).
+    #[cfg(feature = "board-rev-a")]
+    let gnss_power_n = {
+        let off = Output::new(p.P1_02, Level::High, OutputDrive::Standard);
+        Timer::after_millis(fw_board::rev_a::GNSS_GATE_SETTLE_MS).await;
+        off
+    };
     #[cfg(feature = "board-rev-a")]
     let rail_3v3 = {
         let en = Output::new(p.P0_20, Level::High, OutputDrive::Standard);
@@ -210,7 +225,16 @@ async fn main(spawner: Spawner) {
     usb_cfg.manufacturer = Some("beacon");
     usb_cfg.product = Some("beacon rider tag");
     usb_cfg.serial_number = Some("tag");
-    usb_cfg.max_power = 100;
+    // Rev A charges in the BQ24073's USB500 mode (EN1 tied to VBUS, ADR 0059),
+    // up to 500 mA from VBUS; the descriptor declares it.
+    #[cfg(feature = "board-rev-a")]
+    {
+        usb_cfg.max_power = 500;
+    }
+    #[cfg(feature = "board-wisblock")]
+    {
+        usb_cfg.max_power = 100;
+    }
     static CONFIG_DESC: StaticCell<[u8; 256]> = StaticCell::new();
     static BOS_DESC: StaticCell<[u8; 256]> = StaticCell::new();
     static MSOS_DESC: StaticCell<[u8; 128]> = StaticCell::new();
@@ -240,7 +264,6 @@ async fn main(spawner: Spawner) {
     {
         // The UART is built inside the task, only once GNSS_3V3 is up: an idle
         // TX line would otherwise drive the unpowered receiver's RXD (spec 21.7).
-        let gnss_power_n = Output::new(p.P1_02, Level::High, OutputDrive::Standard);
         let gnss_uart = sensors::GnssUartHw {
             uarte: p.UARTE0,
             timer: p.TIMER1,
@@ -253,11 +276,15 @@ async fn main(spawner: Spawner) {
         spawn!(spawner, sensors::gnss_uart_task(gnss_uart, gnss_power_n));
 
         // QSPI flash, for the self-test only in v0 (pins from tag_rev_a).
-        let mut qcfg = embassy_nrf::qspi::Config::default();
-        qcfg.capacity = 4 * 1024 * 1024;
-        let flash = embassy_nrf::qspi::Qspi::new(
-            p.QSPI, Irqs, p.P0_03, p.P0_26, p.P0_30, p.P0_29, p.P0_28, p.P0_02, qcfg,
-        );
+        let flash = power::FlashHw {
+            qspi: p.QSPI,
+            sck: p.P0_03,
+            csn: p.P0_26,
+            io0: p.P0_30,
+            io1: p.P0_29,
+            io2: p.P0_28,
+            io3: p.P0_02,
+        };
         let chg_n = Input::new(p.P0_24, Pull::Up);
         let pgood_n = Input::new(p.P0_25, Pull::Up);
         spawn!(spawner, power::power_task(rail_3v3));

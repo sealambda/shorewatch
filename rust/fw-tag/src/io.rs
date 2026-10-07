@@ -80,9 +80,13 @@ pub async fn buzzer_task(mut pwm: SimplePwm<'static>) -> ! {
             pwm.enable();
             pwm.set_duty(0, DutyCycle::normal(half));
             Timer::after_millis(u64::from(step.on_ms)).await;
-            // Drive the pin low for a full period before disabling: `disable`
-            // keeps the last output level ([RAK18001-DS] wants it low).
-            pwm.set_duty(0, DutyCycle::normal(0));
+            // Hold the pin low for a full period, then disable: the pin falls
+            // back to its GPIO idle level, low. Duty 0 must be inverted
+            // polarity: embassy-nrf's `DutyCycle::normal` output is "high if
+            // the counter is at or above the duty value", so `normal(0)` is
+            // high all period, DC through the buzzer ([RAK18001-DS]; on rev A
+            // the driver MOSFET's gate).
+            pwm.set_duty(0, DutyCycle::inverted(0));
             Timer::after_millis(1).await;
             pwm.disable();
             Timer::after_millis(u64::from(step.off_ms).saturating_sub(1)).await;

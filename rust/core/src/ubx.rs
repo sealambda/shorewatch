@@ -27,6 +27,14 @@ pub const NAV_PVT_LEN: usize = 92;
 /// Largest payload the parser keeps; longer messages are skipped.
 pub const MAX_PAYLOAD: usize = 100;
 
+/// Longest UBX payload the parser follows. Longer genuine messages than
+/// [`MAX_PAYLOAD`] (NAV-SAT, MON-VER) are skipped whole up to this. A length
+/// above it means the parser locked onto a false header, a `B5 62` inside a
+/// payload after lost bytes, and it resyncs at once. Following a random 16-bit
+/// length would swallow up to 64 KiB, about 11 minutes of 1 Hz NAV-PVT, so the
+/// tag would see no fix while the rider is riding (spec 7.4).
+pub const MAX_SKIP_LEN: usize = 512;
+
 /// A complete, checksum-verified UBX message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UbxMessage {
@@ -132,7 +140,15 @@ impl UbxParser {
                 self.len |= usize::from(b) << 8;
                 self.ck(b);
                 self.idx = 0;
-                self.st = if self.len == 0 { St::CkA } else { St::Payload };
+                self.st = if self.len > MAX_SKIP_LEN {
+                    // A false header: drop it, and let this byte start a real one.
+                    self.errors = self.errors.saturating_add(1);
+                    if b == SYNC1 { St::Sync2 } else { St::Sync1 }
+                } else if self.len == 0 {
+                    St::CkA
+                } else {
+                    St::Payload
+                };
             }
             St::Payload => {
                 if let Some(slot) = self.payload.get_mut(self.idx) {
@@ -812,6 +828,35 @@ mod tests {
         let msg = feed(&mut p, &ack[..n_ack]).unwrap();
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
         assert_eq!(p.errors, 1);
+    }
+
+    #[test]
+    fn a_false_header_with_an_impossible_length_resyncs_at_once() {
+        // `B5 62` inside a payload after lost bytes, read as a header whose
+        // length is 0xFFFF. The next real message must still decode, not 64 KiB later.
+        let mut ack = [0u8; 10];
+        let n_ack =
+            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut ack).unwrap();
+        let mut p = UbxParser::default();
+        assert!(feed(&mut p, &[SYNC1, SYNC2, CLASS_NAV, 0x07, 0xFF, 0xFF]).is_none());
+        assert_eq!(p.errors, 1);
+        let msg = feed(&mut p, &ack[..n_ack]).expect("in sync again");
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+        // The high length byte can itself start the real header.
+        let mut p = UbxParser::default();
+        assert!(feed(&mut p, &[SYNC1, SYNC2, CLASS_NAV, 0x07, 0x00, SYNC1]).is_none());
+        let msg = feed(&mut p, &ack[1..n_ack]).expect("0xB5 began the next header");
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+    }
+
+    #[test]
+    fn a_length_at_the_skip_limit_is_still_followed() {
+        let big = [0x11u8; MAX_SKIP_LEN];
+        let mut out = [0u8; MAX_SKIP_LEN + 8];
+        let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
+        let mut p = UbxParser::default();
+        assert!(feed(&mut p, &out[..n]).is_none());
+        assert_eq!(p.errors, 1, "skipped whole: too long to keep");
     }
 
     #[test]
