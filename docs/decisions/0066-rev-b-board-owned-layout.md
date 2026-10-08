@@ -30,10 +30,10 @@ The generated pipeline cannot produce that layout. Its checks fail as soon as a 
   - by hand: the supplies, the GNSS RF feed and the USB pair;
   - the rest with the pinned Freerouting 2.4.1, offline behind the dead proxy (ADR 0062), then cleaned up by hand.
   - Konnect's own Specctra export handles only two-layer boards without zones, so it is not used.
-- **Stack-up:** JLC04161H-7628, entered once in KiCad's Board Setup (neither the IPC API nor KiCad's Python can write it). Until then the board file holds KiCad's default stack-up; the order still selects JLC04161H-7628 (procedure 08), and the 0.36 mm RF width is computed from it in `tag_layout.py`. The values:
+- **Stack-up:** JLC04161H-7628, entered by hand in KiCad's Board Setup (neither the IPC API nor KiCad's Python can write it) and read back through Konnect against the values below. The order selects JLC04161H-7628 too (procedure 08), and the 0.36 mm RF width is computed from it in `tag_layout.py`. The values:
   - outer copper 35 µm, inner copper 15.2 µm;
   - prepreg 7628, 0.2104 mm, εr 4.4;
-  - core εr 4.6, its thickness the remainder to 1.6 mm (about 1.06 mm; `tag_layout.py` rounds it to 1.1).
+  - core εr 4.6, its thickness the remainder to 1.6 mm: 1.0588 mm, counting KiCad's two 0.01 mm solder masks (`tag_layout.py` rounds it to 1.1).
 - **Layout targets** (spec 21.9):
   - at most 50 × 50 mm, which likely puts the board in JLCPCB's cheapest 4-layer price tier (`hw/research/2026-10-06-manufacturing.md`, 1.3);
   - single-sided assembly, as Economic PCBA requires;
