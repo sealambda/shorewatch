@@ -7,11 +7,12 @@ Commands:
     tools    fail unless the pinned KiCad version is installed
     layout   build, autoroute and finish hw/tag/tag-rev-a.kicad_pcb (Java, Freerouting)
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
-    fab      Gerbers, drill, BOM and corrected CPL in hw/out/fab/
+    fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
 """
 
 import argparse
+import shutil
 import sys
 
 from beacon_hw import checks, env, export, fab, footprints, layout, schematic, symbols, tag
@@ -110,7 +111,10 @@ def cmd_jlc() -> int:
 
 def cmd_fab() -> int:
     board = tag.build()
-    issues = fab.problems(board) + layout.board_checks(board)
+    if shutil.which("kicad-cli") is None:
+        print("kicad-cli not found")
+        return 1
+    issues = fab.release_problems(board)
     for i in issues:
         print(i)
     if issues:

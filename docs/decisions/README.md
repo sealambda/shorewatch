@@ -58,6 +58,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Accepted |
 | [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted |
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted |
+| [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted |
 | [0070](0070-no-database-write-on-the-seen-path.md) | No database write on the SEEN path | Accepted |
 | [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Proposed |
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |

@@ -1,5 +1,7 @@
 # 08 — Ordering rev A at JLCPCB
 
+> **Superseded by [procedure 09](09-ordering-rev-b.md)** (ADR 0067): the order is rev B, and `just hw-fab` now exports rev B. Kept as rev A's record.
+
 Spec 21.6 and 21.8. Claude prepared the files; **Giorgio reviews and places the order.** Nothing is ordered automatically.
 
 ## Before ordering

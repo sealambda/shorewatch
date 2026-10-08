@@ -14,6 +14,7 @@ means the footprints disagree, which is itself worth a look before ordering.
 import csv
 import io
 import math
+import shutil
 import subprocess
 import tomllib
 import zipfile
@@ -122,7 +123,7 @@ def load_offsets() -> dict:
     return tomllib.loads(OFFSETS.read_text()) if OFFSETS.exists() else {}
 
 
-def cpl_rows(board: tag.Board, pcb: Path = layout.PCB) -> list[dict]:
+def cpl_rows(board: tag.Board, pcb: Path = layout.PCB_B) -> list[dict]:
     """JLCPCB CPL rows: centre and rotation of JLC's footprint, in KiCad position-file coordinates (y up).
 
     Positions come from the board file. `layout.positions` checks separately
@@ -170,14 +171,41 @@ def problems(board: tag.Board) -> list[str]:
     return sorted(set(out))
 
 
-def write_fab(board: tag.Board) -> Path:
-    """Gerbers and drill files zipped, the BOM and the corrected CPL, in hw/out/fab/."""
-    FAB_OUT.mkdir(parents=True, exist_ok=True)
+def bottom_parts(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
+    """Assembled parts on the bottom: the CPL is top-only, as Economic PCBA is (ADR 0067)."""
+    on_bottom = set()
+    for node in footprints._sexp(pcb.read_text()):
+        if not (isinstance(node, list) and node and node[0] == "footprint"):
+            continue
+        ref = next((i[2] for i in node if isinstance(i, list) and i[:2] == ["property", "Reference"]), "")
+        if ["layer", "B.Cu"] in node:
+            on_bottom.add(ref)
+    return [
+        f"{p.ref}: assembled but on the bottom"
+        for p in board.circuit.parts
+        if parts.bom_state(p) == "fit" and p.ref in on_bottom
+    ]
+
+
+def release_problems(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
+    """What stops `just hw-fab`: the ordered board's DRC and parity, the JLC offsets, bottom-side parts."""
+    errors, warnings = layout.drc(pcb)
+    return (
+        [f"[drc] {e}" for e in errors]
+        + [f"[drc warning] {w}" for w in warnings]
+        + [f"[parity] {p}" for p in layout.parity(board, pcb)]
+        + [f"[jlc] {p}" for p in problems(board)]
+        + [f"[side] {p}" for p in bottom_parts(board, pcb)]
+    )
+
+
+def write_fab(board: tag.Board, pcb_path: Path = layout.PCB_B) -> Path:
+    """Gerbers and drill files zipped, the BOM and the corrected CPL, in a fresh hw/out/fab/."""
+    shutil.rmtree(FAB_OUT, ignore_errors=True)
     gerbers = FAB_OUT / "gerbers"
-    gerbers.mkdir(exist_ok=True)
-    pcb = str(layout.PCB)
-    for old in gerbers.iterdir():
-        old.unlink()
+    gerbers.mkdir(parents=True)
+    pcb = str(pcb_path)
+    name = pcb_path.stem
     layers = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
     # JLCPCB's KiCad guide: Protel extensions (kicad-cli's default) and silkscreen subtracted at the
     # solder mask; Excellon in mm, decimal, absolute origin, with a drill map.
@@ -208,13 +236,13 @@ def write_fab(board: tag.Board) -> Path:
         ],
         check=True,
     )
-    with zipfile.ZipFile(FAB_OUT / "tag-rev-a-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(FAB_OUT / f"{name}-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(gerbers.iterdir()):
             z.write(f, f.name)
-    (FAB_OUT / "tag-rev-a-bom.csv").write_text(export.bom_csv(board))
+    (FAB_OUT / f"{name}-bom.csv").write_text(export.bom_csv(board))
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
     writer.writeheader()
-    writer.writerows(cpl_rows(board))
-    (FAB_OUT / "tag-rev-a-cpl.csv").write_text(buf.getvalue())
+    writer.writerows(cpl_rows(board, pcb_path))
+    (FAB_OUT / f"{name}-cpl.csv").write_text(buf.getvalue())
     return FAB_OUT

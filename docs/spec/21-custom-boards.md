@@ -249,12 +249,12 @@ The board checks have planted-fault tests: a copy of the board with one pad move
 
 Rev A: **no DRC errors or warnings, no parity problems.**
 
-**Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints.
+**Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. Since ADR 0067 they come from rev B (21.9); the rules below apply unchanged.
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
 - All 30 parts land. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs and the LED 180°, the buzzer 90°.
-- **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are checked in JLC's placement preview before paying (procedure 08).
+- **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are checked in JLC's placement preview before paying (procedure 09).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:
 - the USB pair (short and unmatched, which is acceptable at full speed);
@@ -262,7 +262,7 @@ Rev A: **no DRC errors or warnings, no parity problems.**
 - the supply routing.
 
 Remaining steps:
-- the order (procedure 08);
+- the order (procedure 09, rev B; ADR 0067);
 - rev A bring-up (procedure 07), which also verifies the firmware port (21.7);
 - the CE/RED plan (section 22).
 
@@ -284,3 +284,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 - Silkscreen: 1.0 mm text, 0.15 mm stroke, one font, upright, never over pads or other silkscreen. The board is too dense for consistent designators, so they all sit on the fab layer; the silkscreen keeps outlines, pin-1 marks, wire-pad and connector labels (the dock's VBUS pad reads `5V`), the LED label, and on the bottom the test-pad and jumper labels, the revision and the Sealambda mark (12 mm high, its pupil centred in the eye so the clear ring around it is 0.25 mm, above JLCPCB's 0.153 mm silkscreen minimum). The board's name is not chosen yet.
 
 **Checks.** Once the layout is complete, `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
+
+**Order files (ADR 0067).** Rev B is the board that gets ordered. `just hw-fab` exports `hw/tag/tag-rev-b.kicad_pcb` into a fresh `hw/out/fab/`: `tag-rev-b-gerbers.zip`, `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv`, with 21.8's export options and CPL corrections.
+- It refuses to write anything unless rev B has no DRC errors or warnings, no netlist-parity problems, every assembled part has a JLC offset that lands, and every assembled part sits on the top (the CPL is top-only, as Economic PCBA is).
+- Rev A's checks do not gate the order. Ordering procedure: 09.

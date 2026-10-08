@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from beacon_hw import fab, footprints, layout, tag, tag_layout
+from beacon_hw import fab, footprints, layout, parts, tag, tag_layout
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -206,3 +206,16 @@ def test_cpl_leaves_out_parts_not_fitted(board):
     for p in board.circuit.parts:
         if p.tag in ("l_gnss_bias", "r_gnss_bias", "c_gnss_bias", "j_swd", "tp_gnd"):
             assert p.ref not in refs
+
+
+def test_rev_b_cpl_places_every_assembled_part_on_the_top(board):
+    fitted = {p.ref for p in board.circuit.parts if parts.bom_state(p) == "fit"}
+    assert {r["Designator"] for r in fab.cpl_rows(board, layout.PCB_B)} == fitted
+    assert fab.bottom_parts(board, layout.PCB_B) == []
+
+
+def test_bottom_parts_catches_an_assembled_part_flipped(board, tmp_path):
+    ref = _ref(board, "u_ldo")
+    flipped = tmp_path / "flipped.kicad_pcb"
+    flipped.write_text(_edit_footprint(layout.PCB_B.read_text(), ref, '(layer "F.Cu")', '(layer "B.Cu")'))
+    assert fab.bottom_parts(board, flipped) == [f"{ref}: assembled but on the bottom"]

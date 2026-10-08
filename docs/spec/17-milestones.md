@@ -57,7 +57,7 @@ The bench hardware is the custom rev A board (section 21, ADR 0055), plus one Wi
 
 - [x] `hw/` toolchain and the rev A netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
 - [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062)
-- [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 08)
+- [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
 - [ ] Order (Giorgio): 5 rev A boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
 - [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, ADR 0036); builds, unverified on hardware

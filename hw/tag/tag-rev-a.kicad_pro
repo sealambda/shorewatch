@@ -396,8 +396,8 @@
     "legacy_lib_list": [],
     "top_level_sheets": [
       {
-        "filename": "unrouted.kicad_sch",
-        "name": "unrouted",
+        "filename": "tag-rev-a.kicad_sch",
+        "name": "tag-rev-a",
         "uuid": "00000000-0000-0000-0000-000000000000"
       }
     ]

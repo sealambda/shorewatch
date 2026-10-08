@@ -1,0 +1,69 @@
+# 09 — Ordering rev B at JLCPCB
+
+Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and places the order.** Nothing is ordered automatically. Replaces procedure 08 for the order: rev B is the same circuit as rev A on a 42 × 43 mm board.
+
+## Before ordering
+
+1. **Settle the open items** (spec 19), unchanged from procedure 08:
+   - **Reflow.** JLCPCB Economic reflows at 255 ± 5 °C; u-blox recommends a 245 °C peak for the MAX-M10S. Ask JLCPCB support, or choose Standard PCBA at 240 °C. Standard needs a board of at least 70 × 70 mm or a panel (spec 21.6), and rev B is 42 × 43 mm: ask JLCPCB for a panel quote.
+   - **Charger thermal vias (informational).** U1's exposed pad has four 0.3 mm vias inside the paste opening, tented on the bottom (ADR 0059). If JLCPCB asks for them plugged, or for the paste aperture split, tell Claude: the footprint changes, not the order.
+   - **Reference kit.** One RAK4631 and one RAK19007, ordered separately (spec 18), if not already done.
+2. **Save the board in KiCad** if it is open: the export reads `hw/tag/tag-rev-b.kicad_pcb` from disk, so unsaved edits are not in the Gerbers.
+3. **Generate the files:**
+   ```sh
+   just hw-fab     # empties and rewrites hw/out/fab/
+   ```
+   It refuses to write anything unless rev B has no DRC errors or warnings, full netlist parity, a landing JLC offset for every assembled part, and no assembled part on the bottom. `hw/out/fab/` should then contain exactly:
+   - `tag-rev-b-gerbers.zip`: 10 layers (F/In1/In2/B.Cu, F.Paste, F/B.Silkscreen, F/B.Mask, Edge.Cuts), the drill file `tag-rev-b.drl`, its drill map and the job file;
+   - `tag-rev-b-bom.csv`: a header and 30 part lines;
+   - `tag-rev-b-cpl.csv`: a header and 57 placements, all `Top`.
+4. **Open the zip in KiCad's Gerber viewer** (GerbView). Check that the layers line up, the outline is closed, holes sit on their pads, and the bottom silkscreen (test-pad and jumper labels, revision, the Sealambda mark) reads mirrored, as seen from below.
+
+## Order options (JLCPCB)
+
+| Setting | Value |
+| --- | --- |
+| Layers | 4 |
+| Dimensions | 42 × 43 mm (read from the Gerbers) |
+| Thickness | 1.6 mm |
+| Impedance control | Yes, stack-up **JLC04161H-7628** (the 0.36 mm RF feed is 50 Ω on it; also set in the board's Board Setup) |
+| Via covering | **Tented**, as in the Gerbers: U1's thermal vias rely on the bottom tenting (spec 19) |
+| Surface finish | OSP (free) or ENIG (paid) |
+| Quantity | 5 |
+| PCB assembly | Yes: **Economic** (or Standard, depending on step 1), top side only |
+| Tooling holes | Added by JLCPCB |
+| Edge rails | If JLCPCB asks, let it add them. Parts close to the edge (centre to edge): R16 0.75 mm, C5 1.0 mm, D5 and R17 1.5 mm, D4 1.75 mm, J3 2.25 mm. **C5 is a 10 µF 0603 ceramic** on the LDO output (`3V3_LDO`), within the 2.5 mm that snapping a rail flexes: ask JLCPCB whether the rail on that edge can avoid flexing C5, or tell Claude to move C5 in |
+| Confirm parts placement | **Yes** |
+
+Upload `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv` when asked.
+
+## Placement preview: check these by eye before paying
+
+JLCPCB shows each part on the board. The CPL corrections (`hw/parts/jlc_cpl.toml`) are computed from footprints and are the same as rev A's. They cannot prove polarity where JLC's footprint numbers pads differently. Check:
+
+| Ref | Part | What must be true |
+| --- | --- | --- |
+| BZ1 | MLT-8540H buzzer | The **+** mark on the part sits on pad 1, the pad nearest the silkscreen dot |
+| D1 | SMF5.0A TVS | Cathode band towards VBUS: the dock pad J1.1 side |
+| D2, D6 | H5VU13U ESD arrays | The wide pad (pin 3, GND) of the part on the footprint's wide pad |
+| D3, D4 | 1N4148W | Cathode band towards VSYS or 3V3 (the supply side), not the MOSFET drain |
+| D5 | Red LED | Cathode on pad 1, the end where the silkscreen outline is closed (it goes to the module pad P1.03) |
+| U1 | BQ24073 QFN | Pin-1 dot matches the footprint's pin-1 marker |
+| U2 | RT9080 LDO | Pin 1 (VIN) as in the footprint |
+| U3 | RAK4630 | Pin 1 where the silkscreen dot is |
+| U4 | MAX-M10S | Pin-1 marker matches |
+| U5, U6, U7 | LIS2DH12, LSM6DSV32X, SPA06-003 | Pin-1 marker matches |
+| U8 | P25Q32SH flash | Pin-1 dot matches |
+| Q1–Q4 | AO3401A / AO3400A | Three legs on the three pads, gate on pad 1 |
+| J3 | U.FL | Centre contact on the pad the 0.36 mm RF track reaches |
+| J2 | JST-PH battery | Body and opening as the footprint's silkscreen outline shows |
+
+If a part is wrong, correct the rotation in JLCPCB's tool, and tell Claude the part and the correction so `hw/parts/jlc_cpl.toml` can be fixed.
+
+## Paste back
+
+- What GerbView showed (step 4), and anything that looked wrong.
+- JLCPCB's answer on reflow, and anything they say about U1's thermal vias or the edge rails.
+- The JLCPCB order number and the options chosen, especially Economic or Standard, the finish and the quantity.
+- Any parts you rotated in the preview, with the angle.
+- The quoted total, to update spec 21.6's estimates.

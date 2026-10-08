@@ -126,7 +126,7 @@ hw-layout: hw-tools
 hw-jlc:
     cd hw && uv run python -m beacon_hw jlc
 
-# JLCPCB order files in hw/out/fab/: zipped Gerbers and drill, BOM, corrected CPL (docs/procedures/08).
+# JLCPCB order files for rev B in a fresh hw/out/fab/: zipped Gerbers and drill, BOM, corrected CPL (docs/procedures/09).
 hw-fab: hw-tools
     cd hw && uv run python -m beacon_hw fab
 
