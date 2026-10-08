@@ -278,9 +278,9 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 **Targets.**
 - Outline at most 50 × 50 mm (JLCPCB's cheapest 4-layer tier, likely), as small as the rules allow. Corners rounded.
 - JLCPCB Economic PCBA: every assembled part on the top. The board-only test pads and solder jumpers go on the bottom.
-- The rules, net classes and planes of 21.8. Stack-up JLC04161H-7628 recorded in the board file.
+- The rules, net classes and planes of 21.8. Stack-up JLC04161H-7628, entered in KiCad's Board Setup (the APIs cannot write it).
 - Parts grouped by the netlist's sheets (`tag.SHEETS`), in rows and columns on a 0.25 mm grid, rotations in steps of 90°. Wire pads and connectors on the edges. Decoupling capacitors within 1 mm of their pins, on the same side.
 - Battery-fed capacitors (VSYS, VBAT) at least 2.5 mm from the edge (21.8, the LDO input).
-- Silkscreen: reference designators 1.0 mm high, 0.15 mm stroke, one font, the same offset per package, never over pads or other silkscreen. Where there is no room, the designator moves to the fabrication layer. Bring-up labels as on rev A. Space on the bottom for a name and logo (not chosen yet), with the revision and date.
+- Silkscreen: 1.0 mm text, 0.15 mm stroke, one font, upright, never over pads or other silkscreen. The board is too dense for consistent designators, so they all sit on the fab layer; the silkscreen keeps outlines, pin-1 marks, wire-pad and connector labels (the dock's VBUS pad reads `5V`), the LED label, and on the bottom the test-pad and jumper labels and the revision, with space for a name and logo (not chosen yet).
 
 **Checks.** Once the layout is complete, `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.

@@ -30,7 +30,7 @@ The generated pipeline cannot produce that layout. Its checks fail as soon as a 
   - by hand: the supplies, the GNSS RF feed and the USB pair;
   - the rest with the pinned Freerouting 2.4.1, offline behind the dead proxy (ADR 0062), then cleaned up by hand.
   - Konnect's own Specctra export handles only two-layer boards without zones, so it is not used.
-- **Stack-up:** JLC04161H-7628 is now in the board file (rev A's has none):
+- **Stack-up:** JLC04161H-7628, entered once in KiCad's Board Setup (neither the IPC API nor KiCad's Python can write it). Until then the board file holds KiCad's default stack-up; the order still selects JLC04161H-7628 (procedure 08), and the 0.36 mm RF width is computed from it in `tag_layout.py`. The values:
   - outer copper 35 µm, inner copper 15.2 µm;
   - prepreg 7628, 0.2104 mm, εr 4.4;
   - core εr 4.6, its thickness the remainder to 1.6 mm (about 1.06 mm; `tag_layout.py` rounds it to 1.1).
@@ -38,9 +38,7 @@ The generated pipeline cannot produce that layout. Its checks fail as soon as a 
   - at most 50 × 50 mm, which likely puts the board in JLCPCB's cheapest 4-layer price tier (`hw/research/2026-10-06-manufacturing.md`, 1.3);
   - single-sided assembly, as Economic PCBA requires;
   - the board-only test pads and solder jumpers go on the bottom, where they cost nothing to assemble.
-- **Silkscreen:**
-  - reference designators 1.0 mm high with a 0.15 mm stroke, one font, the same offset per package;
-  - space reserved on the bottom for a name and logo, which are not chosen yet.
+- **Silkscreen:** the board is too dense for consistent designators, so every designator sits on the fab layer. The silkscreen carries the footprints' outlines and pin-1 marks, the wire-pad and connector labels (the dock's VBUS pad reads `5V`: `VBUS` does not fit between the edge and the TVS), the LED label and, on the bottom, the test-pad and jumper labels and the revision. Text is 1.0 mm high with a 0.15 mm stroke, upright. A box on B.Fab reserves room for a name and logo, which are not chosen yet.
 - **Checks.** Once rev B's layout is complete, `just hw-check` runs on it too:
   - KiCad DRC with zero errors and zero warnings;
   - netlist parity.

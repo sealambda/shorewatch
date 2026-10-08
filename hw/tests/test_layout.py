@@ -49,6 +49,18 @@ def test_committed_board_has_no_drc_errors_or_warnings():
     assert warnings == []
 
 
+@needs_kicad
+def test_rev_b_board_matches_the_netlist(board):
+    assert layout.parity(board, layout.PCB_B) == []
+
+
+@needs_kicad
+def test_rev_b_board_has_no_drc_errors_or_warnings():
+    errors, warnings = layout.drc(layout.PCB_B)
+    assert errors == []
+    assert warnings == []
+
+
 def test_committed_board_is_where_tag_layout_places_it(board):
     assert layout.positions(board) == []
 

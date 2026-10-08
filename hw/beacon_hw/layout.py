@@ -30,6 +30,8 @@ from pathlib import Path
 from beacon_hw import env, footprints, parts, tag, tag_layout
 
 PCB = env.HW_DIR / "tag" / "tag-rev-a.kicad_pcb"
+# Rev B: the board file owns placement and routing (ADR 0066); checked for DRC and netlist parity only.
+PCB_B = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
 KICAD_SCRIPTS = env.HW_DIR / "kicad"
 LAYOUT_OUT = env.OUT_DIR / "layout"
 
@@ -411,10 +413,14 @@ def board_checks(board: tag.Board) -> list[str]:
     if shutil.which("kicad-cli") is None:
         return ["kicad-cli not found"]
     errors, warnings = drc()
+    errors_b, warnings_b = drc(PCB_B)
     return (
         [f"[drc] {e}" for e in errors]
         + [f"[drc warning] {w}" for w in warnings]
         + [f"[parity] {p}" for p in parity(board)]
         + [f"[position] {p}" for p in positions(board)]
         + [f"[stale] {p}" for p in freshness(board)]
+        + [f"[rev B drc] {e}" for e in errors_b]
+        + [f"[rev B drc warning] {w}" for w in warnings_b]
+        + [f"[rev B parity] {p}" for p in parity(board, PCB_B)]
     )
