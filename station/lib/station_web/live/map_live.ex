@@ -19,6 +19,7 @@ defmodule StationWeb.MapLive do
       |> assign(:page_title, "Map")
       |> assign(:spot_json, Jason.encode!(Present.spot_for_map(Config.spot())))
       |> assign(:map_assets, BasemapController.assets())
+      |> assign(:marks_json, Jason.encode!(Present.marks()))
       |> assign(:selected, nil)
       |> assign(:dirty, MapSet.new())
       |> assign(:flush_pending, false)
@@ -33,7 +34,7 @@ defmodule StationWeb.MapLive do
   def handle_params(params, _uri, socket) do
     case Integer.parse(params["tag"] || "") do
       {id, ""} ->
-        {:noreply, socket |> assign(:selected, id) |> push_event("select", %{id: id, fly: true})}
+        {:noreply, select(socket, id, true)}
 
       _ ->
         {:noreply, socket}
@@ -47,24 +48,49 @@ defmodule StationWeb.MapLive do
     assign(socket, :rows, Present.sort_rows(rows))
   end
 
-  defp vms(socket, tags), do: Enum.map(tags, &Present.tag_vm(&1, socket.assigns.levels))
+  defp vms(socket, tags),
+    do:
+      Enum.map(
+        tags,
+        &Present.tag_vm(&1, socket.assigns.levels, socket.assigns.tops, socket.assigns.drifting)
+      )
+
+  # Only the selected tag's whole track goes to the map; every other tag
+  # carries just its tail (spec 14.4).
+  defp select(socket, id, fly) do
+    socket
+    |> assign(:selected, id)
+    |> push_event("select", %{id: id, fly: fly})
+    |> push_track(id)
+  end
+
+  defp push_track(socket, nil), do: socket
+
+  defp push_track(socket, id) do
+    case Tracker.get(id) do
+      nil -> socket
+      tag -> push_event(socket, "track", %{id: id, coords: Present.track_coords(tag)})
+    end
+  end
 
   @impl true
   def handle_event("map_ready", _params, socket) do
-    {:noreply, push_event(socket, "tags", %{tags: vms(socket, Tracker.all()), replace: true})}
+    socket = push_event(socket, "tags", %{tags: vms(socket, Tracker.all()), replace: true})
+
+    if id = socket.assigns.selected,
+      do: {:noreply, select(socket, id, true)},
+      else: {:noreply, socket}
   end
 
-  def handle_event("select", %{"id" => id}, socket) do
-    {:noreply, socket |> assign(:selected, id) |> push_event("select", %{id: id, fly: false})}
-  end
+  def handle_event("select", %{"id" => id}, socket), do: {:noreply, select(socket, id, false)}
 
   def handle_event("focus", %{"id" => id}, socket) do
     id = if is_binary(id), do: String.to_integer(id), else: id
-    {:noreply, socket |> assign(:selected, id) |> push_event("select", %{id: id, fly: true})}
+    {:noreply, select(socket, id, true)}
   end
 
   def handle_event("close_drawer", _params, socket),
-    do: {:noreply, assign(socket, :selected, nil)}
+    do: {:noreply, socket |> assign(:selected, nil) |> push_event("select", %{id: nil})}
 
   def handle_event(event, params, socket) when event in ~w(ack responding resolve) do
     {:noreply, socket} = LiveCommon.handle_alert_event(event, params, socket)
@@ -86,9 +112,12 @@ defmodule StationWeb.MapLive do
   def handle_info(:flush, socket) do
     tags = socket.assigns.dirty |> Enum.map(&Tracker.get/1) |> Enum.reject(&is_nil/1)
 
+    sel = socket.assigns.selected
+
     {:noreply,
      socket
      |> push_event("tags", %{tags: vms(socket, tags)})
+     |> push_track(if MapSet.member?(socket.assigns.dirty, sel), do: sel)
      |> assign(dirty: MapSet.new(), flush_pending: false)
      |> assign_rows()}
   end
@@ -116,7 +145,24 @@ defmodule StationWeb.MapLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :sel, Enum.find(assigns.rows, &(&1.id == assigns.selected)))
+    rows = assigns.rows
+
+    assigns =
+      assign(assigns,
+        sel: Enum.find(rows, &(&1.id == assigns.selected)),
+        out: Enum.count(rows, &(&1.state not in [nil, :idle])),
+        idle: Enum.count(rows, &(&1.state == :idle)),
+        by_id: Map.new(rows, &{&1.id, &1}),
+        # One card per rider: its highest open alert (list_open order), with
+        # the rider's other open alerts as a line inside it.
+        cards:
+          assigns.open_alerts
+          |> Enum.group_by(& &1.device_id)
+          |> Enum.map(fn {_id, [top | also]} -> {top, also} end)
+          |> Enum.sort_by(fn {top, _} -> Enum.find_index(assigns.open_alerts, &(&1 == top)) end),
+        # The rider board's columns never move; only their values change.
+        cols: "grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_4.5rem_3.25rem] gap-x-2"
+      )
 
     ~H"""
     <Layouts.app
@@ -128,89 +174,224 @@ defmodule StationWeb.MapLive do
       pin_required={@pin_required}
       wide
     >
-      <div class="flex flex-col lg:flex-row lg:h-[calc(100vh-82px)]">
-        <div
-          id="map"
-          phx-hook="Map"
-          phx-update="ignore"
-          data-spot={@spot_json}
-          data-basemap={@map_assets.basemap}
-          data-glyphs={@map_assets.glyphs}
-          data-sprite={@map_assets.sprite}
-          class="h-[55vh] lg:h-full lg:flex-1 bg-neutral-900"
-        >
+      <div class="flex flex-col lg:flex-row lg:h-full">
+        <div class="relative h-[46vh] min-h-72 lg:h-full lg:flex-1 bg-water">
+          <div
+            id="map"
+            phx-hook="Map"
+            phx-update="ignore"
+            data-spot={@spot_json}
+            data-basemap={@map_assets.basemap}
+            data-glyphs={@map_assets.glyphs}
+            data-sprite={@map_assets.sprite}
+            data-marks={@marks_json}
+            class="h-full w-full"
+          >
+          </div>
+          <.legend class="hidden sm:flex absolute left-3 top-3 z-10 flex-col gap-1 px-3 py-2 rounded-lg bg-paper shadow-[0_1px_2px_rgb(15_34_51/0.18),0_6px_16px_rgb(15_34_51/0.12)]" />
         </div>
-        <aside class="lg:w-[26rem] lg:overflow-y-auto p-2 space-y-2 border-l-2 border-white/30">
-          <section :if={@sel} id="drawer" class="border-2 border-white p-3 space-y-1 bg-neutral-900">
-            <div class="flex items-center gap-2">
-              <h2 class="text-xl font-black">{@sel.name}</h2>
-              <LiveCommon.level_badge level={@sel.level} />
+        <aside class="lg:w-[26rem] lg:shrink-0 lg:overflow-y-auto bg-shell lg:border-l border-line">
+          <section id="tally" class="px-4 py-3 bg-paper border-b border-line">
+            <p class="flex flex-wrap items-baseline gap-x-5 gap-y-1 tabular-nums">
+              <span><b class="text-2xl font-extrabold">{@out}</b> on the water</span>
+              <span><b class="text-2xl font-extrabold">{@idle}</b> idle</span>
+              <span :if={@open_alerts == []} class="ok-text inline-flex items-center gap-1">
+                <LiveCommon.glyph name="check" class="size-4" /> No open alerts.
+              </span>
+              <span :if={@open_alerts != []}>
+                <b class="text-2xl font-extrabold">{length(@cards)}</b> with open alerts
+              </span>
+            </p>
+          </section>
+
+          <section :if={@sel} id="drawer" class="px-4 pt-4 pb-5 bg-paper border-b border-line">
+            <div class="flex items-start gap-3">
+              <LiveCommon.level_mark
+                level={@sel.level}
+                glyph={@tops[@sel.id] && Present.glyph(@tops[@sel.id].rule)}
+                class="size-11 shrink-0"
+              />
+              <div class="min-w-0 flex-1">
+                <h2 class="text-2xl font-extrabold leading-tight truncate">{@sel.name}</h2>
+                <p class="text-sm text-ink-2 tabular-nums">{drawer_subtitle(@sel)}</p>
+              </div>
               <button
                 phx-click="close_drawer"
-                class="ml-auto text-2xl leading-none"
+                class="-mr-2 -mt-1 size-11 grid place-items-center rounded-md hover:bg-shell cursor-pointer"
                 aria-label="Close"
-              >×</button>
+              >
+                <.icon name="hero-x-mark" class="size-6" />
+              </button>
             </div>
-            <dl class="grid grid-cols-2 gap-x-3 text-base">
-              <dt>Tag</dt><dd class="font-bold">{@sel.hex}</dd>
-              <dt>State</dt><dd class="font-bold">{Present.fmt_state(@sel.state)}</dd>
-              <dt>Time in state</dt><dd>{Present.fmt_age(@sel.time_in_state_s)}</dd>
-              <dt>Battery</dt><dd class={@sel.low_battery && "text-yellow-300 font-bold"}>
-                {Present.fmt_battery(@sel.battery)}
-              </dd>
-              <dt>Last seen</dt><dd>{Present.fmt_age(@sel.last_seen_s)} ago</dd>
-              <dt>RSSI / SNR</dt><dd>
-                {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
-              </dd>
-              <dt>From station</dt><dd class="font-bold">
-                {Present.fmt_distance(@sel.distance_m)} · {Present.fmt_bearing(@sel.bearing_deg)}
-              </dd>
-              <dt>Fix</dt><dd>
+            <div class="mt-3 space-y-1 text-sm">
+              <p :if={@sel.responder_coming} class="flex items-center gap-1.5 font-bold text-help">
+                <LiveCommon.glyph name="lifebuoy" class="size-5 shrink-0" />
+                Tag confirms: rider knows help is coming.
+              </p>
+              <p
+                :if={@sel.seen_received and not @sel.responder_coming}
+                class="flex items-center gap-1.5 font-bold"
+              >
+                <LiveCommon.glyph name="check" class="size-5 shrink-0" /> Tag confirms: SEEN received.
+              </p>
+              <p :if={@sel.impact} class="flex items-center gap-1.5 font-bold">
+                <LiveCommon.level_mark level={:alert} glyph="exclaim" class="size-5 shrink-0" />
+                Impact detected.
+              </p>
+              <p :for={{rid, s} <- @sel.seen_by}>
+                Mobile {Station.Roster.format_id(rid)} answered level {s.level}.
+              </p>
+            </div>
+            <dl class="mt-3 grid grid-cols-2 gap-px bg-line border border-line rounded-lg overflow-hidden text-sm tabular-nums">
+              <div class="col-span-2 bg-paper px-3 py-2">
+                <dt class="text-xs text-muted">From station</dt>
+                <dd class="flex items-center gap-2 text-lg font-extrabold">
+                  <span
+                    :if={@sel.bearing_deg}
+                    class="inline-flex"
+                    style={"transform: rotate(#{round(@sel.bearing_deg)}deg)"}
+                  >
+                    <.icon name="hero-arrow-up-mini" class="size-5" />
+                  </span>
+                  {Present.fmt_distance(@sel.distance_m)} · {Present.fmt_bearing(@sel.bearing_deg)}
+                </dd>
+              </div>
+              <.fact label="Last seen">{Present.fmt_age(@sel.last_seen_s)} ago</.fact>
+              <.fact label="Time in state">{Present.fmt_age(@sel.time_in_state_s)}</.fact>
+              <.fact label="Battery">
+                <span class={@sel.low_battery && "warn"}>{Present.fmt_battery(@sel.battery)}</span>
+              </.fact>
+              <.fact label="Fix">
                 {cond do
                   @sel.fix_valid -> "valid"
                   not @sel.has_position -> "no fix since boot"
                   true -> "last known (#{@sel.fix_age_s} s)"
                 end}
-              </dd>
-              <dt>Delivery</dt><dd>{Present.fmt_pct(@sel.delivery)}</dd>
+              </.fact>
+              <.fact label="RSSI / SNR">
+                {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
+              </.fact>
+              <.fact label="Delivery">{Present.fmt_pct(@sel.delivery)}</.fact>
             </dl>
-            <p :if={@sel.responder_coming} class="font-bold text-green-300">
-              Tag confirms: rider knows help is coming.
-            </p>
-            <p :if={@sel.seen_received and not @sel.responder_coming} class="font-bold">
-              Tag confirms: SEEN received.
-            </p>
-            <p :if={@sel.impact} class="font-bold text-orange-300">Impact detected.</p>
-            <p :for={{rid, s} <- @sel.seen_by} class="text-sm">
-              Mobile {Station.Roster.format_id(rid)} answered level {s.level}.
-            </p>
           </section>
 
-          <section id="open-alerts" class="space-y-2">
-            <p :if={@open_alerts == []} class="text-green-400 font-bold">No open alerts.</p>
-            <LiveCommon.alert_card :for={a <- @open_alerts} alert={a} can_act={@can_act} />
+          <section id="open-alerts" class={["space-y-2", @open_alerts != [] && "p-3"]}>
+            <LiveCommon.alert_card
+              :for={{{a, also}, i} <- Enum.with_index(@cards)}
+              alert={a}
+              also={also}
+              can_act={@can_act}
+              plate={i == 0}
+              row={@by_id[a.device_id]}
+            />
           </section>
 
-          <section id="tag-list">
-            <h2 class="font-black mt-3 mb-1">Riders ({length(@rows)})</h2>
+          <.legend class="sm:hidden flex flex-wrap gap-x-4 gap-y-1.5 mx-3 mt-3 px-3 py-2.5 rounded-lg bg-paper border border-line" />
+
+          <section id="tag-list" class="px-2 pb-3">
+            <div class="flex items-baseline justify-between px-2 pt-4 pb-2">
+              <h2 class="font-extrabold">Riders</h2>
+              <span class="text-sm text-muted tabular-nums">{length(@rows)}</span>
+            </div>
+            <div class={[@cols, "px-2 pb-1.5 text-xs font-bold text-muted border-b-2 border-ink"]}>
+              <span></span><span>Rider</span><span>State</span>
+              <span class="text-right">From stn.</span><span class="text-right">Heard</span>
+            </div>
             <button
               :for={r <- @rows}
               phx-click="focus"
               phx-value-id={r.id}
-              class="w-full flex items-center gap-2 py-1 border-b border-white/20 text-left"
+              class={[
+                @cols,
+                "w-full items-center px-2 min-h-12 text-left border-b border-line cursor-pointer transition-colors duration-150 hover:bg-paper",
+                r.id == @selected && "bg-paper"
+              ]}
             >
-              <LiveCommon.level_badge level={r.level} />
-              <span class="font-bold">{r.name}</span>
-              <span class="text-sm">{Present.fmt_state(r.state)}</span>
-              <span class="ml-auto text-sm">{Present.fmt_age(r.last_seen_s)}</span>
+              <LiveCommon.level_mark
+                level={r.level}
+                glyph={@tops[r.id] && Present.glyph(@tops[r.id].rule)}
+                class="size-6"
+              />
+              <span class="min-w-0">
+                <span class="sr-only">{Present.fmt_level(r.level)}:</span>
+                <span class="block font-bold truncate">{r.name}</span>
+                <span :if={r.rider} class="block text-xs text-muted tabular-nums">{r.hex}</span>
+              </span>
+              <span class="text-sm truncate">{Present.fmt_state(r.state)}</span>
+              <span class="text-sm text-right tabular-nums">{Present.fmt_distance(r.distance_m)}</span>
+              <span class="text-sm text-right tabular-nums">{Present.fmt_age_short(r.last_seen_s)}</span>
             </button>
           </section>
-          <p :if={@map_assets.basemap} class="text-xs text-white/60">
+          <p :if={@map_assets.basemap} class="px-4 pb-4 text-xs text-muted">
             Map data © OpenStreetMap contributors (ODbL), Protomaps.
           </p>
         </aside>
       </div>
     </Layouts.app>
+    """
+  end
+
+  # "Watch · #000007 · STOPPED", without repeating the level as the state.
+  defp drawer_subtitle(r) do
+    level = to_string(r.level)
+
+    [
+      level not in ~w(ok idle) && Present.fmt_level(r.level),
+      r.rider && r.hex,
+      to_string(r.state) != level && Present.fmt_state(r.state)
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" · ")
+  end
+
+  attr :label, :string, required: true
+  slot :inner_block, required: true
+
+  defp fact(assigns) do
+    ~H"""
+    <div class="bg-paper px-3 py-2">
+      <dt class="text-xs text-muted">{@label}</dt>
+      <dd class="font-bold">{render_slot(@inner_block)}</dd>
+    </div>
+    """
+  end
+
+  attr :class, :any, required: true
+
+  # What the marks mean (spec 14.4: never colour alone): over the map on a
+  # large screen, under it on a phone.
+  defp legend(assigns) do
+    ~H"""
+    <ul class={["text-xs font-bold", @class]} aria-label="Map legend">
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:ok} heading={45} class="size-4" /> Riding
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:ok} class="size-4" /> Stopped
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:idle} class="size-4" /> Idle
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:watch} class="size-4" /> Watch
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:alert} class="size-4" /> Alert
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.level_mark level={:sos} class="size-4" /> SOS
+      </li>
+      <li class="flex items-center gap-2">
+        <LiveCommon.glyph name="lifebuoy" class="size-4 text-help" /> Help coming
+      </li>
+      <li class="flex items-center gap-2">
+        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+          <path d="M3 13 11 5" class="stroke-ink" stroke-width="2" stroke-dasharray="2 2" />
+          <path d="M14 2 12.5 8.5 7.5 3.5z" class="fill-ink" />
+        </svg>
+        Drift, next 5 min
+      </li>
+    </ul>
     """
   end
 end

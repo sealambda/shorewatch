@@ -1,18 +1,26 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f2233" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="Rescue station" suffix=" · Rescue station">
+    <.live_title default="Shorewatch" suffix=" · Shorewatch">
       {assigns[:page_title]}
     </.live_title>
+    <link
+      rel="preload"
+      href={~p"/fonts/AtkinsonHyperlegibleNext-wght.woff2"}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <link phx-track-static rel="stylesheet" href={~p"/assets/js/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
   </head>
-  <body class="bg-black">
+  <body class="bg-shell text-ink antialiased">
     {@inner_content}
   </body>
 </html>

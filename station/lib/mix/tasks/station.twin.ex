@@ -14,6 +14,8 @@ defmodule Mix.Tasks.Station.Twin do
       `beacon-sim`, or `BEACON_SIM_CMD`)
     * `--station-id` – pick a station receiver when the scenario has several
     * `--port` – HTTP port for the dashboard (default 4000)
+    * `--demo-names` – check every simulated tag in under a synthetic first
+      name, so the demo shows riders rather than tag IDs (ADR 0074)
   """
   use Mix.Task
 
@@ -21,7 +23,13 @@ defmodule Mix.Tasks.Station.Twin do
   def run(argv) do
     {opts, args} =
       OptionParser.parse!(argv,
-        strict: [speed: :float, sim_cmd: :string, station_id: :string, port: :integer]
+        strict: [
+          speed: :float,
+          sim_cmd: :string,
+          station_id: :string,
+          port: :integer,
+          demo_names: :boolean
+        ]
       )
 
     scenario =
@@ -73,11 +81,37 @@ defmodule Mix.Tasks.Station.Twin do
       System.put_env("BEACON_DB", db)
     end
 
+    # The header says the riders are simulated (ADR 0074).
+    Application.put_env(:station, :twin_demo, true)
     Mix.Task.run("app.start")
+    if opts[:demo_names], do: check_in_demo_names(twin)
 
     Task.start(fn -> relay_stdin(twin) end)
     Process.flag(:trap_exit, true)
     wait(twin)
+  end
+
+  # Synthetic, alphabetical so nobody mistakes them for real riders.
+  @demo_names ~w(Alba Bruno Chiara Dario Elena Fabio Giulia Hugo Irene Jonas Kira Luca
+                 Marta Nico Olga Pietro Quinn Rosa Sami Tea Ugo Vera Wes Xenia Yara Zeno
+                 Anouk Bea Cyril Dora Emil Fritz Greta Hanne Ivo Jana)
+
+  defp check_in_demo_names(twin) do
+    case Station.Twin.state(twin) do
+      {:ok, %{"tags" => tags}} ->
+        # Visitors come from another spot, so nobody here checks them in.
+        ids = for(t <- tags, not t["visitor"], do: t["id"]) |> Enum.sort()
+
+        for {id, name} <- Enum.zip(ids, Stream.cycle(@demo_names)),
+            is_nil(Station.Roster.rider_name(id)) do
+          Station.Roster.check_in(id, name)
+        end
+
+        Mix.shell().info("Checked in #{length(ids)} demo riders (synthetic names)")
+
+      other ->
+        Mix.shell().error("demo names skipped: twin state #{inspect(other)}")
+    end
   end
 
   defp parse_id("0x" <> hex), do: String.to_integer(hex, 16)

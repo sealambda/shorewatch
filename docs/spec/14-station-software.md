@@ -59,11 +59,25 @@ A new episode is answered from level 1, so a Resolved never cancels an emergency
 
 ### 14.4 UI
 
-- **Live map (default):** a marker per tag coloured by level, track tails, the station marker. Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, and bearing and distance from the station.
+The dashboard is called **Shorewatch** (ADR 0074).
+
+- **Live map (default):** a light day-chart basemap (14.5), the station, the launch zones, and range rings at 250 m, 500 m and 1 km from the station. A marker per tag with the rider's name beside it.
+  - **Level by colour, shape and icon, never colour alone:**
+    - a rider with no open alert is an ink chevron pointing along their track, or an ink dot below `heading_min_mps` (1.5 m/s, initial guess);
+    - IDLE is a hollow grey ring;
+    - INFO is a blue square, WATCH a yellow triangle, ALERT an orange diamond, SOS a red circle with "SOS" on it.
+  - The icon inside the marker names the open alert's rule.
+  - An unacknowledged ALERT or SOS pulses. A static ring is shown instead when the browser asks for reduced motion.
+  - **Rescue under way:** a lifebuoy badge on a tag with an open alert when the operator pressed Responding, or, in an emergency, when the tag reports `responder_coming` (a responder's level 2 reached it). The alert card says the same.
+  - **Drift:** a tag with an open drifting alert gets a dashed arrow, its net drift over the drift window drawn forward by the same time.
+  - **Tails:** each tag shows only its last `tail_s` of track (60 s of rule time, initial guess, about four beacons while riding). Selecting a tag draws its full 30-minute track and dims the other tags without an open alert.
+  - Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, and bearing and distance from the station.
+  - A tally shows riders out, idle tags and riders with open alerts. Beside the map, open alerts appear as one card per rider: its highest open alert, with the rider's other open alerts listed inside. The Alerts page lists every alert.
+  - When the digital twin feeds the station, the header says the riders are simulated.
 - **Roster:** every tag sorted by level, then last seen.
 - **Alerts:** open alerts by level, oldest first within a level, and recent alerts, with their actions.
 - **Setup:** device registry (ID ↔ rider name), spot config as GeoJSON upload, radio config, alarm test button, and a link to **Survey** (condition marks and the CSV export for M8, 14.8).
-- High-contrast theme readable in sunlight, usable on a phone. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi. If the PIN cannot be read (a database error), actions are locked, not opened.
+- High-contrast light theme readable in sunlight, usable on a phone. Yellow, orange, red and blue belong to the levels; navigation, branding and notices never use them. Type is Atkinson Hyperlegible Next, bundled, with tabular figures. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi. If the PIN cannot be read (a database error), actions are locked, not opened.
 - **Every page chimes** for a newly raised WATCH, ALERT or SOS, so a WATCH, which has no physical alarm, is heard whichever page is open.
 - **Last seen** is the real time since the station last heard the tag. The lost-contact rules use their own silence clock, which deaf time and restarts move forward (14.7). Shown to an operator, that clock would say a tag was heard more recently than it was (ADR 0073).
 
@@ -81,10 +95,10 @@ A new episode is answered from level 1, so a Resolved never cancels an emergency
 
 **Offline maps:** `just basemap` runs online, once, at build time and stores everything the map draws apart from live data under `priv/basemap` (ADR 0028):
 
-- a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap, drawn with the pinned `@protomaps/basemaps` dark flavour;
+- a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap, drawn with the pinned `@protomaps/basemaps` light flavour, retinted for sunlight (ADR 0074);
 - the glyphs and sprites that style needs, from a pinned `protomaps/basemaps-assets` commit.
 
-On the basemap the station draws only the launch zones, the station and the tags; the basemap already shows the water. Each file is optional: without them the map draws the spot's water polygon on a plain background instead. Show OpenStreetMap and Protomaps attribution.
+On the basemap the station draws only the launch zones, the station, the range rings and the tags; the basemap already shows the water. The basemap's icon layers (shields, one-way arrows, points of interest) are left out. Each file is optional: without them the map draws the spot's water polygon on a plain background instead. Show OpenStreetMap and Protomaps attribution.
 
 ### 14.6 Nerves appliance (M8)
 

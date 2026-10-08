@@ -215,13 +215,12 @@ defmodule StationWeb.SetupLive do
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-black mb-3">Setup</h1>
+      <h1 class="text-2xl font-extrabold mb-3">Setup</h1>
 
-      <section id="status" class="border-2 border-white/40 p-3 mb-4 text-sm space-y-1">
-        <h2 class="font-black text-lg">Status</h2>
+      <section id="status" class="panel mb-4 text-sm space-y-1">
+        <h2 class="font-extrabold text-lg">Status</h2>
         <p>
-          Modem:
-          <b class={@radio_status.status == :connected && "text-green-400"}>{@radio_status.status}</b>
+          Modem: <b class={@radio_status.status == :connected && "ok-text"}>{@radio_status.status}</b>
           {@radio_status.device} · RX {@radio_status.rx_count} · TX {@radio_status.tx_count} · rejected {@radio_status.rejected}
           <span :if={@radio_status.hello}>· fw {@radio_status.hello.fw_version}</span>
         </p>
@@ -233,26 +232,26 @@ defmodule StationWeb.SetupLive do
           Station ID {Roster.format_id(@responder.station_id)} · SEEN sent {@responder.sent} · codec {@backend} ·
           key #{@key_fp} · rule clock ×{@time_scale}
         </p>
-        <p :if={@dev_key} class="text-yellow-300 font-bold">
+        <p :if={@dev_key} class="warn">
           Using the development test-vector key. Set BEACON_KEY for a deployment.
         </p>
       </section>
 
       <section id="devices" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Device registry</h2>
+        <h2 class="font-extrabold text-lg mb-1">Device registry</h2>
         <table class="w-full text-left mb-2">
-          <thead class="border-b-2 border-white">
+          <thead>
             <tr>
               <th>ID</th><th>Kind</th><th>Label</th><th>Profile</th><th>Replay rejected</th><th></th>
             </tr>
           </thead>
           <tbody>
-            <tr :for={d <- @devices} class="border-b border-white/20">
+            <tr :for={d <- @devices}>
               <td>{Roster.format_id(d.id)}</td>
               <td>{d.kind}</td>
               <td>{d.label}</td>
               <td>{d.profile}</td>
-              <td class={replay_rejected(d.id) > 0 && "text-yellow-300 font-bold"}>
+              <td class={replay_rejected(d.id) > 0 && "warn"}>
                 {replay_rejected(d.id)}
                 <button
                   :if={d.last_seq != nil}
@@ -297,7 +296,7 @@ defmodule StationWeb.SetupLive do
       </section>
 
       <section id="spot" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Spot</h2>
+        <h2 class="font-extrabold text-lg mb-1">Spot</h2>
         <p class="text-sm mb-1">
           <b>{@spot.name}</b>: {length(@spot.launch_zones)} launch zone(s),
           water {if @spot.water, do: "set", else: "missing"}, boundary {if @spot.boundary,
@@ -305,7 +304,7 @@ defmodule StationWeb.SetupLive do
             else: "missing"},
           station {if @spot.station, do: "#{@spot.station.lat}, #{@spot.station.lon}", else: "missing"}.
         </p>
-        <p :if={@spot.placeholder} class="text-yellow-300 font-bold text-sm mb-1">
+        <p :if={@spot.placeholder} class="warn text-sm mb-1 inline-block">
           Placeholder spot data: replace with the real water polygon, launch zones and station position.
         </p>
         <.form
@@ -332,8 +331,8 @@ defmodule StationWeb.SetupLive do
       </section>
 
       <section id="radio" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Radio (spec 5)</h2>
-        <p :if={@radio_error} class="bg-red-600 px-2 py-1 font-bold mb-1">{@radio_error}</p>
+        <h2 class="font-extrabold text-lg mb-1">Radio (spec 5)</h2>
+        <p :if={@radio_error} class="error-box mb-2">{@radio_error}</p>
         <.form
           for={%{}}
           as={:radio}
@@ -349,19 +348,19 @@ defmodule StationWeb.SetupLive do
       </section>
 
       <section id="alarm" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Alarm</h2>
+        <h2 class="font-extrabold text-lg mb-1">Alarm</h2>
         <button phx-click="alarm_test" class="btn-hc" disabled={not @can_act}>Test alarm</button>
       </section>
 
       <section id="survey" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Survey (M8)</h2>
+        <h2 class="font-extrabold text-lg mb-1">Survey (M8)</h2>
         <p class="text-sm">
           Range runs and float tests: <.link navigate={~p"/survey"} class="underline font-bold">condition marks and the CSV export</.link>.
         </p>
       </section>
 
       <section id="pin" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Operator PIN</h2>
+        <h2 class="font-extrabold text-lg mb-1">Operator PIN</h2>
         <p class="text-sm mb-1">
           {if @pin_set,
             do: "A PIN gates actions.",

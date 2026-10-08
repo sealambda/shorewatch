@@ -1,7 +1,7 @@
 <Layouts.app flash={@flash}>
-  <h1 class="text-2xl font-black mb-4">Operator</h1>
+  <h1 class="text-2xl font-extrabold mb-4">Operator</h1>
   <.form :let={f} for={%{}} as={:operator} action={~p"/operator"} class="space-y-4 max-w-sm">
-    <p :if={@error} class="bg-red-600 px-3 py-2 font-bold">{@error}</p>
+    <p :if={@error} class="error-box">{@error}</p>
     <label class="block">
       <span class="font-bold">Your name (logged with every action)</span>
       <input type="text" name={f[:name].name} value={@name} autofocus class="input-hc" />

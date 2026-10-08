@@ -5,8 +5,6 @@ defmodule StationWeb.Present do
   alias Station.Rules.Engine
   alias Station.Tracker.Tag
 
-  @tail_points 60
-
   @doc "Highest open alert level per device: `%{device_id => level_atom}`."
   def levels_by_device(open_alerts) do
     open_alerts
@@ -14,25 +12,105 @@ defmodule StationWeb.Present do
     |> Map.new(fn {id, levels} -> {id, Engine.max_level(levels)} end)
   end
 
+  @doc """
+  The alert that speaks for each device on the map: its highest open alert,
+  the oldest within a level (`Alerts.list_open/0` order). `%{device_id => alert}`.
+  """
+  def top_alerts(open_alerts) do
+    open_alerts
+    |> Enum.group_by(& &1.device_id)
+    |> Map.new(fn {id, [top | _]} -> {id, top} end)
+  end
+
+  @doc "Devices with an open drifting alert, which get a drift arrow on the map."
+  def drifting_ids(open_alerts),
+    do: for(a <- open_alerts, a.rule == "drifting", into: MapSet.new(), do: a.device_id)
+
   @doc "Marker level: open alert level, else `:idle` / `:ok`."
   def tag_level(%Tag{} = tag, levels) do
     Map.get(levels, tag.id) || if(tag.frame && tag.frame.state == :idle, do: :idle, else: :ok)
   end
 
-  @doc "Map payload for one tag."
-  def tag_vm(%Tag{} = tag, levels) do
+  @doc """
+  Map payload for one tag (spec 14.4, ADR 0074): level, the open alert's
+  glyph, a heading above `heading_min_mps`, whether it pulses (unacknowledged
+  ALERT or SOS), the rescue badge, only the last `tail_s` of track, and for a
+  drifting tag where the last drift window's drift would take it next.
+  """
+  def tag_vm(%Tag{} = tag, levels, tops \\ %{}, drifting \\ MapSet.new()) do
     {lat, lon} = Tag.position(tag) || {nil, nil}
+    level = tag_level(tag, levels)
+    top = Map.get(tops, tag.id)
+    tail = tail(tag.track, cfg(:tail_s) * 1000)
 
     %{
       id: tag.id,
       name: Roster.display_name(tag.id),
       lat: lat,
       lon: lon,
-      level: tag_level(tag, levels),
-      state: tag.frame && tag.frame.state,
-      track: tag.track |> Enum.take(@tail_points) |> Enum.map(&[&1.lon, &1.lat])
+      level: level,
+      glyph: top && glyph(top.rule),
+      heading: heading(tag.frame, tail),
+      pulse: top != nil and level in [:alert, :sos] and is_nil(top.acked_at),
+      rescue: rescue?(tag, top, level),
+      tail: Enum.map(tail, &[&1.lon, &1.lat]),
+      drift: MapSet.member?(drifting, tag.id) && drift(tag.track)
     }
   end
+
+  # The drifting rule's own measure (ADR 0027): net displacement over the
+  # drift window, drawn forward by the same time, so the arrow shows where
+  # the rider will be if nothing changes.
+  defp drift([newest | _] = track) do
+    window_ms = Application.fetch_env!(:station, Station.Rules)[:drift_window_s] * 1000
+
+    case Enum.take_while(track, &(newest.t_ms - &1.t_ms <= window_ms)) |> List.last() do
+      %{lat: lat, lon: lon} = oldest when oldest != newest ->
+        from = {newest.lat, newest.lon}
+        dist = Geo.distance_m({lat, lon}, from)
+        bearing = Geo.bearing_deg({lat, lon}, from)
+        {tlat, tlon} = Geo.destination(from, bearing, dist)
+        if dist > 5, do: %{to: [tlon, tlat], bearing: round(bearing)}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp drift(_track), do: nil
+
+  @doc "The whole track window of one tag, newest first, for the selected tag."
+  def track_coords(%Tag{track: track}), do: Enum.map(track, &[&1.lon, &1.lat])
+
+  # Track points are stamped on the rule clock, so the tail spans the same
+  # simulated time when the twin runs faster than real time.
+  defp tail([], _window_ms), do: []
+
+  defp tail([newest | _] = track, window_ms),
+    do: Enum.take_while(track, &(newest.t_ms - &1.t_ms <= window_ms))
+
+  # From positions, not the GNSS course, which scatters at low speed (ADR 0027).
+  defp heading(%{speed_mps: v}, [a, b | _]) when is_number(v) do
+    if v >= cfg(:heading_min_mps) and Geo.distance_m({b.lat, b.lon}, {a.lat, a.lon}) > 3,
+      do: round(Geo.bearing_deg({b.lat, b.lon}, {a.lat, a.lon}))
+  end
+
+  defp heading(_frame, _tail), do: nil
+
+  # Help is on its way to a tag that still has an open alert: the operator
+  # pressed Responding, or in an emergency the tag confirms a responder's
+  # level 2 reached it (`responder_coming`, which clears when the emergency
+  # ends, spec 7.8). Not `seen_by`: it keeps answers from earlier emergencies.
+  defp rescue?(_tag, nil, _level), do: false
+  defp rescue?(_tag, %{responding_at: %DateTime{}}, _level), do: true
+
+  defp rescue?(%Tag{frame: %{flags: %{responder_coming: true}}}, _top, level)
+       when level in [:alert, :sos],
+       do: true
+
+  defp rescue?(_tag, _top, _level), do: false
+
+  defp cfg(key), do: Application.fetch_env!(:station, __MODULE__)[key]
 
   @doc "Row data for roster and drawer."
   def tag_row(%Tag{} = tag, levels, now \\ Clock.utc_now()) do
@@ -106,6 +184,12 @@ defmodule StationWeb.Present do
   def fmt_age(s) when s < 3600, do: "#{div(s, 60)} min #{rem(s, 60)} s"
   def fmt_age(s), do: "#{div(s, 3600)} h #{div(rem(s, 3600), 60)} min"
 
+  @doc "Age for a narrow column: seconds, then whole minutes, then hours."
+  def fmt_age_short(nil), do: "–"
+  def fmt_age_short(s) when s < 60, do: "#{s} s"
+  def fmt_age_short(s) when s < 3600, do: "#{div(s, 60)} min"
+  def fmt_age_short(s), do: "#{div(s, 3600)} h"
+
   def fmt_distance(nil), do: "–"
   def fmt_distance(m) when m < 1000, do: "#{round(m)} m"
   def fmt_distance(m), do: "#{Float.round(m / 1000, 2)} km"
@@ -129,9 +213,9 @@ defmodule StationWeb.Present do
   def fmt_time(%DateTime{} = t), do: Calendar.strftime(t, "%H:%M:%S")
 
   @rule_names %{
-    "sos" => "SOS",
-    "tag_alert" => "Tag ALERT",
-    "tag_pre_alert" => "Pre-alert",
+    "sos" => "SOS button",
+    "tag_alert" => "Stopped, no response",
+    "tag_pre_alert" => "Stopped, rider warned",
     "lost_contact" => "Lost contact",
     "drifting" => "Drifting",
     "outside_boundary" => "Outside boundary",
@@ -142,16 +226,100 @@ defmodule StationWeb.Present do
 
   def rule_name(rule), do: Map.get(@rule_names, rule, rule)
 
+  @doc "Plate colours for a level: background and the text that reads on it."
   def level_class(level) do
     case to_string(level) do
-      "sos" -> "bg-red-600 text-white"
-      "alert" -> "bg-orange-500 text-black"
-      "watch" -> "bg-yellow-300 text-black"
-      "info" -> "bg-sky-400 text-black"
-      "idle" -> "bg-neutral-500 text-black"
-      _ -> "bg-green-400 text-black"
+      "sos" -> "bg-lvl-sos text-paper"
+      "alert" -> "bg-lvl-alert text-ink"
+      "watch" -> "bg-lvl-watch text-ink"
+      "info" -> "bg-lvl-info text-paper"
+      "idle" -> "bg-shell text-muted"
+      _ -> "bg-paper text-ink"
     end
   end
+
+  @doc "SVG fill and glyph stroke for a level's mark."
+  def level_mark_class(level) do
+    case to_string(level) do
+      "sos" -> {"fill-lvl-sos stroke-ink", "stroke-paper"}
+      "alert" -> {"fill-lvl-alert stroke-ink", "stroke-ink"}
+      "watch" -> {"fill-lvl-watch stroke-ink", "stroke-ink"}
+      "info" -> {"fill-lvl-info stroke-ink", "stroke-paper"}
+      "idle" -> {"fill-paper stroke-muted", "stroke-muted"}
+      _ -> {"fill-ink stroke-paper", "stroke-paper"}
+    end
+  end
+
+  def fmt_level(level) do
+    case to_string(level) do
+      "sos" -> "SOS"
+      "ok" -> "OK"
+      other -> String.capitalize(other)
+    end
+  end
+
+  # Marks (ADR 0074): one drawn set for the map hook (as JSON) and the HTML.
+  # Shapes sit on a 32-unit grid and carry the level; glyphs sit on a 24-unit
+  # grid, are stroked, and name the open alert's rule.
+  @shapes %{
+    "circle" => "M16 2.5a13.5 13.5 0 1 0 0 27a13.5 13.5 0 1 0 0-27z",
+    "diamond" => "M16 1.5 30.5 16 16 30.5 1.5 16z",
+    "triangle" => "M16 2.5 30.5 28.5H1.5z",
+    "square" => "M8 4h16a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z",
+    "chevron" => "M16 2 27 28 16 21.5 5 28z",
+    "dot" => "M16 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14z",
+    "ring" => "M16 10a6 6 0 1 0 0 12a6 6 0 1 0 0-12z"
+  }
+
+  @glyphs %{
+    "exclaim" => "M12 5.5v8.5M12 18.5v.01",
+    "clock" => "M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15zM12 8v4.25l2.75 1.75",
+    "signal_off" => "M4 10a11 11 0 0 1 16 0M7.5 13.75a6 6 0 0 1 9 0M12 18v.01M4 4l16 16",
+    "drift" =>
+      "M3.5 9c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0M3.5 15c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0",
+    "boundary" => "M14 4h6v6M20 4l-8 8M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4",
+    "battery" =>
+      "M4.5 8h12a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 14.5v-5A1.5 1.5 0 0 1 4.5 8zM21 11v2M6.5 11v2",
+    "pin" => "M12 20.5s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0c0 4.9-6.5 10.5-6.5 10.5zM12 10v.01",
+    "info" => "M12 11v6.5M12 6.5v.01",
+    "lifebuoy" =>
+      "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5zM6 6l3.35 3.35M14.65 14.65 18 18M18 6l-3.35 3.35M9.35 14.65 6 18",
+    "tower" => "M4.5 8.5 12 4l7.5 4.5M6.5 8.5v4.5h11V8.5M8 13l-2.5 7.5M16 13l2.5 7.5M7 17.5h10",
+    "check" => "M5 12.5l4.5 4.5L19 7.5"
+  }
+
+  @level_shapes %{
+    sos: "circle",
+    alert: "diamond",
+    watch: "triangle",
+    info: "square",
+    ok: "chevron",
+    idle: "ring"
+  }
+
+  @rule_glyphs %{
+    "sos" => "sos",
+    "tag_alert" => "exclaim",
+    "tag_pre_alert" => "clock",
+    "lost_contact" => "signal_off",
+    "drifting" => "drift",
+    "outside_boundary" => "boundary",
+    "low_battery" => "battery",
+    "ashore" => "pin",
+    "radio_down" => "signal_off"
+  }
+
+  @doc "Shapes, glyphs and the level-to-shape table, for the map hook."
+  def marks, do: %{shapes: @shapes, glyphs: @glyphs, levels: @level_shapes}
+
+  def shape_path(level),
+    do: @shapes[Map.get(@level_shapes, level_atom(level), "chevron")]
+
+  def glyph(rule), do: Map.get(@rule_glyphs, rule, "exclaim")
+  def glyph_path(name), do: @glyphs[name]
+
+  defp level_atom(l) when is_atom(l), do: l
+  defp level_atom(l) when is_binary(l), do: String.to_existing_atom(l)
 
   @doc """
   Spot features for the map: water (drawn only without a basemap), launch
@@ -174,8 +342,16 @@ defmodule StationWeb.Present do
         do: [feature(%{"type" => "Point", "coordinates" => [s.lon, s.lat]}, "station", s.name)],
         else: []
 
+    rings =
+      if s = spot.station do
+        for r <- cfg(:range_rings_m), feature <- ring(s, r), do: feature
+      else
+        []
+      end
+
     features =
-      if(spot.water, do: [feature(spot.water, "water", "water")], else: []) ++ zones ++ station
+      if(spot.water, do: [feature(spot.water, "water", "water")], else: []) ++
+        zones ++ rings ++ station
 
     center =
       cond do
@@ -190,6 +366,19 @@ defmodule StationWeb.Present do
       features: %{"type" => "FeatureCollection", "features" => features}
     }
   end
+
+  defp ring(s, r) do
+    coords =
+      for i <- 0..96 do
+        {lat, lon} = Geo.destination({s.lat, s.lon}, i * 360 / 96, r)
+        [lon, lat]
+      end
+
+    [feature(%{"type" => "LineString", "coordinates" => coords}, "ring", ring_label(r))]
+  end
+
+  defp ring_label(r) when rem(r, 1000) == 0, do: "#{div(r, 1000)} km"
+  defp ring_label(r), do: fmt_distance(r)
 
   defp feature(geometry, role, name),
     do: %{

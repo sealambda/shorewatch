@@ -63,6 +63,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Proposed |
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |
 | [0073](0073-operator-view-fixes.md) | Operator view: last seen in real time, a chime on every page, a PIN that fails closed | Accepted |
+| [0074](0074-shorewatch-day-chart-operator-view.md) | Shorewatch: a day-chart operator view with short tails and shape-coded levels | Proposed |
 | [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
 | [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
 | [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Proposed |

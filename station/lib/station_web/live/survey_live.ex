@@ -92,26 +92,26 @@ defmodule StationWeb.SurveyLive do
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-black mb-1">Survey</h1>
+      <h1 class="text-2xl font-extrabold mb-1">Survey</h1>
       <p class="text-sm mb-3">
         Range runs and float tests (M8). Put the tags in test mode (<code>test on</code>, 2 s beacons),
         mark each antenna's condition as it changes, then download the CSV for <code>calibrate.py</code>.
         Times are UTC: station clock <b id="station-clock">{fmt(@now)}</b>.
       </p>
 
-      <section id="test-mode" class="border-2 border-white/40 p-3 mb-4 text-sm">
+      <section id="test-mode" class="panel mb-4 text-sm">
         <span class="font-bold">In test mode now:</span>
-        <span :if={@test_tags == []} class="text-yellow-300 font-bold">no tag</span>
-        <span :for={id <- @test_tags} class="mr-2 font-bold text-green-400">{Roster.format_id(id)}</span>
+        <span :if={@test_tags == []} class="warn">no tag</span>
+        <span :for={id <- @test_tags} class="mr-2 ok-text">{Roster.format_id(id)}</span>
       </section>
 
       <section id="marks" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Condition marks</h2>
+        <h2 class="font-extrabold text-lg mb-1">Condition marks</h2>
         <p class="text-sm mb-2">
           A mark applies to the tag's frames from its time until the tag's next mark; unmarked frames count as riding.
           Leave the time empty for now, or enter the boat crew's noted time (UTC).
         </p>
-        <p :if={@mark_error} class="bg-red-600 px-2 py-1 font-bold mb-1">{@mark_error}</p>
+        <p :if={@mark_error} class="error-box mb-2">{@mark_error}</p>
         <.form
           for={%{}}
           as={:mark}
@@ -152,13 +152,13 @@ defmodule StationWeb.SurveyLive do
 
         <p :if={@marks == []} class="text-sm">No marks yet.</p>
         <table :if={@marks != []} class="w-full text-left text-sm">
-          <thead class="border-b-2 border-white">
+          <thead>
             <tr>
               <th>Time (UTC)</th><th>Tag</th><th>Condition</th><th>Label</th><th>By</th><th></th>
             </tr>
           </thead>
           <tbody>
-            <tr :for={m <- @marks} id={"mark-#{m.id}"} class="border-b border-white/20">
+            <tr :for={m <- @marks} id={"mark-#{m.id}"}>
               <td>{fmt(m.at)}</td>
               <td>{Roster.format_id(m.tag_id)}</td>
               <td class="font-bold">{m.condition}</td>
@@ -179,7 +179,7 @@ defmodule StationWeb.SurveyLive do
       </section>
 
       <section id="export" class="mb-6">
-        <h2 class="font-black text-lg mb-1">Export</h2>
+        <h2 class="font-extrabold text-lg mb-1">Export</h2>
         <p class="text-sm mb-2">
           One row per test-mode frame with a usable fix. Frames are kept 7 days: export within a week of the run.
           Rider positions are personal data; the download needs the operator PIN when one is set.

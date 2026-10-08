@@ -92,10 +92,10 @@ defmodule StationWeb.RosterLive do
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-black mb-3">Roster</h1>
+      <h1 class="text-2xl font-extrabold mb-3">Roster</h1>
       <div class="overflow-x-auto">
         <table id="roster" class="w-full text-left text-base">
-          <thead class="border-b-2 border-white">
+          <thead>
             <tr>
               <th class="pr-2">Level</th>
               <th class="pr-2">Rider</th>
@@ -110,13 +110,13 @@ defmodule StationWeb.RosterLive do
             </tr>
           </thead>
           <tbody>
-            <tr :for={r <- @rows} id={"row-#{r.id}"} class="border-b border-white/20">
+            <tr :for={r <- @rows} id={"row-#{r.id}"}>
               <td class="py-1 pr-2"><LiveCommon.level_badge level={r.level} /></td>
               <td class="pr-2 font-bold">{r.rider || "–"}</td>
               <td class="pr-2">{r.hex}</td>
               <td class="pr-2">{Present.fmt_state(r.state)}</td>
               <td class="pr-2">{Present.fmt_age(r.last_seen_s)}</td>
-              <td class={["pr-2", r.low_battery && "text-yellow-300 font-bold"]}>
+              <td class={["pr-2", r.low_battery && "warn"]}>
                 {Present.fmt_battery(r.battery)}
               </td>
               <td class="pr-2">{Present.fmt_db(r.rssi)}</td>
@@ -138,7 +138,7 @@ defmodule StationWeb.RosterLive do
         </table>
       </div>
 
-      <h2 class="text-xl font-black mt-6 mb-2">Check in a rider</h2>
+      <h2 class="text-xl font-extrabold mt-6 mb-2">Check in a rider</h2>
       <.form
         for={%{}}
         as={:check_in}

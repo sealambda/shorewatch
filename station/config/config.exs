@@ -68,6 +68,15 @@ config :station, Station.Responder,
 
 config :station, Station.Tracker, track_window_s: 1800
 
+# Live map (spec 14.4, ADR 0074; initial guesses). Tails and the heading cue
+# are in rule-clock seconds, like the track they are cut from.
+config :station, StationWeb.Present,
+  # last part of each tag's track drawn on the map: ~4 beacons while riding
+  tail_s: 60,
+  # below this speed a tag is a dot, not a chevron (GNSS course scatters)
+  heading_min_mps: 1.5,
+  range_rings_m: [250, 500, 1000]
+
 config :station, Station.Radio, ping_interval_ms: 10_000
 
 config :station, Station.Janitor, frames_retention_days: 7, interval_ms: 3_600_000

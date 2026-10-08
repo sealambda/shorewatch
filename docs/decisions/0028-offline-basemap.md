@@ -1,6 +1,6 @@
 # 0028 — Offline basemap
 
-Date: 2026-10-05 · Status: Proposed
+Date: 2026-10-05 · Status: Proposed · Amended by [0074](0074-shorewatch-day-chart-operator-view.md): light flavour, icon layers dropped
 
 ## Context
 

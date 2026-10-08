@@ -13,7 +13,8 @@ defmodule StationWeb.Layouts do
 
   @doc """
   Station layout: navigation, alarm indicator, operator badge and the
-  "awareness tool" notice (spec 19). `wide` gives the map the full width.
+  "awareness tool" notice (spec 19). `wide` gives the map the full width and,
+  on large screens, the full height.
   """
   attr :flash, :map, required: true
   attr :current, :atom, default: nil
@@ -26,42 +27,84 @@ defmodule StationWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <div class="min-h-screen flex flex-col bg-black text-white">
-      <header class="flex flex-wrap items-center gap-2 px-3 py-2 border-b-2 border-white/30 bg-neutral-950">
-        <span class="font-black tracking-tight text-lg mr-2">RESCUE STATION</span>
-        <nav class="flex gap-1 text-base font-bold">
-          <.nav_link href={~p"/"} active={@current == :map}>Map</.nav_link>
-          <.nav_link href={~p"/roster"} active={@current == :roster}>Roster</.nav_link>
-          <.nav_link href={~p"/alerts"} active={@current == :alerts}>Alerts</.nav_link>
-          <.nav_link href={~p"/setup"} active={@current == :setup}>Setup</.nav_link>
-        </nav>
-        <span
-          :if={@alarm}
-          id="alarm-indicator"
-          class={[
-            "ml-2 px-3 py-1 rounded font-black uppercase animate-pulse",
-            @alarm == :sos && "bg-red-600",
-            @alarm == :alert && "bg-orange-500 text-black"
-          ]}
-        >
-          Alarm {@alarm}
-        </span>
-        <span class="ml-auto text-sm">
-          <%= cond do %>
-            <% @pin_required and not @can_act -> %>
-              <a href={~p"/operator"} class="underline font-bold text-yellow-300">Unlock actions</a>
-            <% @operator -> %>
-              Operator: <b>{@operator}</b>
-              <a href={~p"/operator"} class="underline ml-1">change</a>
-            <% true -> %>
-              <a href={~p"/operator"} class="underline">Set operator name</a>
-          <% end %>
-        </span>
+    <div class={["min-h-dvh flex flex-col bg-shell text-ink", @wide && "lg:h-dvh"]}>
+      <header class="bg-ink text-paper">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 sm:px-4 min-h-14">
+          <.link navigate={~p"/"} class="flex items-center gap-2 py-2 shrink-0">
+            <StationWeb.LiveCommon.glyph name="tower" class="size-7" />
+            <span class="text-xl font-extrabold tracking-tight">Shorewatch</span>
+          </.link>
+          <nav class="order-last w-full sm:order-none sm:w-auto flex gap-1 pb-2 sm:pb-0 text-[0.9375rem] font-bold">
+            <.nav_link href={~p"/"} icon="hero-map-mini" active={@current == :map}>Map</.nav_link>
+            <.nav_link href={~p"/roster"} icon="hero-users-mini" active={@current == :roster}>
+              Roster
+            </.nav_link>
+            <.nav_link href={~p"/alerts"} icon="hero-bell-alert-mini" active={@current == :alerts}>
+              Alerts
+            </.nav_link>
+            <.nav_link href={~p"/setup"} icon="hero-cog-6-tooth-mini" active={@current == :setup}>
+              Setup
+            </.nav_link>
+          </nav>
+          <span
+            :if={@alarm}
+            id="alarm-indicator"
+            role="status"
+            class={[
+              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-extrabold uppercase text-sm alarm-ring",
+              @alarm == :sos && "bg-lvl-sos text-paper",
+              @alarm == :alert && "bg-lvl-alert text-ink"
+            ]}
+          >
+            <.icon name="hero-bell-alert-solid" class="size-4" />
+            {StationWeb.Present.fmt_level(@alarm)} alarm
+          </span>
+          <span class="ml-auto text-sm flex items-center gap-1.5">
+            <%= cond do %>
+              <% @pin_required and not @can_act -> %>
+                <.icon name="hero-lock-closed-mini" class="size-4" />
+                <a href={~p"/operator"} class="underline font-bold">Unlock actions</a>
+              <% @operator -> %>
+                <a
+                  href={~p"/operator"}
+                  class="sm:hidden grid place-items-center size-10 -mr-2 rounded-md hover:bg-paper/10"
+                  aria-label={"Operator: #{@operator}. Change"}
+                >
+                  <.icon name="hero-user-circle" class="size-6" />
+                </a>
+                <.icon
+                  name="hero-user-circle-mini"
+                  class="hidden sm:inline-block size-4 text-paper/70"
+                />
+                <b id="operator-name" class="hidden sm:inline" aria-label={"Operator: #{@operator}"}>
+                  {@operator}
+                </b>
+                <a
+                  href={~p"/operator"}
+                  class="hidden sm:inline underline text-paper/75 hover:text-paper"
+                >
+                  change
+                </a>
+              <% true -> %>
+                <a href={~p"/operator"} class="underline">Set operator name</a>
+            <% end %>
+          </span>
+        </div>
       </header>
-      <p class="px-3 py-1 text-xs bg-yellow-300 text-black font-bold">
-        Awareness tool, not a certified distress device. In an emergency call 112.
+      <p class="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 text-xs text-ink-2 bg-paper border-b border-line">
+        <.icon name="hero-information-circle-mini" class="size-4 shrink-0" />
+        <span>
+          Awareness tool, not a certified distress device. In an emergency call 112.
+          <b :if={Application.get_env(:station, :twin_demo)} id="twin-mark" class="font-bold text-ink">
+            Digital twin: simulated riders, synthetic names.
+          </b>
+        </span>
       </p>
-      <main class={["flex-1", not @wide && "px-3 py-4 max-w-5xl w-full mx-auto"]}>
+      <main class={[
+        "flex-1",
+        @wide && "lg:min-h-0",
+        not @wide && "px-3 sm:px-4 py-5 max-w-5xl w-full mx-auto"
+      ]}>
         {render_slot(@inner_block)}
       </main>
       <.flash_group flash={@flash} />
@@ -70,6 +113,7 @@ defmodule StationWeb.Layouts do
   end
 
   attr :href, :string, required: true
+  attr :icon, :string, required: true
   attr :active, :boolean, default: false
   slot :inner_block, required: true
 
@@ -77,8 +121,13 @@ defmodule StationWeb.Layouts do
     ~H"""
     <.link
       navigate={@href}
-      class={["px-3 py-1 rounded", (@active && "bg-white text-black") || "hover:bg-white/20"]}
+      aria-current={@active && "page"}
+      class={[
+        "flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 min-h-10 rounded-md transition-colors duration-150",
+        (@active && "bg-paper text-ink") || "text-paper/80 hover:text-paper hover:bg-paper/10"
+      ]}
     >
+      <.icon name={@icon} class="size-4" />
       {render_slot(@inner_block)}
     </.link>
     """

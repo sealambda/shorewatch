@@ -18,6 +18,8 @@ defmodule StationWeb.LiveCommon do
     socket
     |> Phoenix.Component.assign(:open_alerts, open)
     |> Phoenix.Component.assign(:levels, Present.levels_by_device(open))
+    |> Phoenix.Component.assign(:tops, Present.top_alerts(open))
+    |> Phoenix.Component.assign(:drifting, Present.drifting_ids(open))
     |> Phoenix.Component.assign(:alarm, Station.Alarm.current())
   end
 
@@ -70,39 +72,102 @@ defmodule StationWeb.LiveCommon do
   attr :alert, :map, required: true
   attr :can_act, :boolean, default: true
   attr :compact, :boolean, default: false
+  attr :plate, :boolean, default: false, doc: "the reversed plate: the one most urgent alert"
+  attr :row, :map, default: nil, doc: "the tag's row, for distance, bearing and flags"
+  attr :also, :list, default: [], doc: "the rider's other open alerts, shown as one line"
 
   def alert_card(assigns) do
+    a = assigns.alert
+
+    assigns =
+      assign(assigns,
+        next: next_action(a),
+        help_confirmed:
+          assigns.row != nil and assigns.row.responder_coming == true and
+            is_nil(a.responding_at) and a.level in ~w(alert sos)
+      )
+
     ~H"""
     <div
       id={"alert-#{@alert.id}"}
-      class={["rounded border-2 border-white/40 p-3", Present.level_class(@alert.level)]}
+      class={[
+        "rounded-lg",
+        @compact && "px-3 py-2.5 bg-paper border border-line",
+        (not @compact and @plate) &&
+          [
+            "p-4 shadow-[0_2px_4px_rgb(15_34_51/0.18),0_10px_28px_rgb(15_34_51/0.16)]",
+            Present.level_class(@alert.level)
+          ],
+        (not @compact and not @plate) && "p-4 bg-paper border border-line"
+      ]}
     >
-      <div class="flex items-baseline gap-2 flex-wrap">
-        <span class="font-black uppercase">{@alert.level}</span>
-        <span class="font-bold">{Present.rule_name(@alert.rule)}</span>
-        <button
-          phx-click="focus"
-          phx-value-id={@alert.device_id}
-          class="font-black underline text-lg"
-        >
-          {Station.Roster.display_name(@alert.device_id)}
-        </button>
-        <span class="text-sm ml-auto">raised {Present.fmt_time(@alert.raised_at)}</span>
+      <div class="flex items-start gap-3">
+        <span class={[
+          "grid place-items-center shrink-0 rounded-full",
+          if(@compact, do: "size-8", else: "size-11 bg-paper"),
+          @compact && @alert.resolved_at && "opacity-60"
+        ]}>
+          <.level_mark
+            level={@alert.level}
+            glyph={Present.glyph(@alert.rule)}
+            class={if @compact, do: "size-7", else: "size-9"}
+          />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-2">
+            <button
+              phx-click="focus"
+              phx-value-id={@alert.device_id}
+              class={[
+                "font-extrabold leading-tight truncate hover:underline cursor-pointer text-left",
+                if(@compact, do: "text-base", else: "text-xl")
+              ]}
+            >
+              {Station.Roster.display_name(@alert.device_id)}
+            </button>
+            <span class="ml-auto text-sm tabular-nums shrink-0 opacity-80">
+              {Present.fmt_time(@alert.raised_at)}
+            </span>
+          </div>
+          <p class="text-sm font-bold">
+            {Present.fmt_level(@alert.level)} · {Present.rule_name(@alert.rule)}<span :if={
+              @row && @row.distance_m
+            }> · {Present.fmt_distance(@row.distance_m)} {Station.Geo.compass(@row.bearing_deg)}</span>
+          </p>
+        </div>
       </div>
-      <div class="text-sm mt-1">
-        <span :if={@alert.acked_at}>Seen {Present.fmt_time(@alert.acked_at)} by {@alert.actor}.</span>
-        <span :if={@alert.responding_at} class="font-bold">Responding since {Present.fmt_time(
-          @alert.responding_at
-        )}.</span>
-        <span :if={@alert.notes}>{@alert.notes}</span>
+      <div
+        :if={
+          @alert.acked_at || @alert.responding_at || @alert.notes || @help_confirmed || @also != []
+        }
+        class="mt-2 text-sm space-y-0.5"
+      >
+        <p :if={@alert.acked_at} class="flex items-center gap-1.5">
+          <.glyph name="check" class="size-4 shrink-0" />
+          Seen {Present.fmt_time(@alert.acked_at)} by {@alert.actor}.
+        </p>
+        <p :if={@alert.responding_at} class="flex items-center gap-1.5 font-bold">
+          <.glyph name="lifebuoy" class="size-4 shrink-0" />
+          Responding since {Present.fmt_time(@alert.responding_at)}.
+        </p>
+        <p :if={@help_confirmed} class="flex items-center gap-1.5 font-bold">
+          <.glyph name="lifebuoy" class="size-4 shrink-0" />
+          Tag confirms help is coming: a responder answered.
+        </p>
+        <p :if={@alert.notes}>{@alert.notes}</p>
+        <p :if={@also != []}>
+          Also open: {Enum.map_join(@also, ", ", fn x ->
+            "#{Present.fmt_level(x.level)} · #{Present.rule_name(x.rule)}"
+          end)}.
+        </p>
       </div>
-      <div :if={not @compact} class="flex gap-2 mt-2 flex-wrap">
+      <div :if={not @compact} class="flex gap-2 mt-3 flex-wrap">
         <button
           :if={is_nil(@alert.acked_at)}
           phx-click="ack"
           phx-value-id={@alert.id}
           disabled={not @can_act}
-          class="btn-act"
+          class={btn(@plate, @next == :ack)}
         >
           Seen
         </button>
@@ -111,16 +176,16 @@ defmodule StationWeb.LiveCommon do
           phx-click="responding"
           phx-value-id={@alert.id}
           disabled={not @can_act}
-          class="btn-act"
+          class={btn(@plate, @next == :responding)}
         >
-          Responding
+          <.glyph name="lifebuoy" class="size-5" /> Responding
         </button>
         <button
           phx-click="resolve"
           phx-value-id={@alert.id}
           disabled={not @can_act}
           data-confirm="Close this alert? Tags in SOS/ALERT get SEEN level 3."
-          class="btn-act"
+          class={btn(@plate, @next == :resolve)}
         >
           Resolved
         </button>
@@ -129,13 +194,118 @@ defmodule StationWeb.LiveCommon do
     """
   end
 
+  # The operator flow's next step (spec 14.3) is the filled button.
+  defp next_action(a) do
+    cond do
+      is_nil(a.acked_at) -> :ack
+      is_nil(a.responding_at) and a.rule != "radio_down" -> :responding
+      true -> :resolve
+    end
+  end
+
+  defp btn(true, true), do: "btn-plate"
+  defp btn(true, false), do: "btn-plate-ghost"
+  defp btn(false, true), do: "btn-hc"
+  defp btn(false, false), do: "btn-act"
+
   attr :level, :any, required: true
 
+  @doc "Level as mark and word: never colour alone (spec 14.4)."
   def level_badge(assigns) do
     ~H"""
-    <span class={["px-2 py-0.5 rounded font-black uppercase text-xs", Present.level_class(@level)]}>
-      {@level}
+    <span class="inline-flex items-center gap-1.5 font-bold text-xs uppercase tracking-wide">
+      <.level_mark level={@level} class="size-4 shrink-0" />
+      <span class={to_string(@level) in ~w(ok idle) && "text-muted"}>{Present.fmt_level(@level)}</span>
     </span>
+    """
+  end
+
+  attr :level, :any, required: true
+  attr :glyph, :string, default: nil, doc: "a glyph name, or \"sos\" for the letters"
+  attr :heading, :any, default: nil, doc: "degrees; an OK tag with a heading is a chevron"
+  attr :class, :any, default: "size-5"
+
+  @doc "A level's shape, with the open alert's glyph inside: the map marker in HTML."
+  def level_mark(assigns) do
+    {shape_cls, glyph_cls} = Present.level_mark_class(assigns.level)
+    ok? = to_string(assigns.level) == "ok"
+
+    assigns =
+      assign(assigns,
+        shape:
+          if(ok? and is_nil(assigns.heading),
+            do: Present.marks().shapes["dot"],
+            else: Present.shape_path(assigns.level)
+          ),
+        shape_cls: shape_cls,
+        glyph_cls: glyph_cls,
+        gpath: assigns.glyph && assigns.glyph != "sos" && Present.glyph_path(assigns.glyph),
+        gtransform: glyph_transform(assigns.level),
+        rotate: ok? && assigns.heading
+      )
+
+    ~H"""
+    <svg
+      viewBox="0 0 32 32"
+      class={@class}
+      aria-hidden="true"
+      style={@rotate && "transform: rotate(#{@rotate}deg)"}
+    >
+      <path d={@shape} class={@shape_cls} stroke-width="2" stroke-linejoin="round" />
+      <text
+        :if={@glyph == "sos"}
+        x="16"
+        y="19.4"
+        text-anchor="middle"
+        font-size="9.5"
+        font-weight="800"
+        class="fill-paper"
+      >
+        SOS
+      </text>
+      <path
+        :if={@gpath}
+        d={@gpath}
+        transform={@gtransform}
+        fill="none"
+        class={@glyph_cls}
+        stroke-width="2.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+    """
+  end
+
+  # Centre a 24-unit glyph in the 32-unit shape; the triangle's centre sits low.
+  defp glyph_transform(level) do
+    case to_string(level) do
+      "watch" -> "translate(10.25 13.25) scale(0.48)"
+      "alert" -> "translate(9.5 9.5) scale(0.54)"
+      _ -> "translate(8.8 8.8) scale(0.6)"
+    end
+  end
+
+  attr :name, :string, required: true
+  attr :class, :any, default: "size-5"
+
+  @doc "One of the stroked glyphs shared with the map (`Present.marks/0`)."
+  def glyph(assigns) do
+    assigns = assign(assigns, :d, Present.glyph_path(assigns.name))
+
+    ~H"""
+    <svg
+      viewBox="0 0 24 24"
+      class={@class}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d={@d} />
+    </svg>
     """
   end
 end

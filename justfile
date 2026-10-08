@@ -169,9 +169,9 @@ basemap *args:
 station:
     cd station && mix phx.server
 
-# M5 demo: offline dashboard at http://localhost:4000 vs `sim twin` at 20x; type `sos 7`, `kill 12`, `wind_drop`.
+# M5 demo: offline dashboard at http://localhost:4000 vs `sim twin` at 20x, riders under synthetic names; type `sos 7`, `kill 12`, `wind_drop`.
 twin scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="20":
-    cd station && mix station.twin ../{{scenario}} --speed {{speed}}
+    cd station && mix station.twin ../{{scenario}} --speed {{speed}} --demo-names
 
 # End to end (spec 16): station vs the real twin at 20x (SOS round trip, lost contact, drifting, RIB).
 e2e: _mix-bootstrap

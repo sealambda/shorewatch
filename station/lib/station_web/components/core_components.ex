@@ -62,13 +62,15 @@ defmodule StationWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class="toast toast-top toast-end z-50"
+      class={[
+        "toast toast-bottom toast-center sm:toast-top sm:toast-end z-50",
+        @kind == :info && is_nil(@title) && "flash-fade"
+      ]}
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
-        @kind == :info && "alert-info",
-        @kind == :error && "alert-error"
+        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap bg-ink text-paper border-0 shadow-[0_2px_4px_rgb(15_34_51/0.2),0_10px_28px_rgb(15_34_51/0.2)]",
+        @kind == :error && "ring-2 ring-paper"
       ]}>
         <.icon :if={@kind == :info} name="hero-information-circle" class="size-5 shrink-0" />
         <.icon :if={@kind == :error} name="hero-exclamation-circle" class="size-5 shrink-0" />

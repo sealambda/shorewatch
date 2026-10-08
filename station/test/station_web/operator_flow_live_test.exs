@@ -178,7 +178,7 @@ defmodule StationWeb.OperatorFlowLiveTest do
       Station.Store.flush()
 
       {:ok, view, _} = live(conn, ~p"/setup")
-      assert view |> element("#devices td.text-yellow-300") |> render() =~ "1"
+      assert view |> element("#devices td.warn") |> render() =~ "1"
 
       html =
         view
@@ -306,7 +306,7 @@ defmodule StationWeb.OperatorFlowLiveTest do
       conn = post(conn, ~p"/operator", operator: %{name: "Marco", pin: "1357"})
       assert redirected_to(conn) == "/"
       {:ok, view, _} = live(recycle(conn), ~p"/alerts")
-      assert render(view) =~ "Operator: <b>Marco</b>"
+      assert has_element?(view, "#operator-name", "Marco")
 
       conn = conn |> recycle() |> delete(~p"/operator")
       assert redirected_to(conn) == "/"

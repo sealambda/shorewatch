@@ -47,18 +47,23 @@ defmodule StationWeb.AlertsLive do
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-black mb-3">Open alerts</h1>
-      <p :if={@open_alerts == []} class="text-green-400 font-bold">No open alerts.</p>
+      <h1 class="text-2xl font-extrabold mb-3">Open alerts</h1>
+      <p :if={@open_alerts == []} class="ok-text">No open alerts.</p>
       <div id="open-alerts" class="space-y-2">
-        <LiveCommon.alert_card :for={a <- @open_alerts} alert={a} can_act={@can_act} />
+        <LiveCommon.alert_card
+          :for={{a, i} <- Enum.with_index(@open_alerts)}
+          alert={a}
+          can_act={@can_act}
+          plate={i == 0}
+        />
       </div>
 
-      <h2 class="text-xl font-black mt-6 mb-2">Recently closed</h2>
+      <h2 class="text-xl font-extrabold mt-6 mb-2">Recently closed</h2>
       <div id="recent-alerts" class="space-y-1">
         <LiveCommon.alert_card :for={a <- @recent} alert={a} compact />
       </div>
 
-      <h2 class="text-xl font-black mt-6 mb-2">Log</h2>
+      <h2 class="text-xl font-extrabold mt-6 mb-2">Log</h2>
       <ul id="events" class="text-sm font-mono space-y-0.5">
         <li :for={e <- @events}>
           {Present.fmt_time(e.ts)} <b>{e.kind}</b> {Jason.encode!(e.payload)}
