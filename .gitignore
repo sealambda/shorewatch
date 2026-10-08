@@ -26,6 +26,7 @@ __pycache__/
 /hw/tag/*.kicad_prl
 /hw/tag/*-backups/
 /hw/tag/fp-info-cache
+/hw/tag/.history/
 # Simulator output
 /results/
 # OS

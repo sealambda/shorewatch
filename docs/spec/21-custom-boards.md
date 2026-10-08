@@ -27,7 +27,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - Labels only, no wires. Parts sit on a grid in the order `tag.py` creates them, so decoupling stays next to its IC. Every connected pin carries a global label (GND a ground symbol) at its pin end, and every pin left open by design carries a no-connect flag. Grid cells never overlap, so two nets can never touch. SKiDL 2.3.0's own schematic generator was tried and rejected: it placed parts and labels over each other and shorted nets (`VIN` on `GND`, then `GNSS_RF` with `GNSS_VCC_RF` and `GNSS_TXD`).
 - PWR_FLAGs mark the nets KiCad's ERC cannot see as driven: off-board supplies and rails fed through a jumper, a resistor or a FET. They exist only on the schematic.
 - The output is byte-for-byte repeatable: UUIDs derive from stable names, there is no date, and library references use the `beacon` nickname.
-- `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin, or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic": the layout pipeline owns the board.
+- `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin, or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic": the layout pipeline owns rev A's board, and rev B takes netlist changes through *Import Netlist* (21.9).
 
 **Parts come from datasheets.**
 - Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number and the JLCPCB library class.
@@ -265,3 +265,22 @@ Remaining steps:
 - the order (procedure 08);
 - rev A bring-up (procedure 07), which also verifies the firmware port (21.7);
 - the CE/RED plan (section 22).
+
+### 21.9 Rev B layout (ADR 0066)
+
+Rev B is the same circuit as rev A on a compact board, laid out by hand. Its board file `hw/tag/tag-rev-b.kicad_pcb` is the source of truth for placement, routing, zones and silkscreen. `tag_layout.py` and `just hw-layout` stay rev A only.
+
+**How it is edited.**
+- In KiCad, live through Konnect or by hand. KiCad's own Python on the closed board only does what the IPC API cannot: bulk removal, rule areas, the title block, the stack-up and the Specctra session import. Never text edits.
+- Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-a.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
+- Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (21.8), then cleaned up by hand.
+
+**Targets.**
+- Outline at most 50 × 50 mm (JLCPCB's cheapest 4-layer tier, likely), as small as the rules allow. Corners rounded.
+- JLCPCB Economic PCBA: every assembled part on the top. The board-only test pads and solder jumpers go on the bottom.
+- The rules, net classes and planes of 21.8. Stack-up JLC04161H-7628 recorded in the board file.
+- Parts grouped by the netlist's sheets (`tag.SHEETS`), in rows and columns on a 0.25 mm grid, rotations in steps of 90°. Wire pads and connectors on the edges. Decoupling capacitors within 1 mm of their pins, on the same side.
+- Battery-fed capacitors (VSYS, VBAT) at least 2.5 mm from the edge (21.8, the LDO input).
+- Silkscreen: reference designators 1.0 mm high, 0.15 mm stroke, one font, the same offset per package, never over pads or other silkscreen. Where there is no room, the designator moves to the fabrication layer. Bring-up labels as on rev A. Space on the bottom for a name and logo (not chosen yet), with the revision and date.
+
+**Checks.** Once the layout is complete, `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
