@@ -138,6 +138,10 @@ hw-pins:
 hw-schematic: hw-tools
     cd hw && uv run python -m beacon_hw schematic
 
+# Tag enclosure (spec 23, ADR 0084): STEP and STL of base and lid, renders and the float report in hw/out/enclosure/.
+hw-enclosure:
+    cd hw && uv run python -m beacon_hw enclosure
+
 # Regenerate hw/tag/review.md: every part's pins and every net's members.
 hw-review:
     cd hw && uv run python -m beacon_hw review

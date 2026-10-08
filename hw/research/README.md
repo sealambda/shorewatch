@@ -10,3 +10,5 @@ Dated research notes behind the part choices in spec 21 and `hw/parts/`, and the
 | [2026-10-06-conformity-eu.md](2026-10-06-conformity-eu.md) | RED conformity routes, OJ-cited standards, module integration (EG 203 367), Delegated Regulation 2022/30, CRA, making available, Batteries Regulation |
 | [2026-10-06-conformity-ch-it.md](2026-10-06-conformity-ch-it.md) | Swiss FAV and the MRA, Italian rules, spectrum, trial licences, WEEE and battery registration, test-lab prices, finished-tracker alternative |
 | [2026-10-06-manufacturing.md](2026-10-06-manufacturing.md) | JLCPCB Economic and Standard PCBA fees, PCBWay, Seeed, Aisler, Eurocircuits, import into CH and IT, cost-per-board estimates |
+| [2026-10-08-enclosure-manufacturing.md](2026-10-08-enclosure-manufacturing.md) | JLC3DP and PCBWay processes, materials, design rules, inserts, watertightness, UV, prices for the tag enclosure |
+| [2026-10-08-enclosure-parts.md](2026-10-08-enclosure-parts.md) | Cell, USB-C, SOS button, vent, antennas, motor, O-ring gland, fasteners and GoPro geometry for the tag enclosure |

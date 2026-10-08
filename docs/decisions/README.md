@@ -45,7 +45,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0051](0051-global-ids-and-roaming-tags.md) | Manufacturer-allocated global IDs; tags work at any spot | Accepted |
 | [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
 | [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Accepted |
-| [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Superseded in part by 0055 |
+| [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Superseded in part by 0055 and 0080 |
 | [0055](0055-custom-boards-from-the-bench.md) | Custom boards from the bench: rev A replaces the WisBlock tags | Accepted |
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
@@ -63,5 +63,10 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Proposed |
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |
 | [0073](0073-operator-view-fixes.md) | Operator view: last seen in real time, a chime on every page, a PIN that fails closed | Accepted |
+| [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
+| [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
+| [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Proposed |
+| [0083](0083-enclosure-and-mount.md) | Enclosure: a screwed shell with an O-ring, three standard openings, the GoPro-style mount, CAD as code | Accepted in part |
+| [0084](0084-enclosure-cad-as-code.md) | Enclosure CAD as code: build123d, a board read from the KiCad file, and a float check | Accepted |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 and 0070–0079 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality.
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029 and 0070–0079 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors.

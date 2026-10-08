@@ -17,6 +17,9 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | BLE maturity in embedded Rust | Delays BLE on tags and the RIB | Choose between S140 (`nrf-softdevice`) and the SoftDevice Controller with TrouBLE (`nrf-sdc`) before the first unit leaves the lab, because the choice fixes the flash layout (ADR 0052, 0053) |
 | Own radio device needs RED conformity before sale, rental or loan | Cannot sell, rent or lend tags; the school pilot is a grey zone | Self-declared CE with harmonised standards on rev B, about €10–30k at a lab pending quotes. The module saves RF design and possibly the BLE test, but not the LoRa test. EN 18031-2 and the CRA are designed into the firmware. Pilot as a supervised pre-production validation, or after CE (section 22, ADR 0058) |
 | A wearable intended for under-14s becomes a CRA "important" product from Dec 2027 | Notified body needed for junior use | Decide the intended use (22.5) |
+| LoRa antenna cross-polarised to the station's vertical whip when the tag is worn flat | Several dB to 10+ dB lost, unmeasured | M8 compares a flat and an upright tag; a horizontal second station antenna on a second modem as the station-side remedy (spec 23.4, ADR 0082) |
+| Cells allow charging only to 45 °C; the board's NTC allows 50 °C | A cell charged above its rating in hot sun | Keep docked tags out of the sun; rev C retunes the TS divider (spec 23.5) |
+| A wet USB-C port docked under 5 V | Contact corrosion, a tag that stops charging | Undocked, no contact is biased (checked in spec 23.9); rinse and dry before docking; the panel-mount receptacle is a cheap swap (ADR 0080) |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
@@ -49,3 +52,8 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [x] Charger thermal vias: U1's exposed pad has four 0.3 mm vias inside its paste opening (21.8, ADR 0063). They are tented on the bottom, and TI's RGT0016C land pattern accepts vias under paste that are "filled, plugged or tented" (note 5), so no paid via-in-pad option is needed (ADR 0059). JLCPCB's view is still welcome with the reflow question (procedure 09)
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)
+- [x] Charging and data connector? Sealed USB-C (Giorgio, 2026-10-08), on a port board that carries the CC pull-downs, so rev B is unchanged (ADR 0080, amended)
+- [x] Battery? A standard 1000–1100 mAh LiPo pouch (503450 or 603450), replaceable by the end user with one common tool (Giorgio, 2026-10-08; ADR 0081)
+- [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
+- [x] Mount? GoPro-style, with no weak link against kite lines: the tag is as flat as possible, as a GoPro is (Giorgio, 2026-10-08; spec 23.8)
+- [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)

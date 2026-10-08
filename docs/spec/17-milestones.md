@@ -85,5 +85,7 @@ Acceptance: the M5 end-to-end suite passes with one real tag on the desk.
 - [ ] Tag test mode and a station survey export (CSV: time, tag position, distance to station, RSSI, SNR, seq gaps, and the operator's condition marks; 14.8)
 - [ ] `analysis/calibrate.py` fits n, σ, mount loss and submersion loss from survey CSVs and updates scenario defaults
 - [ ] Procedures: range run from a boat; float test with the tag on helmet, vest shoulder and board
+- [x] Enclosure model, interference and float checks (`just hw-enclosure`, spec 23.12, ADR 0084)
+- [ ] USB-C port board (spec 23.6), then enclosure prototypes and the enclosure checks of spec 23.9: port bias, USB-C charging, seal, float, LoRa and GNSS in the enclosure, buzzer, LED, button
 
-Acceptance: calibrated channel parameters committed; ADR choosing the mounting location; regression thresholds revised.
+Acceptance: calibrated channel parameters committed; ADR choosing the mounting location, the form factor and the LoRa antenna (spec 23.11); regression thresholds revised.

@@ -41,7 +41,7 @@ ROLES = {
 JLC_CLASSES = ("basic", "preferred", "extended")
 
 # Tables in hw/parts/ that are not single parts.
-NOT_PARTS = ("passives", "jlc_cpl")
+NOT_PARTS = ("passives", "jlc_cpl", "enclosure")
 
 
 @dataclass(frozen=True)

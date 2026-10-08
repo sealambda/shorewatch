@@ -8,6 +8,7 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
    - **Reflow.** JLCPCB Economic reflows at 255 ± 5 °C; u-blox recommends a 245 °C peak for the MAX-M10S. Ask JLCPCB support, or choose Standard PCBA at 240 °C. Standard needs a board of at least 70 × 70 mm or a panel (spec 21.6), and rev B is 42 × 43 mm: ask JLCPCB for a panel quote.
    - **Charger thermal vias (informational).** U1's exposed pad has four 0.3 mm vias inside the paste opening, tented on the bottom (ADR 0059). If JLCPCB asks for them plugged, or for the paste aperture split, tell Claude: the footprint changes, not the order.
    - **Reference kit.** One RAK4631 and one RAK19007, ordered separately (spec 18), if not already done.
+   - **USB-C (ADR 0080, amended).** No change to rev B: the CC pull-downs sit on a separate USB-C port board, ordered later with the enclosure prototypes (spec 23.6, 23.10).
 2. **Save the board in KiCad** if it is open: the export reads `hw/tag/tag-rev-b.kicad_pcb` from disk, so unsaved edits are not in the Gerbers.
 3. **Generate the files:**
    ```sh

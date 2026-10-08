@@ -1,6 +1,6 @@
 ## 18. Hardware bill of materials
 
-The M6 bench is about €650–750: five assembled rev A tags with their off-board parts, a WisBlock reference kit and tools. Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev A board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
+The M6 bench is about €650–750: five assembled tags with their off-board parts, a WisBlock reference kit and tools. The enclosure prototypes and a NanoVNA add about €150 (section 23). Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev A board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
 
 **Tag build (section 21, ADR 0055).** One custom board carries the module, GNSS, charger, accelerometer, IMU, barometer, log flash, buzzer and the motor driver. The parts below attach by connector or wire.
 
@@ -10,15 +10,19 @@ The M6 bench is about €650–750: five assembled rev A tags with their off-boa
 | --- | --- | --- | --- |
 | Rev A board, assembled by JLCPCB (Economic PCBA, `hw/out/tag-rev-a-bom.csv`) | 5 | Tags; the reference kit is the modem | $55–65 landed in CH |
 | RAK4631 WisBlock Core + RAK19007 base board | 1 + 1 | Reference kit: firmware bring-up on known-good hardware, then the station modem (21.1) | €25 + €10 |
-| 868 MHz antenna with IPEX-to-SMA pigtail | 6 | Five tags and the modem; check its gain against the ERP limit (spec 5, H8) | €8 |
-| 2.4 GHz BLE antenna, IPEX | 5 | Tags (ADR 0052) | €5 |
-| GNSS passive patch antenna, ~25 × 25 mm, L1, U.FL cable | 5 | Rev A's GNSS connector; GPS/Galileo band (21.5) | €4 |
-| LiPo 3.7 V, about 1000 mAh, with protection circuit, JST-PH 2.0 | 5 | Tag battery. Pin 1 is plus; rev A blocks a reversed cell (21.4) | €8 |
-| IP67 panel-mount momentary push button | 5 | SOS | €5 |
-| Coin vibration motor, 3 V | 5 | Evaluation: haptic feedback against the buzzer in wind | €1 |
-| IP67 enclosure, about 100 × 70 × 40 mm | 5 | Tag housing until the mount is chosen (M8) | €15 |
-| ePTFE pressure-equalisation vent, IP67/IP68 | 5 | The barometer must see outside pressure | €3 |
-| Sealed magnetic 4-pin connector pair (VBUS, D+, D−, GND) with a USB pigtail | 5 | Charge, provision, update and upload without opening the tag (ADR 0054) | €8 |
+| 868 MHz flexible dipole: Molex 206764-0100 (alternative Taoglas FXP280 for the M8 comparison) | 5 + 2–3 | Tags, inside the lid (spec 23.4, ADR 0082). Check gain against the ERP limit (spec 5, H8) | CHF 4.40 (FXP280 CHF 7.50) |
+| 868 MHz antenna with IPEX-to-SMA pigtail | 1 | The modem (reference kit) | €8 |
+| 2.4 GHz BLE flexible antenna: Molex 206994-0100 | 5 | Tags (ADR 0052, spec 23.4) | CHF 2.15 |
+| GNSS passive patch: Quectel YFGA018E3BM, 18 mm, 1.13 mm cable, U.FL | 5 | The board's GNSS connector (J3); GPS/Galileo band (21.5, 23.4) | CHF 5.25 |
+| LiPo pouch: Jauch LP523450JU + PCM, 1000 mAh, 52.5 × 34.8 × 5.8 mm, UN 38.3 and IEC 62133-2 in the data sheet; crimp a JST PHR-2 | 5 + spares | Tag battery (ADR 0081, spec 23.5). Pin 1 is plus: check with a meter; the board blocks a reversed cell only undocked (21.4) | USD 11.50 |
+| SOS button: E-Switch PV0H240SS, 12 mm stainless, M12 × 0.75 | 5 | SOS (spec 23.3) | €8 |
+| Coin vibration motor: LEADER LCM1027A2445F, Ø10 × 2.7 mm (LCSC C2759984) | 5 | Evaluation: haptic feedback against the buzzer in wind | USD 0.60 |
+| IP67 enclosure, about 100 × 70 × 40 mm | 5 | Bench housing until the printed shell exists | €15 |
+| Printed shell, JLC3DP SLA (8001 translucent, dyed, for M8), moulded EPDM 70 O-ring 2.0 mm × about 81 mm ID, 4 × M3 × 8 ISO 7380 A4 screws and 4 × M3 A4 nuts | 5 sets | Tag enclosure prototypes (spec 23.2, 23.12, ADR 0083) | €20–35 |
+| GoPro-style mounts: helmet adhesive, chest/shoulder harness, board | 1 set | M8 float test (spec 23.8) | €25 |
+| Adhesive ePTFE vent: Gore VE70308 (prototypes; Gore GAW331 by sample later) | 5 | Pressure equalisation for the barometer and the seal, and the buzzer's sound (spec 23.3) | about €4 |
+| USB-C: GCT USB4730-GF-A-KIT (receptacle and gasket) on a 1.2 mm port board carrying the CC1/CC2 5.1 kΩ (design pending) | 5 | Charge, provision, update and upload without opening the tag (ADR 0080, spec 23.6) | about €2 + board |
+| NanoVNA | 1 | LoRa antenna tuning inside the enclosure and worn (spec 23.9) | €60 |
 | Raspberry Pi Debug Probe (CMSIS-DAP) | 1 | SWD flashing with probe-rs | €15 |
 | Tag-Connect TC2030-IDC-NL cable, or pogo pins / soldered wires | 1 | SWD to rev A's TC2030 pads | €40 |
 
@@ -32,7 +36,7 @@ The M6 bench is about €650–750: five assembled rev A tags with their off-boa
 | IP67 enclosure with cable glands | 1 | Station housing | €30 |
 | Relay module and 12 V buzzer/strobe | 1 | Physical alarm | €25 |
 | USB power meter, or Nordic PPK2 for precise profiling | 1 | Power measurement | €15 or €100 |
-| Powered USB hub, 7–10 ports, and magnetic connector cables | 1 | Dock rack: charging, check-in, updates, session upload (ADR 0054) | €30 |
+| Powered USB hubs with data, ≥ 500 mA per port, and USB-C cables | 1 per ~10 tags | Dock rack: charging, check-in, updates, session upload (ADR 0080, spec 23.6) | €30 |
 | Barometric pressure sensor breakout (I2C, e.g. BME280) | 1 | Optional: pressure trend at the station (spec 20.6) | €8 |
 | Lightning sensor breakout (I2C, e.g. AS3935) | 1 | Optional: lightning warning for the recall (spec 20.6) | €25 |
 

@@ -117,3 +117,4 @@ Before the first tag is sold, rented or lent (section 22):
 - [ ] nRF52840 access-port protection, so a lost tag does not give up its key (section 19)
 - [ ] Rider-data consent and retention decided (section 19)
 - [ ] Per-device keys, before any tag is used outside its home deployment (ADR 0051)
+- [ ] Battery Regulation Art. 11 (from 18 February 2027): end-user instructions for removing and replacing the cell, and spare cells available for the period the Regulation sets, checked in its text (ADR 0081, spec 23.5)

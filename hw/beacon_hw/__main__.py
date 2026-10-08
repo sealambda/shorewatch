@@ -9,6 +9,7 @@ Commands:
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
+    enclosure  the tag enclosure's STEP and STL, renders and float report in hw/out/enclosure/
 """
 
 import argparse
@@ -123,6 +124,36 @@ def cmd_fab() -> int:
     return 0
 
 
+def cmd_enclosure() -> int:
+    import json
+
+    from build123d import export_step, export_stl
+
+    from beacon_hw import enclosure
+
+    out = env.OUT_DIR / "enclosure"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    tag = enclosure.build()
+    for name, solid in (("base", tag.base), ("lid", tag.lid)):
+        export_step(solid, str(out / f"tag-{name}.step"))
+        export_stl(solid, str(out / f"tag-{name}.stl"))
+    enclosure.render(tag, out / "iso.png", explode=25)
+    enclosure.render(tag, out / "top.png", view="top")
+    enclosure.render(tag, out / "section.png", view="front", section=tag.report["section_y"])
+    clashes = enclosure.interference(tag)
+    report = {
+        **tag.report,
+        "interference": clashes,
+        "float_alone": enclosure.float_check(tag),
+        "float_with_buckle": enclosure.float_check(tag, extra=enclosure.load()["parts"]["gopro_buckle"]["mass"]),
+    }
+    (out / "report.json").write_text(json.dumps(report, indent=2, default=float) + "\n")
+    print(json.dumps(report, indent=2, default=float))
+    print(f"wrote {out}")
+    return 1 if clashes else 0
+
+
 def cmd_tools() -> int:
     found = env.kicad_cli_version()
     if found != env.KICAD_VERSION:
@@ -134,7 +165,9 @@ def cmd_tools() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
-    parser.add_argument("command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab", "schematic"])
+    parser.add_argument(
+        "command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab", "schematic", "enclosure"]
+    )
     args = parser.parse_args()
     commands = {
         "check": cmd_check,
@@ -145,6 +178,7 @@ def main() -> int:
         "jlc": cmd_jlc,
         "fab": cmd_fab,
         "schematic": cmd_schematic,
+        "enclosure": cmd_enclosure,
     }
     return commands[args.command]()
 

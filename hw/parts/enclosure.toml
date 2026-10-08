@@ -1,0 +1,159 @@
+# Enclosure inputs (spec 23, ADR 0084): component heights for rev B's keep-outs, and the purchased parts
+# that sit in the enclosure. Dimensions in mm, masses in g. Each value cites its source.
+
+[heights]
+# Height above the board face on the part's own side, including a mated plug and its cable bend.
+default_top = 1.5          # 0402-0603 passives, QFN, SOT-23, SOD-123F: all under 1.2 mm
+default_bottom = 0.3       # solder jumpers, test pads, silkscreen
+through_hole_fillet = 1.5  # solder fillet and wire stub on the far side of a wire pad
+U3 = 6.0   # RAK4630 3.0 mm (RAK4630 datasheet, hw/research/2026-10-06-rak4630.md) + mated MHF1 plugs and cable bend
+U4 = 2.5   # MAX-M10S 9.7 x 10.1 x 2.5 mm (u-blox MAX-M10S data sheet)
+BZ1 = 4.3  # MLT-8540H 8.5 x 8.5 x 4.3 mm (LCSC C95298 data sheet)
+J2 = 6.0   # JST S2B-PH-SM4-TB with its plug mated, UNVERIFIED: check the JST PH drawing
+J3 = 3.5   # Hirose U.FL-R-SMT-1 mated height 2.4 mm max (Hirose U.FL catalogue) + cable bend
+J1 = 3.0   # wire pads: insulation and bend of the leads
+J4 = 3.0
+J5 = 3.0
+
+[enclosure]
+# Shell (spec 23.2). Initial guesses unless a source is given.
+height = 26.0          # outer; set by the SOS button: 3 mm recess + 18 mm body + wires above the floor
+parting = 13.5         # z of the seal face, above every board part near the walls
+wall = 2.0             # JLC3DP / PCBWay minimum wall (hw/research/2026-10-08-enclosure-manufacturing.md)
+floor = 2.0
+roof = 2.0
+corner_r = 7.0         # vertical edges
+inner_r = 1.5          # cavity corners: small enough that a box with 0.5 mm clearance fits
+fillet_top = 4.0
+fillet_bottom = 2.0
+clearance = 0.5        # contents to walls; JLC assembled clearance >= 0.4, PCBWay board to wall >= 0.5
+part_gap = 0.5         # between placed parts, the board included: prints vary by +-0.3 mm
+plug_gap = 14.0        # board edge to cell: J2's plug, the cell leads, the USB-C body and the button column
+board_z = 4.0          # board bottom above the outer bottom: floor + room for wire-pad fillets
+standoff_d = 5.0
+standoff_pilot_d = 1.7 # M2 thread-forming screw for plastic (inside the seal, so not A4); drill after printing
+rim_band = 3.0         # height of the base's rim band, the seal land below the parting plane
+lid_band = 2.5
+o_ring_stretch = 0.02  # on the groove's inner wall, 1-5 % (parts note, 9)
+# Face seal: 2.0 mm cord, because +-0.3 mm print tolerance is +-15 % squeeze on it (manufacturing note, 10)
+seal_cord = 2.0
+groove_w = 2.6          # Parker metric face seal for a 2.0 mm cord: b 2.6, h 1.50 (parts note, 9); fill 3.14 / 3.9 = 81 %
+groove_d = 1.5          # 25 % squeeze, the middle of 20-30 % (manufacturing note, design rules)
+land_out = 1.5          # 1.5 mm local wall minimum
+land_in = 1.5
+# Corner screws: M3 ISO 7380 A4 through the lid into captive A4 M3 nuts (ISO 4032) in bosses hanging from the base's corners.
+# No inserts: heat-set inserts do not work in SLA resin, and no A4 thread-forming screw for plastic exists (parts note, 10)
+boss_d = 9.5           # M3 nut, e max 6.35 + 2 x 1.5 mm wall
+boss_inset = 5.5       # boss centre from the outer faces
+boss_depth = 4.5       # below the parting plane: the bosses stay above the cell
+nut_af = 5.7           # hex pocket across flats: M3 nut s 5.5 + 0.2
+nut_h = 2.6            # pocket depth from the boss bottom: nut m 2.4 + 0.2
+screw_clear_d = 3.4
+head_d = 5.7           # ISO 7380-1 M3 dk max (parts note, 10)
+counterbore_clear = 0.4
+lid_under_head = 3.0
+usb_z = 6.5            # USB-C axis height above the outer bottom
+shell_density = 1.15   # g/cm³, SLA resin (JLC 8001), UNVERIFIED: weigh a print
+
+[parts.board]
+mass = 8.0             # rev B assembled, ESTIMATE: weigh one
+
+[parts.cell]           # Jauch LP523450JU + PCM, 70 mm leads, crimp a JST PHR-2 (parts note, 1b)
+l = 52.5               # including the protection board
+w = 34.8
+t = 5.8
+swell = 1.0            # pocket headroom for ageing
+mass = 25.0
+
+[parts.j2_plug]        # JST PHR-2 on J2 and the cell leads leaving it, beyond the board edge. ESTIMATE
+reach = 9.0
+h = 5.0
+
+[parts.usb_c]          # GCT USB4730-GF-A-KIT on a 1.2 mm port board with the CC1/CC2 5.1 kOhm Rd (parts note, 2c)
+rec_w = 10.0           # receptacle body
+rec_l = 9.79
+rec_h = 3.16
+gasket = 0.8           # USBTJ-04 silicone gasket, compressed. UNVERIFIED: its outline was not read
+gasket_w = 12.0        # UNVERIFIED
+gasket_h = 5.2         # UNVERIFIED
+board_w = 13.0         # port board: receptacle at its front edge, 4 wire pads and 2 M2 holes behind it
+board_l = 13.0
+board_t = 1.2          # GCT's recommended PCB thickness
+leads = 3.0
+standoff_d = 4.5
+pilot_d = 1.7
+port_wall = 1.0        # wall left at the port: an outer pocket lets the plug reach in. UNVERIFIED: fit print
+pocket_w = 13.5        # plug overmold max 12.35 x 6.5 (USB Type-C spec) plus clearance
+pocket_h = 7.5
+cut_w = 8.9            # plug shell 8.25 x 2.4 plus clearance
+cut_h = 3.2
+mass = 2.0             # receptacle, gasket and port board, ESTIMATE
+
+[parts.button]         # E-Switch PV0H240SS, 12 mm stainless (parts note, 3.1)
+cutout_d = 12.2
+flange_d = 14.0
+flange_t = 1.5
+actuator_d = 9.0
+actuator_h = 1.5       # above the flange
+depth = 18.0           # below the flange, to the terminal tips
+wires = 3.0
+nut_ac = 16.2          # M12 x 0.75 nut, 14 AF, across corners. UNVERIFIED
+nut_t = 2.0
+recess_d = 22.0        # finger room around the actuator; the recess is the strap guard (spec 23.3)
+recess = 3.0           # actuator top sits flush with the lid top
+y = -5.0               # column centre in the gap, board frame: above J2's plug, beside the LoRa strip
+mass = 6.0
+
+[parts.lora]           # Molex 206764-0100 flexible dipole (parts note, 5.2); FXP280 is the M8 alternative
+l = 87.4
+w = 12.4
+t = 2.0                # at the soldered feed
+mass = 0.9
+
+[parts.ble]            # Molex 206994-0100, at right angles to the LoRa strip (parts note, 6)
+l = 15.4
+w = 6.4
+t = 0.15
+x = 9.0                # roof position, board frame
+y = -8.0
+mass = 0.6
+
+[parts.gnss]           # Quectel YFGA018E3BM, 18 mm passive patch (parts note, 7). The 35 mm Taoglas plate does not fit
+size = 18.0
+h = 7.5
+air = 1.5              # patch top to the roof (spec 23.4)
+mass = 7.7
+
+[parts.vent]           # Gore VE70308 for prototypes (parts note, 4.2)
+od = 7.6
+t = 0.34
+hole_d = 2.0           # JLC minimum hole
+x = 33.0
+y = -12.0
+mass = 0.05
+
+[parts.motor]          # LEADER LCM1027A2445F, on the roof (parts note, 8)
+d = 10.0
+t = 2.7
+x = 25.0
+y = 0.0
+mass = 1.0
+
+[parts.gopro]          # two fingers on the base (parts note, 11)
+finger_t = 3.0
+gap = 3.3
+end_r = 7.5
+hole_d = 5.4
+axis = 9.5             # below the base bottom
+
+[parts.tether]
+hole_d = 4.0
+lug = [8.0, 10.0, 6.0] # x, y, z
+
+[parts.gopro_buckle]   # buckle + thumbscrew left on the tag if the adhesive base lets go, ESTIMATE: weigh one
+mass = 12.0
+
+[parts.loose]          # masses without a placed body, g
+screws = 6.5           # 4 x M3 A4 screws and nuts, 3 x M2 board screws, 2 x M2 USB-C screws (parts note, 10, calc.)
+o_ring = 0.8
+wiring = 2.0           # cell leads, USB-C leads, antenna cables, ESTIMATE

@@ -8,7 +8,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - **Every rev A board carries the evaluation parts**: the IMU, the barometer and the vibration-motor driver.
   - JLCPCB assembles one BOM per order. Two variants would mean two orders and twice the fixed fees (21.6).
   - Below about 15 boards, fitting everything costs less.
-- **The outline is provisional.** The float test (M8) picks the mount, and rev B follows it. Rev A is sized for the bench and the field days, not for the final enclosure.
+- **The outline is provisional.** Rev A is sized for the bench and the field days. Rev B (42 × 43 mm, 21.9) is ordered before the float test, and section 23 fits the enclosure around it. The float test (M8) picks the mount and the form factor, and rev C follows them.
 - **Reference kit.** One RAK4631 on a RAK19007 base board serves two purposes:
   - Firmware bring-up starts on known-good hardware while rev A is in fabrication. When rev A misbehaves, the kit separates board faults from firmware faults.
   - It then becomes the station modem (`fw-modem`, USB).
@@ -138,7 +138,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 - **Vibration motor:** wire pads, from 3V3 through an AO3400A, with a flyback diode.
 - **One status LED.**
 
-**Dock:** four wire pads (VBUS, D−, D+, GND) for the sealed magnetic connector's pigtail (ADR 0054). There is a TVS on VBUS and an ESD array on D+/D−.
+**Dock:** four wire pads (VBUS, D−, D+, GND) for the wires from the USB-C port board (ADR 0080, spec 23.6). The port board carries the sealed receptacle and the CC pull-downs. There is a TVS on VBUS and an ESD array on D+/D−.
 
 ### 21.5 GNSS swap path
 
