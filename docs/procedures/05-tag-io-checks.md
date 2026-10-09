@@ -10,7 +10,7 @@
    - Keep holding to 10 s → `button Hold10s`, but the state stays SOS: one press cannot raise and cancel SOS (spec 7.8).
    - Release, then hold again for 10 s → `state SOS -> STOPPED (SosCancelled)` and a chirp.
 3. **Buzzer.** Listen for the patterns as they occur: SOS (1 long beep), SEEN level 2 (4 short beeps, procedure 03 step 4), cancel (1 chirp). Note whether each is loud enough to hear at arm's length outdoors in wind (spec 7.5).
-4. **Impact** (RAK1904, H2). Give the tag a sharp knock on a padded table, aiming for a short spike above 6 g. The log must show `impact N g (src …)` with N ≥ 6.
+4. **Impact** (RAK1904 in slot C, INT1 on P0.21; H2). Give the tag a sharp knock on a padded table, aiming for a short spike above 6 g. The log must show `impact N g (src …)` with N ≥ 6.
    - Gentle handling must not trigger it.
    - While the tag shows `state … RIDING`, a knock followed by holding the tag still for 5 s enters PRE_ALERT (`ImpactStillness`). Getting there needs RIDING first, so outdoors at > 3 m/s is easiest. This sub-step is optional on the bench.
 5. **Battery** (H3). With a multimeter on the battery terminals, compare the reading with the `battery … mV` log line, which appears every 60 s. Note both values at two charge levels if you can, for example full and after the current test in 06.

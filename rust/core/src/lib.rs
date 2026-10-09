@@ -29,6 +29,7 @@ pub mod error;
 pub mod frame;
 pub mod geo;
 pub mod modem_proto;
+pub mod nmea;
 pub mod params;
 pub mod replay;
 pub mod sched;

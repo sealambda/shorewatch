@@ -1,164 +1,36 @@
 //! GNSS and the impact accelerometer.
 //!
-//! - WisBlock: RAK12500 (u-blox ZOE-M8Q) and RAK1904 (LIS3DH) on the shared
-//!   I2C1 bus; addresses and pins in `fw_board::rak4631`.
-//! - Rev A: MAX-M10S on UARTE0, configured with UBX-CFG-VALSET (spec 21.5),
-//!   and the LIS2DH12 on I2C1, register-compatible with the LIS3DH plan.
+//! - GNSS: one UART task for the receiver the build selects (ADR 0038): the
+//!   WisBlock's RAK12501 (L76K) on `Serial1`, or rev A's MAX-M10S on UARTE0.
+//!   Both use nRF RX P0.15 and TX P0.16; the board decides how to power it.
+//! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev A LIS2DH12, register
+//!   compatible, on the shared I2C1 bus.
 
-use beacon_core::ubx::{self, NavPvt, UbxParser};
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
+use embassy_nrf::buffered_uarte::BufferedUarte;
 use embassy_nrf::gpio::{Input, Output};
 use embassy_nrf::twim::Twim;
+use embassy_nrf::uarte;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embedded_hal_async::i2c::I2c;
+use fw_board::gnss::{self, After, Receiver};
 use fw_board::lis3dh;
-#[cfg(feature = "board-wisblock")]
-use fw_board::rak4631::{GNSS_I2C_ADDR, GNSS_POWER_CYCLE_MS};
-#[cfg(feature = "board-wisblock")]
-use fw_board::ubx_ddc::{self, REG_BYTES_AVAILABLE, REG_DATA_STREAM};
+use static_cell::StaticCell;
 
-use crate::board::IMU_I2C_ADDR;
+use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR};
 use crate::shared::{self, AppEvent, IMU_THRESHOLD};
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
+type Uart = BufferedUarte<'static>;
 
-/// Poll period for the DDC stream; NAV-PVT arrives at 1 Hz.
-#[cfg(feature = "board-wisblock")]
-const GNSS_POLL: Duration = Duration::from_millis(200);
-/// No NAV-PVT for this long → report `NoFix`.
+/// No solution for this long → report `NoFix` and restart the decoder.
 const GNSS_SILENCE: Duration = Duration::from_millis(2500);
-#[cfg(feature = "board-wisblock")]
-const GNSS_CHUNK: usize = 128;
 
-#[cfg(feature = "board-wisblock")]
-#[embassy_executor::task]
-pub async fn gnss_task(mut i2c: Bus, mut power: Output<'static>) -> ! {
-    // Power-cycle the module through 3V3_S (WB_IO2), as the RAK12500
-    // example does; there is no dedicated reset line ([RAK12500-EX]).
-    power.set_low();
-    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
-    power.set_high();
-    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
-
-    let mut parser = UbxParser::default();
-    configure(&mut i2c, &mut parser).await;
-
-    let mut last_pvt = Instant::now();
-    let mut chunk = [0u8; GNSS_CHUNK];
-    loop {
-        Timer::after(GNSS_POLL).await;
-        let mut avail = [0u8; 2];
-        let n = match i2c
-            .write_read(GNSS_I2C_ADDR, &[REG_BYTES_AVAILABLE], &mut avail)
-            .await
-        {
-            Ok(()) => usize::from(ubx_ddc::bytes_available(avail)).min(GNSS_CHUNK),
-            Err(_) => {
-                defmt::warn!("gnss i2c error");
-                0
-            }
-        };
-        if n > 0 {
-            let Some(dst) = chunk.get_mut(..n) else {
-                continue;
-            };
-            if i2c
-                .write_read(GNSS_I2C_ADDR, &[REG_DATA_STREAM], dst)
-                .await
-                .is_ok()
-            {
-                for &b in dst.iter() {
-                    if let Some(msg) = parser.push(b)
-                        && let Ok(pvt) = NavPvt::parse(&msg)
-                    {
-                        last_pvt = Instant::now();
-                        shared::post(match pvt.to_fix() {
-                            Some(fix) => AppEvent::Fix(fix),
-                            None => AppEvent::NoFix,
-                        });
-                    }
-                }
-            }
-        }
-        if last_pvt.elapsed() > GNSS_SILENCE {
-            last_pvt = Instant::now();
-            // Start the next frame from scratch: whatever the parser was in
-            // the middle of has not produced a fix (ADR 0037).
-            parser = UbxParser::default();
-            shared::post(AppEvent::NoFix);
-        }
-    }
-}
-
-/// Sends CFG-PRT (UBX only on DDC), CFG-MSG (NAV-PVT each solution) and
-/// CFG-RATE (1 Hz), waiting for each ACK. Failures are logged; NAV-PVT
-/// polling continues regardless.
-#[cfg(feature = "board-wisblock")]
-async fn configure(i2c: &mut Bus, parser: &mut UbxParser) {
-    for msg in ubx_ddc::startup_sequence() {
-        let mut acked = None;
-        for _attempt in 0..3 {
-            if i2c.write(GNSS_I2C_ADDR, msg.as_slice()).await.is_err() {
-                Timer::after_millis(100).await;
-                continue;
-            }
-            acked = with_timeout(
-                Duration::from_millis(1000),
-                wait_ack(i2c, parser, msg.class, msg.id),
-            )
-            .await
-            .ok();
-            if acked.is_some() {
-                break;
-            }
-        }
-        match acked {
-            Some(true) => defmt::info!("gnss cfg {:02x}/{:02x} acked", msg.class, msg.id),
-            Some(false) => defmt::warn!("gnss cfg {:02x}/{:02x} NAKed", msg.class, msg.id),
-            None => defmt::warn!("gnss cfg {:02x}/{:02x} no ack", msg.class, msg.id),
-        }
-    }
-}
-
-#[cfg(feature = "board-wisblock")]
-async fn wait_ack(i2c: &mut Bus, parser: &mut UbxParser, class: u8, id: u8) -> bool {
-    let mut chunk = [0u8; GNSS_CHUNK];
-    loop {
-        Timer::after_millis(50).await;
-        let mut avail = [0u8; 2];
-        if i2c
-            .write_read(GNSS_I2C_ADDR, &[REG_BYTES_AVAILABLE], &mut avail)
-            .await
-            .is_err()
-        {
-            continue;
-        }
-        let n = usize::from(ubx_ddc::bytes_available(avail)).min(GNSS_CHUNK);
-        let Some(dst) = chunk.get_mut(..n) else {
-            continue;
-        };
-        if n == 0
-            || i2c
-                .write_read(GNSS_I2C_ADDR, &[REG_DATA_STREAM], dst)
-                .await
-                .is_err()
-        {
-            continue;
-        }
-        for &b in dst.iter() {
-            if let Some(msg) = parser.push(b)
-                && let Some(ack) = ubx::ack_for(&msg, class, id)
-            {
-                return ack;
-            }
-        }
-    }
-}
-
-/// The peripherals the rev A GNSS UART is built from, handed to the task so
-/// the UART exists only while the receiver is powered.
-#[cfg(feature = "board-rev-a")]
+/// The peripherals the GNSS UART is built from, handed to the task so the UART
+/// exists only while the receiver is powered: an idle TX line would otherwise
+/// drive an unpowered receiver's RXD (rev A: "in hardware backup mode, PIOs
+/// must not be driven", MAX-M10S data sheet 3.2; spec 21.7).
 pub struct GnssUartHw {
     pub uarte: embassy_nrf::Peri<'static, embassy_nrf::peripherals::UARTE0>,
     pub timer: embassy_nrf::Peri<'static, embassy_nrf::peripherals::TIMER1>,
@@ -169,25 +41,33 @@ pub struct GnssUartHw {
     pub txd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_16>,
 }
 
-/// Rev A GNSS: switch the MAX-M10S on through the soft start (spec 21.3; the
-/// switch's gate pull-up keeps it off until here), wait for the ROM boot, and
-/// only then build the UART, because "in hardware backup mode, PIOs must not be
-/// driven" (MAX-M10S data sheet 3.2). Then configure it with two CFG-VALSET
-/// messages (port and rate, then signals; RAM and BBR layers) and forward every
-/// NAV-PVT. The first ACK also proves the UART link and that the receiver speaks
-/// the M10 configuration interface.
-#[cfg(feature = "board-rev-a")]
-#[embassy_executor::task]
-pub async fn gnss_uart_task(hw: GnssUartHw, mut power_n: Output<'static>) -> ! {
-    use embassy_nrf::buffered_uarte::BufferedUarte;
-    use embassy_nrf::uarte;
-    use static_cell::StaticCell;
+/// WisBlock: power-cycle 3V3_S through WB_IO2 (also the RAK12501's RESET), as
+/// RAK's example does (`rak4631::GNSS_POWER_CYCLE_MS`).
+#[cfg(feature = "board-wisblock")]
+async fn power_on(power: &mut Output<'static>) {
+    use fw_board::rak4631::GNSS_POWER_CYCLE_MS;
+    power.set_low();
+    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
+    power.set_high();
+    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
+}
 
+/// Rev A: switch GNSS_3V3 on through the soft start (spec 21.3; the switch's
+/// gate pull-up keeps it off until here) and wait for the ROM boot.
+#[cfg(feature = "board-rev-a")]
+async fn power_on(power_n: &mut Output<'static>) {
     power_n.set_low();
     Timer::after_millis(fw_board::rev_a::GNSS_BOOT_MS).await;
+}
+
+/// Powers the receiver, builds the UART, configures the receiver, then
+/// forwards every solution as `Fix` / `NoFix`.
+#[embassy_executor::task]
+pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
+    power_on(&mut power).await;
 
     let mut uart_cfg = uarte::Config::default();
-    uart_cfg.baudrate = uarte::Baudrate::Baud38400;
+    uart_cfg.baudrate = GNSS_BAUD;
     static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
     static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
     let mut uart = BufferedUarte::new(
@@ -203,78 +83,101 @@ pub async fn gnss_uart_task(hw: GnssUartHw, mut power_n: Output<'static>) -> ! {
         GNSS_RX.init([0; 512]),
         GNSS_TX.init([0; 128]),
     );
+    defmt::info!("gnss {} at {} baud", Gnss::NAME, Gnss::BAUD);
 
-    let mut parser = UbxParser::default();
-    let mut frame = [0u8; 128];
-    let groups: [(&str, &[ubx::CfgItem]); 2] = [
-        ("port and rate", &ubx::m10_port_items()),
-        ("signals", &ubx::m10_signal_items()),
-    ];
-    for (name, items) in groups {
-        let n = match ubx::cfg_valset(ubx::LAYER_RAM | ubx::LAYER_BBR, items, &mut frame) {
-            Ok(n) => n,
-            Err(e) => {
-                defmt::error!("gnss valset {}: {}", name, defmt::Debug2Format(&e));
-                continue;
-            }
-        };
-        let mut acked = None;
-        for _attempt in 0..3 {
-            if uart_write(&mut uart, frame.get(..n).unwrap_or(&[]))
-                .await
-                .is_err()
-            {
-                Timer::after_millis(100).await;
-                continue;
-            }
-            acked = with_timeout(
-                Duration::from_millis(1500),
-                uart_wait_ack(&mut uart, &mut parser, ubx::CLASS_CFG, ubx::ID_CFG_VALSET),
-            )
-            .await
-            .ok();
-            if acked.is_some() {
-                break;
-            }
-        }
-        match acked {
-            Some(true) => defmt::info!("gnss valset {} acked", name),
-            Some(false) => defmt::warn!("gnss valset {} NAKed", name),
-            None => defmt::warn!("gnss valset {} no ack", name),
-        }
-    }
+    let mut rx = Gnss::default();
+    configure(&mut uart, &mut rx).await;
+    let check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
+    let mut flagged = false;
+    // Logged on each change, so a bring-up can tell a silent receiver from
+    // one that has no fix yet.
+    let mut receiving = None;
 
-    let mut last_pvt = Instant::now();
+    let mut last_solution = Instant::now();
     let mut buf = [0u8; 64];
     loop {
         if let Ok(Ok(n)) = with_timeout(GNSS_SILENCE, uart.read(&mut buf)).await {
             for &b in buf.get(..n).unwrap_or(&[]) {
-                if let Some(msg) = parser.push(b)
-                    && let Ok(pvt) = NavPvt::parse(&msg)
-                {
-                    last_pvt = Instant::now();
-                    shared::post(match pvt.to_fix() {
-                        Some(fix) => AppEvent::Fix(fix),
-                        None => AppEvent::NoFix,
-                    });
+                match rx.push(b) {
+                    Some(gnss::Output::Solution(fix)) => {
+                        last_solution = Instant::now();
+                        if receiving != Some(true) {
+                            receiving = Some(true);
+                            defmt::info!("gnss receiving");
+                        }
+                        shared::post(match fix {
+                            Some(fix) => AppEvent::Fix(fix),
+                            None => AppEvent::NoFix,
+                        });
+                    }
+                    Some(gnss::Output::Unexpected(what))
+                        if !flagged && Instant::now() >= check_from =>
+                    {
+                        flagged = true;
+                        defmt::warn!("gnss config not applied: {=[u8]:a} still arriving", what);
+                    }
+                    _ => {}
                 }
             }
         }
-        if last_pvt.elapsed() > GNSS_SILENCE {
-            last_pvt = Instant::now();
-            // Start the next frame from scratch: whatever the parser was in
-            // the middle of has not produced a fix (ADR 0037).
-            parser = UbxParser::default();
+        if last_solution.elapsed() > GNSS_SILENCE {
+            last_solution = Instant::now();
+            if receiving != Some(false) {
+                receiving = Some(false);
+                defmt::warn!("gnss silent");
+            }
+            // Start the next sentence or frame from scratch: whatever the
+            // decoder was in the middle of has not produced a fix (ADR 0037).
+            rx = Gnss::default();
             shared::post(AppEvent::NoFix);
         }
     }
 }
 
-#[cfg(feature = "board-rev-a")]
-async fn uart_write(
-    uart: &mut embassy_nrf::buffered_uarte::BufferedUarte<'static>,
-    mut bytes: &[u8],
-) -> Result<(), ()> {
+/// Sends each configuration message. A message the receiver acknowledges is
+/// retried up to three times on silence; one it does not is followed by a
+/// pause. Failures are logged; decoding continues regardless.
+async fn configure(uart: &mut Uart, rx: &mut Gnss) {
+    let mut frame = [0u8; gnss::CONFIG_MAX];
+    for step in 0..Gnss::CONFIG_STEPS {
+        let Some(msg) = Gnss::config(step, &mut frame) else {
+            defmt::error!("gnss config step {} does not fit", step);
+            continue;
+        };
+        let bytes = frame.get(..msg.len).unwrap_or(&[]);
+        match msg.after {
+            After::PauseMs(ms) => {
+                match uart_write(uart, bytes).await {
+                    Ok(()) => defmt::info!("gnss cfg {} sent", msg.name),
+                    Err(()) => defmt::warn!("gnss cfg {} write failed", msg.name),
+                }
+                Timer::after_millis(ms).await;
+            }
+            After::Ack => {
+                let mut acked = None;
+                for _attempt in 0..3 {
+                    if uart_write(uart, bytes).await.is_err() {
+                        Timer::after_millis(100).await;
+                        continue;
+                    }
+                    acked = with_timeout(Duration::from_millis(1500), wait_ack(uart, rx))
+                        .await
+                        .ok();
+                    if acked.is_some() {
+                        break;
+                    }
+                }
+                match acked {
+                    Some(true) => defmt::info!("gnss cfg {} acked", msg.name),
+                    Some(false) => defmt::warn!("gnss cfg {} NAKed", msg.name),
+                    None => defmt::warn!("gnss cfg {} no ack", msg.name),
+                }
+            }
+        }
+    }
+}
+
+async fn uart_write(uart: &mut Uart, mut bytes: &[u8]) -> Result<(), ()> {
     while !bytes.is_empty() {
         let n = uart.write(bytes).await.map_err(|_| ())?;
         bytes = bytes.get(n..).unwrap_or(&[]);
@@ -282,23 +185,15 @@ async fn uart_write(
     uart.flush().await.map_err(|_| ())
 }
 
-#[cfg(feature = "board-rev-a")]
-async fn uart_wait_ack(
-    uart: &mut embassy_nrf::buffered_uarte::BufferedUarte<'static>,
-    parser: &mut UbxParser,
-    class: u8,
-    id: u8,
-) -> bool {
+async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
     let mut buf = [0u8; 64];
     loop {
         let Ok(n) = uart.read(&mut buf).await else {
             continue;
         };
         for &b in buf.get(..n).unwrap_or(&[]) {
-            if let Some(msg) = parser.push(b)
-                && let Some(ack) = ubx::ack_for(&msg, class, id)
-            {
-                return ack;
+            if let Some(gnss::Output::Ack(ok)) = rx.push(b) {
+                return ok;
             }
         }
     }

@@ -20,6 +20,7 @@ pub mod button;
 pub mod buzzer;
 pub mod config;
 pub mod console;
+pub mod gnss;
 pub mod lis3dh;
 pub mod modem;
 #[cfg(feature = "lora")]
@@ -30,7 +31,6 @@ pub mod rng;
 pub mod snoop_spi;
 pub mod tag_rev_a;
 pub mod text;
-pub mod ubx_ddc;
 
 /// Firmware version reported in HELLO and STATUS: 0x00MMmmpp.
 pub const FW_VERSION: u32 = 0x0000_0100;

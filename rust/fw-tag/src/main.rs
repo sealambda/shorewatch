@@ -1,10 +1,12 @@
-//! Rider tag firmware (spec 7, 10.1) for two boards, selected by feature (spec 21.7):
+//! Rider tag firmware (spec 7, 10.1) for two boards, selected by feature (spec 21.7),
+//! each with its GNSS receiver selected by a second feature (ADR 0038):
 //!
-//! - `board-wisblock` (default): RAK4631 on a RAK19007. Slot plan (ADR 0032):
-//!   RAK1904 accelerometer in slot A, RAK12500 GNSS in slot C, RAK18001 buzzer
-//!   in slot D, SOS button on header J11 `AIN1`. Pins: `fw_board::rak4631`.
-//! - `board-rev-a`: the custom tag board. Pins generated from its netlist into
-//!   `fw_board::tag_rev_a`; other facts in `fw_board::rev_a`.
+//! - `board-wisblock` + `gnss-l76k` (default): RAK4631 on a RAK19007. Slot plan
+//!   (ADR 0032, 0038): RAK12501 GNSS in slot A, RAK1904 accelerometer in slot C,
+//!   RAK18001 buzzer in slot D, SOS button on header J11 `AIN1`. Pins:
+//!   `fw_board::rak4631`.
+//! - `board-rev-a` + `gnss-m10`: the custom tag board. Pins generated from its
+//!   netlist into `fw_board::tag_rev_a`; other facts in `fw_board::rev_a`.
 #![no_std]
 #![no_main]
 
@@ -62,6 +64,7 @@ bind_interrupts!(struct Irqs {
     SPI2 => spim::InterruptHandler<peripherals::SPI2>;
     TWISPI0 => twim::InterruptHandler<peripherals::TWISPI0>;
     SAADC => saadc::InterruptHandler;
+    UARTE0 => embassy_nrf::buffered_uarte::InterruptHandler<peripherals::UARTE0>;
 });
 
 #[cfg(feature = "board-rev-a")]
@@ -166,7 +169,7 @@ async fn main(spawner: Spawner) {
         ant_power: Output::new(p.P1_05, Level::High, OutputDrive::Standard),
     };
 
-    // I2C1: SDA P0.13, SCL P0.14 on both boards. WisBlock: GNSS and IMU;
+    // I2C1: SDA P0.13, SCL P0.14 on both boards. WisBlock: the accelerometer;
     // rev A: the accelerometer, the IMU and the barometer.
     static TWIM_BUF: StaticCell<[u8; 32]> = StaticCell::new();
     static I2C_BUS: StaticCell<Mutex<CriticalSectionRawMutex, Twim<'static>>> = StaticCell::new();
@@ -182,7 +185,11 @@ async fn main(spawner: Spawner) {
     );
     let bus = I2C_BUS.init(Mutex::new(twim));
 
-    // Accelerometer INT1: P0.17 on both (RAK1904 slot A; rev A LIS2DH12 INT1).
+    // Accelerometer INT1. WisBlock: RAK1904 in slot C, WB_IO3 = P0.21 (ADR 0038;
+    // P0.17 is now the RAK12501's PPS, left unconfigured). Rev A: LIS2DH12 INT1, P0.17.
+    #[cfg(feature = "board-wisblock")]
+    let imu_int = Input::new(p.P0_21, Pull::None);
+    #[cfg(feature = "board-rev-a")]
     let imu_int = Input::new(p.P0_17, Pull::None);
 
     // Battery. WisBlock: AIN3 (P0.05) behind the RAK19007 divider, 3.0 V range
@@ -251,30 +258,28 @@ async fn main(spawner: Spawner) {
     let class = CdcAcmClass::new(&mut builder, CDC_STATE.init(State::new()), 64);
     let usb = builder.build();
 
-    // GNSS. WisBlock: RAK12500 (ZOE-M8Q) on I2C, powered through 3V3_S by
-    // WB_IO2 = P1.02, active high ([RAK19007-DS]). Rev A: MAX-M10S on UARTE0
-    // (nRF RX P0.15, TX P0.16), powered by the soft-start switch on P1.02,
-    // active low.
+    // GNSS on UARTE0, nRF RX P0.15 and TX P0.16 on both boards. WisBlock: the
+    // RAK12501 on `Serial1`, powered through 3V3_S by WB_IO2 = P1.02, active
+    // high ([RAK19007-DS]). Rev A: the MAX-M10S, powered by the soft-start
+    // switch on P1.02, active low. The UART is built inside the task, only once
+    // the receiver is powered: an idle TX line would otherwise drive the
+    // unpowered receiver's RXD (spec 21.7).
     #[cfg(feature = "board-wisblock")]
-    {
-        let gnss_power = Output::new(p.P1_02, Level::Low, OutputDrive::Standard);
-        spawn!(spawner, sensors::gnss_task(I2cDevice::new(bus), gnss_power));
-    }
+    let gnss_power = Output::new(p.P1_02, Level::Low, OutputDrive::Standard);
+    #[cfg(feature = "board-rev-a")]
+    let gnss_power = gnss_power_n;
+    let gnss_uart = sensors::GnssUartHw {
+        uarte: p.UARTE0,
+        timer: p.TIMER1,
+        ppi_ch1: p.PPI_CH0,
+        ppi_ch2: p.PPI_CH1,
+        ppi_group: p.PPI_GROUP0,
+        rxd: p.P0_15,
+        txd: p.P0_16,
+    };
+    spawn!(spawner, sensors::gnss_task(gnss_uart, gnss_power));
     #[cfg(feature = "board-rev-a")]
     {
-        // The UART is built inside the task, only once GNSS_3V3 is up: an idle
-        // TX line would otherwise drive the unpowered receiver's RXD (spec 21.7).
-        let gnss_uart = sensors::GnssUartHw {
-            uarte: p.UARTE0,
-            timer: p.TIMER1,
-            ppi_ch1: p.PPI_CH0,
-            ppi_ch2: p.PPI_CH1,
-            ppi_group: p.PPI_GROUP0,
-            rxd: p.P0_15,
-            txd: p.P0_16,
-        };
-        spawn!(spawner, sensors::gnss_uart_task(gnss_uart, gnss_power_n));
-
         // QSPI flash, for the self-test only in v0 (pins from tag_rev_a).
         let flash = power::FlashHw {
             qspi: p.QSPI,

@@ -60,7 +60,9 @@ The bench hardware is the custom rev A board (section 21, ADR 0055), plus one Wi
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
 - [ ] Order (Giorgio): 5 rev A boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
-- [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, ADR 0036); builds, unverified on hardware
+- [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, `gnss-m10`, ADR 0036); builds, unverified on hardware
+- [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
+- [ ] Outdoor GNSS fix on the reference kit (procedure 04)
 - [ ] Rev A bring-up (procedure 07): rails, self-test, GNSS, charger, soft off
 - [ ] Procedures:
   - rev A bring-up: rails, REGOUT0 and soft off;

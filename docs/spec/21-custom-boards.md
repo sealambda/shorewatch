@@ -146,7 +146,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 - **UART only.** The M10N and M11N have no I2C; on the M11N, pins 16 and 17 are not connected. SDA and SCL stay open.
 - **One 3.3 V design.** VCC and V_IO share one rail and VIO_SEL is left open, which suits all three (M11N V_IO 2.85–3.6 V).
-- **Firmware.** The firmware configures the receiver with UBX-CFG-VALSET, which the M10 and newer accept, and parses NAV-PVT. The legacy CFG messages used for the ZOE-M8Q go away. The SPG 7.0x (M11) interface description is not public yet.
+- **Firmware.** The firmware configures the receiver with UBX-CFG-VALSET, which the M10 and newer accept, and parses NAV-PVT. The legacy CFG messages used for the ZOE-M8Q went away with the RAK12500 (ADR 0038). The SPG 7.0x (M11) interface description is not public yet.
 - **Antenna options.** The bias-T footprints allow an active antenna later.
 - **Antenna band.** The cheap patch antennas are 1575.42 ± 5 MHz, so the receiver is configured for GPS, Galileo and QZSS (SBAS optional), without BeiDou B1I or GLONASS, unless the antenna covers them.
 
@@ -178,13 +178,12 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 ### 21.7 Firmware changes for rev A (ADR 0036)
 
-Implemented behind the `board-rev-a` feature of `fw-tag` (`just fw-flash-tag-rev-a`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_a.rs` holds the pins; `fw_board::rev_a` holds the other facts. Unverified on hardware until procedure 07 runs.
+Implemented behind the `board-rev-a` and `gnss-m10` features of `fw-tag` (`just fw-flash-tag-rev-a`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_a.rs` holds the pins; `fw_board::rev_a` holds the other facts. Unverified on hardware until procedure 07 runs.
 
 - Enable 3V3 (P0.20) after REGOUT0 is set, before touching the SX1262 or the sensors. Keep the SX1262 and sensor pins low or disconnected while 3V3 is off, so nothing back-powers them.
   - **Check REGOUT0 first.** `embassy_nrf::init` only warns when UICR already holds another REGOUT0 value, because UICR bits only clear without an erase. In high-voltage mode, if REGOUT0 is not 3.3 V, the firmware logs it and goes to soft off with 3V3 unpowered. The fix is an erase (procedure 07 step 3).
   - **Drive GNSS_EN_N (P1.02) high 5 ms before enabling 3V3** (`GNSS_GATE_SETTLE_MS`). While the rail ramps, the soft-start switch's gate-drain capacitor pulls its gate towards the discharged GNSS_SW node. The 1 MΩ pull-up alone needs about 10 ms to lift it. Without the board's gate-source capacitor (ADR 0059), a floating pin would let the switch half turn on: GNSS_3V3 would reach 1.8–2.8 V. The capacitor holds it off in hardware; driving the pin first is a second guard. `hw/beacon_hw/sim.py` checks both cases.
 - GNSS:
-  - UART instead of I2C (DDC).
   - UBX-CFG-VALSET configuration; NAV-PVT unchanged.
   - Power through the active-low P1.02.
   - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off.

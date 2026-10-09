@@ -8,7 +8,7 @@ Every receiver decodes tag frames on its own, so the RIB never depends on the sh
 
 | Component | Hardware | Software | Role |
 | --- | --- | --- | --- |
-| Rider tag | RAK4631 + RAK12500 GNSS + RAK1904 accelerometer + buzzer + button + LiPo, on helmet or vest; RAK15001 log flash, BLE antenna and sealed charge-and-data connector, idle in v0 (section 18) | `fw-tag` (Rust, Embassy) | Broadcasts BEACON/SOS, runs the event state machine, receives SEEN |
+| Rider tag | RAK4631 + RAK12501 GNSS + RAK1904 accelerometer + buzzer + button + LiPo, on helmet or vest; RAK15001 log flash, BLE antenna and sealed charge-and-data connector, idle in v0 (section 18) | `fw-tag` (Rust, Embassy) | Broadcasts BEACON/SOS, runs the event state machine, receives SEEN |
 | Radio modem | RAK4631 on a base board, USB to host, outdoor antenna | `fw-modem` (Rust, Embassy) | Dumb transceiver: forwards raw frames with RSSI/SNR, transmits frames on request, enforces duty cycle. Never holds the key |
 | Station host | Laptop in M1–M7, Raspberry Pi on Nerves from M8 | `station` (Elixir, Phoenix LiveView, SQLite) | Decodes, tracks, applies station-side rules, raises alerts, drives the alarm, serves the dashboard, sends SEEN |
 | Simulator / digital twin | Development machine | `sim` (Rust) | Virtual tags running the real `core`, channel model, virtual modems on pseudo-terminals, batch metrics |

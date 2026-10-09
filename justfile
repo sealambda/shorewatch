@@ -90,10 +90,31 @@ fw-test:
     cd rust/fw-board && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
 
 # Build and lint the modem and the tag firmware for both tag boards (thumbv7em-none-eabihf; spec 21.7).
+# Each tag build must link its own GNSS receiver and none of the other's (ADR 0038);
+# the cross pairings are linted so a receiver swap stays one feature.
 fw-build: fw-test
     cd rust/fw-modem && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
-    cd rust/fw-tag && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
-    cd rust/fw-tag && cargo clippy --release --no-default-features --features board-rev-a -- -D warnings && cargo build --release --no-default-features --features board-rev-a
+    cd rust/fw-tag && cargo fmt --check
+    just _fw-tag board-wisblock,gnss-l76k nmea ubx
+    just _fw-tag board-rev-a,gnss-m10 ubx nmea
+    cd rust/fw-tag && for f in board-wisblock,gnss-m10 board-rev-a,gnss-l76k; do cargo clippy --release --no-default-features --features $f -- -D warnings; done
+
+# Lint and build fw-tag with `features`; fail unless the binary links beacon_core::`linked`
+# and nothing of beacon_core::`absent`. The names come from the v0-mangled symbols in .debug_str.
+_fw-tag features linked absent:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd rust/fw-tag
+    cargo clippy --release --no-default-features --features {{features}} -- -D warnings
+    cargo build --release --no-default-features --features {{features}}
+    tools="$(dirname "$(ls "$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-objcopy)")"
+    strs="$(mktemp)"
+    trap 'rm -f "$strs"' EXIT
+    "$tools/llvm-objcopy" --dump-section .debug_str="$strs" target/thumbv7em-none-eabihf/release/fw-tag /dev/null
+    count() { tr '\0' '\n' < "$strs" | grep -c "11beacon_core${#1}$1" || true; }
+    linked=$(count {{linked}}); absent=$(count {{absent}})
+    echo "fw-tag {{features}}: {{linked}} $linked symbols, {{absent}} $absent"
+    if [ "$linked" -eq 0 ] || [ "$absent" -ne 0 ]; then echo "fw-tag {{features}} must link {{linked}} and not {{absent}}" >&2; exit 1; fi
 
 # Flash the modem over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
 fw-flash-modem:
@@ -105,7 +126,7 @@ fw-flash-tag:
 
 # Flash a rev A tag board over SWD (Tag-Connect) and stream RTT logs [HW] (docs/procedures/07-rev-a-bring-up.md).
 fw-flash-tag-rev-a:
-    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-a
+    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-a,gnss-m10
 
 # --- Hardware (spec 21) -----------------------------------------------------
 

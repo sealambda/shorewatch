@@ -7,6 +7,8 @@
 exclude_re = [
     # `(hi << 4) | lo`: the nibbles occupy disjoint bits, so `|` and `^` agree.
     '^core/src/crypto\.rs:\d+:\d+: replace \| with \^ in parse_hex_key$',
+    # NMEA checksum `unhex(h) << 4 | unhex(l)`: the same disjoint nibbles.
+    '^core/src/nmea\.rs:\d+:\d+: replace \| with \^ in parse_line$',
     # The `id > U24_MAX` guard: U24_MAX itself is matched by the earlier
     # `0 | U24_MAX` arm, so `>` and `>=` agree.
     '^core/src/frame\.rs:\d+:\d+: replace > with >= in IdKind::of$',

@@ -10,9 +10,11 @@
 //!   <https://docs.rakwireless.com/product-categories/wisblock/rak4631/datasheet/>
 //! - [RAK19007-DS] RAK19007 base board datasheet
 //!   <https://docs.rakwireless.com/product-categories/wisblock/rak19007/datasheet/>
-//! - [RAK12500-DS] <https://docs.rakwireless.com/product-categories/wisblock/rak12500/datasheet/>
-//! - [RAK12500-EX] RAK12500 I2C example
-//!   <https://github.com/RAKWireless/WisBlock/blob/master/examples/common/sensors/RAK12500_GPS_ZOE-M8Q/RAK12500_GPS_ZOE-M8Q_IIC/RAK12500_GPS_ZOE-M8Q_IIC.ino>
+//! - [RAK12501-DS] RAK12501 datasheet: "SLOT A or SLOT D", UART only, pins 1 RXD,
+//!   24 TXD, 10/15 RESET, 12/13 1PPS, powered from 3V3_S
+//!   <https://docs.rakwireless.com/product-categories/wisblock/rak12501/datasheet/>
+//! - [RAK12501-EX] RAK12501 example
+//!   <https://github.com/RAKWireless/WisBlock/blob/master/examples/common/sensors/RAK12501_GPS_L76K/RAK12501_GPS_L76K.ino>
 //! - [RAK1904-DS] <https://docs.rakwireless.com/product-categories/wisblock/rak1904/datasheet/>
 //! - [RAK1904-EX] <https://github.com/RAKWireless/WisBlock/blob/master/examples/common/sensors/RAK1904_Accelerate_LIS3DH/RAK1904_Accelerate_LIS3DH.ino>
 //! - [RAK18001-DS] <https://docs.rakwireless.com/product-categories/wisblock/rak18001/datasheet/>
@@ -130,11 +132,22 @@ pub const I2C1_SCL: Gpio = Gpio::new(0, 14);
 
 // --- Tag slot plan (ADR 0032) --------------------------------------------
 
-/// RAK1904 accelerometer in slot A: INT1 → WB_IO1 ([RAK1904-DS] "SLOT A (WB_IO1)").
-pub const IMU_INT1: Gpio = WB_IO1;
-/// RAK12500 GNSS in slot C, I2C only ([RAK12500-DS] "SLOT A (UART / I2C) or
-/// SLOT C (I2C Communication Only)"), powered from 3V3_S.
+/// RAK1904 accelerometer in slot C: INT1 → WB_IO3 ([RAK1904-DS]: INT1 on IO1/2/3/5
+/// for slots A/B/C/D; ADR 0038 moved it from slot A).
+pub const IMU_INT1: Gpio = WB_IO3;
+/// RAK12501 GNSS in slot A (ADR 0038). UART reaches slots A and D only
+/// ([RAK19007-DS] sensor connector: TXD1 pin 1, RXD1 pin 24), and in slot D its
+/// PPS would land on the buzzer's IO5. In slot A its RESET (connector pin 10)
+/// is IO2, the 3V3_S switch, so powering the module also releases reset, and
+/// its PPS (pin 12) is IO1 ([RAK19007-DS] slot A: pin 10 IO2, pin 12 IO1).
 pub const GNSS_POWER_EN: Gpio = WB_IO2;
+/// nRF UARTE RX from the module's TXD: `Serial1` RX = P0.15 ([MESH] `PIN_SERIAL1_RX (15)`).
+pub const GNSS_UART_RX: Gpio = Gpio::new(0, 15);
+/// nRF UARTE TX to the module's RXD: `Serial1` TX = P0.16 ([MESH] `PIN_SERIAL1_TX (16)`).
+pub const GNSS_UART_TX: Gpio = Gpio::new(0, 16);
+/// The module's 1PPS on IO1 ([MESH] `PIN_GPS_PPS (17)` for slot A). Unused and
+/// left unconfigured.
+pub const GNSS_PPS: Gpio = WB_IO1;
 /// RAK18001 buzzer in slot D: driven by WB_IO5 ([RAK18001-DS] "SLOT A / B / C / D:
 /// IO1 / IO2 / IO3 / IO5").
 pub const BUZZER: Gpio = WB_IO5;
@@ -145,12 +158,9 @@ pub const SOS_BUTTON: Gpio = WB_A1;
 
 // --- Peripheral facts ------------------------------------------------------
 
-/// u-blox DDC (I2C) address 0x42: u-blox M8 Receiver Description (UBX-13003221)
-/// §11.5 "DDC Port"; RAK12500 example uses the SparkFun default 0x42 ([RAK12500-EX]).
-pub const GNSS_I2C_ADDR: u8 = 0x42;
 /// The RAK example power-cycles the GNSS by holding 3V3_S (WB_IO2) low for 1 s,
-/// then high, then waits 1 s before talking to it ([RAK12500-EX] lines 20–24).
-/// No dedicated reset or enable pin is used.
+/// then high, then waits 1 s before opening `Serial1` ([RAK12501-EX] `setup()`).
+/// RESET shares WB_IO2, so there is no separate reset.
 pub const GNSS_POWER_CYCLE_MS: u64 = 1000;
 /// LIS3DH I2C address on RAK1904: 0x18 ([RAK1904-EX] `LIS3DH SensorTwo(I2C_MODE, 0x18)`).
 pub const IMU_I2C_ADDR: u8 = 0x18;

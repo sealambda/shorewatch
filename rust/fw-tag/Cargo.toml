@@ -7,14 +7,18 @@ rust-version = "1.99"
 publish = false
 
 [features]
-# Board selection (spec 21.7): exactly one.
-default = ["board-wisblock"]
-# RAK4631 on a RAK19007 with RAK1904, RAK12500 and RAK18001 (ADR 0032): the reference kit. Its
+# Board selection (spec 21.7) and GNSS receiver (ADR 0038): exactly one of each.
+default = ["board-wisblock", "gnss-l76k"]
+# RAK4631 on a RAK19007 with RAK12501, RAK1904 and RAK18001 (ADR 0032, 0038): the reference kit. Its
 # buzzer is on P0.09 (NFC1), so it frees the NFC pins; rev A uses neither, and leaves
 # UICR.NFCPINS at its default (spec 21.7).
 board-wisblock = ["embassy-nrf/nfc-pins-as-gpio"]
 # The custom tag board, rev A (spec 21.4; pins in fw_board::tag_rev_a).
 board-rev-a = []
+# Quectel L76K (RAK12501), NMEA and PCAS at 9600 baud: the reference kit's receiver.
+gnss-l76k = []
+# u-blox MAX-M10S, UBX at 38400 baud: rev A/B's receiver.
+gnss-m10 = []
 
 [[bin]]
 name = "fw-tag"

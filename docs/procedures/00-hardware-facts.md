@@ -5,10 +5,10 @@ Every pin and electrical fact used by the firmware is in `rust/fw-board/src/rak4
 | # | Fact | What the firmware assumes | Why it needs checking | How to check |
 | --- | --- | --- | --- | --- |
 | H1 | SOS button pin | J11 `AIN1` = P0.31, button to GND, internal pull-up | A board-level choice (ADR 0032); no RAK default exists for an external button | Procedure 05, step 2 |
-| H2 | Slot plan | RAK1904 in slot A (INT1 → P0.17), RAK15001 in slot B (idle, H9), RAK12500 in slot C, RAK18001 in slot D (P0.09) | Taken from the module datasheets' slot tables; the tag must be assembled this way | Photo of the assembled base board; procedure 05 |
+| H2 | Slot plan (ADR 0038) | RAK12501 in slot A (UART P0.15/P0.16, PPS on P0.17 unused), RAK15001 in slot B (idle, H9), RAK1904 in slot C (INT1 → P0.21), RAK18001 in slot D (P0.09) | Taken from the module datasheets' slot tables; the tag must be assembled this way | Photo of the assembled base board; procedure 05 |
 | H3 | Battery divider factor | ×1.73 (RAK example's "compensation factor, depend on the board") on AIN3 with a 3.0 V range | The factor is empirical | Procedure 05, step 5: compare the `battery … mV` log with a multimeter |
-| H4 | RAK12500 reset / enable | No dedicated reset; power-cycled through 3V3_S (WB_IO2 = P1.02), as in RAK's example | The RAK12500 pin table lists an `IO6` signal (connector pin 10) with no documented use | Procedure 04: the GNSS must ACK its configuration after boot |
-| H5 | RAK12500 on I2C at 0x42 | UBX over DDC (I2C) in slot C | From the u-blox default and RAK's example | Procedure 04: log shows `gnss cfg 06/00 acked` |
+| H4 | RAK12501 reset / enable | Power and RESET both on WB_IO2 = P1.02: 3V3_S low 1 s, then high, then 1 s before the UART, as in RAK's example. RESET is taken to be active low, so 3V3_S on also releases it | RAK's pin table names connector pins 10 and 15 RESET without a polarity; in slot A pin 10 is IO2 (RAK19007 datasheet) | Procedure 04 step 2: `gnss receiving`. A receiver held in reset sends nothing: `gnss silent` |
+| H5 | RAK12501 configuration over UART | 9600 baud; `$PCAS04,3` and `$PCAS03` (RMC and GGA only) are applied. PCAS commands are not acknowledged | Proves the nRF TX → module RXD direction, which no ACK can show | Procedure 04 step 2: no `gnss config not applied` line within 10 s of boot |
 | H6 | DC-DC (REG1) on the nRF52840 | Off (LDO) | Turning it on without the inductor fitted browns the chip out. RAK's RAK4630 module schematic shows L7 10 µH + L8 15 nH on DCC (read from an image; RAK4630 datasheet). The RAK4631 is that module on a carrier | Procedure 06, case 1 (IDLE): measure, enable `dcdc.reg1` in `fw-tag/src/main.rs`, measure again. Lower current confirms it |
 | H7 | SWD pads | SWDIO, SWCLK, GND and 3V3 pads on the RAK4631 core (RAKDAP1 quick start) | Exact pad positions are shown only in RAK's images | Procedure 01, step 1 |
 | H8 | Antenna gain and cable loss | Tag at 22 dBm conducted. ERP = 22 + G_ant − L_cable − 2.15 must stay ≤ 27 dBm (spec 5) | Depends on the antenna actually bought | Read the antenna datasheet and fill in the ERP line in procedure 03 |
@@ -20,7 +20,9 @@ Sources (also in the code):
 - Meshtastic RAK4631 `variant.h`: <https://github.com/meshtastic/firmware/blob/master/variants/nrf52840/rak4631/variant.h>
 - RAK4631 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak4631/datasheet/>
 - RAK19007 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak19007/datasheet/>
-- RAK12500 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak12500/datasheet/>
+- RAK12501 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak12501/datasheet/>
+- RAK12501 example: <https://github.com/RAKWireless/WisBlock/blob/master/examples/common/sensors/RAK12501_GPS_L76K/RAK12501_GPS_L76K.ino>
+- Quectel L76K&L26K GNSS protocol specification v1.2 (PCAS commands, NMEA sentences, defaults)
 - RAK1904 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak1904/datasheet/>
 - RAK18001 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak18001/datasheet/>
 - RAK15001 datasheet: <https://docs.rakwireless.com/product-categories/wisblock/rak15001/datasheet/>

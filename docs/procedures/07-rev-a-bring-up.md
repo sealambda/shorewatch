@@ -67,8 +67,10 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
    charger input none charging no
    SX1262 ready
    accelerometer impact interrupt at ... g
-   gnss valset port and rate acked
-   gnss valset signals acked
+   gnss MAX-M10S at 38400 baud
+   gnss cfg port and rate acked
+   gnss cfg signals acked
+   gnss receiving
    battery ... mV ...%
    ```
    - Note the three flash RDID bytes. PUYA's manufacturer code is expected to be 0x85, but that is **unverified**: the short-form data sheet omits it.

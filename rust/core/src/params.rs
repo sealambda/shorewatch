@@ -110,6 +110,26 @@ impl Default for Params {
     }
 }
 
+/// Accuracy model for NMEA receivers (ADR 0038). NMEA reports HDOP but no
+/// accuracy, so the tag estimates h_acc = HDOP × `uere_mm` and speed_acc =
+/// HDOP × `speed_uere_mmps`. Initial guesses, from the L76K's 2.5 m CEP at an
+/// open-sky HDOP of 0.7–1.0 scaled to about 1σ; with them,
+/// [`Params::speed_acc_max_mmps`] drops speed samples above HDOP 5.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NmeaAccuracy {
+    pub uere_mm: u32,
+    pub speed_uere_mmps: u32,
+}
+
+impl Default for NmeaAccuracy {
+    fn default() -> Self {
+        Self {
+            uere_mm: 3000,
+            speed_uere_mmps: 200,
+        }
+    }
+}
+
 /// Transmit scheduling and RX-window timing (7.1, 7.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

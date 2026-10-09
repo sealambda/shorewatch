@@ -24,6 +24,17 @@ The RAK19007 has four sensor slots, A to D. Each module's interrupt or drive pin
 - P0.09 is an NFC pin. The tag firmware enables embassy-nrf `nfc-pins-as-gpio`, which writes UICR.NFCPINS at boot.
 - The button sits on the J11 analog header because WB_IO1/3/5 are taken by the modules above. Its exact position on the header is to be confirmed.
 
+## Amendment (2026-10-09, ADR 0038)
+
+The RAK12501 (Quectel L76K, UART) replaces the RAK12500. UART reaches slots A and D only, and in slot D the module's PPS would land on the buzzer's WB_IO5, so:
+
+| Slot | Module | Signal |
+| --- | --- | --- |
+| A | RAK12501 (UART) | RX P0.15, TX P0.16; power and RESET on WB_IO2 = P1.02; PPS on WB_IO1 = P0.17, unconfigured |
+| B | RAK15001 | unchanged |
+| C | RAK1904 | INT1 → WB_IO3 = P0.21 |
+| D | RAK18001 | unchanged |
+
 ## Consequences
 
 Moving a module to another slot means changing one pin in `fw-tag/src/main.rs` and the matching constant in `fw_board::rak4631`.

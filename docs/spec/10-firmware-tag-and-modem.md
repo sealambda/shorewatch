@@ -2,13 +2,13 @@
 
 Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for the radio, defmt logging, and probe-rs flashing over SWD. The factory UF2 bootloader is overwritten; document how to restore it. No SoftDevice and no BLE in v0. BLE is part of the product from the first unit that leaves the lab (ADR 0052). Such units carry a field-update bootloader rather than relying on SWD (ADR 0053).
 
-**Board facts to verify** (from RAK documentation and the Meshtastic RAK4631 variant; cite sources in comments): SX1262 SPI pins, NSS, BUSY, DIO1, NRESET; RF switch control (DIO2) and antenna-switch power enable; TCXO voltage on DIO3; I2C pins per WisBlock slot; the switched 3V3\_S peripheral rail enable; RAK12500 interface, reset and enable pins; RAK1904 interrupt pin; RAK18001 buzzer pin; battery voltage divider ratio.
+**Board facts to verify** (from RAK documentation and the Meshtastic RAK4631 variant; cite sources in comments): SX1262 SPI pins, NSS, BUSY, DIO1, NRESET; RF switch control (DIO2) and antenna-switch power enable; TCXO voltage on DIO3; I2C pins per WisBlock slot; the switched 3V3\_S peripheral rail enable; RAK12501 interface, reset and enable pins; RAK1904 interrupt pin; RAK18001 buzzer pin; battery voltage divider ratio.
 
 ### 10.1 `fw-tag`
 
 | Task | Responsibility |
 | --- | --- |
-| `gnss` | Configure ZOE-M8Q for UBX NAV-PVT at 1 Hz; feed `Event::Fix` / `NoFix` |
+| `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers (ADR 0038): the L76K (`gnss-l76k`, NMEA RMC + GGA, PCAS commands) or the MAX-M10S (`gnss-m10`, UBX NAV-PVT, CFG-VALSET) |
 | `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact` |
 | `button` | Debounce; classify short, 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
@@ -31,9 +31,13 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is about 5–10 µA on rev A (ADR 0059).
 
-The GNSS task resets its UBX parser whenever the receiver has been silent past `GNSS_SILENCE`, so a parser caught mid-frame by lost bytes starts clean (ADR 0037).
+The GNSS task resets its parser whenever the receiver has been silent past `GNSS_SILENCE`, so a parser caught mid-frame by lost bytes starts clean (ADR 0037).
 
-**Rev A board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-a`. The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
+**GNSS receivers (ADR 0038).** `fw-tag` builds exactly one receiver, chosen by a cargo feature separate from the board feature: `gnss-l76k` (RAK12501, the reference kit's default) or `gnss-m10` (MAX-M10S, rev A/B). The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding. The binary links only the selected receiver, and `just fw-build` fails if the other one's code is present.
+- **L76K.** 9600 baud. Configured each boot with `$PCAS04,3` (GPS + BeiDou) and `$PCAS03` (RMC and GGA only), 250 ms apart. PCAS has no ACK, so any other sentence still arriving 3 s later logs `gnss config not applied`. NMEA carries no accuracy: h_acc and speed_acc are HDOP × `params::NmeaAccuracy` (initial guesses), with HDOP from the GGA of the same or the previous epoch; without one, the accuracy is unknown (`u32::MAX`) and the speed sample is ignored (7.4). RMC status `A`/`D` with mode `A`/`D` is a fix; status `V` or mode `E` (dead reckoning) is NoFix.
+- **MAX-M10S.** 38400 baud, CFG-VALSET and NAV-PVT (21.7).
+
+**Rev A board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-a,gnss-m10`. The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 
 The console gains `off`: soft off, rev A only, and only reachable while docked because the console runs over USB. Boot logs a self-test line per part and `selftest pass` (procedure 07).
 
@@ -91,13 +95,13 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 | LEDs green / blue | P1.03 / P1.04, active high | BSP |
 | Battery divider | AIN3 (P0.05), 3.0 V range, ×1.73 | RAK4630 battery example |
 
-**Tag slot plan (ADR 0032, 0054).**
+**Tag slot plan (ADR 0032, 0054, 0038).** Slot D rules out the RAK12501: its PPS would land on the buzzer's WB_IO5.
 
 | Slot | Module | Pins used |
 | --- | --- | --- |
-| A | RAK1904 accelerometer (LIS3DH, I2C 0x18) | INT1 → WB_IO1 = P0.17 |
+| A | RAK12501 GNSS (Quectel L76K, UART; UART reaches slots A and D only) | UART1: nRF RX P0.15, TX P0.16 at 9600 baud. Power and RESET both on WB_IO2 = P1.02 (3V3_S), power-cycled 1 s at boot. PPS on WB_IO1 = P0.17, unconfigured |
 | B | RAK15001 2 MB SPI flash for session logs; fitted, idle in v0 | WisBlock SPI only (CS P0.26, SCK P0.03, MISO P0.29, MOSI P0.30, from the RAK BSP `variant.h`; added to `rak4631.rs` when the logger lands), always-on 3V3, no IO; left unconfigured in v0 (hardware fact H9) |
-| C | RAK12500 GNSS (ZOE-M8Q, I2C 0x42; slot C is I2C only) | Power via 3V3_S (P1.02), power-cycled 1 s at boot; no reset line |
+| C | RAK1904 accelerometer (LIS3DH, I2C 0x18) | INT1 → WB_IO3 = P0.21 |
 | D | RAK18001 buzzer (4 kHz resonant) | WB_IO5 = P0.09 (NFC1, freed by UICR) |
 | J11 `AIN1` | IP67 SOS button to GND | P0.31, internal pull-up, active low |
 

@@ -1,13 +1,12 @@
 //! Minimal u-blox UBX support (spec 9): a streaming frame parser, NAV-PVT
-//! decoding, the legacy M8 configuration messages (CFG-PRT, CFG-MSG,
-//! CFG-RATE) used to set the ZOE-M8Q to NAV-PVT at 1 Hz, and the M10
-//! configuration interface (CFG-VALSET) for the rev A board's MAX-M10S (spec 21.5).
+//! decoding and the M10 configuration interface (CFG-VALSET) for the rev A/B
+//! board's MAX-M10S (spec 21.5). The legacy M8 configuration messages went
+//! with the RAK12500 (ADR 0038).
 //!
-//! Message layouts follow the u-blox 8 / M8 Receiver Description
-//! (UBX-13003221), sections 32.10.24 (CFG-PRT), 32.10.18 (CFG-MSG),
-//! 32.10.27 (CFG-RATE) and 32.17.14 (NAV-PVT), and the u-blox M10 SPG 5.10
-//! Interface Description (UBX-21035062 R03), sections 3.10.5 (CFG-VALSET),
-//! 4.2 (configuration items) and 6 (configuration reference).
+//! NAV-PVT follows the u-blox 8 / M8 Receiver Description (UBX-13003221)
+//! section 32.17.14; the configuration interface follows the u-blox M10 SPG
+//! 5.10 Interface Description (UBX-21035062 R03), sections 3.10.5
+//! (CFG-VALSET), 4.2 (configuration items) and 6 (configuration reference).
 
 use crate::tag::Fix;
 
@@ -17,9 +16,6 @@ pub const CLASS_NAV: u8 = 0x01;
 pub const CLASS_ACK: u8 = 0x05;
 pub const CLASS_CFG: u8 = 0x06;
 pub const ID_NAV_PVT: u8 = 0x07;
-pub const ID_CFG_PRT: u8 = 0x00;
-pub const ID_CFG_MSG: u8 = 0x01;
-pub const ID_CFG_RATE: u8 = 0x08;
 pub const ID_ACK_ACK: u8 = 0x01;
 pub const ID_ACK_NAK: u8 = 0x00;
 pub const NAV_PVT_LEN: usize = 92;
@@ -318,48 +314,6 @@ pub fn write_frame(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<
     Ok(total)
 }
 
-/// Port selector for CFG-PRT.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Port {
-    /// DDC (I²C) at the default address 0x42; RAK12500 uses I²C.
-    I2c,
-    /// UART1 at the given baud rate, 8N1.
-    Uart1 { baud: u32 },
-}
-
-/// CFG-PRT: UBX in and out only (no NMEA) on `port`.
-pub fn cfg_prt(port: Port, out: &mut [u8]) -> Result<usize, UbxError> {
-    let mut p = [0u8; 20];
-    let proto_ubx = 0x0001u16.to_le_bytes();
-    match port {
-        Port::I2c => {
-            p[0] = 0; // portID: DDC
-            p[4..8].copy_from_slice(&(u32::from(0x42u8) << 1).to_le_bytes()); // slaveAddr
-        }
-        Port::Uart1 { baud } => {
-            p[0] = 1;
-            p[4..8].copy_from_slice(&0x0000_08D0u32.to_le_bytes()); // 8N1
-            p[8..12].copy_from_slice(&baud.to_le_bytes());
-        }
-    }
-    p[12..14].copy_from_slice(&proto_ubx); // inProtoMask
-    p[14..16].copy_from_slice(&proto_ubx); // outProtoMask
-    write_frame(CLASS_CFG, ID_CFG_PRT, &p, out)
-}
-
-/// CFG-MSG: output `class`/`id` every `rate` navigation solutions on the
-/// current port.
-pub fn cfg_msg(class: u8, id: u8, rate: u8, out: &mut [u8]) -> Result<usize, UbxError> {
-    write_frame(CLASS_CFG, ID_CFG_MSG, &[class, id, rate], out)
-}
-
-/// CFG-RATE: measurement period `meas_ms`, one solution per measurement,
-/// GPS time reference.
-pub fn cfg_rate(meas_ms: u16, out: &mut [u8]) -> Result<usize, UbxError> {
-    let m = meas_ms.to_le_bytes();
-    write_frame(CLASS_CFG, ID_CFG_RATE, &[m[0], m[1], 1, 0, 1, 0], out)
-}
-
 /// Returns `Some(true)` for ACK-ACK and `Some(false)` for ACK-NAK of
 /// `class`/`id`, `None` for anything else.
 pub fn ack_for(msg: &UbxMessage, class: u8, id: u8) -> Option<bool> {
@@ -576,31 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn cfg_rate_matches_known_bytes() {
-        // Widely published CFG-RATE 1 Hz command.
-        let mut out = [0u8; 16];
-        let n = cfg_rate(1000, &mut out).unwrap();
-        assert_eq!(
-            &out[..n],
-            &[
-                0xB5, 0x62, 0x06, 0x08, 0x06, 0x00, 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00, 0x01, 0x39
-            ]
-        );
-    }
-
-    #[test]
-    fn cfg_msg_nav_pvt_matches_known_bytes() {
-        let mut out = [0u8; 16];
-        let n = cfg_msg(CLASS_NAV, ID_NAV_PVT, 1, &mut out).unwrap();
-        assert_eq!(
-            &out[..n],
-            &[
-                0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0x01, 0x07, 0x01, 0x13, 0x51
-            ]
-        );
-    }
-
-    #[test]
     fn parser_round_trips_and_skips_noise() {
         let mut payload = [0u8; NAV_PVT_LEN];
         payload[20] = 3; // 3D fix
@@ -638,34 +567,6 @@ mod tests {
         let mut payload = [0u8; NAV_PVT_LEN];
         payload[20] = 3;
         assert!(NavPvt::parse_payload(&payload).unwrap().to_fix().is_none());
-    }
-
-    #[test]
-    fn cfg_prt_matches_known_bytes() {
-        // Widely published CFG-PRT: UART1, 9600 8N1, UBX in and out only.
-        let mut out = [0u8; 32];
-        let n = cfg_prt(Port::Uart1 { baud: 9600 }, &mut out).unwrap();
-        assert_eq!(
-            &out[..n],
-            &[
-                0xB5, 0x62, 0x06, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0xD0, 0x08, 0x00, 0x00,
-                0x80, 0x25, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x9A, 0x79
-            ]
-        );
-        // DDC (I²C): portID 0, slave address 0x42 in mode bits 7..1.
-        let n = cfg_prt(Port::I2c, &mut out).unwrap();
-        assert_eq!(
-            &out[..n],
-            &[
-                0xB5, 0x62, 0x06, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x84, 0x00, 0x00, 0x00,
-                0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA0, 0x96
-            ]
-        );
-        let mut small = [0u8; 27];
-        assert_eq!(
-            cfg_prt(Port::I2c, &mut small),
-            Err(UbxError::BufferTooSmall)
-        );
     }
 
     #[test]
@@ -770,7 +671,7 @@ mod tests {
     #[test]
     fn parser_handles_repeated_sync_and_empty_payloads() {
         let mut out = [0u8; 16];
-        let n = write_frame(CLASS_CFG, ID_CFG_RATE, &[], &mut out).unwrap();
+        let n = write_frame(CLASS_CFG, ID_CFG_VALSET, &[], &mut out).unwrap();
         assert_eq!(n, 8);
         let mut p = UbxParser::default();
         // A stray 0xB5 right before the real sync pair.
@@ -778,7 +679,7 @@ mod tests {
         stream[0] = SYNC1;
         stream[1..].copy_from_slice(&out[..n]);
         let msg = feed(&mut p, &stream).unwrap();
-        assert_eq!((msg.class, msg.id), (CLASS_CFG, ID_CFG_RATE));
+        assert_eq!((msg.class, msg.id), (CLASS_CFG, ID_CFG_VALSET));
         assert!(msg.payload().is_empty());
         assert_eq!(p.errors, 0);
         // Messages back to back, checksums reset between them.
@@ -815,7 +716,7 @@ mod tests {
         // NAV-SAT) is consumed entirely, even if its payload looks like a frame.
         let mut ack = [0u8; 10];
         let n_ack =
-            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut ack).unwrap();
+            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut ack).unwrap();
         let mut big = [0x11u8; 300];
         big[100..100 + n_ack].copy_from_slice(&ack[..n_ack]);
         let mut out = [0u8; 320];
@@ -826,7 +727,7 @@ mod tests {
         assert_eq!(p.errors, 1, "too long to keep");
         // In sync for what follows.
         let msg = feed(&mut p, &ack[..n_ack]).unwrap();
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
         assert_eq!(p.errors, 1);
     }
 
@@ -836,17 +737,17 @@ mod tests {
         // length is 0xFFFF. The next real message must still decode, not 64 KiB later.
         let mut ack = [0u8; 10];
         let n_ack =
-            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut ack).unwrap();
+            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut ack).unwrap();
         let mut p = UbxParser::default();
         assert!(feed(&mut p, &[SYNC1, SYNC2, CLASS_NAV, 0x07, 0xFF, 0xFF]).is_none());
         assert_eq!(p.errors, 1);
         let msg = feed(&mut p, &ack[..n_ack]).expect("in sync again");
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
         // The high length byte can itself start the real header.
         let mut p = UbxParser::default();
         assert!(feed(&mut p, &[SYNC1, SYNC2, CLASS_NAV, 0x07, 0x00, SYNC1]).is_none());
         let msg = feed(&mut p, &ack[1..n_ack]).expect("0xB5 began the next header");
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
     }
 
     #[test]
@@ -863,11 +764,11 @@ mod tests {
     fn write_frame_checks_lengths() {
         let mut out = [0u8; 10];
         assert_eq!(
-            write_frame(CLASS_CFG, ID_CFG_MSG, &[1, 2, 3], &mut out[..10]),
+            write_frame(CLASS_CFG, ID_CFG_VALSET, &[1, 2, 3], &mut out[..10]),
             Err(UbxError::BufferTooSmall)
         );
         assert_eq!(
-            write_frame(CLASS_CFG, ID_CFG_MSG, &[1, 2], &mut out),
+            write_frame(CLASS_CFG, ID_CFG_VALSET, &[1, 2], &mut out),
             Ok(10)
         );
     }
@@ -875,21 +776,21 @@ mod tests {
     #[test]
     fn ack_detection() {
         let mut out = [0u8; 16];
-        let n = write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        let n = write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut out).unwrap();
         let mut p = UbxParser::default();
         let msg = feed(&mut p, &out[..n]).unwrap();
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(true));
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_MSG), None);
-        let n = write_frame(CLASS_ACK, ID_ACK_NAK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET ^ 1), None);
+        let n = write_frame(CLASS_ACK, ID_ACK_NAK, &[CLASS_CFG, ID_CFG_VALSET], &mut out).unwrap();
         let msg = feed(&mut p, &out[..n]).unwrap();
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), Some(false));
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(false));
         // Same payload under another class or ID is not an acknowledgement.
-        let n = write_frame(CLASS_ACK, 0x02, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        let n = write_frame(CLASS_ACK, 0x02, &[CLASS_CFG, ID_CFG_VALSET], &mut out).unwrap();
         let msg = feed(&mut p, &out[..n]).unwrap();
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), None);
-        let n = write_frame(CLASS_CFG, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_RATE], &mut out).unwrap();
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), None);
+        let n = write_frame(CLASS_CFG, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut out).unwrap();
         let msg = feed(&mut p, &out[..n]).unwrap();
-        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_RATE), None);
+        assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), None);
     }
 
     #[test]
