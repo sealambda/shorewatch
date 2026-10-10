@@ -4,7 +4,8 @@
 
 **Constraints**
 
-- No panics outside tests: deny `unwrap_used`, `expect_used`, `panic` in clippy; warn on `indexing_slicing`.
+- No panics outside tests: deny `unwrap_used`, `expect_used`, `panic` in clippy; warn on `indexing_slicing`. Every decoder in `core` of bytes that arrive from outside (radio, modem serial link, GNSS UART) has a property test that feeds it arbitrary input and only expects a result or an error.
+- No silent lossy casts: clippy warns on `cast_possible_truncation`, `cast_sign_loss` and `cast_possible_wrap`. An intended one uses `cast_signed()`, `cast_unsigned()` or `try_from`, or carries an `allow` with its reason.
 - Time, randomness, storage and radio arrive through traits, never globals.
 - Encoders write into caller-provided fixed buffers; decoders borrow from input slices.
 

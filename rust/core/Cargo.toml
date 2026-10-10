@@ -16,7 +16,6 @@ serde = ["dep:serde"]
 
 [dependencies]
 aes = { version = "0.9", default-features = false }
-cipher = { version = "0.5", default-features = false }
 cmac = { version = "0.8", default-features = false }
 ctr = { version = "0.10", default-features = false }
 libm = { version = "0.2", default-features = false }
@@ -37,3 +36,7 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "warn"
+# A lossy `as` states its reason (spec 9, ADR 0060).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"

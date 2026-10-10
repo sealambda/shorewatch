@@ -232,7 +232,7 @@ fn u32_at(p: &[u8], o: usize) -> u32 {
 }
 
 fn i32_at(p: &[u8], o: usize) -> i32 {
-    u32_at(p, o) as i32
+    u32_at(p, o).cast_signed()
 }
 
 fn u8_at(p: &[u8], o: usize) -> u8 {
@@ -752,11 +752,17 @@ mod tests {
 
     #[test]
     fn a_length_at_the_skip_limit_is_still_followed() {
-        let big = [0x11u8; MAX_SKIP_LEN];
+        // A frame hidden in the payload would decode if the header were
+        // dropped as false instead.
+        let mut ack = [0u8; 10];
+        let n_ack =
+            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut ack).unwrap();
+        let mut big = [0x11u8; MAX_SKIP_LEN];
+        big[100..100 + n_ack].copy_from_slice(&ack[..n_ack]);
         let mut out = [0u8; MAX_SKIP_LEN + 8];
         let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
         let mut p = UbxParser::default();
-        assert!(feed(&mut p, &out[..n]).is_none());
+        assert_eq!(out[..n].iter().filter_map(|b| p.push(*b)).count(), 0);
         assert_eq!(p.errors, 1, "skipped whole: too long to keep");
     }
 

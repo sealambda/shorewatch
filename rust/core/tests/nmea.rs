@@ -206,6 +206,36 @@ proptest! {
         }
     }
 
+    /// The checksum stops random bytes before the field parsers, so take a
+    /// valid GGA and RMC, put garbage in one field and checksum the result.
+    #[test]
+    fn a_garbage_field_never_panics(
+        which in 0usize..2,
+        field in 1usize..14,
+        garbage in "[0-9]{0,6}(\\.[0-9]{0,8})?|[0-9.NSEWAVM+-]{0,12}|[ -#%-)+-~]{0,12}",
+    ) {
+        let good = [
+            "GNGGA,071556.000,3149.29103,N,11706.92916,E,1,21,0.7,75.7,M,-5.0,M,,",
+            "GNRMC,120000.000,A,4609.00000,N,00921.00000,E,1.00,90.00,091026,,,A,V",
+        ];
+        let mut fields: Vec<&str> = good[which].split(',').collect();
+        if let Some(f) = fields.get_mut(field) { *f = &garbage; }
+        let mut out = [0u8; 96];
+        let Ok(n) = nmea::write_sentence(fields.join(",").as_bytes(), &mut out) else {
+            return Ok(()); // over the 82-character limit
+        };
+        let mut p = NmeaParser::default();
+        let acc = NmeaAccuracy::default();
+        let mut gga = None;
+        for s in sentences(&mut p, &out[..n]) {
+            match s {
+                Sentence::Gga(g) => gga = Some(g),
+                Sentence::Rmc(r) => { let _ = r.to_fix(gga.as_ref(), &acc); }
+                _ => {}
+            }
+        }
+    }
+
     #[test]
     fn a_sentence_after_any_garbage_is_parsed(garbage in arb_garbage(), knots_e2 in 0u32..100_000) {
         let mut p = NmeaParser::default();

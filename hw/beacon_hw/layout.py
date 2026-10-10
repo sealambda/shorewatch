@@ -206,7 +206,8 @@ def fetch_freerouting() -> Path:
     """Download the pinned Freerouting jar once (online) and verify its checksum."""
     if not FREEROUTING_JAR.exists():
         FREEROUTING_JAR.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(FREEROUTING_URL) as resp:  # noqa: S310 - pinned URL, checksum below
+        # A pinned URL, and the checksum is verified below.
+        with urllib.request.urlopen(FREEROUTING_URL) as resp:
             FREEROUTING_JAR.write_bytes(resp.read())
     digest = hashlib.sha256(FREEROUTING_JAR.read_bytes()).hexdigest()
     if digest != FREEROUTING_SHA256:

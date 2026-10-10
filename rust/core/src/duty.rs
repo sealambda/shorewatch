@@ -58,6 +58,10 @@ impl<const N: usize> DutyLedger<N> {
         t_us / self.bucket_us
     }
 
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the remainder is below N, which is a usize"
+    )]
     fn slot(&self, index: u64) -> usize {
         (index % (N as u64).max(1)) as usize
     }

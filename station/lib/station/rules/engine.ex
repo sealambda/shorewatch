@@ -156,8 +156,6 @@ defmodule Station.Rules.Engine do
     end
   end
 
-  defp segments([], _min_ms), do: []
-
   # Timestamp of the oldest point in the newest-first run satisfying `pred`.
   defp since(track, pred) do
     track

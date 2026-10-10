@@ -39,7 +39,7 @@
       # One BEAM set for the shell and the package: OTP 29 with Elixir 1.20 (the
       # set's default Elixir is older). Both move by decision, not by update.
       beam =
-        pkgs: pkgs.beam.packages.erlang_29.overrideScope (final: prev: { elixir = prev.elixir_1_20; });
+        pkgs: pkgs.beam.packages.erlang_29.overrideScope (_final: prev: { elixir = prev.elixir_1_20; });
       # Channel, components and the firmware target from rust-toolchain.toml.
       rust = pkgs: pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
     in
@@ -72,7 +72,15 @@
             pkgs.cargo-llvm-cov
             pkgs.cargo-deny
             pkgs.cargo-mutants
+            pkgs.cargo-shear
+            pkgs.cargo-hack
             pkgs.ruff
+            # Repo lint (ADR 0060): workflows, shell scripts, Nix files.
+            pkgs.actionlint
+            pkgs.zizmor
+            pkgs.shellcheck
+            pkgs.deadnix
+            pkgs.statix
             # uv also provides Python 3.12, per each project's requires-python.
             pkgs.uv
             # Java for Freerouting (just hw-layout). KiCad is not here: spec 4 pins it outside Nix.

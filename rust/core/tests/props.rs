@@ -15,6 +15,7 @@ use beacon_core::params::{Params, SportProfile, TagConfig};
 use beacon_core::replay::{ReplayWindow, Verdict};
 use beacon_core::state::{Cause, Effect, Effects, Inputs, Machine, Press, State};
 use beacon_core::tag::{Action, ActionBuf, Event, Fix, TagApp};
+use beacon_core::ubx;
 use beacon_core::{Duration, Instant};
 use proptest::prelude::*;
 use rand_chacha::ChaCha8Rng;
@@ -92,6 +93,54 @@ proptest! {
         let _ = ModemMsg::parse_raw(&bytes);
         let mut p = beacon_core::ubx::UbxParser::default();
         for b in &bytes { let _ = p.push(*b); }
+    }
+
+    /// Random bytes rarely start with a known type, so pick one and fill up to
+    /// MAX_RAW (the garbage above stops at 64 bytes).
+    #[test]
+    fn modem_messages_never_panic(
+        t in prop::sample::select(&[
+            modem_proto::T_CONFIG, modem_proto::T_TX, modem_proto::T_PING, modem_proto::T_GET_STATUS,
+            modem_proto::T_RX, modem_proto::T_TX_DONE, modem_proto::T_TX_REJECTED, modem_proto::T_PONG,
+            modem_proto::T_STATUS, modem_proto::T_LOG, modem_proto::T_HELLO,
+        ][..]),
+        rest in proptest::collection::vec(any::<u8>(), 0..=modem_proto::MAX_RAW),
+    ) {
+        let mut raw = vec![t];
+        raw.extend_from_slice(&rest);
+        let _ = HostMsg::parse_raw(&raw);
+        let _ = ModemMsg::parse_raw(&raw);
+        let mut d = modem_proto::Deframer::<{ modem_proto::MAX_ENCODED }>::default();
+        let mut scratch = [0u8; modem_proto::MAX_RAW + 4];
+        for b in raw.iter().chain(&rest).chain(&rest) {
+            if let Some(f) = d.push(*b) {
+                let _ = modem_proto::unframe(f, &mut scratch);
+            }
+        }
+    }
+
+    /// The checksum stops random bytes at the UBX framer, so wrap arbitrary
+    /// payloads in valid frames to reach the NAV-PVT and ACK decoders.
+    #[test]
+    fn ubx_payloads_never_panic(
+        class_id in prop::sample::select(&[
+            (ubx::CLASS_NAV, ubx::ID_NAV_PVT), (ubx::CLASS_ACK, ubx::ID_ACK_ACK), (ubx::CLASS_ACK, ubx::ID_ACK_NAK),
+        ][..]),
+        // Half at NAV-PVT's exact length, which parse_payload requires.
+        payload in prop_oneof![
+            proptest::collection::vec(any::<u8>(), ubx::NAV_PVT_LEN),
+            proptest::collection::vec(any::<u8>(), 0..=120),
+        ],
+    ) {
+        let _ = ubx::NavPvt::parse_payload(&payload).map(|p| p.to_fix());
+        let mut out = [0u8; 160];
+        let n = ubx::write_frame(class_id.0, class_id.1, &payload, &mut out).unwrap();
+        let mut p = ubx::UbxParser::default();
+        let msgs: Vec<_> = out[..n].iter().filter_map(|b| p.push(*b)).collect();
+        for m in &msgs {
+            let _ = ubx::NavPvt::parse(m).map(|p| p.to_fix());
+            let _ = ubx::ack_for(m, ubx::CLASS_CFG, ubx::ID_CFG_VALSET);
+        }
     }
 
     #[test]

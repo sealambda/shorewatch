@@ -117,7 +117,7 @@ impl RadioSnoop {
             // RssiPkt = -raw/2 dBm, SnrPkt = (raw as i8)/4 dB (datasheet §13.5.3).
             (OP_GET_PACKET_STATUS, [rssi, snr, ..]) => {
                 self.rssi_x10 = -(i16::from(*rssi) * 5);
-                let s = i16::from(*snr as i8) * 10;
+                let s = i16::from(snr.cast_signed()) * 10;
                 self.snr_x10 = (s + if s >= 0 { 2 } else { -2 }) / 4;
                 self.have_packet_status = true;
             }

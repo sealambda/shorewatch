@@ -241,6 +241,11 @@ impl Position {
 /// Encoding helpers from engineering units to wire values (6.2).
 pub mod units {
     /// m/s → 0.1 m/s units, saturating at 255; negative or NaN → 0.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=255 first; `as` maps NaN to 0"
+    )]
     pub fn speed_from_mps(mps: f64) -> u8 {
         (libm::round(mps * 10.0)).clamp(0.0, 255.0) as u8
     }
@@ -251,6 +256,11 @@ pub mod units {
     }
 
     /// Degrees → degrees × 256 / 360, wrapping 360 to 0.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "normalised to 0..=256 first; `% 256` keeps it in a u8"
+    )]
     pub fn course_from_deg(deg: f64) -> u8 {
         let d = crate::geo::normalize_deg(deg);
         (libm::round(d * 256.0 / 360.0) as u32 % 256) as u8

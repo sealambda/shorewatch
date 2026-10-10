@@ -44,9 +44,6 @@ panic-probe = { version = "1", features = ["print-defmt"] }
 static_cell = "2"
 sequential-storage = { version = "8.0.2", features = ["defmt"] }
 embassy-embedded-hal = "0.6"
-embedded-storage-async = "0.4"
-embedded-storage = "0.3"
-rand_core = { version = "0.10", default-features = false }
 embedded-hal-async = "1.0"
 
 [profile.release]
@@ -68,3 +65,12 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "warn"
+# A lossy `as` states its reason (spec 9, ADR 0060).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+
+# cargo-shear (ADR 0060): cortex-m-rt provides the reset vector and link.x
+# without a `use`.
+[package.metadata.cargo-shear]
+ignored = ["cortex-m-rt"]

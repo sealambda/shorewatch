@@ -249,7 +249,9 @@ def main() -> int:
     port.write(config_msg() + ping_msg(1) + STATUS_MSG)
     writer = None
     if a.csv:
-        f = open(a.csv, "a", newline="")
+        # Line-buffered so every row is on disk when the run ends with Ctrl-C or a
+        # pulled cable; the file stays open until the process exits.
+        f = open(a.csv, "a", newline="", buffering=1)  # noqa: SIM115
         writer = csv.writer(f)
         writer.writerow(
             [
