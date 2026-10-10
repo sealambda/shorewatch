@@ -4,14 +4,14 @@
 //! Erlang terms and core types. Every function is short and allocation-light,
 //! so they run as normal (non-dirty) NIFs.
 
-use beacon_core::airtime::{airtime_us as core_airtime, LoraModulation};
-use beacon_core::crypto::{Keys, KEY_LEN};
+use beacon_core::airtime::{LoraModulation, airtime_us as core_airtime};
+use beacon_core::crypto::{KEY_LEN, Keys};
 use beacon_core::frame::{
-    self, Body, Flags, Frame, FrameError, IdKind, MsgType, Position, ResponderKind, Seen,
-    SeenLevel, BATTERY_UNKNOWN, U24_MAX,
+    self, BATTERY_UNKNOWN, Body, Flags, Frame, FrameError, IdKind, MsgType, Position,
+    ResponderKind, Seen, SeenLevel, U24_MAX,
 };
 use beacon_core::modem_proto::{
-    self, HostMsg, ModemMsg, ProtoError, RejectReason, Status, MAX_ENCODED, MAX_RAW,
+    self, HostMsg, MAX_ENCODED, MAX_RAW, ModemMsg, ProtoError, RejectReason, Status,
 };
 use beacon_core::params::RadioConfig;
 use beacon_core::state::State;
@@ -100,7 +100,11 @@ fn int<T: TryFrom<i64> + TryFrom<u64>>(t: Term) -> Result<T, Atom> {
     if let Ok(v) = t.decode::<u64>() {
         return T::try_from(v).map_err(|_| atoms::out_of_range());
     }
-    Err(if t.is_integer() { atoms::out_of_range() } else { atoms::bad_term() })
+    Err(if t.is_integer() {
+        atoms::out_of_range()
+    } else {
+        atoms::bad_term()
+    })
 }
 
 fn get<'a>(map: Term<'a>, key: Atom) -> Result<Term<'a>, Atom> {
@@ -113,11 +117,17 @@ fn get_int<T: TryFrom<i64> + TryFrom<u64>>(map: Term, key: Atom) -> Result<T, At
 
 /// A value that fits its wire width but must also be one spec 6 defines.
 fn valid<T: Copy>(v: T, ok: impl Fn(T) -> bool) -> Result<T, Atom> {
-    if ok(v) { Ok(v) } else { Err(atoms::out_of_range()) }
+    if ok(v) {
+        Ok(v)
+    } else {
+        Err(atoms::out_of_range())
+    }
 }
 
 fn i24(map: Term, key: Atom) -> Result<i32, Atom> {
-    valid(get_int(map, key)?, |v: i32| (-0x80_0000..=0x7F_FFFF).contains(&v))
+    valid(get_int(map, key)?, |v: i32| {
+        (-0x80_0000..=0x7F_FFFF).contains(&v)
+    })
 }
 
 fn u24(map: Term, key: Atom) -> Result<u32, Atom> {
@@ -186,7 +196,11 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         return Err(atoms::unknown_type());
     };
     let src_id: u32 = int(src_id).map_err(|a| {
-        if a == atoms::out_of_range() { atoms::reserved_id() } else { a }
+        if a == atoms::out_of_range() {
+            atoms::reserved_id()
+        } else {
+            a
+        }
     })?;
     if IdKind::of(src_id) == IdKind::Reserved {
         return Err(atoms::reserved_id());
@@ -196,7 +210,9 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         let s = Seen {
             target_id: u24(fields, atoms::target_id())?,
             target_seq: u24(fields, atoms::target_seq())?,
-            level: valid(get_int(fields, atoms::level())?, |l| SeenLevel::from_u8(l).is_some())?,
+            level: valid(get_int(fields, atoms::level())?, |l| {
+                SeenLevel::from_u8(l).is_some()
+            })?,
             responder_kind: valid(get_int(fields, atoms::responder_kind())?, |k| {
                 ResponderKind::from_u8(k).is_some()
             })?,
@@ -209,9 +225,15 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         lon: i24(fields, atoms::lon())?,
         speed: get_int(fields, atoms::speed())?,
         course: get_int(fields, atoms::course())?,
-        state: valid(get_int(fields, atoms::state())?, |s| State::from_u8(s).is_some())?,
-        flags: Flags(valid(get_int(fields, atoms::flags())?, |f: u8| f & !Flags::DEFINED == 0)?),
-        battery: valid(get_int(fields, atoms::battery())?, |b| b <= 100 || b == BATTERY_UNKNOWN)?,
+        state: valid(get_int(fields, atoms::state())?, |s| {
+            State::from_u8(s).is_some()
+        })?,
+        flags: Flags(valid(get_int(fields, atoms::flags())?, |f: u8| {
+            f & !Flags::DEFINED == 0
+        })?),
+        battery: valid(get_int(fields, atoms::battery())?, |b| {
+            b <= 100 || b == BATTERY_UNKNOWN
+        })?,
         fix_age: get_int(fields, atoms::fix_age())?,
         h_acc: get_int(fields, atoms::h_acc())?,
         state_age: get_int(fields, atoms::state_age())?,
@@ -281,11 +303,18 @@ fn tuple_elems(t: Term) -> Result<Vec<Term>, Atom> {
 /// The message tag, then its arguments once the tag is known: an unknown tag
 /// is `unknown_type`, a known one with the wrong number of arguments `bad_term`.
 fn tag_of(v: &[Term]) -> Result<Atom, Atom> {
-    v.first().ok_or(atoms::bad_term())?.decode::<Atom>().map_err(|_| atoms::bad_term())
+    v.first()
+        .ok_or(atoms::bad_term())?
+        .decode::<Atom>()
+        .map_err(|_| atoms::bad_term())
 }
 
 fn msg_args<'a>(v: &[Term<'a>], n: usize) -> Result<Vec<Term<'a>>, Atom> {
-    if v.len() == n + 1 { Ok(v.iter().skip(1).copied().collect()) } else { Err(atoms::bad_term()) }
+    if v.len() == n + 1 {
+        Ok(v.iter().skip(1).copied().collect())
+    } else {
+        Err(atoms::bad_term())
+    }
 }
 
 fn msg_arg<'a>(a: &[Term<'a>], i: usize) -> Result<Term<'a>, Atom> {
@@ -312,11 +341,16 @@ fn modem_encode_host<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
             let a = msg_args(&v, 2)?;
             let tx_at_us = int(msg_arg(&a, 0)?)?;
             let f = bin(msg_arg(&a, 1)?)?;
-            return HostMsg::Tx { tx_at_us, frame: f.as_slice() }
-                .encode(&mut wire)
-                .map_err(proto_error);
+            return HostMsg::Tx {
+                tx_at_us,
+                frame: f.as_slice(),
+            }
+            .encode(&mut wire)
+            .map_err(proto_error);
         } else if tag == atoms::ping() {
-            HostMsg::Ping { token: int(msg_arg(&msg_args(&v, 1)?, 0)?)? }
+            HostMsg::Ping {
+                token: int(msg_arg(&msg_args(&v, 1)?, 0)?)?,
+            }
         } else if tag == atoms::get_status() {
             msg_args(&v, 0)?;
             HostMsg::GetStatus
@@ -341,12 +375,20 @@ fn modem_encode_modem<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
             let rssi_dbm_x10 = int(msg_arg(&a, 1)?)?;
             let snr_db_x10 = int(msg_arg(&a, 2)?)?;
             let f = bin(msg_arg(&a, 3)?)?;
-            return ModemMsg::Rx { rx_done_us, rssi_dbm_x10, snr_db_x10, frame: f.as_slice() }
-                .encode(&mut wire)
-                .map_err(proto_error);
+            return ModemMsg::Rx {
+                rx_done_us,
+                rssi_dbm_x10,
+                snr_db_x10,
+                frame: f.as_slice(),
+            }
+            .encode(&mut wire)
+            .map_err(proto_error);
         } else if tag == atoms::tx_done() {
             let a = msg_args(&v, 2)?;
-            ModemMsg::TxDone { tx_end_us: int(msg_arg(&a, 0)?)?, airtime_us: int(msg_arg(&a, 1)?)? }
+            ModemMsg::TxDone {
+                tx_end_us: int(msg_arg(&a, 0)?)?,
+                airtime_us: int(msg_arg(&a, 1)?)?,
+            }
         } else if tag == atoms::tx_rejected() {
             // Any reason outside 1–4 is `bad_value`, as when decoding (spec 8).
             let reason = match int::<u8>(msg_arg(&msg_args(&v, 1)?, 0)?) {
@@ -357,7 +399,10 @@ fn modem_encode_modem<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
             ModemMsg::TxRejected { reason }
         } else if tag == atoms::pong() {
             let a = msg_args(&v, 2)?;
-            ModemMsg::Pong { token: int(msg_arg(&a, 0)?)?, modem_now_us: int(msg_arg(&a, 1)?)? }
+            ModemMsg::Pong {
+                token: int(msg_arg(&a, 0)?)?,
+                modem_now_us: int(msg_arg(&a, 1)?)?,
+            }
         } else if tag == atoms::status() {
             let t = msg_arg(&msg_args(&v, 1)?, 0)?;
             ModemMsg::Status(Status {
@@ -372,7 +417,9 @@ fn modem_encode_modem<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
             let a = msg_args(&v, 2)?;
             let level = int(msg_arg(&a, 0)?)?;
             let text: String = msg_arg(&a, 1)?.decode().map_err(|_| atoms::bad_term())?;
-            return ModemMsg::Log { level, text: &text }.encode(&mut wire).map_err(proto_error);
+            return ModemMsg::Log { level, text: &text }
+                .encode(&mut wire)
+                .map_err(proto_error);
         } else if tag == atoms::hello() {
             let a = msg_args(&v, 3)?;
             ModemMsg::Hello {
@@ -400,22 +447,39 @@ fn modem_decode<'a>(env: Env<'a>, block: Binary<'a>, direction: Atom) -> NifResu
     if direction == atoms::host_to_modem() {
         return Ok(match HostMsg::parse_raw(raw) {
             Ok(HostMsg::Config(c)) => ok(env, (atoms::config(), config_map(env, &c)?)),
-            Ok(HostMsg::Tx { tx_at_us, frame }) => ok(env, (atoms::tx(), tx_at_us, binary(env, frame))),
+            Ok(HostMsg::Tx { tx_at_us, frame }) => {
+                ok(env, (atoms::tx(), tx_at_us, binary(env, frame)))
+            }
             Ok(HostMsg::Ping { token }) => ok(env, (atoms::ping(), token)),
             Ok(HostMsg::GetStatus) => ok(env, atoms::get_status()),
             Err(e) => err(env, proto_error(e)),
         });
     }
     Ok(match ModemMsg::parse_raw(raw) {
-        Ok(ModemMsg::Rx { rx_done_us, rssi_dbm_x10, snr_db_x10, frame }) => ok(
+        Ok(ModemMsg::Rx {
+            rx_done_us,
+            rssi_dbm_x10,
+            snr_db_x10,
+            frame,
+        }) => ok(
             env,
-            (atoms::rx(), rx_done_us, rssi_dbm_x10, snr_db_x10, binary(env, frame)),
+            (
+                atoms::rx(),
+                rx_done_us,
+                rssi_dbm_x10,
+                snr_db_x10,
+                binary(env, frame),
+            ),
         ),
-        Ok(ModemMsg::TxDone { tx_end_us, airtime_us }) => {
-            ok(env, (atoms::tx_done(), tx_end_us, airtime_us))
-        }
+        Ok(ModemMsg::TxDone {
+            tx_end_us,
+            airtime_us,
+        }) => ok(env, (atoms::tx_done(), tx_end_us, airtime_us)),
         Ok(ModemMsg::TxRejected { reason }) => ok(env, (atoms::tx_rejected(), reason as u8)),
-        Ok(ModemMsg::Pong { token, modem_now_us }) => ok(env, (atoms::pong(), token, modem_now_us)),
+        Ok(ModemMsg::Pong {
+            token,
+            modem_now_us,
+        }) => ok(env, (atoms::pong(), token, modem_now_us)),
         Ok(ModemMsg::Status(s)) => {
             let m = map_new(env)
                 .map_put(atoms::fw_version(), s.fw_version)?
@@ -427,9 +491,14 @@ fn modem_decode<'a>(env: Env<'a>, block: Binary<'a>, direction: Atom) -> NifResu
             ok(env, (atoms::status(), m))
         }
         Ok(ModemMsg::Log { level, text }) => ok(env, (atoms::log(), level, text)),
-        Ok(ModemMsg::Hello { protocol_version, fw_version, radio_chip }) => {
-            ok(env, (atoms::hello(), protocol_version, fw_version, radio_chip))
-        }
+        Ok(ModemMsg::Hello {
+            protocol_version,
+            fw_version,
+            radio_chip,
+        }) => ok(
+            env,
+            (atoms::hello(), protocol_version, fw_version, radio_chip),
+        ),
         Err(e) => err(env, proto_error(e)),
     })
 }

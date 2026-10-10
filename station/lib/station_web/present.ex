@@ -113,6 +113,8 @@ defmodule StationWeb.Present do
   defp cfg(key), do: Application.fetch_env!(:station, __MODULE__)[key]
 
   @doc "Row data for roster and drawer."
+  # A flat field map: each `f && f.x` counts as a branch.
+  # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   def tag_row(%Tag{} = tag, levels, now \\ Clock.utc_now()) do
     f = tag.frame
     pos = Tag.position(tag)

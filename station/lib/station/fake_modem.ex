@@ -10,6 +10,7 @@ defmodule Station.FakeModem do
   use GenServer
 
   alias Station.Codec
+  alias Station.Codec.Nif
 
   def start_link(opts \\ []),
     do: GenServer.start_link(__MODULE__, opts, Keyword.take(opts, [:name]))
@@ -115,7 +116,7 @@ defmodule Station.FakeModem do
     else
       start = if at == 0, do: s.now_us, else: at
       c = s.config || Application.fetch_env!(:station, :radio)
-      airtime = Station.Codec.Nif.airtime_us(c.sf, c.bw_khz, c.cr, c.preamble, byte_size(frame))
+      airtime = Nif.airtime_us(c.sf, c.bw_khz, c.cr, c.preamble, byte_size(frame))
       tx = %{tx_at_us: at, start_us: start, frame: frame, airtime_us: airtime}
       Enum.each(s.subs, &send(&1, {:fake_modem_tx, tx}))
       reply(s, {:tx_done, start + airtime, airtime})

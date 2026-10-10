@@ -30,6 +30,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
   - the pickup is not modelled, so a crash, or an injected SOS the rider does not cancel, never ends;
   - riders who drift ashore keep their tags on, so their later false pre-alerts are an upper bound;
   - HIL frames reach twin hosts one airtime (62 ms at SF7) after they arrive; the clock offset compensates.
+- **Station, no Content-Security-Policy:** Sobelow's `Config.CSP` is ignored for now (ADR 0060 amendment). A CSP that the MapLibre worker, the LiveView socket and the inline styles accept has to be checked in a browser before it ships.
 - **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
 **Open questions for Giorgio**

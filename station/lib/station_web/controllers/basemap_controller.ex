@@ -33,6 +33,9 @@ defmodule StationWeb.BasemapController do
     }
   end
 
+  # `Path.safe_relative/1` confines the file to the basemap directory, and the
+  # content type comes from @types.
+  # sobelow_skip ["Traversal.SendFile", "XSS.ContentType"]
   def asset(conn, %{"path" => parts}) do
     with {:ok, rel} <- Path.safe_relative(Path.join(parts)),
          type when is_binary(type) <- @types[Path.extname(rel)],
@@ -72,6 +75,8 @@ defmodule StationWeb.BasemapController do
     end
   end
 
+  # The path is the configured basemap, never a request parameter.
+  # sobelow_skip ["Traversal.SendFile"]
   defp serve(conn, _size, _) do
     conn
     |> put_resp_header("accept-ranges", "bytes")

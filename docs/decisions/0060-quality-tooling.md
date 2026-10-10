@@ -96,3 +96,18 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
   - **Hung Radio.** A Radio process too busy to answer made the station deaf, but never raised `radio_down` (ADR 0025). The fallback health had no `link_down_since`, so the 30 s threshold never elapsed. It now counts from the start of the deaf period.
   - **Tracker crash.** `Tracker` loaded replay windows before flushing `Store`. After a Tracker crash, window updates still held in `Store` were lost, and a replayed frame was accepted and answered. It now flushes first.
 - **Found and recorded, not fixed.** Codec error-atom differences (ADR 0022), position retention against spec 14.5, and the oversize-TX error: spec 19, known issues. All three have since been fixed (ADR 0022 amendment, ADR 0029, spec 14.7). Also, `TagStats::tx_deferred_duty` counted retry attempts, about one a second, rather than deferrals. Only the metric was affected, and it now counts each held-back transmission once.
+
+## Amendment (2026-10-10): Credo, Sobelow and mix_audit
+
+Giorgio asked for static analysis in the station. This reverses part of "Not adopted" above. Dialyzer, pedantic clippy and a commit hook stay out, for the reasons given there.
+
+- **Credo** runs `--strict` (`station/.credo.exs`, `strict: true`).
+  - The first run found 19 issues: 7 nested-module aliases, 1 single-clause `with`, 1 nesting too deep and 10 functions over the default cyclomatic complexity of 9. The first three kinds were fixed.
+  - The complexity ceiling is set to 12, the existing maximum. The two functions above it carry an inline exception with the reason. `StationWeb.Present.tag_row/3` is a flat field map where every `f && f.x` counts as a branch. `Station.Rules.radio_health/1` is the radio-down logic pinned by ADR 0025's tests, and it is not restructured for a metric.
+- **Sobelow** runs with `exit: "low"` (`station/.sobelow-conf`). It found 11 issues:
+  - Each code-level false positive has an inline `sobelow_skip` with its reason: send_file paths confined by `Path.safe_relative/1` or fixed by config, the LiveView upload temp file, and a content type taken from a fixed map.
+  - The download pipeline gained `protect_from_forgery`. It serves only a GET, so nothing changes, but the pipeline no longer depends on that staying true.
+  - Three config-level checks are ignored. `Config.HTTPS`: plain HTTP is the design (spec 14.6). `Config.CSWH`: `check_origin` is set in `runtime.exs`, which Sobelow does not read. `Config.CSP`: a real gap, recorded in spec 19.
+- **mix_audit** (`mix deps.audit`) checks Hex packages against known vulnerabilities in `just audit`, next to `mix hex.audit`.
+- **`beacon_nif`** is a standalone crate outside the `rust/` workspace, so no recipe checked it. It is now formatted (the first `cargo fmt` changed only layout), linted with clippy and audited with cargo-deny, using `rust/deny.toml`.
+- `just station-lint` runs Credo, Sobelow and the NIF crate's checks. `just lint` and `just station-test` (and so the CI `station` job) call it.

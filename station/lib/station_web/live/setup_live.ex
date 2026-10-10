@@ -91,6 +91,8 @@ defmodule StationWeb.SetupLive do
 
   def handle_event("validate_spot", _params, socket), do: {:noreply, socket}
 
+  # The path is LiveView's temporary upload file.
+  # sobelow_skip ["Traversal.FileModule"]
   def handle_event("save_spot", params, socket) do
     OperatorAuth.guarded(socket, fn ->
       uploaded =
