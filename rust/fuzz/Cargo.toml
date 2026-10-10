@@ -41,3 +41,7 @@ path = "fuzz_targets/nmea.rs"
 test = false
 doc = false
 bench = false
+
+[lints.clippy]
+# Pedantic group (ADR 0060 amendment); individual lints below override it.
+pedantic = { level = "warn", priority = -1 }

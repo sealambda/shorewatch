@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::air::Outcome;
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -22,6 +26,7 @@ pub struct Bins {
 }
 
 impl Bins {
+    #[must_use]
     pub fn new(bin_m: f64, n: usize) -> Self {
         Self {
             bin_m,
@@ -33,6 +38,11 @@ impl Bins {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "bin index from a non-negative distance, capped at the last bin"
+    )]
     pub fn add(&mut self, d_m: f64, o: Outcome) {
         let n = self.sent.len();
         let i = ((d_m / self.bin_m) as usize).min(n - 1);
@@ -63,6 +73,12 @@ impl Bins {
     }
 
     /// (sent, decoded, collision) for distances below `max_m`.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "bin count from a non-negative range, capped at the number of bins"
+    )]
     pub fn totals_within(&self, max_m: f64) -> (u64, u64, u64) {
         let k = ((max_m / self.bin_m).ceil() as usize).min(self.sent.len());
         (
@@ -72,6 +88,7 @@ impl Bins {
         )
     }
 
+    #[must_use]
     pub fn pdr_within(&self, max_m: f64) -> Option<f64> {
         let (s, d, _) = self.totals_within(max_m);
         (s > 0).then(|| d as f64 / s as f64)
@@ -112,9 +129,11 @@ pub struct Episode {
 }
 
 impl Episode {
+    #[must_use]
     pub fn detect_latency(&self) -> Option<f64> {
         self.detected_s.map(|d| d - self.start_s)
     }
+    #[must_use]
     pub fn seen_latency(&self) -> Option<f64> {
         self.seen_s.map(|d| d - self.start_s)
     }
@@ -154,12 +173,14 @@ pub struct Incident {
 }
 
 impl Incident {
+    #[must_use]
     pub fn time_to_alarm(&self) -> Option<f64> {
         self.first_alert_s.map(|a| a - self.t_s)
     }
 
     /// Ended before any alarm: the rider was safe before the station needed
     /// to know, so it is neither a detection nor a miss (ADR 0016).
+    #[must_use]
     pub fn resolved_unalarmed(&self) -> bool {
         self.end_s.is_some() && self.first_alert_s.is_none()
     }
@@ -208,9 +229,9 @@ pub struct RunMetrics {
     pub seen_dropped_duty: u64,
     pub ribs: Vec<RibRecord>,
     pub incidents: Vec<Incident>,
-    /// PRE_ALERT entries by cause (StopTimer, ImpactStillness).
+    /// `PRE_ALERT` entries by cause (`StopTimer`, `ImpactStillness`).
     pub prealert_causes: BTreeMap<String, u64>,
-    /// PRE_ALERT entries while the rider was ashore (ADR 0015).
+    /// `PRE_ALERT` entries while the rider was ashore (ADR 0015).
     #[serde(default)]
     pub prealert_ashore: u64,
     /// Visiting tags (ADR 0015). Every other field covers home riders only.
@@ -244,6 +265,11 @@ pub struct VisitorMetrics {
 pub const POSITION_AGE_MAX_S: usize = 300;
 
 impl RunMetrics {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "age clamped at zero, then capped at POSITION_AGE_MAX_S"
+    )]
     pub fn record_position_age(&mut self, age_s: Option<f64>) {
         if self.position_age_hist.len() != POSITION_AGE_MAX_S + 1 {
             self.position_age_hist = vec![0; POSITION_AGE_MAX_S + 1];
@@ -281,6 +307,7 @@ impl RunMetrics {
     }
 
     /// Station PDR within `max_m` (all stations combined), optionally riding-only.
+    #[must_use]
     pub fn station_pdr_within(&self, max_m: f64, riding_only: bool) -> Option<f64> {
         let mut b = Bins::default();
         for r in self.receivers.iter().filter(|r| r.kind == "station") {
@@ -343,6 +370,11 @@ pub struct Latency {
 }
 
 impl Latency {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "percentile rank from p in [0, 1], clamped to the sample range"
+    )]
     pub fn of(samples: impl IntoIterator<Item = Option<f64>>) -> Self {
         let mut v: Vec<f64> = samples
             .into_iter()
@@ -366,6 +398,7 @@ impl Latency {
     }
 
     /// Share of samples at or below `limit`.
+    #[must_use]
     pub fn share_within(samples: &[Option<f64>], limit: f64) -> Option<f64> {
         (!samples.is_empty()).then(|| {
             samples
@@ -465,6 +498,13 @@ impl VisitorSummary {
 }
 
 impl Summary {
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::too_many_lines,
+        reason = "one pass that aggregates every metric of the batch; ranks come from q in [0, 1] times a count"
+    )]
     pub fn of(runs: &[RunMetrics]) -> Self {
         let mut s = Summary {
             scenario: runs.first().map(|r| r.scenario.clone()).unwrap_or_default(),

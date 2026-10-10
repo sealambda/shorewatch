@@ -29,11 +29,11 @@ pub struct Params {
     pub v_stop_mmps: u32,
     pub t_ride_confirm: Duration,
     pub t_stop_confirm: Duration,
-    /// STOPPED → PRE_ALERT after this long.
+    /// STOPPED → `PRE_ALERT` after this long.
     pub t_prealert: Duration,
-    /// PRE_ALERT → ALERT after this long without cancel.
+    /// `PRE_ALERT` → ALERT after this long without cancel.
     pub t_cancel: Duration,
-    /// Cancel window when PRE_ALERT was entered via impact.
+    /// Cancel window when `PRE_ALERT` was entered via impact.
     pub t_cancel_impact: Duration,
     /// Impact threshold (LIS3DH high-g interrupt).
     pub g_impact: u8,
@@ -64,6 +64,7 @@ pub struct Params {
 }
 
 impl Params {
+    #[must_use]
     pub const fn wing() -> Self {
         Self {
             v_ride_mmps: 3000,
@@ -88,6 +89,7 @@ impl Params {
         }
     }
 
+    #[must_use]
     pub const fn kite() -> Self {
         Self {
             t_prealert: Duration::from_secs(480),
@@ -96,6 +98,7 @@ impl Params {
         }
     }
 
+    #[must_use]
     pub const fn for_profile(p: SportProfile) -> Self {
         match p {
             SportProfile::Wing => Self::wing(),
@@ -111,7 +114,7 @@ impl Default for Params {
 }
 
 /// Accuracy model for NMEA receivers (ADR 0038). NMEA reports HDOP but no
-/// accuracy, so the tag estimates h_acc = HDOP × `uere_mm` and speed_acc =
+/// accuracy, so the tag estimates `h_acc` = HDOP × `uere_mm` and `speed_acc` =
 /// HDOP × `speed_uere_mmps`. Initial guesses, from the L76K's 2.5 m CEP at an
 /// open-sky HDOP of 0.7–1.0 scaled to about 1σ; with them,
 /// [`Params::speed_acc_max_mmps`] drops speed samples above HDOP 5.
@@ -161,6 +164,7 @@ pub struct SchedParams {
 }
 
 impl SchedParams {
+    #[must_use]
     pub const fn v0() -> Self {
         Self {
             // RIDING/STOPPED/PRE_ALERT at 15 s from the M2 capacity sweep (ADR 0010).
@@ -215,6 +219,7 @@ impl RadioConfig {
     pub const SUBBAND_MIN_HZ: u32 = 869_400_000;
     pub const SUBBAND_MAX_HZ: u32 = 869_650_000;
 
+    #[must_use]
     pub const fn tag_v0() -> Self {
         Self {
             freq_hz: 869_525_000,
@@ -227,6 +232,7 @@ impl RadioConfig {
         }
     }
 
+    #[must_use]
     pub const fn station_v0() -> Self {
         Self {
             tx_power_dbm: 14,
@@ -234,6 +240,7 @@ impl RadioConfig {
         }
     }
 
+    #[must_use]
     pub const fn modulation(&self) -> LoraModulation {
         LoraModulation {
             sf: self.sf,
@@ -247,6 +254,7 @@ impl RadioConfig {
     }
 
     /// True when the whole channel sits inside the sub-band and fields are sane.
+    #[must_use]
     pub fn is_valid(&self) -> bool {
         let half = u32::from(self.bw_khz) * 500;
         let lo = self.freq_hz.saturating_sub(half);
@@ -283,6 +291,7 @@ pub struct TagConfig {
 }
 
 impl TagConfig {
+    #[must_use]
     pub fn new(id: u32, profile: SportProfile) -> Self {
         Self {
             id,

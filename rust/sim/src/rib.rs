@@ -41,6 +41,7 @@ pub struct Responder {
 }
 
 impl Responder {
+    #[must_use]
     pub fn new(id: u32, keys: Keys, seq: u32) -> Self {
         Self {
             id,
@@ -54,6 +55,7 @@ impl Responder {
         }
     }
 
+    #[must_use]
     pub fn seq(&self) -> u32 {
         self.seq
     }
@@ -146,6 +148,7 @@ impl Responder {
     }
 
     /// The nearest active target to `here`.
+    #[must_use]
     pub fn nearest(&self, here: LatLon) -> Option<&Target> {
         self.targets
             .values()
@@ -175,7 +178,7 @@ mod tests {
     #[test]
     fn never_fixed_sos_is_not_a_target_until_it_has_a_position() {
         // ADR 0026: lat = lon = 0 without fix_valid is no position, not 0°N 0°E.
-        let mut r = Responder::new(0xF10001, Keys::derive(&[7; 16]), 0);
+        let mut r = Responder::new(0xF1_0001, Keys::derive(&[7; 16]), 0);
         let mut rng = crate::rng::stream(1, 1);
         assert!(
             r.on_frame(1_000, &sos(1, 0.0, 0.0, false), &mut rng)

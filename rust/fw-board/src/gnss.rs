@@ -98,7 +98,7 @@ impl Receiver for L76k {
     const BAUD: u32 = 9600;
     const CONFIG_STEPS: usize = 2;
 
-    /// The L76K keeps no configuration across a 3V3_S power cycle, so both
+    /// The L76K keeps no configuration across a `3V3_S` power cycle, so both
     /// messages go out at every boot, 250 ms apart as [MESH-GPS] does.
     fn config(step: usize, out: &mut [u8]) -> Option<ConfigMsg> {
         let mut pcas04 = *b"PCAS04,0";
@@ -309,7 +309,8 @@ mod tests {
     #[test]
     fn l76k_counts_bad_lines() {
         let mut r = L76k::default();
-        assert!(outputs(&mut r, b"$GNRMC,120001.000,A*00\r\n").is_empty());
+        let out = outputs(&mut r, b"$GNRMC,120001.000,A*00\r\n");
+        assert!(out.is_empty(), "{out:?}");
         assert_eq!(r.parser.errors, 1);
     }
 

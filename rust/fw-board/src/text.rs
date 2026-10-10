@@ -21,10 +21,12 @@ impl<const N: usize> Default for TextBuf<N> {
 }
 
 impl<const N: usize> TextBuf<N> {
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.buf.get(..self.len).unwrap_or(&[])
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(self.as_bytes()).unwrap_or("")
     }
@@ -34,10 +36,12 @@ impl<const N: usize> TextBuf<N> {
         self.truncated = false;
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.len
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -48,15 +52,12 @@ impl<const N: usize> fmt::Write for TextBuf<N> {
         for ch in s.chars() {
             let mut tmp = [0u8; 4];
             let enc = ch.encode_utf8(&mut tmp).as_bytes();
-            match self.buf.get_mut(self.len..self.len + enc.len()) {
-                Some(dst) => {
-                    dst.copy_from_slice(enc);
-                    self.len += enc.len();
-                }
-                None => {
-                    self.truncated = true;
-                    return Err(fmt::Error);
-                }
+            if let Some(dst) = self.buf.get_mut(self.len..self.len + enc.len()) {
+                dst.copy_from_slice(enc);
+                self.len += enc.len();
+            } else {
+                self.truncated = true;
+                return Err(fmt::Error);
             }
         }
         Ok(())

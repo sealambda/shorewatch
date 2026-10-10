@@ -5,6 +5,8 @@
 //! (forward jumps up to 2^20) or an unseen seq up to 64 behind; drops
 //! duplicates.
 
+use core::cmp::Ordering;
+
 /// Largest forward jump accepted (6.5).
 pub const MAX_FORWARD_JUMP: u32 = 1 << 20;
 /// How far behind the highest seq a late frame may arrive.
@@ -26,6 +28,7 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    #[must_use]
     pub const fn is_accept(self) -> bool {
         matches!(self, Verdict::Accept { .. })
     }
@@ -41,6 +44,7 @@ pub struct ReplayWindow {
 }
 
 impl ReplayWindow {
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             highest: None,
@@ -49,6 +53,7 @@ impl ReplayWindow {
     }
 
     /// Restores a persisted window.
+    #[must_use]
     pub const fn from_parts(highest: u32, bitmap: u64) -> Self {
         Self {
             highest: Some(highest),
@@ -56,15 +61,18 @@ impl ReplayWindow {
         }
     }
 
+    #[must_use]
     pub const fn highest(&self) -> Option<u32> {
         self.highest
     }
 
+    #[must_use]
     pub const fn bitmap(&self) -> u64 {
         self.bitmap
     }
 
     /// Classifies `seq` without updating the window.
+    #[must_use]
     pub fn check(&self, seq: u32) -> Verdict {
         let Some(h) = self.highest else {
             return Verdict::Accept {
@@ -72,28 +80,30 @@ impl ReplayWindow {
                 gap: 0,
             };
         };
-        if seq > h {
-            let d = seq - h;
-            if d > MAX_FORWARD_JUMP {
-                Verdict::TooFarAhead
-            } else {
-                Verdict::Accept {
-                    advanced: true,
-                    gap: d - 1,
+        match seq.cmp(&h) {
+            Ordering::Greater => {
+                let d = seq - h;
+                if d > MAX_FORWARD_JUMP {
+                    Verdict::TooFarAhead
+                } else {
+                    Verdict::Accept {
+                        advanced: true,
+                        gap: d - 1,
+                    }
                 }
             }
-        } else if seq == h {
-            Verdict::Duplicate
-        } else {
-            let behind = h - seq;
-            if behind > WINDOW {
-                Verdict::TooOld
-            } else if self.bitmap & (1u64 << (behind - 1)) != 0 {
-                Verdict::Duplicate
-            } else {
-                Verdict::Accept {
-                    advanced: false,
-                    gap: 0,
+            Ordering::Equal => Verdict::Duplicate,
+            Ordering::Less => {
+                let behind = h - seq;
+                if behind > WINDOW {
+                    Verdict::TooOld
+                } else if self.bitmap & (1u64 << (behind - 1)) != 0 {
+                    Verdict::Duplicate
+                } else {
+                    Verdict::Accept {
+                        advanced: false,
+                        gap: 0,
+                    }
                 }
             }
         }
@@ -275,12 +285,12 @@ mod tests {
     #[test]
     fn table_evicts_lru() {
         let mut t: ReplayTable<2> = ReplayTable::default();
-        assert!(t.accept(0xF00001, 5).is_accept());
-        assert!(t.accept(0xF10001, 9).is_accept());
-        assert_eq!(t.accept(0xF00001, 5), Verdict::Duplicate);
+        assert!(t.accept(0xF0_0001, 5).is_accept());
+        assert!(t.accept(0xF1_0001, 9).is_accept());
+        assert_eq!(t.accept(0xF0_0001, 5), Verdict::Duplicate);
         // Evicts 0xF10001 (least recently used).
-        assert!(t.accept(0xF10002, 1).is_accept());
-        assert_eq!(t.accept(0xF00001, 5), Verdict::Duplicate);
-        assert!(t.accept(0xF10001, 9).is_accept());
+        assert!(t.accept(0xF1_0002, 1).is_accept());
+        assert_eq!(t.accept(0xF0_0001, 5), Verdict::Duplicate);
+        assert!(t.accept(0xF1_0001, 9).is_accept());
     }
 }

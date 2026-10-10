@@ -37,6 +37,10 @@ fn set_nonblocking(fd: impl AsFd) -> Result<(), String> {
 impl Pty {
     /// Opens a raw pty pair. Writes to the master never block: like a USB
     /// CDC device with no host attached, output is dropped when nobody reads.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the pty pair cannot be opened or configured.
     pub fn open() -> Result<Self, String> {
         let p = nix::pty::openpty(None, None).map_err(|e| format!("openpty: {e}"))?;
         set_raw(&p.slave)?;
@@ -56,7 +60,7 @@ impl Pty {
             match self.master.write(&bytes[done..]) {
                 Ok(0) => break,
                 Ok(n) => done += n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => break,
             }
         }
@@ -64,12 +68,20 @@ impl Pty {
     }
 
     /// A second handle on the master for a reader thread.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the master cannot be duplicated.
     pub fn reader(&self) -> Result<File, String> {
         self.master.try_clone().map_err(|e| e.to_string())
     }
 }
 
 /// Opens a serial device or pty slave as a host would, in raw mode.
+///
+/// # Errors
+///
+/// Fails when the device cannot be opened or put in raw mode.
 pub fn open_serial(path: &Path) -> Result<File, String> {
     let f = OpenOptions::new()
         .read(true)
@@ -90,6 +102,7 @@ pub enum HostOwned {
 }
 
 impl HostOwned {
+    #[must_use]
     pub fn from_msg(m: &HostMsg<'_>) -> Self {
         match *m {
             HostMsg::Config(c) => HostOwned::Config(c),
@@ -102,6 +115,7 @@ impl HostOwned {
         }
     }
 
+    #[must_use]
     pub fn as_msg(&self) -> HostMsg<'_> {
         match self {
             HostOwned::Config(c) => HostMsg::Config(*c),
@@ -114,6 +128,7 @@ impl HostOwned {
         }
     }
 
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut buf = vec![0u8; modem_proto::MAX_ENCODED];
         match self.as_msg().encode(&mut buf) {
@@ -157,6 +172,7 @@ pub enum ModemOwned {
 }
 
 impl ModemOwned {
+    #[must_use]
     pub fn from_msg(m: &ModemMsg<'_>) -> Self {
         match *m {
             ModemMsg::Rx {
@@ -255,9 +271,8 @@ pub fn spawn_host_reader<T: Send + Clone + 'static>(
             {
                 let mut fds = [PollFd::new(f.as_fd(), PollFlags::POLLIN)];
                 match poll(&mut fds, PollTimeout::from(200u16)) {
-                    Ok(0) => continue,
+                    Ok(0) | Err(nix::errno::Errno::EINTR) => continue,
                     Ok(_) => {}
-                    Err(nix::errno::Errno::EINTR) => continue,
                     Err(_) => return,
                 }
             }
@@ -282,6 +297,10 @@ pub fn spawn_host_reader<T: Send + Clone + 'static>(
 }
 
 /// Host side: reads modem messages from a serial file into `tx`.
+#[expect(
+    clippy::must_use_candidate,
+    reason = "callers detach the reader: it ends at EOF or once `tx`'s receiver is gone, and a join would block on a quiet port"
+)]
 pub fn spawn_modem_reader(mut f: File, tx: Sender<ModemOwned>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut dec = StreamDecoder::default();

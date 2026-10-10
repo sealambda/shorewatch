@@ -59,7 +59,7 @@ impl FakeTag {
                 self.zones.push(((*lat).into(), (*lon).into(), (*r).into()));
                 ok(vec![])
             }
-            ["test", "on"] | ["test", "off"] => {
+            ["test", "on" | "off"] => {
                 self.test = w[1] == "on";
                 ok(vec![])
             }
@@ -205,11 +205,11 @@ fn registry_allocates_per_range_and_checks_the_key() {
     let mut r = Registry::new("test", &key());
     assert_eq!(
         r.allocate(Kind::Tag, "Tag 01", Some("wing")).unwrap(),
-        0x000001
+        0x00_0001
     );
-    assert_eq!(r.allocate(Kind::Tag, "Tag 02", None).unwrap(), 0x000002);
-    assert_eq!(r.allocate(Kind::Station, "Shore", None).unwrap(), 0xF00001);
-    assert_eq!(r.allocate(Kind::Mobile, "RIB", None).unwrap(), 0xF10001);
+    assert_eq!(r.allocate(Kind::Tag, "Tag 02", None).unwrap(), 0x00_0002);
+    assert_eq!(r.allocate(Kind::Station, "Shore", None).unwrap(), 0xF0_0001);
+    assert_eq!(r.allocate(Kind::Mobile, "RIB", None).unwrap(), 0xF1_0001);
     assert!(
         r.allocate(Kind::Tag, "Tag 01", None).is_err(),
         "duplicate label"
@@ -221,7 +221,7 @@ fn registry_allocates_per_range_and_checks_the_key() {
     assert!(back.check_key(&[0; 16]).is_err());
     // Freed gaps are reused lowest-first.
     back.devices.retain(|d| d.label != "Tag 01");
-    assert_eq!(back.allocate(Kind::Tag, "Tag 03", None).unwrap(), 0x000001);
+    assert_eq!(back.allocate(Kind::Tag, "Tag 03", None).unwrap(), 0x00_0001);
 }
 
 #[test]

@@ -17,16 +17,16 @@ pub const GNSS_UART_BAUD: u32 = beacon_core::ubx::m10::UART1_DEFAULT_BAUD;
 /// The RT9080 starts in well under a millisecond into 10 µF ([RT-DS]); 5 ms is margin.
 pub const RAIL_3V3_SETTLE_MS: u64 = 5;
 
-/// Drive GNSS_EN_N high this long before enabling the 3V3 LDO (spec 21.7).
+/// Drive `GNSS_EN_N` high this long before enabling the 3V3 LDO (spec 21.7).
 /// While the rail ramps, the soft-start switch's 10 nF gate-drain capacitor pulls
-/// its gate towards the discharged GNSS_SW node. The board's 100 nF gate-source
+/// its gate towards the discharged `GNSS_SW` node. The board's 100 nF gate-source
 /// capacitor holds the switch off anyway (ADR 0059); driving the pin first is a
-/// second guard. Without that capacitor, a floating pin lets GNSS_3V3 reach
+/// second guard. Without that capacitor, a floating pin lets `GNSS_3V3` reach
 /// 1.8–2.8 V. `hw/beacon_hw/sim.py`'s power-up check covers both cases, this
-/// 5 ms included (GNSS_3V3 under 10 mV).
+/// 5 ms included (`GNSS_3V3` under 10 mV).
 pub const GNSS_GATE_SETTLE_MS: u64 = 5;
 
-/// Wait after switching GNSS_3V3 on before the first UART command. The soft
+/// Wait after switching `GNSS_3V3` on before the first UART command. The soft
 /// start reaches 90 % 3–9 ms after the command (spec 21.3); the receiver then
 /// boots its ROM.
 /// An initial guess, checked in procedure 07.
@@ -35,15 +35,15 @@ pub const GNSS_BOOT_MS: u64 = 1000;
 /// Hold needed to wake from soft off (ADR 0057): the same 3 s as the SOS hold.
 pub const WAKE_HOLD_MS: u64 = 3000;
 
-/// LSM6DSV32X WHO_AM_I register and value ([LSM-DS] 9.13: "fixed at 70h").
+/// LSM6DSV32X `WHO_AM_I` register and value ([LSM-DS] 9.13: "fixed at 70h").
 pub const IMU_WHO_AM_I_REG: u8 = 0x0F;
 pub const IMU_WHO_AM_I: u8 = 0x70;
 
-/// LIS2DH12 WHO_AM_I (register 0x0F) reads 0x33, as the LIS3DH does
+/// LIS2DH12 `WHO_AM_I` (register 0x0F) reads 0x33, as the LIS3DH does
 /// (hw/research/2026-10-06-parts.md, section 1.0); `lis3dh::WHO_AM_I_VALUE` applies.
 pub const ACCEL_WHO_AM_I: u8 = crate::lis3dh::WHO_AM_I_VALUE;
 
-/// SPA06-003 ID register 0x0D: REV_ID in bits 7..4, PROD_ID in bits 3..0, reset
+/// SPA06-003 ID register 0x0D: `REV_ID` in bits 7..4, `PROD_ID` in bits 3..0, reset
 /// value 0x11 ([SPA-DS] register map). Only the product nibble is checked.
 pub const BARO_ID_REG: u8 = 0x0D;
 pub const BARO_PROD_ID: u8 = 0x1;
@@ -61,6 +61,7 @@ pub const FLASH_DEEP_POWER_DOWN: u8 = 0xB9;
 /// and the 0.6 V internal reference give a 1.2 V full scale, 12-bit. VDDH is
 /// VSYS, which follows the battery when undocked (spec 21.4): at most 4.4 V,
 /// so 0.88 V at the ADC.
+#[must_use]
 pub fn vddh_mv_from_raw(raw: i16) -> u32 {
     let raw = u32::try_from(raw.max(0)).unwrap_or(0);
     // mv = raw / 4096 × 1200 mV × 5

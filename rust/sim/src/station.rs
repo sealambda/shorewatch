@@ -31,6 +31,7 @@ pub enum Level {
 }
 
 impl Level {
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Level::Info => "INFO",
@@ -60,6 +61,10 @@ pub enum StationOut {
 }
 
 #[derive(Clone, Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the station's per-tag flags (SOS, alert, pre-alert, lost contact), which are independent"
+)]
 struct Tracked {
     window: ReplayWindow,
     last_seen_ms: u64,
@@ -86,6 +91,7 @@ pub struct StationModel {
 }
 
 impl StationModel {
+    #[must_use]
     pub fn new(id: u32, keys: Keys, zones: Vec<Circle>, rules: StationRules, rng: SimRng) -> Self {
         Self {
             id,
@@ -101,6 +107,12 @@ impl StationModel {
     }
 
     /// Handles a received frame (any type) ending at `rx_done_ms`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::too_many_lines,
+        reason = "one decode-and-classify path per frame, as the station does; the response delay is a non-negative number of seconds"
+    )]
     pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8]) -> Vec<StationOut> {
         let mut out = Vec::new();
         let Ok(f) = frame::decode(&self.keys, bytes) else {
@@ -208,12 +220,17 @@ impl StationModel {
     }
 
     /// The 1 s rules tick: lost contact (14.2).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "lost-contact thresholds are non-negative seconds from the rules"
+    )]
     pub fn tick(&mut self, now_ms: u64) -> Vec<StationOut> {
         let mut out = Vec::new();
         let watch = (self.rules.lost_contact_watch_s * 1000.0) as u64;
         let alert = (self.rules.lost_contact_alert_s * 1000.0) as u64;
         let zones = &self.zones;
-        for (id, t) in self.tracked.iter_mut() {
+        for (id, t) in &mut self.tracked {
             if t.state == State::Idle as u8 || zones.iter().any(|z| z.contains(t.pos)) {
                 continue;
             }

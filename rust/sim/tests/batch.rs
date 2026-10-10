@@ -286,7 +286,7 @@ fn raster_model_samples_the_coverage_file() {
         )
     };
     // Raster centred on the station covers the whole spot: free-space links decode.
-    let (sent, dec) = run(LatLon::new(46.148633, 9.330871));
+    let (sent, dec) = run(LatLon::new(46.148_633, 9.330_871));
     assert!(sent > 0 && dec as f64 > 0.7 * sent as f64, "{dec}/{sent}");
     // Raster somewhere else: every pixel lookup is outside, so no link at all.
     let (sent, dec) = run(LatLon::new(47.5, 9.33));

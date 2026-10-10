@@ -72,13 +72,13 @@ station-lint:
 
 # --- Quality (ADR 0060) -----------------------------------------------------
 
-# Lints no language job owns: unused Rust dependencies, every feature combination of core
+# Lints no language job owns: unused Rust dependencies, clippy on every feature combination of core
 # (std does not exist on the firmware target), workflows, shell scripts and Nix files.
 lint-repo:
     for c in rust rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo shear); done
     cd rust/fuzz && cargo clippy -q --all-targets -- -D warnings
-    cargo hack check {{m}} -q -p beacon-core --feature-powerset
-    cargo hack check {{m}} -q -p beacon-core --feature-powerset --exclude-features std --target thumbv7em-none-eabihf
+    cargo hack clippy {{m}} -q -p beacon-core --feature-powerset -- -D warnings
+    cargo hack clippy {{m}} -q -p beacon-core --feature-powerset --exclude-features std --target thumbv7em-none-eabihf -- -D warnings
     actionlint
     zizmor --offline --quiet .github/workflows
     shellcheck station/scripts/*.sh
@@ -116,7 +116,7 @@ audit: _mix-bootstrap
 
 # Host tests and lint for hardware-independent firmware logic.
 fw-test:
-    cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
+    cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo clippy --target thumbv7em-none-eabihf --features lora -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
 
 # Build and lint the modem and the tag firmware for both tag boards (thumbv7em-none-eabihf; spec 21.7).
 # Each tag build must link its own GNSS receiver and none of the other's (ADR 0038);

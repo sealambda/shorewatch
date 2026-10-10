@@ -15,6 +15,7 @@ impl<T, const N: usize> Default for ArrayVec<T, N> {
 }
 
 impl<T, const N: usize> ArrayVec<T, N> {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             items: core::array::from_fn(|_| None),
@@ -35,6 +36,10 @@ impl<T, const N: usize> ArrayVec<T, N> {
     }
 
     /// Appends `item`, or hands it back if the list is full.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err(item)` when the list is full.
     pub fn push(&mut self, item: T) -> Result<(), T> {
         match self.items.get_mut(self.len) {
             Some(slot) => {
@@ -47,7 +52,7 @@ impl<T, const N: usize> ArrayVec<T, N> {
     }
 
     pub fn clear(&mut self) {
-        for slot in self.items.iter_mut() {
+        for slot in &mut self.items {
             *slot = None;
         }
         self.len = 0;

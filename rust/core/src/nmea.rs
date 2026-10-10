@@ -68,6 +68,7 @@ pub struct Gga {
 impl Rmc {
     /// Status `A`/`D`, mode `A`/`D` when present, and a position. Mode `E` is
     /// a dead-reckoning-only solution and `N` none at all.
+    #[must_use]
     pub fn has_fix(&self) -> bool {
         self.status_ok
             && self.mode.is_none_or(|m| matches!(m, b'A' | b'D'))
@@ -77,11 +78,12 @@ impl Rmc {
 
     /// The tag's view of this solution, or `None` without a valid fix.
     ///
-    /// NMEA carries no accuracy, so h_acc and speed_acc are HDOP times the
+    /// NMEA carries no accuracy, so `h_acc` and `speed_acc` are HDOP times the
     /// [`NmeaAccuracy`] model. HDOP comes from `gga` when it is a valid
     /// solution of the same or the previous epoch ([`GGA_MAX_AGE_MS`]).
     /// Without it, or without a speed, the accuracy is unknown (`u32::MAX`),
     /// so `TagApp` keeps the position but ignores the speed sample.
+    #[must_use]
     pub fn to_fix(&self, gga: Option<&Gga>, acc: &NmeaAccuracy) -> Option<Fix> {
         if !self.has_fix() {
             return None;
@@ -193,6 +195,7 @@ impl NmeaParser {
 }
 
 /// XOR of every byte between `$` and `*` (2.1).
+#[must_use]
 pub fn checksum(body: &[u8]) -> u8 {
     body.iter().fold(0, |a, b| a ^ b)
 }
@@ -200,6 +203,11 @@ pub fn checksum(body: &[u8]) -> u8 {
 /// Frames `body`, the text between `$` and `*`, as `$<body>*<HH>\r\n` into
 /// `out` and returns the length. Fails on a body that is too long for one
 /// sentence or contains a byte NMEA reserves.
+///
+/// # Errors
+///
+/// [`NmeaError::BadBody`] for a body that is too long or holds a reserved byte, and
+/// [`NmeaError::BufferTooSmall`] when `out` cannot hold the sentence.
 pub fn write_sentence(body: &[u8], out: &mut [u8]) -> Result<usize, NmeaError> {
     if body.len() + 4 > MAX_LINE
         || body
@@ -849,7 +857,7 @@ mod tests {
         assert_eq!(feed(&mut p, line(body).as_bytes()).len(), 1);
         assert_eq!(p.errors, 0);
         let bad_ck = format!("${body}*{:02X}\r\n", ck ^ 1);
-        assert!(feed(&mut p, bad_ck.as_bytes()).is_empty());
+        assert_eq!(feed(&mut p, bad_ck.as_bytes()), Vec::<Sentence>::new());
         assert_eq!(p.errors, 1);
         // Lower-case hex is accepted.
         let lower = "$GPGSV,3,2,12,13,79,139,44,15,55,225,44,18,12,314,36,20,44,055,42,0*6c\r\n";
@@ -858,10 +866,22 @@ mod tests {
             vec![Sentence::Other(*b"GSV")]
         );
         // Missing, short, non-hex and long checksums.
-        assert!(feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC\r\n").is_empty());
-        assert!(feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*2\r\n").is_empty());
-        assert!(feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*2G\r\n").is_empty());
-        assert!(feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*272\r\n").is_empty());
+        assert_eq!(
+            feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC\r\n"),
+            Vec::<Sentence>::new()
+        );
+        assert_eq!(
+            feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*2\r\n"),
+            Vec::<Sentence>::new()
+        );
+        assert_eq!(
+            feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*2G\r\n"),
+            Vec::<Sentence>::new()
+        );
+        assert_eq!(
+            feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*272\r\n"),
+            Vec::<Sentence>::new()
+        );
         assert_eq!(p.errors, 5);
     }
 
@@ -901,7 +921,7 @@ mod tests {
         assert_eq!(fits.len(), MAX_LINE + 2);
         assert_eq!(feed(&mut p, fits.as_bytes()), vec![Sentence::Txt]);
         let long = line(&format!("{body}X"));
-        assert!(feed(&mut p, long.as_bytes()).is_empty());
+        assert_eq!(feed(&mut p, long.as_bytes()), Vec::<Sentence>::new());
         assert_eq!(p.errors, 1);
         // The tail of the long line does not leak into the next sentence.
         assert_eq!(feed(&mut p, fits.as_bytes()), vec![Sentence::Txt]);
@@ -911,9 +931,15 @@ mod tests {
     #[test]
     fn bytes_outside_a_line_are_ignored() {
         let mut p = NmeaParser::default();
-        assert!(feed(&mut p, b"\r\n\r\nGNRMC,1,2,3*00\r\n\x00\xFF").is_empty());
+        assert_eq!(
+            feed(&mut p, b"\r\n\r\nGNRMC,1,2,3*00\r\n\x00\xFF"),
+            Vec::<Sentence>::new()
+        );
         // Far more than a line's worth of text between sentences.
-        assert!(feed(&mut p, "x".repeat(4 * MAX_LINE).as_bytes()).is_empty());
+        assert_eq!(
+            feed(&mut p, "x".repeat(4 * MAX_LINE).as_bytes()),
+            Vec::<Sentence>::new()
+        );
         assert_eq!(p.errors, 0);
         assert_eq!(
             feed(&mut p, b"$GPTXT,01,01,02,MA=CASIC*27\r\n"),

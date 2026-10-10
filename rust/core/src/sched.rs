@@ -12,6 +12,7 @@ use crate::time::{Duration, Instant};
 pub type BatteryPct = u8;
 
 /// Nominal beacon interval for `state`, after the test-mode and battery rules.
+#[must_use]
 pub fn base_interval(
     state: State,
     battery: BatteryPct,
@@ -58,11 +59,13 @@ pub fn uniform(max: Duration, rng: &mut impl Rng) -> Duration {
 }
 
 /// RX window after a transmission in ALERT or SOS: `(from, until)`.
+#[must_use]
 pub fn rx_window(tx_end: Instant, p: &SchedParams) -> (Instant, Instant) {
     (tx_end + p.rx_open_after, tx_end + p.rx_close_after)
 }
 
 /// Responder slot delay after the received frame's `rx_done`, without jitter.
+#[must_use]
 pub fn slot_delay(kind: ResponderKind, p: &SchedParams) -> Duration {
     match kind {
         ResponderKind::Shore => p.shore_slot,

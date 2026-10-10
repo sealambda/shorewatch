@@ -33,6 +33,7 @@ impl State {
         State::Sos,
     ];
 
+    #[must_use]
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             0 => Some(State::Idle),
@@ -46,10 +47,12 @@ impl State {
     }
 
     /// ALERT and SOS: transmit fast, open RX windows, accept SEEN.
+    #[must_use]
     pub const fn is_emergency(self) -> bool {
         matches!(self, State::Alert | State::Sos)
     }
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             State::Idle => "IDLE",
@@ -76,7 +79,7 @@ pub enum Press {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Pattern {
-    /// 3 short beeps, repeated every 5 s while in PRE_ALERT.
+    /// 3 short beeps, repeated every 5 s while in `PRE_ALERT`.
     PreAlert,
     /// 1 long beep.
     SosSent,
@@ -100,23 +103,23 @@ pub enum Cause {
     SosCancelled,
     /// SOS, ALERT → RIDING/STOPPED: SEEN level 3.
     Resolved,
-    /// IDLE, STOPPED, PRE_ALERT → RIDING: speed ≥ v_ride for t_ride_confirm.
+    /// IDLE, STOPPED, `PRE_ALERT` → RIDING: speed ≥ `v_ride` for `t_ride_confirm`.
     RideConfirmed,
-    /// RIDING → STOPPED: speed < v_stop for t_stop_confirm.
+    /// RIDING → STOPPED: speed < `v_stop` for `t_stop_confirm`.
     StopConfirmed,
-    /// STOPPED → PRE_ALERT: stop timer ≥ T_prealert.
+    /// STOPPED → `PRE_ALERT`: stop timer ≥ `T_prealert`.
     StopTimer,
-    /// PRE_ALERT → STOPPED: short press.
+    /// `PRE_ALERT` → STOPPED: short press.
     RiderCancel,
-    /// PRE_ALERT → ALERT: time in state ≥ T_cancel (or T_cancel_impact).
+    /// `PRE_ALERT` → ALERT: time in state ≥ `T_cancel` (or `T_cancel_impact`).
     CancelTimeout,
-    /// RIDING, STOPPED → PRE_ALERT: impact then stillness (or loss of fix, ADR 0008).
+    /// RIDING, STOPPED → `PRE_ALERT`: impact then stillness (or loss of fix, ADR 0008).
     ImpactStillness,
     /// ALERT → STOPPED: short press, rider reports OK.
     RiderOk,
-    /// ALERT → RIDING: speed ≥ v_ride for 60 s.
+    /// ALERT → RIDING: speed ≥ `v_ride` for 60 s.
     ClearedByMotion,
-    /// STOPPED, PRE_ALERT → IDLE: inside a launch zone and stopped.
+    /// STOPPED, `PRE_ALERT` → IDLE: inside a launch zone and stopped.
     LaunchZone,
 }
 
@@ -172,6 +175,7 @@ pub struct Machine {
 }
 
 impl Machine {
+    #[must_use]
     pub fn new(now: Instant) -> Self {
         Self {
             state: State::Idle,
@@ -186,41 +190,49 @@ impl Machine {
         }
     }
 
+    #[must_use]
     pub fn state(&self) -> State {
         self.state
     }
 
     /// When the current state was entered (the stop timer in STOPPED).
+    #[must_use]
     pub fn entered_at(&self) -> Instant {
         self.entered_at
     }
 
+    #[must_use]
     pub fn time_in_state(&self, now: Instant) -> Duration {
         now.saturating_since(self.entered_at)
     }
 
-    /// `impact_detected` flag: set on impact-triggered PRE_ALERT until next RIDING.
+    /// `impact_detected` flag: set on impact-triggered `PRE_ALERT` until next RIDING.
+    #[must_use]
     pub fn impact_detected(&self) -> bool {
         self.impact_flag
     }
 
     /// `seen_received` flag: SEEN level ≥ 1 received in this emergency.
+    #[must_use]
     pub fn seen_received(&self) -> bool {
         self.seen_level >= 1
     }
 
     /// `responder_coming` flag: SEEN level 2 received in this emergency.
+    #[must_use]
     pub fn responder_coming(&self) -> bool {
         self.seen_level >= 2
     }
 
-    /// Cancel window of the current PRE_ALERT.
+    /// Cancel window of the current `PRE_ALERT`.
+    #[must_use]
     pub fn cancel_timeout(&self) -> Duration {
         self.cancel_timeout
     }
 
     /// "RIDING or STOPPED by current speed" (ADR 0003): RIDING only at or
-    /// above v_ride; anything slower lands in STOPPED, the safer choice.
+    /// above `v_ride`; anything slower lands in STOPPED, the safer choice.
+    #[must_use]
     pub fn by_speed(speed_mmps: u32, p: &Params) -> State {
         if speed_mmps >= p.v_ride_mmps {
             State::Riding
@@ -456,6 +468,7 @@ impl SpeedFilter {
     }
 
     /// Median speed, or 0 when there is no sample within `timeout`.
+    #[must_use]
     pub fn current(&self, now: Instant, timeout: Duration) -> u32 {
         match self.last_at {
             Some(t) if now.saturating_since(t) <= timeout && self.len > 0 => {
@@ -471,6 +484,7 @@ impl SpeedFilter {
         }
     }
 
+    #[must_use]
     pub fn last_at(&self) -> Option<Instant> {
         self.last_at
     }

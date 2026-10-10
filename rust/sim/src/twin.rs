@@ -88,6 +88,7 @@ pub struct TwinHandle {
 
 impl TwinHandle {
     /// Sends a control request and waits for the answer.
+    #[must_use]
     pub fn request(&self, req: ControlReq) -> (u16, Value) {
         let (tx, rx) = mpsc::channel();
         if self.input.send(Input::Control(req, tx)).is_err() {
@@ -97,6 +98,11 @@ impl TwinHandle {
             .unwrap_or((504, json!({"ok": false, "error": "timeout"})))
     }
 
+    /// Sends one control command (ADR 0006 grammar) to the running twin.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the world rejects the command or the twin has stopped.
     pub fn command(&self, line: &str) -> Result<(), String> {
         match self.request(ControlReq::Cmd(line.into())) {
             (200, _) => Ok(()),
@@ -108,6 +114,7 @@ impl TwinHandle {
         }
     }
 
+    #[must_use]
     pub fn state(&self) -> Value {
         self.request(ControlReq::State).1
     }
@@ -120,6 +127,7 @@ impl TwinHandle {
     }
 
     /// Discovery lines exactly as `sim twin` prints them (ADR 0006).
+    #[must_use]
     pub fn discovery_lines(&self) -> Vec<String> {
         let mut v: Vec<String> = self
             .receivers
@@ -142,6 +150,11 @@ struct Clock {
 }
 
 impl Clock {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "simulated time in µs is non-negative and far below 2^64"
+    )]
     fn now_us(&self) -> u64 {
         if self.paused {
             return self.base_sim_us as u64;
@@ -161,7 +174,17 @@ impl Clock {
 }
 
 /// Starts the twin in background threads.
-pub fn start(sc: Scenario, opts: TwinOpts) -> Result<TwinHandle, String> {
+///
+/// # Errors
+///
+/// Fails when HIL runs at another speed than 1, or the world, a pty, the HIL modem or the
+/// control server cannot be set up.
+#[expect(
+    clippy::similar_names,
+    clippy::too_many_lines,
+    reason = "wires every twin thread in one place; seed and speed are distinct options"
+)]
+pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
     if opts.hil_modem.is_some() && (opts.speed - 1.0).abs() > 1e-9 {
         return Err("the HIL bridge runs in real time: use --speed 1".into());
     }
@@ -239,7 +262,7 @@ pub fn start(sc: Scenario, opts: TwinOpts) -> Result<TwinHandle, String> {
         }));
         let mut h = Hil {
             port,
-            offset_us: Default::default(),
+            offset_us: std::collections::BTreeMap::new(),
             keys,
         };
         hil_send(
@@ -260,7 +283,9 @@ pub fn start(sc: Scenario, opts: TwinOpts) -> Result<TwinHandle, String> {
     {
         let in_tx = in_tx.clone();
         let stop = stop.clone();
-        threads.push(std::thread::spawn(move || http_loop(server, in_tx, stop)));
+        threads.push(std::thread::spawn(move || {
+            http_loop(&server, &in_tx, &stop);
+        }));
     }
 
     // Main loop.
@@ -317,6 +342,11 @@ fn hil_send(h: &mut Hil, m: &HostOwned) {
 
 /// Forwards SEENs for real tags to the real modem, mapping the twin clock
 /// onto the real modem clock with the offset of that tag's last frame.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "twin ms and modem µs clocks are far below 2^63, and max(1) keeps the time positive"
+)]
 fn hil_flush(world: &mut World, h: &mut Hil, log: &Sender<Value>) {
     for (t_ms, bytes) in std::mem::take(&mut world.hil_out) {
         let target = beacon_core::frame::decode(&h.keys, &bytes)
@@ -338,6 +368,10 @@ fn hil_flush(world: &mut World, h: &mut Hil, log: &Sender<Value>) {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "modem and twin clocks in µs are far below 2^63"
+)]
 fn main_loop(
     world: &mut World,
     ptys: &mut [Pty],
@@ -469,7 +503,7 @@ fn control(world: &mut World, clock: &mut Clock, req: ControlReq) -> (u16, Value
     }
 }
 
-fn http_loop(server: tiny_http::Server, input: Sender<Input>, stop: Arc<AtomicBool>) {
+fn http_loop(server: &tiny_http::Server, input: &Sender<Input>, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         let mut req = match server.recv_timeout(StdDuration::from_millis(200)) {
             Ok(Some(r)) => r,

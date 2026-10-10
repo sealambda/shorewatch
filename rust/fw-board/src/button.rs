@@ -29,6 +29,10 @@ impl Default for ButtonTiming {
 /// Debounced classifier. Feed it the raw level on every edge and on every
 /// [`ButtonClassifier::next_poll`] deadline.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "raw and debounced levels plus two once-per-press latches: independent facts, not one state"
+)]
 pub struct ButtonClassifier {
     t: ButtonTiming,
     raw: bool,
@@ -40,6 +44,7 @@ pub struct ButtonClassifier {
 }
 
 impl ButtonClassifier {
+    #[must_use]
     pub fn new(t: ButtonTiming) -> Self {
         Self {
             t,
@@ -55,6 +60,7 @@ impl ButtonClassifier {
     /// The raw level last fed to `sample`: the button task waits for the
     /// opposite level, so an edge that settles between sampling and arming
     /// the wait is not missed.
+    #[must_use]
     pub fn raw_pressed(&self) -> bool {
         self.raw
     }
@@ -96,6 +102,7 @@ impl ButtonClassifier {
     }
 
     /// When the caller must sample again even without an edge, if ever.
+    #[must_use]
     pub fn next_poll(&self) -> Option<u64> {
         if self.raw != self.stable {
             return Some(self.raw_since + self.t.debounce_ms);
@@ -123,6 +130,7 @@ pub struct WakeGate {
 }
 
 impl WakeGate {
+    #[must_use]
     pub fn new(woke_by_button: bool) -> Self {
         Self {
             open: !woke_by_button,
@@ -192,7 +200,8 @@ mod tests {
 
     #[test]
     fn medium_press_emits_nothing() {
-        assert!(run(&[(0, true), (2000, false)], 5000).is_empty());
+        let out = run(&[(0, true), (2000, false)], 5000);
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]

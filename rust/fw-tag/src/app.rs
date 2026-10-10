@@ -120,7 +120,7 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
         if let Err(e) = result {
             match e {
                 CoreError::SeqExhausted => {
-                    defmt::error!("sequence space exhausted: re-provision this tag")
+                    defmt::error!("sequence space exhausted: re-provision this tag");
                 }
                 other => defmt::error!("TagApp: {}", defmt::Debug2Format(&other)),
             }
@@ -183,7 +183,7 @@ async fn execute(action: Action) {
             defmt::Debug2Format(&cause)
         ),
         Action::SeenAccepted { level, from_id } => {
-            defmt::info!("SEEN {} from {:06x}", defmt::Debug2Format(&level), from_id)
+            defmt::info!("SEEN {} from {:06x}", defmt::Debug2Format(&level), from_id);
         }
     }
 }

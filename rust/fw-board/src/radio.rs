@@ -14,6 +14,7 @@ use crate::rak4631::{SX1262_TCXO_MV, SX1262_USE_DCDC};
 /// SX1262 configuration for the RAK4631: TCXO on DIO3 at 1.8 V, DC-DC on
 /// (see `rak4631` for sources). DIO2 drives the RF switch, which lora-phy
 /// enables for every SX1262.
+#[must_use]
 pub fn sx1262_config(rx_boost: bool) -> Config<Sx1262> {
     const _: () = assert!(SX1262_TCXO_MV == 1800, "update tcxo_ctrl below");
     Config {
@@ -28,6 +29,7 @@ pub fn sx1262_config(rx_boost: bool) -> Config<Sx1262> {
 /// 0x12 (register 0x1424) required by spec 5.
 pub const PUBLIC_NETWORK: bool = false;
 
+#[must_use]
 pub fn spreading_factor(sf: u8) -> Option<SpreadingFactor> {
     Some(match sf {
         5 => SpreadingFactor::_5,
@@ -42,6 +44,7 @@ pub fn spreading_factor(sf: u8) -> Option<SpreadingFactor> {
     })
 }
 
+#[must_use]
 pub fn bandwidth(bw_khz: u16) -> Option<Bandwidth> {
     Some(match bw_khz {
         125 => Bandwidth::_125KHz,
@@ -52,6 +55,7 @@ pub fn bandwidth(bw_khz: u16) -> Option<Bandwidth> {
 }
 
 /// `cr` uses the modem-protocol encoding 5–8 for 4/5–4/8.
+#[must_use]
 pub fn coding_rate(cr: u8) -> Option<CodingRate> {
     Some(match cr {
         5 => CodingRate::_4_5,
@@ -63,6 +67,12 @@ pub fn coding_rate(cr: u8) -> Option<CodingRate> {
 }
 
 /// Modulation parameters for `cfg`.
+///
+/// # Errors
+///
+/// [`RadioError::UnavailableSpreadingFactor`], [`RadioError::UnavailableBandwidth`]
+/// or [`RadioError::InvalidConfiguration`] for a value the SX1262 does not
+/// support, and any error of lora-phy's `create_modulation_params`.
 pub fn modulation<RK: RadioKind, D: DelayNs>(
     lora: &mut LoRa<RK, D>,
     cfg: &RadioConfig,
@@ -74,6 +84,10 @@ pub fn modulation<RK: RadioKind, D: DelayNs>(
 }
 
 /// Explicit header, CRC on, normal IQ (spec 5).
+///
+/// # Errors
+///
+/// Any error of lora-phy's `create_rx_packet_params`.
 pub fn rx_packet<RK: RadioKind, D: DelayNs>(
     lora: &mut LoRa<RK, D>,
     cfg: &RadioConfig,
@@ -82,6 +96,11 @@ pub fn rx_packet<RK: RadioKind, D: DelayNs>(
     lora.create_rx_packet_params(cfg.preamble, false, 255, true, false, m)
 }
 
+/// Explicit header, CRC on, normal IQ (spec 5).
+///
+/// # Errors
+///
+/// Any error of lora-phy's `create_tx_packet_params`.
 pub fn tx_packet<RK: RadioKind, D: DelayNs>(
     lora: &mut LoRa<RK, D>,
     cfg: &RadioConfig,

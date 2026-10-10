@@ -48,6 +48,7 @@ pub enum ParseError {
 }
 
 impl ParseError {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             ParseError::Empty => "empty line",
@@ -94,6 +95,11 @@ fn parse_e7(s: &str, limit: f64, err: ParseError) -> Result<i32, ParseError> {
 }
 
 /// Parses one line (surrounding whitespace ignored, words separated by spaces).
+///
+/// # Errors
+///
+/// The [`ParseError`] naming what is wrong with the line: empty, an unknown
+/// command, a missing or extra argument, or an argument out of range.
 pub fn parse_line(line: &str) -> Result<Command, ParseError> {
     let mut w = line.split_ascii_whitespace();
     let cmd = w.next().ok_or(ParseError::Empty)?;
@@ -168,8 +174,9 @@ pub fn apply(cmd: Command, cfg: &mut Provisioned) -> Outcome {
     Outcome::Changed
 }
 
-/// Key check value: first 3 bytes of K_enc (spec 6.4 derivation), so the
+/// Key check value: first 3 bytes of `K_enc` (spec 6.4 derivation), so the
 /// host can confirm the key without it ever being printed.
+#[must_use]
 pub fn key_check_value(key: &[u8; 16]) -> [u8; 3] {
     let k = Keys::derive(key);
     let e = k.k_enc();
@@ -183,6 +190,10 @@ fn write_e7(out: &mut impl Write, v: i32) -> fmt::Result {
 }
 
 /// Writes the `show` report (info lines only, no final `ok`).
+///
+/// # Errors
+///
+/// Any error from `out`.
 pub fn write_show(
     out: &mut impl Write,
     cfg: &Provisioned,
@@ -197,7 +208,7 @@ pub fn write_show(
                 out,
                 "key set kcv={:02x}{:02x}{:02x}\r\n",
                 kcv[0], kcv[1], kcv[2]
-            )?
+            )?;
         }
         None => out.write_str("key unset\r\n")?,
     }
@@ -296,7 +307,7 @@ mod tests {
     #[test]
     fn parses_every_command() {
         assert_eq!(parse_line("id 42"), Ok(Command::Id(0x42)));
-        assert_eq!(parse_line("  id 0x0FFFFF  "), Ok(Command::Id(0x0FFFFF)));
+        assert_eq!(parse_line("  id 0x0FFFFF  "), Ok(Command::Id(0x0F_FFFF)));
         assert_eq!(
             parse_line("key 000102030405060708090a0b0c0d0e0f"),
             Ok(Command::Key([

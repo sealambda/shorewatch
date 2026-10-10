@@ -92,6 +92,7 @@ pub struct Rider {
 
 impl Rider {
     #[allow(clippy::too_many_arguments)] // plain data, all required
+    #[must_use]
     pub fn new(
         number: u32,
         profile: SportProfile,
@@ -151,16 +152,19 @@ impl Rider {
         self.start_at = f64::NEG_INFINITY;
     }
 
+    #[must_use]
     pub fn submerged(&self, t: f64) -> bool {
         t < self.submerged_until || (self.crash_range.is_some() && self.crash_submerged)
     }
 
     /// On the water (counts toward rider-hours).
+    #[must_use]
     pub fn on_water(&self) -> bool {
         !matches!(self.activity, Activity::Ashore)
     }
 
     /// Antenna low in the water rather than up on a riding rider.
+    #[must_use]
     pub fn in_water(&self) -> bool {
         matches!(
             self.activity,
@@ -175,6 +179,7 @@ impl Rider {
     }
 
     /// Does the rider respond to a pre-alert buzz by cancelling it?
+    #[must_use]
     pub fn cancel_prob(&self, b: &Behaviour) -> f64 {
         match self.condition {
             Condition::Normal => b.prealert_cancel_prob,
@@ -446,6 +451,11 @@ pub struct GnssSim {
 
 impl GnssSim {
     /// A NAV-PVT style fix at time `t`, or `None` (submerged, reacquiring, outage).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "fix fields scaled to the protocol's integer units; speed and accuracies are non-negative"
+    )]
     pub fn fix(&mut self, rider: &Rider, t: f64, cfg: &Gnss, proj: &Proj) -> Option<Fix> {
         if rider.submerged(t) || t < rider.last_submerged + cfg.reacquire_s {
             return None;
@@ -504,7 +514,7 @@ mod tests {
                 sum_v += s;
                 sum_d2 += angle_diff(c, 90.0).powi(2);
             }
-            (sum_v / n as f64, (sum_d2 / n as f64).sqrt())
+            (sum_v / f64::from(n), (sum_d2 / f64::from(n)).sqrt())
         };
         let (rest_v, _) = stats(0.0, &mut r);
         // Rayleigh mean σ·√(π/2) ≈ 0.188 m/s for σ = 0.15.
@@ -553,7 +563,7 @@ mod tests {
         );
         let mut speeds = Vec::new();
         for s in 1..=7200 {
-            r.step(s as f64, 1.0, &env);
+            r.step(f64::from(s), 1.0, &env);
             if s > 600 {
                 assert!(w.contains(r.pos), "left the water at {s}: {:?}", r.pos);
                 speeds.push(r.speed);
@@ -586,11 +596,11 @@ mod tests {
         );
         r.start_riding_at((0.0, 0.0));
         for s in 1..=60 {
-            r.step(s as f64, 1.0, &env);
+            r.step(f64::from(s), 1.0, &env);
         }
         r.wind_drop(60.0, &b);
         for s in 61..=600 {
-            r.step(s as f64, 1.0, &env);
+            r.step(f64::from(s), 1.0, &env);
         }
         assert!(matches!(r.activity, Activity::Drifting { .. }));
         assert!((0.3..=0.8).contains(&r.speed));
@@ -623,7 +633,7 @@ mod tests {
         r.wind_drop(0.0, &b);
         let mut ashore_at = None;
         for s in 1..=3600 {
-            r.step(s as f64, 1.0, &env);
+            r.step(f64::from(s), 1.0, &env);
             if ashore_at.is_none() && r.activity == Activity::Ashore {
                 ashore_at = Some(s);
                 assert_eq!(r.condition, Condition::Normal);
@@ -663,15 +673,15 @@ mod tests {
         assert!(r.submerged(10.0));
         let mut under = 0;
         for s in 11..=600 {
-            r.step(s as f64, 1.0, &env);
-            under += usize::from(r.submerged(s as f64));
+            r.step(f64::from(s), 1.0, &env);
+            under += usize::from(r.submerged(f64::from(s)));
         }
         // Under 5–20 s, above 10–60 s: about a third of the time.
         assert!((100..=350).contains(&under), "{under}");
         r.cancel_sos();
         for s in 601..=700 {
-            r.step(s as f64, 1.0, &env);
-            assert!(!r.submerged(s as f64), "riding again at {s}");
+            r.step(f64::from(s), 1.0, &env);
+            assert!(!r.submerged(f64::from(s)), "riding again at {s}");
         }
     }
 
@@ -722,8 +732,8 @@ mod tests {
         r.crash(10.0, &b, Some([5.0, 20.0]));
         let mut under = 0;
         for s in 11..=1000 {
-            r.step(s as f64, 1.0, &env);
-            if r.submerged(s as f64) {
+            r.step(f64::from(s), 1.0, &env);
+            if r.submerged(f64::from(s)) {
                 under += 1;
             }
         }

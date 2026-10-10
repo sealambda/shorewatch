@@ -40,7 +40,7 @@ submerged_s = [5, 20]
 fn rib_cli_auto_reaches_crashed_rider_using_rf_only() {
     let h = twin::start(
         Scenario::from_toml(SCENARIO).unwrap(),
-        TwinOpts {
+        &TwinOpts {
             speed: 40.0,
             ..Default::default()
         },

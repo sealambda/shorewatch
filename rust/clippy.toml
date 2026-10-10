@@ -1,0 +1,17 @@
+# Clippy configuration for every crate under rust/ (pedantic, ADR 0060 amendment).
+# Proper nouns that `doc_markdown` would otherwise want in backticks; ".." keeps
+# clippy's default list. Code identifiers (registers, nets, states) still take backticks.
+doc-valid-idents = [
+    "..",
+    "BeiDou",
+    "EasyDMA",
+    "GeoJSON",
+    "GeoTIFF",
+    "LiPo",
+    "LoRa",
+    "LoRaWAN",
+    "NAKed",
+    "RAKwireless",
+    "SX126x",
+    "WisBlock",
+]

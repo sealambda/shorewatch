@@ -130,7 +130,7 @@ fn an_sos_on_an_offset_id_lands_on_the_right_rider() {
     assert!(e.detect_latency().unwrap() < 15.0, "{e:?}");
     assert!(e.seen_latency().unwrap() < 30.0, "{e:?}");
     let a = m.alerts.iter().find(|a| a.rule == "sos").unwrap();
-    assert_eq!((a.rider, a.id), (4, 0x0A0003));
+    assert_eq!((a.rider, a.id), (4, 0x0A_0003));
     assert!(a.true_incident && !a.visitor);
     assert_eq!(m.incidents[0].rider, 4);
     assert!(m.incidents[0].time_to_alarm().unwrap() < 15.0);
@@ -150,7 +150,7 @@ fn rib_reaches_a_rider_with_an_offset_id() {
     let m = run(&sc, 3);
     let rib = &m.ribs[0];
     assert_eq!(rib.target_rider, Some(5), "{rib:?}");
-    assert_eq!(rib.target_id, Some(0x0E1234));
+    assert_eq!(rib.target_id, Some(0x0E_1234));
     assert!(rib.reached_s.is_some(), "{rib:?}");
     assert!(rib.min_distance_m.unwrap() <= 20.0);
 }
@@ -180,12 +180,12 @@ fn twin_state_reports_tag_ids_and_visitors() {
         .collect();
     assert_eq!(
         tags,
-        vec![(1, 0x100, false), (2, 0x101, false), (3, 0x0B0000, true)]
+        vec![(1, 0x100, false), (2, 0x101, false), (3, 0x0B_0000, true)]
     );
-    assert!(w.is_tag(0x100) && w.is_tag(0x0B0000));
-    assert!(!w.is_tag(1) && !w.is_tag(3) && !w.is_tag(0xF00001));
+    assert!(w.is_tag(0x100) && w.is_tag(0x0B_0000));
+    assert!(!w.is_tag(1) && !w.is_tag(3) && !w.is_tag(0xF0_0001));
     assert_eq!(w.rider_of(0x101), Some(2));
-    assert_eq!(w.rider_of(0x0B0000), Some(3));
+    assert_eq!(w.rider_of(0x0B_0000), Some(3));
     assert_eq!(w.rider_of(2), None);
 }
 
@@ -207,7 +207,7 @@ fn twin_log_events_carry_the_tag_id() {
         .expect("state event");
     assert_eq!(
         (state["rider"].as_u64(), state["id"].as_u64()),
-        (Some(2), Some(0x0A0001))
+        (Some(2), Some(0x0A_0001))
     );
     // The RIB autopilot answers with SEEN level 2 over the air.
     let seen = w
@@ -217,9 +217,9 @@ fn twin_log_events_carry_the_tag_id() {
         .expect("seen event");
     assert_eq!(
         (seen["rider"].as_u64(), seen["id"].as_u64()),
-        (Some(2), Some(0x0A0001))
+        (Some(2), Some(0x0A_0001))
     );
-    assert_eq!(seen["from"], Value::from(0xF10001));
+    assert_eq!(seen["from"], Value::from(0xF1_0001));
 }
 
 #[test]
@@ -246,7 +246,7 @@ fn hil_refuses_only_a_real_tag_that_shares_a_virtual_id() {
     assert!(!w.hil_tags.contains(&0x101));
     // Not a tag, or not our key.
     let e = w
-        .inject_real_frame(&pos_frame(&keys, 0xF00002, 1), -900, 70)
+        .inject_real_frame(&pos_frame(&keys, 0xF0_0002, 1), -900, 70)
         .unwrap_err();
     assert!(e.contains("not a tag"), "{e}");
     let foreign = Keys::derive(&parse_hex_key(FOREIGN_KEY).unwrap());
@@ -325,6 +325,10 @@ fn position_age_samples_home_riders_only() {
 }
 
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "sc, m and e follow the other tests in this file"
+)]
 fn same_key_visitors_are_heard_and_answered() {
     // Visitors under this deployment's key stand for a working v1 key scheme.
     let sc = scenario(
@@ -344,7 +348,7 @@ fn same_key_visitors_are_heard_and_answered() {
     assert!(e.detect_latency().unwrap() < 15.0, "{e:?}");
     assert!(e.seen_latency().unwrap() < 30.0, "{e:?}");
     let a = m.alerts.iter().find(|a| a.rule == "sos").unwrap();
-    assert_eq!((a.rider, a.id), (8, 0x0B0001));
+    assert_eq!((a.rider, a.id), (8, 0x0B_0001));
     assert!(a.visitor && a.true_incident);
     let v = m.visitors.as_ref().unwrap();
     assert!(
@@ -485,7 +489,7 @@ fn every_committed_scenario_loads() {
             let p = e.path();
             let name = p.file_name().unwrap().to_string_lossy().to_string();
             // Spot files (`just spot` input) are not scenarios.
-            if name.ends_with(".toml") && !name.starts_with("spot.") {
+            if p.extension().is_some_and(|x| x == "toml") && !name.starts_with("spot.") {
                 files.push(p);
             }
         }
@@ -518,6 +522,6 @@ fn the_visitors_scenario_shows_both_roaming_risks() {
     let ids: Vec<u32> = sc.roster().unwrap().iter().map(|t| t.id).collect();
     assert_eq!(
         (ids[0], ids[29], ids[30], ids[35]),
-        (0x101, 0x11E, 0x0A1234, 0x0D0002)
+        (0x101, 0x11E, 0x0A_1234, 0x0D_0002)
     );
 }

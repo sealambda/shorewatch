@@ -46,6 +46,7 @@ pub struct Fix {
 }
 
 impl Fix {
+    #[must_use]
     pub fn latlon(&self) -> LatLon {
         LatLon::from_e7(self.lat_e7, self.lon_e7)
     }
@@ -141,6 +142,10 @@ struct LastFix {
 
 /// The tag application.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent flags of the transmit schedule and the state clock, not one state"
+)]
 pub struct TagApp {
     cfg: TagConfig,
     keys: Keys,
@@ -166,6 +171,10 @@ pub struct TagApp {
 
 impl TagApp {
     /// `seq_reserved` is the value read from flash at boot (0 when fresh).
+    ///
+    /// # Errors
+    ///
+    /// [`CoreError::InvalidConfig`] when `cfg.id` is not in the tag ID range.
     pub fn new(cfg: TagConfig, keys: Keys, seq_reserved: u32) -> Result<Self, CoreError> {
         if IdKind::of(cfg.id) != IdKind::Tag {
             return Err(CoreError::InvalidConfig);
@@ -197,32 +206,39 @@ impl TagApp {
         })
     }
 
+    #[must_use]
     pub fn state(&self) -> State {
         self.machine.state()
     }
 
+    #[must_use]
     pub fn machine(&self) -> &Machine {
         &self.machine
     }
 
+    #[must_use]
     pub fn config(&self) -> &TagConfig {
         &self.cfg
     }
 
+    #[must_use]
     pub fn id(&self) -> u32 {
         self.cfg.id
     }
 
     /// Next sequence number to be used.
+    #[must_use]
     pub fn seq(&self) -> u32 {
         self.seq
     }
 
+    #[must_use]
     pub fn stats(&self) -> &TagStats {
         &self.stats
     }
 
     /// When the next scheduled transmission is due.
+    #[must_use]
     pub fn next_tx_at(&self) -> Option<Instant> {
         self.next_tx_at
     }
@@ -232,19 +248,25 @@ impl TagApp {
     }
 
     /// Filtered speed the state machine currently sees.
+    #[must_use]
     pub fn speed_mmps(&self, now: Instant) -> u32 {
         self.speed.current(now, self.cfg.params.fix_timeout)
     }
 
     /// Duty-cycle airtime used in the current window, µs.
+    #[must_use]
     pub fn duty_used_us(&self, now: Instant) -> u64 {
         self.ledger.used_us(now.as_micros())
     }
 
     /// Processes one event and appends the resulting actions to `out`.
     ///
-    /// Returns `Err(SeqExhausted)` when a transmission was due but the
+    /// # Errors
+    ///
+    /// [`CoreError::SeqExhausted`] when a transmission was due but the
     /// sequence space is used up (6.5); other actions are still valid.
+    /// [`CoreError::BufferFull`] when `out` cannot hold every action, and
+    /// [`CoreError::Frame`] when the frame cannot be encoded.
     pub fn handle(
         &mut self,
         now: Instant,
@@ -462,6 +484,7 @@ impl TagApp {
     }
 
     /// The position body the tag would send now.
+    #[must_use]
     pub fn position(&self, now: Instant) -> Position {
         let p = &self.cfg.params;
         let mut flags = Flags::default();

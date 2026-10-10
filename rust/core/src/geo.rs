@@ -17,11 +17,13 @@ pub struct LatLon {
 }
 
 impl LatLon {
+    #[must_use]
     pub const fn new(lat: f64, lon: f64) -> Self {
         Self { lat, lon }
     }
 
     /// From u-blox 1e-7 degree integers.
+    #[must_use]
     pub fn from_e7(lat_e7: i32, lon_e7: i32) -> Self {
         Self {
             lat: f64::from(lat_e7) / 1e7,
@@ -39,19 +41,23 @@ fn clamp_i24(v: f64) -> i32 {
 }
 
 /// lat → i24 = round(lat × 2^23 / 90), clamped.
+#[must_use]
 pub fn lat_to_i24(lat: f64) -> i32 {
     clamp_i24(lat * SCALE / 90.0)
 }
 
 /// lon → i24 = round(lon × 2^23 / 180), clamped.
+#[must_use]
 pub fn lon_to_i24(lon: f64) -> i32 {
     clamp_i24(lon * SCALE / 180.0)
 }
 
+#[must_use]
 pub fn i24_to_lat(v: i32) -> f64 {
     f64::from(v) * 90.0 / SCALE
 }
 
+#[must_use]
 pub fn i24_to_lon(v: i32) -> f64 {
     f64::from(v) * 180.0 / SCALE
 }
@@ -64,6 +70,7 @@ pub fn write_u24_le(out: &mut [u8; 3], v: u32) {
     out[2] = b[2];
 }
 
+#[must_use]
 pub fn read_u24_le(b: &[u8; 3]) -> u32 {
     u32::from_le_bytes([b[0], b[1], b[2], 0])
 }
@@ -74,12 +81,14 @@ pub fn write_i24_le(out: &mut [u8; 3], v: i32) {
 }
 
 /// Reads a signed 24-bit value and sign-extends it.
+#[must_use]
 pub fn read_i24_le(b: &[u8; 3]) -> i32 {
     let u = read_u24_le(b);
     (u << 8).cast_signed() >> 8
 }
 
 /// Haversine great-circle distance in metres.
+#[must_use]
 pub fn distance_m(a: LatLon, b: LatLon) -> f64 {
     let (p1, p2) = (a.lat.to_radians(), b.lat.to_radians());
     let dp = p2 - p1;
@@ -91,6 +100,7 @@ pub fn distance_m(a: LatLon, b: LatLon) -> f64 {
 }
 
 /// Initial great-circle bearing from `a` to `b`, degrees in [0, 360).
+#[must_use]
 pub fn bearing_deg(a: LatLon, b: LatLon) -> f64 {
     let (p1, p2) = (a.lat.to_radians(), b.lat.to_radians());
     let dl = (b.lon - a.lon).to_radians();
@@ -100,6 +110,7 @@ pub fn bearing_deg(a: LatLon, b: LatLon) -> f64 {
 }
 
 /// Point reached from `p` after `dist_m` along initial bearing `bearing`.
+#[must_use]
 pub fn destination(p: LatLon, bearing: f64, dist_m: f64) -> LatLon {
     let d = dist_m / EARTH_RADIUS_M;
     let th = bearing.to_radians();
@@ -119,11 +130,16 @@ pub fn destination(p: LatLon, bearing: f64, dist_m: f64) -> LatLon {
 }
 
 /// Maps any angle to [0, 360).
+#[must_use]
 pub fn normalize_deg(d: f64) -> f64 {
     let r = d % 360.0;
     if r < 0.0 { r + 360.0 } else { r }
 }
 
+#[expect(
+    clippy::float_cmp,
+    reason = "exactly -180.0 maps to +180.0, so the range is (-180, 180]"
+)]
 fn normalize_lon(d: f64) -> f64 {
     let r = normalize_deg(d + 180.0) - 180.0;
     if r == -180.0 { 180.0 } else { r }
@@ -138,6 +154,7 @@ pub struct Circle {
 }
 
 impl Circle {
+    #[must_use]
     pub const fn new(lat: f64, lon: f64, radius_m: f64) -> Self {
         Self {
             center: LatLon { lat, lon },
@@ -145,6 +162,7 @@ impl Circle {
         }
     }
 
+    #[must_use]
     pub fn contains(&self, p: LatLon) -> bool {
         distance_m(self.center, p) <= self.radius_m
     }
@@ -183,7 +201,7 @@ mod tests {
     #[test]
     fn i24_byte_codec_sign_extends() {
         let mut b = [0u8; 3];
-        for v in [0, 1, -1, I24_MIN, I24_MAX, 1234567, -1234567] {
+        for v in [0, 1, -1, I24_MIN, I24_MAX, 1_234_567, -1_234_567] {
             write_i24_le(&mut b, v);
             assert_eq!(read_i24_le(&b), v);
         }

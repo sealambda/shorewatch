@@ -137,7 +137,8 @@ fn disconnect(port: pac::gpio::Gpio, pin: usize) {
 /// `Output` would release the pin and switch the rail off), and enters soft
 /// off when the console asks for it.
 #[embassy_executor::task]
-pub async fn power_task(_rail_3v3: Output<'static>) -> ! {
+pub async fn power_task(rail_3v3: Output<'static>) -> ! {
+    let _rail_3v3 = rail_3v3;
     SHUTDOWN.wait().await;
     defmt::info!("soft off");
     // Let the console's reply leave before USB goes down.

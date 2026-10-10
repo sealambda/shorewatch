@@ -36,6 +36,7 @@ pub enum ModemEvent {
 
 impl ModemEvent {
     /// Wire bytes: COBS(type ‖ payload ‖ crc) ‖ 0x00.
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let msg = match self {
             ModemEvent::Rx {
@@ -98,6 +99,7 @@ pub struct VirtualModem {
 }
 
 impl VirtualModem {
+    #[must_use]
     pub fn new(config: RadioConfig) -> Self {
         Self {
             outbox: vec![ModemEvent::Hello],
@@ -109,6 +111,11 @@ impl VirtualModem {
         }
     }
 
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "uptime in seconds fits u32 for 136 years, and airtime per hour in ms is at most 3.6e6"
+    )]
     pub fn status(&self, now_ms: u64) -> Status {
         Status {
             fw_version: SIM_FW_VERSION,
@@ -120,6 +127,7 @@ impl VirtualModem {
         }
     }
 
+    #[must_use]
     pub fn busy(&self, start: u64, end: u64) -> bool {
         self.scheduled
             .iter()

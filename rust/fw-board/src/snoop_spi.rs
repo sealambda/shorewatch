@@ -3,8 +3,8 @@
 //! lora-phy 3.0.1 logs `CRCError` but still returns the frame as received
 //! (`sx126x/mod.rs`, `process_irq_event`), and reports RSSI/SNR rounded to
 //! whole dB. The modem must forward only CRC-valid frames with RSSI/SNR ×10
-//! (spec 8), so this device snoops the GetIrqStatus (0x12) and
-//! GetPacketStatus (0x14) responses that lora-phy reads anyway (ADR 0031).
+//! (spec 8), so this device snoops the `GetIrqStatus` (0x12) and
+//! `GetPacketStatus` (0x14) responses that lora-phy reads anyway (ADR 0031).
 //! lora-phy issues them as `[Write(opcode), Read(status), Read(data)]`
 //! (`interface.rs`, `read_with_status`).
 
@@ -121,6 +121,10 @@ mod tests {
         type Error = Infallible;
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "SpiBus fixes these methods as async; the fake has nothing to await"
+    )]
     impl SpiBus for FakeBus {
         async fn read(&mut self, words: &mut [u8]) -> Result<(), Infallible> {
             for w in words {

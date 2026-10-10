@@ -1,8 +1,8 @@
 //! Frame crypto (spec section 6.4).
 //!
-//! - K_enc = AES-ECB(K, 0x01 ‖ 0x00×15), K_mic = AES-ECB(K, 0x02 ‖ 0x00×15)
-//! - Body: AES-128-CTR with K_enc, counter block
-//!   0x01 ‖ ver_type ‖ src_id (3) ‖ seq (3) ‖ 0x00×7 ‖ block index (1 byte, from 1)
+//! - `K_enc` = AES-ECB(K, 0x01 ‖ 0x00×15), `K_mic` = AES-ECB(K, 0x02 ‖ 0x00×15)
+//! - Body: AES-128-CTR with `K_enc`, counter block
+//!   0x01 ‖ `ver_type` ‖ `src_id` (3) ‖ seq (3) ‖ 0x00×7 ‖ block index (1 byte, from 1)
 //! - MIC: first 4 bytes of AES-CMAC(K_mic, header ‖ ciphertext)
 
 use aes::Aes128;
@@ -39,7 +39,8 @@ fn aes_ecb(key: &[u8; KEY_LEN], block: [u8; 16]) -> [u8; 16] {
 }
 
 impl Keys {
-    /// Derives K_enc and K_mic from the community key K.
+    /// Derives `K_enc` and `K_mic` from the community key K.
+    #[must_use]
     pub fn derive(community_key: &[u8; KEY_LEN]) -> Self {
         let mut c_enc = [0u8; 16];
         c_enc[0] = 0x01;
@@ -51,15 +52,18 @@ impl Keys {
         }
     }
 
+    #[must_use]
     pub fn k_enc(&self) -> &[u8; KEY_LEN] {
         &self.k_enc
     }
 
+    #[must_use]
     pub fn k_mic(&self) -> &[u8; KEY_LEN] {
         &self.k_mic
     }
 
     /// The initial CTR counter block for a frame with this cleartext header.
+    #[must_use]
     pub fn counter_block(header: &[u8; HEADER_LEN]) -> [u8; 16] {
         let mut iv = [0u8; 16];
         iv[0] = 0x01;
@@ -76,6 +80,7 @@ impl Keys {
     }
 
     /// Truncated CMAC over `header ‖ ciphertext`.
+    #[must_use]
     pub fn mic(&self, header: &[u8], ciphertext: &[u8]) -> [u8; MIC_LEN] {
         let mut mac = <Cmac<Aes128> as KeyInit>::new(&Array::from(self.k_mic));
         mac.update(header);
@@ -89,6 +94,7 @@ impl Keys {
     }
 
     /// Constant-time check of a received MIC.
+    #[must_use]
     pub fn verify_mic(&self, header: &[u8], ciphertext: &[u8], mic: &[u8]) -> bool {
         if mic.len() != MIC_LEN {
             return false;
@@ -103,6 +109,7 @@ impl Keys {
 }
 
 /// Parses a 32-character hex key (as typed on the provisioning console).
+#[must_use]
 pub fn parse_hex_key(s: &str) -> Option<[u8; KEY_LEN]> {
     let bytes = s.trim().as_bytes();
     if bytes.len() != KEY_LEN * 2 {

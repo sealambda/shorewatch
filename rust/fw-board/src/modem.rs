@@ -26,6 +26,7 @@ pub const MAX_SCHEDULE_AHEAD_US: u64 = 5_000_000;
 /// Whether a CONFIG can be applied. lora-phy fixes the sync word when the
 /// radio is constructed and only knows 0x12 and 0x34, so v0 firmware accepts
 /// only the private 0x12 of spec 5 (ADR 0031).
+#[must_use]
 pub fn config_ok(c: &RadioConfig) -> bool {
     c.is_valid()
         && c.sync_word == SYNC_WORD_PRIVATE
@@ -42,6 +43,7 @@ pub const TX_GUARD_US: u64 = 10_000;
 pub type Scheduled = (u64, u32);
 
 /// True when `[start, start + airtime + guard)` overlaps any scheduled TX.
+#[must_use]
 pub fn conflicts(start_us: u64, airtime_us: u32, scheduled: &[Option<Scheduled>]) -> bool {
     let end = start_us + u64::from(airtime_us) + TX_GUARD_US;
     scheduled.iter().flatten().any(|&(s, a)| {
@@ -53,6 +55,13 @@ pub fn conflicts(start_us: u64, airtime_us: u32, scheduled: &[Option<Scheduled>]
 /// Decides whether a TX request is accepted and when it starts (µs, modem
 /// clock). `scheduled` are the transmissions already queued; their airtime
 /// counts against the duty-cycle budget too.
+///
+/// # Errors
+///
+/// The [`RejectReason`] for `TX_REJECTED`: `BadConfig` without a valid radio
+/// configuration, for an empty or oversized frame or a start too far ahead;
+/// `TooLate` for a start in the past; `Busy` when the queue is full or the
+/// slot overlaps a queued transmission; `DutyCycle` when the budget is spent.
 pub fn admit_tx<const N: usize>(
     now_us: u64,
     tx_at_us: u64,
@@ -88,13 +97,13 @@ pub fn admit_tx<const N: usize>(
 pub struct RadioSnoop {
     /// OR of every IRQ status read since the last `reset`.
     pub irq: u16,
-    /// The latest IRQ status read that carried RxDone: the verdict on the
+    /// The latest IRQ status read that carried `RxDone`: the verdict on the
     /// frame lora-phy just returned. A header error from an earlier, aborted
-    /// reception (HeaderErr without RxDone) must not condemn it.
+    /// reception (`HeaderErr` without `RxDone`) must not condemn it.
     pub rx_done_irq: Option<u16>,
-    /// Packet RSSI ×10 dBm from the last GetPacketStatus.
+    /// Packet RSSI ×10 dBm from the last `GetPacketStatus`.
     pub rssi_x10: i16,
-    /// Packet SNR ×10 dB from the last GetPacketStatus.
+    /// Packet SNR ×10 dB from the last `GetPacketStatus`.
     pub snr_x10: i16,
     pub have_packet_status: bool,
 }
@@ -126,7 +135,8 @@ impl RadioSnoop {
     }
 
     /// The last reception completed with a valid CRC and header. Judged on
-    /// the RxDone read when one was seen, else on every read (conservative).
+    /// the `RxDone` read when one was seen, else on every read (conservative).
+    #[must_use]
     pub fn crc_ok(&self) -> bool {
         self.rx_done_irq.unwrap_or(self.irq) & (IRQ_CRC_ERR | IRQ_HEADER_ERR) == 0
     }

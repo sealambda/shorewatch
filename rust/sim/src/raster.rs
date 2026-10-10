@@ -27,6 +27,16 @@ pub struct Raster {
 }
 
 impl Raster {
+    /// Loads a georeferenced float GeoTIFF.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read, lacks the georeference tags, or is not a float
+    /// raster.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the grid stores path loss as f32; dB values need no more precision"
+    )]
     pub fn load(path: &Path) -> Result<Self, String> {
         let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut dec = Decoder::new(BufReader::new(f))
@@ -66,6 +76,14 @@ impl Raster {
 
     /// Writes the raster per ADR 0007 (uncompressed strips). Used for test
     /// fixtures and by tools; the coverage pipeline writes the real ones.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the TIFF encoder cannot write to `w`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "TIFF dimensions are u32; the grids are a few hundred pixels across"
+    )]
     pub fn write<W: Write + Seek>(&self, w: W) -> Result<(), String> {
         let mut enc = TiffEncoder::new(w).map_err(|e| e.to_string())?;
         let mut img = enc
@@ -89,6 +107,10 @@ impl Raster {
         img.write_data(&self.data).map_err(|e| e.to_string())
     }
 
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "col and row are checked non-negative just above"
+    )]
     fn at(&self, col: isize, row: isize) -> f32 {
         if col < 0 || row < 0 || col as usize >= self.width || row as usize >= self.height {
             return f32::NAN;
@@ -98,6 +120,11 @@ impl Raster {
 
     /// Bilinear sample at `p`; falls back to the nearest valid neighbour next
     /// to no-data pixels. NaN outside the raster or in no-data areas.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "floor of a pixel coordinate already checked to lie inside the grid"
+    )]
     pub fn sample(&self, p: LatLon) -> f64 {
         let fx = (p.lon - self.lon0) / self.sx - 0.5;
         let fy = (self.lat0 - p.lat) / self.sy - 0.5;
@@ -127,6 +154,11 @@ impl Raster {
 }
 
 /// Builds a free-space path-loss raster around `site` (test fixture).
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the grid stores path loss as f32; dB values need no more precision"
+)]
 pub fn free_space_fixture(site: LatLon, half_size_deg: f64, n: usize, f_hz: f64) -> Raster {
     let sx = 2.0 * half_size_deg / n as f64;
     let lon0 = site.lon - half_size_deg;

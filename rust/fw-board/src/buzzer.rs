@@ -28,6 +28,7 @@ const LOW_BATTERY: [Step; 1] = [LAST];
 
 /// The beep sequence for a pattern. Repetition (pre-alert every 5 s,
 /// low battery every 60 s) is driven by `TagApp`, not here.
+#[must_use]
 pub fn steps(p: Pattern) -> &'static [Step] {
     match p {
         Pattern::PreAlert => &PRE_ALERT,               // 3 short beeps
@@ -40,6 +41,7 @@ pub fn steps(p: Pattern) -> &'static [Step] {
 }
 
 /// Total duration of a pattern in milliseconds.
+#[must_use]
 pub fn duration_ms(p: Pattern) -> u32 {
     steps(p)
         .iter()
@@ -48,6 +50,7 @@ pub fn duration_ms(p: Pattern) -> u32 {
 }
 
 /// Priority when patterns overlap: higher interrupts lower.
+#[must_use]
 pub fn priority(p: Pattern) -> u8 {
     match p {
         Pattern::SosSent => 5,

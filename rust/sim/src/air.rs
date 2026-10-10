@@ -23,6 +23,7 @@ pub enum Outcome {
 /// overlapping frame at the same receiver. The frame survives only if its SNR
 /// clears the threshold and it is at least `capture_db` above the summed
 /// power of all overlapping frames (spec 11.1).
+#[must_use]
 pub fn resolve(
     rssi_dbm: f64,
     snr_db: f64,
@@ -45,6 +46,7 @@ pub fn resolve(
 }
 
 /// True when [a0, a1) and [b0, b1) overlap.
+#[must_use]
 pub fn overlaps(a0: u64, a1: u64, b0: u64, b1: u64) -> bool {
     a0 < b1 && b0 < a1
 }
@@ -97,6 +99,11 @@ mod tests {
     /// power so capture never helps) gives throughput within ±5% of
     /// G·e^(−2G). Runs the real `resolve` over Poisson arrivals at 1 ms.
     #[test]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "offered loads and Poisson arrival times are small positive values"
+    )]
     fn pure_aloha_matches_theory() {
         let t_frame: u64 = 62; // ms, a 25-byte SF7 frame
         let n_senders = 50u64;
