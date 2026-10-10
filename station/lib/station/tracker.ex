@@ -111,11 +111,16 @@ defmodule Station.Tracker do
 
   def subscribe, do: Phoenix.PubSub.subscribe(Station.PubSub, "tags")
 
+  defp broadcast(tag) do
+    _ = Phoenix.PubSub.broadcast(Station.PubSub, "tags", {:tag, tag})
+    :ok
+  end
+
   # ---------------------------------------------------------------- server
 
   @impl true
   def init(_opts) do
-    :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
+    @table = :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
     # Store outlives a Tracker crash (rest_for_one) and may still hold window
     # updates newer than SQLite: write them before reading the windows back.
     if Process.whereis(Store), do: Store.flush()
@@ -233,12 +238,20 @@ defmodule Station.Tracker do
           select: {d.id, d.kind, d.last_seq, d.seq_bitmap}
       )
 
-    for {id, kind, h, b} <- rows do
-      w = ReplayWindow.from_parts(h, ReplayWindow.to_unsigned(b))
-      :ets.insert(@table, {id, %Tag{id: id, kind: kind, window: w, first_seq: h}})
-    end
+    tags =
+      for {id, kind, h, b} <- rows do
+        w = ReplayWindow.from_parts(h, ReplayWindow.to_unsigned(b))
+        {id, %Tag{id: id, kind: kind, window: w, first_seq: h}}
+      end
+
+    true = :ets.insert(@table, tags)
+    :ok
   rescue
-    _ -> :ok
+    # Without the stored windows every tag starts fresh, so old frames would be
+    # accepted again (spec 6.5): never let that pass silently.
+    e -> Logger.error("tracker replay windows not restored: #{Exception.message(e)}")
+  catch
+    :exit, reason -> Logger.error("tracker replay windows not restored: #{inspect(reason)}")
   end
 
   @impl true
@@ -252,7 +265,7 @@ defmodule Station.Tracker do
         tag = accept(tag, frame, meta, window, gap, now_ms)
         :ets.insert(@table, {id, tag})
         persist(tag, frame, meta)
-        Phoenix.PubSub.broadcast(Station.PubSub, "tags", {:tag, tag})
+        broadcast(tag)
         {:reply, {:accepted, tag}, state}
 
       {:duplicate, _} ->
@@ -265,16 +278,20 @@ defmodule Station.Tracker do
         # Authentic but outside the replay window: count it per device so
         # Setup can show it and offer a reset (spec 14.7).
         :ets.insert(@table, {id, %{tag | replay_rejected: tag.replay_rejected + 1}})
-        Phoenix.PubSub.broadcast(Station.PubSub, "tags", {:tag, get(id)})
+        broadcast(get(id))
         {:reply, {:rejected, reason}, state}
     end
   end
 
   def handle_call({:discount_deaf, since_ms, deaf_ms}, _from, state) do
     if deaf_ms > 0 do
-      for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table), t != nil, t <= since_ms do
-        :ets.insert(@table, {id, %{tag | last_seen_ms: t + deaf_ms}})
-      end
+      shifted =
+        for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table),
+            t != nil,
+            t <= since_ms,
+            do: {id, %{tag | last_seen_ms: t + deaf_ms}}
+
+      true = :ets.insert(@table, shifted)
     end
 
     {:reply, :ok, %{state | deaf: nil}}
@@ -323,7 +340,7 @@ defmodule Station.Tracker do
 
           target = %{target | seen_by: Map.put(target.seen_by, frame.src_id, entry)}
           :ets.insert(@table, {target.id, target})
-          Phoenix.PubSub.broadcast(Station.PubSub, "tags", {:tag, target})
+          broadcast(target)
         end
 
         {:reply, :accepted, state}

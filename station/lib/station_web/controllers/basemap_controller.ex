@@ -63,7 +63,8 @@ defmodule StationWeb.BasemapController do
          true <- first <= last and last < size do
       {:ok, fd} = :file.open(path(), [:read, :binary, :raw])
       {:ok, data} = :file.pread(fd, first, last - first + 1)
-      :file.close(fd)
+      # Read-only: the data is already in hand, so a failed close loses nothing.
+      _ = :file.close(fd)
 
       conn
       |> put_resp_header("accept-ranges", "bytes")

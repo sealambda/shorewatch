@@ -69,7 +69,8 @@ defmodule Station.Survey do
         {:error, :not_found}
 
       m ->
-        Events.log(:survey_mark_void, %{mark_id: id, tag_id: m.tag_id, actor: actor})
+        # As in add_mark/2: a mark must never look withdrawn when it is not.
+        {:ok, _} = Events.log(:survey_mark_void, %{mark_id: id, tag_id: m.tag_id, actor: actor})
         :ok
     end
   end

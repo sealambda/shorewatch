@@ -27,7 +27,16 @@ defmodule Station.MixProject do
           Station.PipelineCase
         ]
       ],
-      listeners: [Phoenix.CodeReloader]
+      listeners: [Phoenix.CodeReloader],
+      # `mix dialyzer` (ADR 0060 amendment). The PLTs live in priv/plts/ (gitignored)
+      # so CI can cache them. With :unmatched_returns, a dropped result is either
+      # matched, handled, or discarded explicitly with `_ =`.
+      dialyzer: [
+        plt_add_apps: [:mix, :ex_unit],
+        plt_local_path: "priv/plts",
+        plt_core_path: "priv/plts",
+        flags: [:unmatched_returns, :error_handling, :extra_return, :missing_return, :underspecs]
+      ]
     ]
   end
 
@@ -89,7 +98,9 @@ defmodule Station.MixProject do
       # Static analysis (ADR 0060 amendment): style, Phoenix security, Hex advisories.
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
-      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      # Success typing (ADR 0060 amendment); the PLT lives in priv/plts/ for the CI cache.
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 

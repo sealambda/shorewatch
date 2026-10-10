@@ -302,5 +302,8 @@ defmodule Station.Alerts do
   defp append(n, nil), do: n
   defp append(a, b), do: a <> "; " <> b
 
-  defp broadcast(a), do: Phoenix.PubSub.broadcast(Station.PubSub, "alerts", {:alert, a})
+  defp broadcast(a) do
+    _ = Phoenix.PubSub.broadcast(Station.PubSub, "alerts", {:alert, a})
+    :ok
+  end
 end

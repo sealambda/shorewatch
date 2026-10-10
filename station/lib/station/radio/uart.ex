@@ -25,7 +25,8 @@ defmodule Station.Radio.UART do
 
   @impl true
   def close({pid, _}) do
-    Circuits.UART.close(pid)
+    # Stopping the UART process below releases the port whether close worked or not.
+    _ = Circuits.UART.close(pid)
     GenServer.stop(pid)
     :ok
   catch

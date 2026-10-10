@@ -77,7 +77,8 @@ defmodule Mix.Tasks.Station.Twin do
     # (spec 6.5). Use a fresh database unless BEACON_DB is set explicitly.
     unless System.get_env("BEACON_DB") do
       db = Path.join(Mix.Project.build_path(), "station_twin.db")
-      for f <- [db, db <> "-wal", db <> "-shm"], do: File.rm(f)
+      Enum.each([db, db <> "-wal", db <> "-shm"], &remove_stale/1)
+
       System.put_env("BEACON_DB", db)
     end
 
@@ -86,7 +87,7 @@ defmodule Mix.Tasks.Station.Twin do
     Mix.Task.run("app.start")
     if opts[:demo_names], do: check_in_demo_names(twin)
 
-    Task.start(fn -> relay_stdin(twin) end)
+    {:ok, _} = Task.start(fn -> relay_stdin(twin) end)
     Process.flag(:trap_exit, true)
     wait(twin)
   end
@@ -146,6 +147,15 @@ defmodule Mix.Tasks.Station.Twin do
 
       _ ->
         wait(twin)
+    end
+  end
+
+  # A stale database left behind would reject every tag as a replay.
+  defp remove_stale(file) do
+    case File.rm(file) do
+      :ok -> :ok
+      {:error, :enoent} -> :ok
+      {:error, reason} -> Mix.raise("cannot remove #{file}: #{:file.format_error(reason)}")
     end
   end
 end

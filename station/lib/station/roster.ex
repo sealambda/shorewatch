@@ -4,6 +4,7 @@ defmodule Station.Roster do
   maps tag IDs to rider names via open `sessions`.
   """
   import Ecto.Query
+  require Logger
 
   alias Station.Repo
   alias Station.Schema.{Device, Session}
@@ -29,13 +30,13 @@ defmodule Station.Roster do
       |> Device.changeset(Map.merge(%{id: id, kind: device.kind || kind_for_id(id)}, attrs))
       |> Repo.insert_or_update()
 
-    refresh_names()
+    _ = refresh_names()
     result
   end
 
   def delete_device(id) do
     if d = get_device(id), do: Repo.delete(d)
-    refresh_names()
+    _ = refresh_names()
     :ok
   end
 
@@ -46,7 +47,7 @@ defmodule Station.Roster do
     now = DateTime.utc_now()
     Repo.insert!(%Session{device_id: device_id, rider_name: rider_name, started_at: now})
     Station.Events.log(:check_in, %{device_id: device_id, rider_name: rider_name})
-    refresh_names()
+    _ = refresh_names()
     :ok
   end
 
@@ -59,7 +60,7 @@ defmodule Station.Roster do
       )
 
     if n > 0, do: Station.Events.log(:check_out, %{device_id: device_id})
-    refresh_names()
+    _ = refresh_names()
     :ok
   end
 
@@ -100,9 +101,12 @@ defmodule Station.Roster do
 
     names = Map.merge(labels, riders)
     :persistent_term.put(@names_key, names)
-    Phoenix.PubSub.broadcast(Station.PubSub, "roster", :roster_changed)
+    _ = Phoenix.PubSub.broadcast(Station.PubSub, "roster", :roster_changed)
     names
   rescue
-    _ -> %{}
+    # The cached names stay; say so rather than show stale names silently.
+    e ->
+      Logger.error("roster names refresh failed: #{Exception.message(e)}")
+      %{}
   end
 end

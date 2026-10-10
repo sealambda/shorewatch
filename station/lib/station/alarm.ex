@@ -49,13 +49,13 @@ defmodule Station.Alarm do
 
       sounding == nil ->
         impl().silence()
-        Phoenix.PubSub.broadcast(Station.PubSub, "alarm", {:alarm, nil})
+        _ = Phoenix.PubSub.broadcast(Station.PubSub, "alarm", {:alarm, nil})
         {:noreply, %{s | level: nil}}
 
       true ->
         top = Enum.find(alerts, &(&1.level == Atom.to_string(sounding) and is_nil(&1.acked_at)))
         impl().sound(sounding, %{device_id: top && top.device_id, rule: top && top.rule})
-        Phoenix.PubSub.broadcast(Station.PubSub, "alarm", {:alarm, sounding})
+        _ = Phoenix.PubSub.broadcast(Station.PubSub, "alarm", {:alarm, sounding})
         {:noreply, %{s | level: sounding}}
     end
   end

@@ -12,7 +12,7 @@ defmodule Station.Events do
   def log(kind, payload \\ %{}) when is_binary(kind) or is_atom(kind) do
     case Repo.insert(build(kind, payload)) do
       {:ok, ev} ->
-        broadcast(ev)
+        _ = broadcast(ev)
         {:ok, ev}
 
       err ->

@@ -55,6 +55,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
+      # Dialyzer's PLT (ADR 0060): about a minute to build cold. OTP and Elixir
+      # come from flake.lock, the dependencies from mix.lock.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: station/priv/plts
+          key: plt-${{ runner.os }}-${{ hashFiles('flake.lock', 'station/mix.lock') }}
       - run: nix develop -c just station-test
 
   analysis:
