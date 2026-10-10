@@ -128,7 +128,7 @@ enum Cmd {
     Regress {
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// Multiply run counts (1.0 = nightly).
+        /// Multiply run counts (1.0 = CI).
         #[arg(long, default_value_t = 1.0)]
         scale: f64,
         #[arg(long)]

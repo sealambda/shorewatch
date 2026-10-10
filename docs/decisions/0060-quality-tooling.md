@@ -50,7 +50,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
   - Python must pass `ruff check` with an explicit rule set in `ruff.toml` (pyflakes, pycodestyle errors, import order, bugbear, pyupgrade) and `ruff format --check` (Giorgio, 2026-10-06). The first `ruff format` rewrote 22 files and changed no behaviour.
   - `just check` runs every lint and format check without tests, as a fast gate before pushing.
 - **Audit.** `just audit` runs `cargo-deny` (advisories, bans, sources) on all four Rust lockfiles, plus `mix hex.audit` and the unused-lock check.
-  - It is online, so it is a separate CI job, also nightly, and not part of `just ci`.
+  - It is online, so it is a separate CI job and not part of `just ci`. (It also ran nightly until ADR 0068.)
   - The deprecated `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy.
 - **Pins.**
   - `cargo-llvm-cov`, `cargo-deny` and `ruff` are pinned in `.tool-versions`.

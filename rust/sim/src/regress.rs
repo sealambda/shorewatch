@@ -1,5 +1,5 @@
 //! Scenario regression checks for every row of the spec 16 thresholds table
-//! (fixed seeds). Run nightly via `sim regress`.
+//! (fixed seeds). Run in CI via `sim regress`.
 
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,7 @@ pub fn scenario_dir() -> PathBuf {
     crate::scenario::repo_root().join("scenarios/regression")
 }
 
-/// Runs all checks. `scale` multiplies the run counts (1.0 = nightly).
+/// Runs all checks. `scale` multiplies the run counts (1.0 = CI).
 pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, String> {
     let n = |base: usize| ((base as f64 * scale).ceil() as usize).max(2);
     let mut out = Vec::new();

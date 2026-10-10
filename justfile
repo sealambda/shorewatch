@@ -12,7 +12,7 @@ default:
     @just --list
 
 # Full local CI: every job that runs on push, except the online `audit`.
-ci: rust-host conformance fw-build station-test analysis-test hw-check e2e test-cov
+ci: rust-host conformance fw-build station-test analysis-test hw-check e2e regression test-cov
 
 # Format check, clippy and tests for the host workspace (core, sim, tools).
 rust-host:
@@ -243,7 +243,7 @@ sweep:
     cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- sweep --out results/sweep.csv
     uv run --python 3.12 analysis/plots.py results/sweep.csv --out results/capacity.html
 
-# Nightly scenario regression against the spec 16 thresholds (fixed seeds).
+# Scenario regression against the spec 16 thresholds (fixed seeds).
 regression:
     cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- regress --json results/regress.json
 

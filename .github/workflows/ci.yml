@@ -1,13 +1,16 @@
 # Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via `just ci`,
-# except `audit`, which is online (`just audit`).
+# except `audit`, which is online (`just audit`). No schedule (ADR 0068).
 name: ci
 
 on:
   push:
+    branches: [main] # branches get their run through the pull request
   pull_request:
-  schedule:
-    - cron: "0 2 * * *" # nightly scenario regression
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # main keeps a result per commit
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,75 +19,88 @@ jobs:
   rust-host:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2 # installs just from .tool-versions
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5 # installs just from .tool-versions
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # reads rust-toolchain.toml
       - run: just rust-host
 
   rust-fw:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: just fw-build
 
   conformance:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10
       - run: just conformance
 
   station:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2 # erlang + elixir from .tool-versions
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5 # erlang + elixir from .tool-versions
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: just station-test
 
   analysis:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: astral-sh/setup-uv@v10
       - run: just analysis-test
 
   # Spec 21: KiCad pinned through its official image (Homebrew and the PPA do not pin it).
+  # The image has no curl, which mise-action needs. Only `just` comes from mise here:
+  # erlang and the rest of .tool-versions are not needed and would not install in this image.
   hardware:
     runs-on: ubuntu-24.04
     container:
       image: kicad/kicad:10.0.6
       options: --user root
     steps:
-      - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends ngspice
-      - uses: jdx/mise-action@v2
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - run: apt-get update && apt-get install -y --no-install-recommends ngspice curl ca-certificates
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: just
+      - uses: astral-sh/setup-uv@v10
       - run: just hw-check
 
   e2e-twin:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: just e2e
+
+  # Fixed seeds, so the result only changes with the code: run it with the code (ADR 0068).
+  scenario-regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: just regression
 
   # ADR 0060: Rust and station coverage with floors; HTML reports as artifacts.
   coverage:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2 # cargo-llvm-cov, erlang, elixir from .tool-versions
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5 # cargo-llvm-cov, erlang, elixir from .tool-versions
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # llvm-tools from rust-toolchain.toml
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10
       - run: just test-cov
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-html
@@ -93,21 +109,12 @@ jobs:
             station/cover
             analysis/htmlcov
 
-  # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online,
-  # so not part of `just ci`; also nightly, as advisories appear without a push.
+  # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online, so not
+  # part of `just ci`. Runs on every push only; new advisories surface on the next push (ADR 0068).
   audit:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: just audit
-
-  scenario-regression:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just regression
