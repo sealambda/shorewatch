@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v7
       - run: just conformance
 
   station:
@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v7
       - run: just analysis-test
 
   # Spec 21: KiCad pinned through its official image (Homebrew and the PPA do not pin it).
@@ -71,7 +71,7 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           install_args: just
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v7
       - run: just hw-check
 
   e2e-twin:
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5 # cargo-llvm-cov, erlang, elixir from .tool-versions
       - uses: actions-rust-lang/setup-rust-toolchain@v1 # llvm-tools from rust-toolchain.toml
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v7
       - run: just test-cov
       - uses: actions/upload-artifact@v7
         if: always()
