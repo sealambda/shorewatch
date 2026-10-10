@@ -95,6 +95,14 @@
           # Keep the shell's Erlang history between sessions.
           ERL_AFLAGS = "-kernel shell_history enabled";
         };
+        # Coverage-guided fuzzing (just fuzz, ADR 0060): libFuzzer needs nightly.
+        # The date moves by decision, like the stable pin.
+        fuzz = pkgs.mkShell {
+          packages = [
+            pkgs.rust-bin.nightly."2026-10-01".minimal
+            pkgs.cargo-fuzz
+          ];
+        };
       });
 
       checks = forAllSystems (

@@ -1,0 +1,43 @@
+# Coverage-guided fuzzing of beacon-core's decoders (ADR 0060): `just fuzz`.
+# Builds with the pinned nightly from `nix develop .#fuzz`; `just lint-repo`
+# checks that it still compiles on stable.
+[package]
+name = "beacon-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+beacon-core = { path = "../core" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "frame"
+path = "fuzz_targets/frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "modem"
+path = "fuzz_targets/modem.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ubx"
+path = "fuzz_targets/ubx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nmea"
+path = "fuzz_targets/nmea.rs"
+test = false
+doc = false
+bench = false

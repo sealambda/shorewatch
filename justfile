@@ -47,14 +47,14 @@ test-core:
 # Format Rust (host and firmware), Elixir and Python.
 fmt:
     cargo fmt {{m}} --all
-    for c in rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo fmt); done
+    for c in rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt); done
     cd station && mix format
     ruff format .
 
 # Fast gate before pushing: formatting and lints in every language, no tests.
 check: lint
     cargo fmt {{m}} --all --check
-    for c in rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo fmt --check); done
+    for c in rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt --check); done
     cd station && mix format --check-formatted
     ruff format --check .
 
@@ -75,7 +75,8 @@ station-lint:
 # Lints no language job owns: unused Rust dependencies, every feature combination of core
 # (std does not exist on the firmware target), workflows, shell scripts and Nix files.
 lint-repo:
-    for c in rust rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo shear); done
+    for c in rust rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo shear); done
+    cd rust/fuzz && cargo clippy -q --all-targets -- -D warnings
     cargo hack check {{m}} -q -p beacon-core --feature-powerset
     cargo hack check {{m}} -q -p beacon-core --feature-powerset --exclude-features std --target thumbv7em-none-eabihf
     actionlint
@@ -98,9 +99,16 @@ test-cov: _mix-bootstrap
 mutants *args="-p beacon-core":
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants {{args}}
 
+# Local only, as a time box has no pass or fail for CI. A crash lands in
+# rust/fuzz/artifacts/<target>/: turn it into a regression test in core.
+# Coverage-guided fuzzing of core's outside-byte decoders, on the pinned nightly (ADR 0060).
+fuzz seconds="60" *targets="frame modem ubx nmea":
+    uv run --python 3.12 rust/fuzz/seed.py
+    cd rust/fuzz && for t in {{targets}}; do nix develop "{{justfile_directory()}}#fuzz" -c cargo fuzz run "$t" -O -- -max_total_time={{seconds}}; done
+
 # Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, and npm advisories for the station's browser bundle. Online.
 audit: _mix-bootstrap
-    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
+    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
     cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
     cd station/assets && npm audit --omit=dev
 

@@ -1,6 +1,11 @@
 # Rust
 /rust/target*/
 /rust/fw-*/target/
+# cargo-fuzz (just fuzz): build output, corpora and crashes stay local.
+/rust/fuzz/target/
+/rust/fuzz/corpus/
+/rust/fuzz/artifacts/
+/rust/fuzz/coverage/
 # Elixir
 /station/_build/
 /station/deps/

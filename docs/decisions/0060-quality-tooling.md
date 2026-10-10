@@ -130,7 +130,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
     - UBX NAV-PVT and ACK payloads inside valid frames;
     - GGA and RMC sentences with one garbage field and a valid checksum.
   - No panic in 100,000 cases each.
-  - This gives most of what a fuzzer would, on stable Rust and in every CI run.
+  - They run on stable Rust in every CI run. The fuzzer below explores further, locally.
 - **Cast lints in `core` and the firmware crates**: `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap`.
   - Ten hits in `core` and two in `fw-board`; none was a bug.
   - Sign reinterpretations now say so with `cast_signed()` or `cast_unsigned()`.
@@ -153,6 +153,13 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
   - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale.
 - **`npm audit`** of the station's browser bundle (MapLibre, PMTiles, the Protomaps styles) in `just audit`. The browser bundle is the only shipped lockfile that was not audited.
 - **cargo-nextest** runs the Rust tests in every recipe, `fw-board` and coverage (`cargo llvm-cov nextest`) included. The host workspace's 370 tests take 10 s instead of 21.5 s (warm, three runs each), because each test is its own process and test binaries run in parallel. Nextest does not run doctests, so each recipe follows it with `cargo test --doc`. `just mutants` keeps cargo's runner, because its speed with nextest was not measured.
+- **cargo-fuzz**, local only (`just fuzz`), in `rust/fuzz/` with its own lockfile. The property tests above never got past the UBX and NMEA checksums until their strategies were rebuilt by hand. A coverage-guided fuzzer finds those paths by itself, and it keeps finding new ones as the decoders change.
+  - Four targets, one per outside-byte decoder: `frame`, `modem`, `ubx`, `nmea`. Seeds come from `spec/test-vectors/` plus one valid UBX and NMEA message each (`rust/fuzz/seed.py`).
+  - `frame` decodes each input twice, once as received and once with the MIC recomputed. `nmea` feeds the raw stream, then each line again as a sentence body with a valid checksum.
+  - Reach test: a `panic!` placed behind the MIC and behind the NMEA coordinate range check was hit within a 60 s run.
+  - First runs: 60 s per target, about 49 million inputs in all, no crash.
+  - Nightly 2026-10-01 is pinned in a separate `fuzz` dev shell, so the default shell and CI stay on stable. `just lint-repo` checks formatting, clippy and unused dependencies for the crate on stable, and `just audit` runs cargo-deny on its lockfile.
+  - It stays out of CI because a time box gives no pass or fail.
 - **Mutants, re-run** on `beacon-core` after these changes: 1,300 mutants. Two new survivors, both in `ubx.rs`:
   - The skip limit `len > MAX_SKIP_LEN` against `>=`: the test at exactly 512 bytes now hides a frame in the payload, which would decode if the header were dropped.
   - `cfg_valset`'s scratch size `4 + 64 * 8` against `4 * 64 * 8`: 64 items of key + `U4` fit exactly, so the larger buffer is equivalent and excluded.
@@ -166,7 +173,6 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 | Dialyzer | 53 s with a cold PLT. 7 warnings because Mix is missing from the PLT, and 1 real one: an unreachable `segments([], _)` clause in `Rules.Engine`, now deleted | One dead clause in 56 modules. Elixir 1.20's checks cover the rest, and CI would need a PLT cache in the Nix job |
 | Pedantic clippy, whole group | 276 (`core`), 628 (`sim`), 580 (`tools`), 136 of them `must_use_candidate` | Churn. Its three cast lints are adopted above |
 | `arithmetic_side_effects` | 91 sites in `core` | The codec relies on wrapping and saturating arithmetic. The property tests run in debug, where overflow panics, so they would catch an accidental overflow |
-| cargo-fuzz | Not run | Nightly is no longer the blocker, since rust-overlay could pin one. But the decoders are small and bounded (at most 255-byte frames, fixed layouts, no recursion), the new properties reach past every checksum, and a time-boxed fuzzer gives no pass or fail in CI. Revisit with the first variable-length or nested format (field-update images, ADR 0053) |
 | typos | 198 hits, 0 real typos: register names (`THS`), `hte`/`thr` (heights, thresholds), German and Italian in `hw/research/`, and `tio` | A growing allow-list with nothing to catch |
 | ty (Python types, 0.0.x) | 4 in `analysis/` (one worth a look: `float(p.get("lat"))` on a GPX point without `lat`), 96 in `hw/`, mostly missing stubs for SKiDL and build123d | Pre-1.0, so the noise outweighs the findings. Revisit at 1.0 |
 | Credo optional checks | 318 `Specs`, 185 `UnusedVariableNames`, 86 `ImplTrue`, about 45 `ABCSize`, 19 `PassAsyncInTestCases`, nothing in `DuplicatedCode` | Style. Only `UnsafeToAtom` guards against a failure, and it is adopted above |
