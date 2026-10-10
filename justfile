@@ -49,6 +49,7 @@ fmt:
     cargo fmt {{m}} --all
     for c in rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt); done
     cd station && mix format
+    cd station/assets && biome check --write --linter-enabled=false .
     ruff format .
 
 # Fast gate before pushing: formatting and lints in every language, no tests.
@@ -65,9 +66,10 @@ lint: station-lint lint-repo
     cd station && MIX_ENV=test mix compile --warnings-as-errors
     ruff check .
 
-# Station static analysis (ADR 0060 amendment): Credo, Sobelow, Dialyzer (PLT in station/priv/plts), and format plus clippy on the NIF crate.
+# Station static analysis (ADR 0060 amendment): Credo, Sobelow, Dialyzer (PLT in station/priv/plts), tsc and biome on the browser code, and format plus clippy on the NIF crate.
 station-lint:
     cd station && mix credo && mix sobelow --quiet && MIX_ENV=test mix dialyzer
+    cd station/assets && tsc -p . && biome ci .
     cd station/native/beacon_nif && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 # --- Quality (ADR 0060) -----------------------------------------------------
@@ -205,6 +207,7 @@ station-setup: _mix-bootstrap
 # Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView; static analysis first.
 station-test: _mix-bootstrap
     cd station && mix deps.get --quiet && mix format --check-formatted
+    cd station/assets && npm ci --no-audit --no-fund --silent
     just station-lint
     cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test --warnings-as-errors
 

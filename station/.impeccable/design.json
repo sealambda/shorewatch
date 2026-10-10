@@ -264,7 +264,7 @@
       {
         "name": "marker",
         "value": "canvas shadowBlur 3px, offsetY 1px, rgba(15, 34, 51, 0.35)",
-        "purpose": "Map marker lift, drawn in map_hook.js."
+        "purpose": "Map marker lift, drawn in map_hook.ts."
       }
     ],
     "motion": [
