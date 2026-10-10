@@ -34,8 +34,9 @@ config :station,
     sync_word: 0x12,
     tx_power_dbm: 14
   },
-  # Spot config (GeoJSON) loaded at first boot; replace via Setup.
-  spot_file: Path.expand("../priv/spot/upper-como.placeholder.geojson", __DIR__),
+  # Spot config (GeoJSON) loaded at first boot; replace via Setup. Nil: the
+  # placeholder in priv/spot, found at runtime (a path here is frozen at build).
+  spot_file: nil,
   alarm: Station.Alarm.Console,
   # Optional 4–6 digit operator PIN gating actions (nil = open).
   operator_pin: nil
@@ -105,9 +106,12 @@ config :phoenix_live_view,
   # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
   root_tag_attribute: "phx-r"
 
-# Configure esbuild (the version is required)
+# Configure esbuild (the version is required). The Nix shell and package set
+# MIX_ESBUILD_PATH to nixpkgs' esbuild, whose version this matches; without it
+# mix downloads this version (ADR 0069).
 config :esbuild,
-  version: "0.25.4",
+  version: "0.27.2",
+  path: System.get_env("MIX_ESBUILD_PATH"),
   station: [
     args:
       ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=. --loader:.woff2=file --loader:.svg=file),
@@ -123,9 +127,10 @@ config :esbuild,
     cd: Path.expand("../assets", __DIR__)
   ]
 
-# Configure tailwind (the version is required)
+# Configure tailwind (the version is required); MIX_TAILWIND_PATH as for esbuild.
 config :tailwind,
   version: "4.3.3",
+  path: System.get_env("MIX_TAILWIND_PATH"),
   station: [
     args: ~w(
       --input=assets/css/app.css

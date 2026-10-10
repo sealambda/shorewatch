@@ -72,7 +72,7 @@ Frames are kept 7 days, so export within a week. With an operator PIN set, marks
 just basemap [min_lon,min_lat,max_lon,max_lat]   # or scripts/fetch_basemap.sh
 ```
 
-This is a build-time step that needs internet once and the `pmtiles` CLI (pinned in `.tool-versions`, `mise install`). It writes into `priv/basemap/` (ADR 0028):
+This is a build-time step that needs internet once and the `pmtiles` CLI (pinned in `flake.nix`, `nix develop`). It writes into `priv/basemap/` (ADR 0028):
 
 - `spot.pmtiles`: a Protomaps OpenStreetMap extract of the bounding box, drawn in the Protomaps dark style;
 - `fonts/` and `sprites/`: the glyphs and icons that style needs.

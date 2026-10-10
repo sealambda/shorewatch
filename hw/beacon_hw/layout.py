@@ -47,14 +47,10 @@ FREEROUTING_PASSES = 120
 # 0.095 mm tracks, at JLCPCB's 0.09 mm limit; the build already fans out GND and 3V3, so the
 # stage is off, as is neckdown, and every track keeps its net-class width.
 FREEROUTING_ROUTER = ["--router.automatic_neckdown=false", "--router.fanout.enabled=false"]
-# Java for Freerouting, through mise so the version is pinned without a global install. Freerouting
+# Java for Freerouting, from the Nix shell (flake.nix pins Temurin 25; ADR 0069). Freerouting
 # checks for updates online (its log printed "New version available"); every HTTP(S) request goes
 # to a dead local proxy, so nothing about the design leaves the machine. ADR 0002: closed licence.
 JAVA = [
-    "mise",
-    "exec",
-    "java@temurin-25.0.3+9",
-    "--",
     "java",
     "-Djava.net.useSystemProxies=false",
     "-Dhttp.proxyHost=127.0.0.1",

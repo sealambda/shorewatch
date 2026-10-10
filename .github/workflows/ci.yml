@@ -1,5 +1,6 @@
-# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via `just ci`,
-# except `audit`, which is online (`just audit`). No schedule (ADR 0068).
+# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via
+# `nix develop -c just ci`, except `audit`, which is online (`just audit`), and `nix`.
+# Tools come from flake.nix (ADR 0069). No schedule (ADR 0068).
 name: ci
 
 on:
@@ -20,46 +21,40 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5 # installs just from .tool-versions
-      - uses: actions-rust-lang/setup-rust-toolchain@v1 # reads rust-toolchain.toml
-      - run: just rust-host
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just rust-host
 
   rust-fw:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just fw-build
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just fw-build
 
   conformance:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: astral-sh/setup-uv@v10.3.0
-      - run: just conformance
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just conformance
 
   station:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5 # erlang + elixir from .tool-versions
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just station-test
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just station-test
 
   analysis:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: astral-sh/setup-uv@v10.3.0
-      - run: just analysis-test
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just analysis-test
 
   # Spec 21: KiCad pinned through its official image (Homebrew and the PPA do not pin it).
-  # The image has no curl, which mise-action needs. Only `just` comes from mise here:
-  # erlang and the rest of .tool-versions are not needed and would not install in this image.
+  # No Nix in this image: `just` comes from a prebuilt binary, the same version as
+  # flake.lock's (ADR 0069). The image has no curl, which the installer needs.
   hardware:
     runs-on: ubuntu-24.04
     container:
@@ -68,9 +63,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: apt-get update && apt-get install -y --no-install-recommends ngspice curl ca-certificates
-      - uses: jdx/mise-action@v5
+      - uses: taiki-e/install-action@v2
         with:
-          install_args: just
+          tool: just@1.58.0
       - uses: astral-sh/setup-uv@v10.3.0
       # The image keeps KiCad's global library tables in its own home; Actions sets HOME=/github/home.
       - run: mkdir -p ~/.config/kicad/10.0 && cp /usr/share/kicad/template/*-lib-table ~/.config/kicad/10.0/
@@ -80,28 +75,24 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just e2e
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just e2e
 
   # Fixed seeds, so the result only changes with the code: run it with the code (ADR 0068).
   scenario-regression:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just regression
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just regression
 
   # ADR 0060: Rust and station coverage with floors; HTML reports as artifacts.
   coverage:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5 # cargo-llvm-cov, erlang, elixir from .tool-versions
-      - uses: actions-rust-lang/setup-rust-toolchain@v1 # llvm-tools from rust-toolchain.toml
-      - uses: astral-sh/setup-uv@v10.3.0
-      - run: just test-cov
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just test-cov
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -111,12 +102,24 @@ jobs:
             station/cover
             analysis/htmlcov
 
+  # ADR 0069: the station package and a NixOS VM that boots it with the module.
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Let the VM test use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: cachix/install-nix-action@v31
+      - run: nix flake check -L
+
   # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online, so not
   # part of `just ci`. Runs on every push only; new advisories surface on the next push (ADR 0068).
   audit:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - run: just audit
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just audit

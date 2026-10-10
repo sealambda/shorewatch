@@ -81,7 +81,7 @@ test-cov: _mix-bootstrap
 # Reports land in rust/mutants.out/; other crates: `just mutants -p beacon-sim -f world.rs`.
 # Mutation testing (slow). A clean beacon-core run exits non-zero: 5 documented survivors, 1 expected timeout (ADR 0060).
 mutants *args="-p beacon-core":
-    cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" mise exec cargo:cargo-mutants@27.1.0 -- cargo mutants {{args}}
+    cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants {{args}}
 
 # Security advisories, crate sources and duplicate versions for every lockfile, plus retired and vulnerable Hex packages. Online.
 audit: _mix-bootstrap

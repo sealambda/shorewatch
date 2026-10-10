@@ -35,6 +35,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 
 **Open questions for Giorgio**
 
+- [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
 - [ ] Candidate station sites on upper Lake Como: coordinates, mounting height, power available
 - [ ] Sample GPX/FIT sessions and one phone sensor log from a ride
 - [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)

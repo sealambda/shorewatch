@@ -1,0 +1,126 @@
+{
+  description = "Wind-sports rescue beacon: dev shell, station package and NixOS module (ADR 0069)";
+
+  # flake.lock is the only version pin for every tool except Rust, which
+  # rust-toolchain.toml pins (read below), and Python, which uv pins per project.
+  # nixpkgs-unstable: the stable channel lacks Elixir 1.20 and OTP 29.
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      rust-overlay,
+    }:
+    let
+      systems = [
+        "aarch64-darwin"
+        "aarch64-linux"
+        "x86_64-linux"
+      ];
+      forAllSystems =
+        f:
+        nixpkgs.lib.genAttrs systems (
+          system:
+          f (
+            import nixpkgs {
+              inherit system;
+              overlays = [ rust-overlay.overlays.default ];
+            }
+          )
+        );
+
+      # One BEAM set for the shell and the package: OTP 29 with Elixir 1.20 (the
+      # set's default Elixir is older). Both move by decision, not by update.
+      beam =
+        pkgs: pkgs.beam.packages.erlang_29.overrideScope (final: prev: { elixir = prev.elixir_1_20; });
+      # Channel, components and the firmware target from rust-toolchain.toml.
+      rust = pkgs: pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+    in
+    {
+      packages = forAllSystems (pkgs: rec {
+        station = pkgs.callPackage ./nix/station.nix {
+          beamPackages = beam pkgs;
+          rustToolchain = rust pkgs;
+        };
+        default = station;
+      });
+
+      nixosModules.station = import ./nix/module.nix self;
+      nixosModules.default = self.nixosModules.station;
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = [
+            (beam pkgs).erlang
+            (beam pkgs).elixir
+            (rust pkgs)
+            pkgs.just
+            # Station assets: npm ci, then the same esbuild and tailwind the package uses.
+            pkgs.nodejs_24
+            pkgs.esbuild
+            pkgs.tailwindcss_4
+            # Build-time basemap cut (just basemap).
+            pkgs.pmtiles
+            # Quality (ADR 0060).
+            pkgs.cargo-llvm-cov
+            pkgs.cargo-deny
+            pkgs.cargo-mutants
+            pkgs.ruff
+            # uv also provides Python 3.12, per each project's requires-python.
+            pkgs.uv
+            # Java for Freerouting (just hw-layout). KiCad is not here: spec 4 pins it outside Nix.
+            pkgs.temurin-jre-bin-25
+            # Flashing over SWD [HW] (docs/procedures/01-flashing.md).
+            pkgs.probe-rs-tools
+            pkgs.nixfmt
+          ];
+          MIX_ESBUILD_PATH = "${pkgs.esbuild}/bin/esbuild";
+          MIX_TAILWIND_PATH = "${pkgs.tailwindcss_4}/bin/tailwindcss";
+          # Keep the shell's Erlang history between sessions.
+          ERL_AFLAGS = "-kernel shell_history enabled";
+        };
+      });
+
+      checks = forAllSystems (
+        pkgs:
+        {
+          station = self.packages.${pkgs.stdenv.hostPlatform.system}.station;
+        }
+        # Boots a NixOS VM with the module: the service starts, migrates, serves
+        # the dashboard with its default spot and keeps its generated secret
+        # across a restart. Needs KVM.
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          nixos = pkgs.testers.runNixOSTest {
+            name = "station";
+            nodes.machine = {
+              imports = [ self.nixosModules.station ];
+              services.rescue-beacon-station.enable = true;
+              environment.systemPackages = [ pkgs.curl ];
+            };
+            testScript = ''
+              machine.wait_for_unit("rescue-beacon-station.service")
+              machine.wait_for_open_port(4000)
+              page = machine.succeed("curl -sf http://localhost:4000/")
+              assert "/assets/css/app-" in page, "digested assets missing"
+              # The default spot loads from the release's priv/, not a build path.
+              assert "&quot;geometry&quot;" in page, "default spot not loaded"
+              key = machine.succeed("cat /var/lib/station/secret_key_base")
+              machine.systemctl("restart rescue-beacon-station.service")
+              machine.wait_for_open_port(4000)
+              assert key == machine.succeed("cat /var/lib/station/secret_key_base")
+              machine.succeed("test -s /var/lib/station/station.db")
+            '';
+          };
+        }
+      );
+
+      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
+    };
+}

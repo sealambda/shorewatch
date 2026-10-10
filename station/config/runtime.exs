@@ -54,6 +54,12 @@ if spot = System.get_env("BEACON_SPOT") do
   config :station, spot_file: spot
 end
 
+# The basemap's spot.pmtiles, with fonts/ and sprites/ beside it (ADR 0028).
+# A release otherwise looks in its own priv/basemap, read-only under Nix (ADR 0069).
+if basemap = System.get_env("BEACON_BASEMAP") do
+  config :station, basemap_path: basemap
+end
+
 if db = System.get_env("BEACON_DB") do
   config :station, Station.Repo, database: db
 end

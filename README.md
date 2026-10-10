@@ -10,18 +10,18 @@ The spec lives in [`docs/spec/`](docs/spec/README.md) and is the source of truth
 
 Prerequisites:
 
-- [mise](https://mise.jdx.dev): `mise install` pins Erlang/OTP, Elixir, `just` and the quality tools (cargo-llvm-cov, cargo-deny, ruff) from `.tool-versions`.
-- rustup: the toolchain and firmware target are pinned in `rust-toolchain.toml`.
-- [uv](https://docs.astral.sh/uv/) for the Python tools.
+- [Nix](https://nixos.org/download) with flakes. `nix develop` gives Erlang/OTP, Elixir, Rust (from `rust-toolchain.toml`, with the firmware target), `just`, Node.js, uv and the quality tools, all pinned by `flake.lock` (ADR 0069). With [direnv](https://direnv.net), `direnv allow` enters the shell on `cd`.
+- KiCad 10.0.6 and ngspice, for the hardware recipes only (spec 4).
 
 ```sh
-mise install
+nix develop          # or: direnv allow
 just station-setup   # once, online: Hex deps, npm packages, esbuild/tailwind binaries
 just check           # fast: every format check and lint, no tests
 just ci              # everything CI runs on push, except the online audit
 just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html, station/cover, analysis/htmlcov
 just mutants         # mutation testing of beacon-core (slow)
-just audit           # online: RustSec advisories, crate sources, retired Hex packages
+just audit           # online: RustSec advisories, crate sources, retired and vulnerable Hex packages
+nix build .#station  # the station release; nixosModules.station deploys it (docs/procedures/10-nixos-station.md)
 just --list          # all recipes
 ```
 

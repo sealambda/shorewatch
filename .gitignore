@@ -33,3 +33,7 @@ __pycache__/
 .DS_Store
 # cargo-mutants (just mutants)
 /rust/mutants.out*/
+# Nix (ADR 0069): `nix build` output link and direnv's cache
+/result
+.direnv/
+/station/native/beacon_nif/target/
