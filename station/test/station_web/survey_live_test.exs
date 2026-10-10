@@ -51,6 +51,19 @@ defmodule StationWeb.SurveyLiveTest do
     refute has_element?(view, "#mark-#{m.id}")
   end
 
+  test "withdrawing a mark that is already gone tells the operator", %{conn: conn} do
+    {:ok, m} = Survey.add_mark(%{tag_id: 7, condition: "submerged"}, "operator")
+    {:ok, view, _} = live(conn, ~p"/survey")
+    refute render(view) =~ "already withdrawn"
+
+    # Another operator withdrew it first; this page's click is stale.
+    :ok = Survey.void_mark(m.id, "someone else")
+    render_click(view, "void_mark", %{"id" => m.id})
+
+    assert render(view) =~ "already withdrawn"
+    assert [%{payload: %{"actor" => "someone else"}}] = Station.Events.by_kind(:survey_mark_void)
+  end
+
   test "Setup links to the survey page", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/setup")
     assert has_element?(view, ~s(#survey a[href="/survey"]))

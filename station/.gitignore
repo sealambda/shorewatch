@@ -46,3 +46,6 @@ npm-debug.log
 
 # Optional offline basemap, produced by scripts/fetch_basemap.sh (large, regenerable).
 /priv/basemap/
+
+# Dialyzer PLTs (mix dialyzer); CI caches this directory.
+/priv/plts/

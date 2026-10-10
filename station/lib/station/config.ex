@@ -216,7 +216,7 @@ defmodule Station.Config do
 
   def put_radio(map) do
     put("radio", Map.new(map, fn {k, v} -> {to_string(k), v} end))
-    Phoenix.PubSub.broadcast(Station.PubSub, "config", {:radio_changed, radio()})
+    _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:radio_changed, radio()})
     :ok
   end
 
@@ -282,7 +282,7 @@ defmodule Station.Config do
         put("spot", spot.geojson)
         :persistent_term.put(@spot_key, spot)
         Station.Events.log(:spot_updated, %{name: spot.name, zones: length(spot.launch_zones)})
-        Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
+        _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
         {:reply, {:ok, spot}, state}
 
       err ->

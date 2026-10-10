@@ -30,7 +30,7 @@ defmodule Station.PipelineCase do
     end
 
     # Per-test DB: drop names cached by earlier tests.
-    Station.Roster.refresh_names()
+    _ = Station.Roster.refresh_names()
     fake = start_supervised!({FakeModem, []})
     :ok = Station.Radio.connect({:fake, fake})
     settle()

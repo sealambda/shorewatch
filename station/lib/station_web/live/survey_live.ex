@@ -12,9 +12,8 @@ defmodule StationWeb.SurveyLive do
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
-      LiveCommon.subscribe()
-      Phoenix.PubSub.subscribe(Station.PubSub, "events")
-      :timer.send_interval(2000, :tick)
+      {:ok, _} = :timer.send_interval(2000, :tick)
+      LiveCommon.subscribe(["events"])
     end
 
     {:ok,
@@ -66,8 +65,16 @@ defmodule StationWeb.SurveyLive do
 
   def handle_event("void_mark", %{"id" => id}, socket) do
     OperatorAuth.guarded(socket, fn ->
-      Survey.void_mark(id, OperatorAuth.actor(socket))
-      {:noreply, assign_marks(socket)}
+      case Survey.void_mark(id, OperatorAuth.actor(socket)) do
+        :ok ->
+          {:noreply, socket |> assign(:mark_error, nil) |> assign_marks()}
+
+        {:error, :not_found} ->
+          {:noreply,
+           socket
+           |> assign(:mark_error, "That mark was already withdrawn, or no longer exists.")
+           |> assign_marks()}
+      end
     end)
   end
 

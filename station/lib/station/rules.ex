@@ -78,8 +78,10 @@ defmodule Station.Rules do
     {:noreply, tick(s)}
   end
 
+  # The tick timer is never cancelled, so its reference is not kept.
   defp schedule do
-    Process.send_after(self(), :tick, Clock.wall_ms(config()[:tick_ms] || 1000))
+    _ = Process.send_after(self(), :tick, Clock.wall_ms(config()[:tick_ms] || 1000))
+    :ok
   end
 
   defp tick(s) do

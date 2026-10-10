@@ -135,12 +135,13 @@ defmodule Station.Twin do
 
   def stop(%__MODULE__{port: port, os_pid: os_pid}) do
     if Port.info(port), do: Port.close(port)
-    System.cmd("kill", [to_string(os_pid)], stderr_to_stdout: true)
+    # The twin may already have exited, and then kill fails: nothing to stop.
+    _ = System.cmd("kill", [to_string(os_pid)], stderr_to_stdout: true)
     :ok
   end
 
   defp request(method, url, body) do
-    Application.ensure_all_started(:inets)
+    {:ok, _} = Application.ensure_all_started(:inets)
     url = String.to_charlist(url)
 
     req =

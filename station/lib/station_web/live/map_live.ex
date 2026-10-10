@@ -10,8 +10,8 @@ defmodule StationWeb.MapLive do
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
+      {:ok, _} = :timer.send_interval(1000, :tick)
       LiveCommon.subscribe()
-      :timer.send_interval(1000, :tick)
     end
 
     socket =

@@ -65,7 +65,7 @@ defmodule Station.Radio do
 
   @impl true
   def init(opts) do
-    Phoenix.PubSub.subscribe(Station.PubSub, "config")
+    :ok = Phoenix.PubSub.subscribe(Station.PubSub, "config")
 
     s = %{
       transport: nil,
@@ -264,7 +264,12 @@ defmodule Station.Radio do
 
   # One PING timer per link: reconnects must not multiply it.
   defp schedule_ping(s) do
-    if s.ping_timer, do: Process.cancel_timer(s.ping_timer)
+    # The old timer may already have fired: a stray :ping only pings early and
+    # reschedules, so whether the cancel found it does not matter.
+    if s.ping_timer do
+      :ok = Process.cancel_timer(s.ping_timer, info: false)
+    end
+
     %{s | ping_timer: Process.send_after(self(), :ping, ping_interval())}
   end
 

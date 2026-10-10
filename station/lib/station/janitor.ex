@@ -24,7 +24,8 @@ defmodule Station.Janitor do
 
   @impl true
   def handle_info(:purge, s) do
-    purge()
+    # purge/0 logs the counts; a failed delete raises and the janitor restarts.
+    _ = purge()
     Process.send_after(self(), :purge, cfg()[:interval_ms] || 3_600_000)
     {:noreply, s}
   end

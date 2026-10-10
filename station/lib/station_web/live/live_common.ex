@@ -5,10 +5,14 @@ defmodule StationWeb.LiveCommon do
   alias Station.Alerts
   alias StationWeb.{OperatorAuth, Present}
 
-  def subscribe do
-    for topic <- ~w(tags alerts alarm roster config) do
-      Phoenix.PubSub.subscribe(Station.PubSub, topic)
+  def subscribe(extra \\ []) do
+    # A page that silently missed alerts would be worse than one that crashes
+    # and remounts, so a failed subscription raises.
+    for topic <- ~w(tags alerts alarm roster config) ++ extra do
+      :ok = Phoenix.PubSub.subscribe(Station.PubSub, topic)
     end
+
+    :ok
   end
 
   @doc "Assigns open alerts, per-device levels and the alarm state."

@@ -65,9 +65,9 @@ lint: station-lint lint-repo
     cd station && MIX_ENV=test mix compile --warnings-as-errors
     ruff check .
 
-# Station static analysis (ADR 0060 amendment): Credo, Sobelow, and format plus clippy on the NIF crate.
+# Station static analysis (ADR 0060 amendment): Credo, Sobelow, Dialyzer (PLT in station/priv/plts), and format plus clippy on the NIF crate.
 station-lint:
-    cd station && mix credo && mix sobelow --quiet
+    cd station && mix credo && mix sobelow --quiet && MIX_ENV=test mix dialyzer
     cd station/native/beacon_nif && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 # --- Quality (ADR 0060) -----------------------------------------------------

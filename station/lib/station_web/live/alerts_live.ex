@@ -8,8 +8,7 @@ defmodule StationWeb.AlertsLive do
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
-      LiveCommon.subscribe()
-      Phoenix.PubSub.subscribe(Station.PubSub, "events")
+      LiveCommon.subscribe(["events"])
     end
 
     {:ok,
