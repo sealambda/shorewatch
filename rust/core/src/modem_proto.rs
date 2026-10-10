@@ -13,8 +13,10 @@ pub const PROTOCOL_VERSION: u8 = 0;
 pub const MAX_LORA_FRAME: usize = 255;
 /// Largest LOG text carried.
 pub const MAX_LOG_TEXT: usize = 200;
-/// Largest raw (un-COBS'd) message: RX header 13 + frame 255 + type 1 + CRC 2.
-pub const MAX_RAW: usize = 1 + 8 + 2 + 2 + 1 + MAX_LORA_FRAME + 2;
+/// Largest raw (un-COBS'd) message, RX with a full frame: type 1 + `rx_done_us` 8 +
+/// rssi and snr 2 each + len 1 + frame + CRC 2. (`2 + 2` would leave cargo-mutants an
+/// equivalent `2 * 2`.)
+pub const MAX_RAW: usize = 1 + 8 + 4 + 1 + MAX_LORA_FRAME + 2;
 /// Largest encoded message including COBS overhead and the 0x00 delimiter.
 pub const MAX_ENCODED: usize = MAX_RAW + MAX_RAW / 254 + 2;
 
