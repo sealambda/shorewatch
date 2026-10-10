@@ -33,7 +33,7 @@ After `just station-setup` (and one build of each Rust crate) everything runs wi
 | --- | --- | --- |
 | M0: repo, specs, test vectors | done | `just conformance` checks the committed vectors are current and pass in Rust, in both station codecs and in an independent Python implementation |
 | M1: core crate | done | `just test-core` runs the `beacon-core` tests (one per 7.2 transition row, proptests, vectors) and builds it for `thumbv7em-none-eabihf` |
-| M2: simulator, batch mode | done; ADR 0010 accepted (SF7, 15 s riding interval); the nightly gates on position age (ADR 0013) | `just sweep` writes `results/sweep.csv` and `results/capacity.html`; `just regression` (nightly spec 16 check) passes every row |
+| M2: simulator, batch mode | done; ADR 0010 accepted (SF7, 15 s riding interval); the nightly gates on position age (ADR 0013) | `just sweep` writes `results/sweep.csv` and `results/capacity.html`; `just regression` (spec 16 check, every push) passes every row |
 | M3: coverage pipeline | pipeline done on **placeholder** sites; site ranking awaits the real site list | `just coverage` writes `analysis/out/summary.md`, GeoTIFFs, PNG overlays and KML |
 | M4: event replay and tuning | GPX/FIT replay, labelling and Pareto sweep done; phone-log importers and the thresholds ADR await sample data | `just gen-tracks && just replay results/synthetic-tracks results/synthetic-tracks` |
 | M5: station MVP and real-time twin | done | after `just station-setup` (online, once), `just twin` serves the offline dashboard at http://localhost:4000 against the twin at 20× (type `sos 7`); `just e2e` runs the end-to-end suite |

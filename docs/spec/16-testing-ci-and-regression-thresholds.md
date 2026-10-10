@@ -1,6 +1,6 @@
 ## 16. Testing, CI and regression thresholds
 
-Every push runs host tests, firmware builds, cross-language conformance and an accelerated end-to-end twin run. Long scenario regressions run nightly and fail the build if they miss their thresholds.
+Every push runs host tests, firmware builds, cross-language conformance and an accelerated end-to-end twin run. So does the scenario regression, which fails the build if it misses its thresholds.
 
 **Test layers**
 
@@ -31,4 +31,4 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 Report-only rows print as `INFO` lines in `sim regress` and never fail it.
 
-**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `e2e-twin` and `coverage` on every push; `audit` on every push and nightly; `scenario-regression` nightly.
+**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).
