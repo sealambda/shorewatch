@@ -61,6 +61,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted |
 | [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted |
 | [0068](0068-ci-without-schedule.md) | CI runs on pushes and pull requests, not on a schedule | Accepted |
+| [0069](0069-nix-toolchain-and-station-package.md) | Nix for the toolchain, the station package and NixOS deployment | Proposed |
 | [0070](0070-no-database-write-on-the-seen-path.md) | No database write on the SEEN path | Accepted |
 | [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Proposed |
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |

@@ -11,6 +11,10 @@ config :station, StationWeb.Endpoint, cache_static_manifest: "priv/static/cache_
 # where there is no certificate authority (spec 14.6). Host, origin checks and
 # the port are set at runtime in config/runtime.exs.
 
+# Build SQLite from source: a release never downloads a precompiled NIF, and
+# the Nix build has no network (ADR 0069).
+config :exqlite, force_build: true
+
 # Do not print debug messages in production
 config :logger, level: :info
 

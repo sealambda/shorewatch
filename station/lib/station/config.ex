@@ -192,9 +192,11 @@ defmodule Station.Config do
   # The path is the operator's BEACON_SPOT setting.
   # sobelow_skip ["Traversal.FileModule"]
   defp default_spot_geojson do
-    path = Application.get_env(:station, :spot_file)
+    path =
+      Application.get_env(:station, :spot_file) ||
+        Application.app_dir(:station, "priv/spot/upper-como.placeholder.geojson")
 
-    case path && File.read(path) do
+    case File.read(path) do
       {:ok, json} -> json
       _ -> ~s({"type":"FeatureCollection","name":"empty","features":[]})
     end

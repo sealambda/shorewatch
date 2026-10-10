@@ -23,4 +23,4 @@ The spec lives in `docs/spec/` and is the source of truth. `rescue-beacon-implem
 
 ## Commands
 
-`just` is pinned in `.tool-versions` (run `mise install`). `just --list` shows every recipe. `just ci` runs the full local CI.
+Every tool comes from `flake.nix` (ADR 0069): run recipes inside `nix develop` (or `direnv allow` once, for `.envrc`), e.g. `nix develop -c just ci`. Rust stays pinned in `rust-toolchain.toml`, Python per project by uv. `just --list` shows every recipe. `just ci` runs the full local CI.

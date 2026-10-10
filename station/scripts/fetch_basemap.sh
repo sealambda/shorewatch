@@ -2,7 +2,7 @@
 # Cut the offline basemap for the spot (spec 14.5 "Offline maps", ADR 0028).
 #
 # BUILD-TIME ONLY: needs internet once and the `pmtiles` CLI (pinned in
-# .tool-versions, `mise install`). The station never fetches anything at
+# flake.nix, `nix develop`). The station never fetches anything at
 # runtime; without these files the map shows the spot polygons on a plain
 # background. Writes into priv/basemap/, outside priv/static because the
 # basemap controller serves it (ADR 0028):
@@ -26,7 +26,7 @@ ASSETS="https://raw.githubusercontent.com/protomaps/basemaps-assets/028c18f713ba
 FONTS=("Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic")
 RANGES=(0-255 256-511 8192-8447)
 
-command -v pmtiles >/dev/null || { echo "pmtiles CLI not found: run 'mise install' (pinned in .tool-versions)" >&2; exit 1; }
+command -v pmtiles >/dev/null || { echo "pmtiles CLI not found: run inside 'nix develop' (pinned in flake.nix)" >&2; exit 1; }
 mkdir -p "$OUT"
 
 echo "Extracting $BBOX from $SOURCE (zoom ≤ 15) into $OUT/spot.pmtiles"
