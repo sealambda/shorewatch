@@ -152,7 +152,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
   - `SIM115` found the bench tool `modem_bench.py` writing its CSV through an 8 KB buffer until Ctrl-C, so a pulled cable lost the last rows. It is now line-buffered.
   - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale.
 - **`npm audit`** of the station's browser bundle (MapLibre, PMTiles, the Protomaps styles) in `just audit`. The browser bundle is the only shipped lockfile that was not audited.
-- **cargo-nextest** runs the Rust tests in every recipe, `fw-board` and coverage (`cargo llvm-cov nextest`) included. The host workspace's 370 tests take 10 s instead of 21.5 s (warm, three runs each), because each test is its own process and test binaries run in parallel. Nextest does not run doctests, so each recipe follows it with `cargo test --doc`. `just mutants` keeps cargo's runner, because its speed with nextest was not measured.
+- **cargo-nextest** runs the Rust tests in every recipe, `fw-board` and coverage (`cargo llvm-cov nextest`) included. The host workspace's 370 tests take 10 s instead of 21.5 s (warm, three runs each), because each test is its own process and test binaries run in parallel. Nextest does not run doctests, so each recipe follows it with `cargo test --doc`. `just mutants` keeps cargo's runner: measured in the next amendment, nextest was slower and caught nothing more.
 - **cargo-fuzz**, local only (`just fuzz`), in `rust/fuzz/` with its own lockfile. The property tests above never got past the UBX and NMEA checksums until their strategies were rebuilt by hand. A coverage-guided fuzzer finds those paths by itself, and it keeps finding new ones as the decoders change.
   - Four targets, one per outside-byte decoder: `frame`, `modem`, `ubx`, `nmea`. Seeds come from `spec/test-vectors/` plus one valid UBX and NMEA message each (`rust/fuzz/seed.py`).
   - `frame` decodes each input twice, once as received and once with the MIC recomputed. `nmea` feeds the raw stream, then each line again as a sentence body with a valid checksum.
@@ -170,15 +170,106 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 
 | Tool | What it found | Why not |
 | --- | --- | --- |
-| Dialyzer | 53 s with a cold PLT. 7 warnings because Mix is missing from the PLT, and 1 real one: an unreachable `segments([], _)` clause in `Rules.Engine`, now deleted | One dead clause in 56 modules. Elixir 1.20's checks cover the rest, and CI would need a PLT cache in the Nix job |
-| Pedantic clippy, whole group | 276 (`core`), 628 (`sim`), 580 (`tools`), 136 of them `must_use_candidate` | Churn. Its three cast lints are adopted above |
+| Dialyzer | 53 s with a cold PLT. 7 warnings because Mix is missing from the PLT, and 1 real one: an unreachable `segments([], _)` clause in `Rules.Engine`, now deleted | Adopted in the next amendment, with a cached PLT |
+| Pedantic clippy, whole group | 276 (`core`), 628 (`sim`), 580 (`tools`), 136 of them `must_use_candidate` | Adopted in the next amendment |
 | `arithmetic_side_effects` | 91 sites in `core` | The codec relies on wrapping and saturating arithmetic. The property tests run in debug, where overflow panics, so they would catch an accidental overflow |
 | typos | 198 hits, 0 real typos: register names (`THS`), `hte`/`thr` (heights, thresholds), German and Italian in `hw/research/`, and `tio` | A growing allow-list with nothing to catch |
 | ty (Python types, 0.0.x) | 4 in `analysis/` (one worth a look: `float(p.get("lat"))` on a GPX point without `lat`), 96 in `hw/`, mostly missing stubs for SKiDL and build123d | Pre-1.0, so the noise outweighs the findings. Revisit at 1.0 |
 | Credo optional checks | 318 `Specs`, 185 `UnusedVariableNames`, 86 `ImplTrue`, about 45 `ABCSize`, 19 `PassAsyncInTestCases`, nothing in `DuplicatedCode` | Style. Only `UnsafeToAtom` guards against a failure, and it is adopted above |
-| biome (JS) | 3 style warnings in 517 lines | Too little code to justify a linter |
+| biome (JS) | 3 style warnings in 517 lines | Adopted in the next amendment, with the code moved to TypeScript |
 | gitleaks | Hits only in vendored `deps/` and the dev and test `secret_key_base` | Nothing in the tracked tree |
 | Licence checks | — | Still waiting on the project licence (ADR 0002) |
 | cargo-semver-checks, Miri | — | No published API (`publish = false`); `core` forbids `unsafe` |
 | A commit hook | — | As before |
 | pip-audit for the Python tools | — | Offline developer tools that never ship |
+
+## Amendment (2026-10-10): the life-safety bar
+
+Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer and biome) and asked for the browser code in TypeScript. The bar is life-safety embedded software, not SaaS. A tag or station can end up deployed remotely, with little chance of a fix on site. The device is not an official rescue device, but someone in a tight spot may depend on it. A check that can catch one real defect is worth its churn. A lint that is noise in one crate is switched off there, with a reason, rather than rejected everywhere.
+
+### Pedantic clippy, in every crate
+
+- `pedantic = { level = "warn", priority = -1 }` in every crate's `[lints.clippy]`: `core`, `sim`, `tools`, the three firmware crates, `fuzz` and `beacon_nif`. CI's `-D warnings` makes it fatal. Individual lints override the group.
+- **868 hits**, counted once per crate, lint and source position over the twelve configurations CI builds:
+
+  | Crate | Hits |
+  | --- | --- |
+  | `core` | 264 |
+  | `sim` | 406 |
+  | `tools` | 46 |
+  | `fw-board` | 121 |
+  | `fw-tag` | 17 |
+  | `fw-modem` | 6 |
+  | `beacon_nif` | 7 |
+  | `fuzz` | 1 |
+
+  The figures above (276, 628, 580) linted each package's workspace dependencies too, and counted lib and test targets twice. The firmware crates had never been measured.
+- **How they were resolved:**
+  - 429 by `cargo clippy --fix`.
+  - 26 by proper nouns in `rust/clippy.toml` (`doc-valid-idents`: LoRa, BeiDou, SX126x and others).
+  - 413 by hand: 81 literal separators (24-bit IDs grouped as kind byte, then index: `0xF0_0001`), 71 `# Errors` sections, and code edits.
+- **Suppressions.** A local suppression is `#[expect(lint, reason = "…")]`, never `#[allow]`, so one that stops firing fails the build. There are 60, mostly the cast lints and `too_many_lines` in the simulator, `too_many_lines` on CLI dispatch, and `struct_excessive_bools` where the flags are independent facts.
+  - A function-level cast `expect` on a large simulator function also hides any lossy cast added there later.
+- **One crate-wide allow** (Giorgio, 2026-10-10): `cast_precision_loss` in `sim`, 74 hits. Each converts a count, an index or a timestamp to `f64` for statistics, and precision is lost only above 2^53. `core` and the firmware keep the lint.
+- **`must_use_candidate`** (265 hits) is kept. An ignored return value is the defect class this ADR cares about. Core's 136 new `#[must_use]` found no ignored result downstream.
+- **What it found:**
+  - **`rib-cli` panicked at start-up** when the monotonic clock was under 2 s old, because `Instant::now() - Duration::from_secs(2)` underflowed. It now falls back to `now`.
+  - **A scenario could wrap its background airtime.** `background_airtime_ms * 1000` became a `u32` of µs, so a value of 4,294,968 ms or more turned into a short burst. `Scenario::validate` now rejects it, with a test.
+  - **The HIL modem reader thread is detached.** It keeps the serial port open after the twin stops, until the modem next sends a byte. Not fixed.
+- **Gates that never ran.** CI ran clippy on neither `core` without `std` nor the firmware target: `lint-repo` used `cargo hack check`, and `fw-test` only built `fw-board` for thumb. So even the existing `unwrap`, `expect` and `panic` denies were not enforced in the configurations that ship. `lint-repo` now runs `cargo hack clippy` over core's feature powerset on the host and on `thumbv7em-none-eabihf`, and `fw-test` runs clippy on `fw-board`'s thumb build with `lora`. All of them are clean.
+- **Behaviour.** `just vectors-check` stays clean.
+
+### Dialyzer, with a cached PLT
+
+- `dialyxir` 1.4.8, as a dev and test dependency. It runs as `MIX_ENV=test mix dialyzer` in `just station-lint`, so CI reuses the test build.
+- Mix and ExUnit are in the PLT, which lives in `station/priv/plts/` (gitignored). The CI `station` job caches that directory, keyed on `flake.lock` (OTP and Elixir) and `station/mix.lock`.
+- Cold 41 s, warm 3 s.
+- **Flags.**
+  - The default set is clean.
+  - `:error_handling`, `:extra_return`, `:missing_return` and `:underspecs` are also clean and are on. The last three are clean largely because few functions have a `@spec` (Credo counts 318 without one). They will start firing as specs are added.
+  - `:unmatched_returns` found 44 ignored results. It is on (Giorgio, 2026-10-10), so every result is now matched, handled, or discarded on purpose with `_ =`:
+    - **26 discarded on purpose.** PubSub broadcasts on the single-node `:pg` adapter, the name cache refresh, closing a read-only file or a port that is about to be released, and killing a twin that may already have exited.
+    - **18 asserted or handled.** A LiveView that fails to subscribe now crashes and remounts instead of silently missing alerts. The same applies to the tick timers, the ETS table and the twin's `Task` and `:inets`.
+- **What it found:**
+  - **Withdrawing a mark that was already gone gave the operator no feedback** (`SurveyLive`). The page now says so, with a test that failed before the fix.
+  - **`Survey.void_mark/2` returned `:ok` even if writing the event failed,** so a mark could look withdrawn when it was not. It now asserts the write, as `add_mark/2` does. This was found while fixing the previous item.
+  - **The Tracker swallowed a failure to restore the replay windows at start-up** (`rescue _ -> :ok`). It now logs an error. Whether the station should refuse to start instead is open (spec 19).
+  - **The roster's name refresh hid database errors,** leaving stale rider names. It now logs them.
+  - **`mix station.twin` ignored a failure to delete a stale twin database,** which then rejects every tag as a replay. It now stops with an error.
+- The packaged release fetches prod dependencies only, so the `fetchMixDeps` hash did not move.
+
+### TypeScript and biome for the browser code
+
+- **The conversion.** `app`, `chime` and `map_hook` are now `.ts`. esbuild strips the types without checking them, so `tsc --noEmit` checks them in `station-lint`. TypeScript 7 comes from the Nix shell.
+- **`tsconfig.json`** turns on `strict`, `noUncheckedIndexedAccess` (the counterpart of `indexing_slicing`), `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. `any` and `!` are not used.
+- **Types.**
+  - Server payloads are typed from the Elixir that builds them.
+  - `MapHook` is a class extending LiveView's `ViewHook`, so a typo in a field name no longer passes as `any`.
+  - `phoenix`, `phoenix_html`, the colocated hooks and `vendor/topbar` ship no types. Minimal shims declare what is used.
+  - No npm package was added, so the npm lockfile and its Nix hash are unchanged.
+- **biome 2.5.15** (`station/assets/biome.json`): recommended rules, plus the formatter. `just station-lint` runs `biome ci`, and `just fmt` formats with it. The CSS formatter is off, because it would split the one-line `@apply` rules. `just station-test` runs `npm ci` first, since `tsc` reads MapLibre's types from `node_modules`.
+- **What the conversion found.** None of these came from the tools themselves: tsc and biome found style issues only. They came from the review that typing forced.
+  - **The alert chime could stay silent for the whole session.** A browser `AudioContext` created before any click starts suspended, and the code reused it. So an alert before the first click silenced every later one. The chime now resumes the context.
+  - **The map could draw the previous rider's track under a newly selected rider.** This happened when the server sent no track for that rider. The track now has to belong to the selected rider.
+  - **A dead `removed` branch in the tags handler** was deleted; the server never sent it.
+- **[HW]-style check for Giorgio.** No test drives a browser, so someone has to look at the map and listen for the chime: selecting a rider, the SOS pulse, and the chime after the first click.
+
+### Measured, not adopted
+
+- **cargo-mutants on nextest.** It caught exactly the same mutants as cargo's runner, but was slower:
+
+  | Sample | Mutants | cargo | nextest |
+  | --- | --- | --- | --- |
+  | `state.rs` | 106 | 7 min 8 s | 9 min |
+  | `sched.rs` + `time.rs`, run order swapped | 52 | 83 s | 145 s |
+
+  Its build step per mutant is about 2.5 times slower. `just mutants` keeps cargo (Giorgio, 2026-10-10). `--test-tool nextest` remains available on demand.
+- **criterion.** The host workloads are fast: `sim regress` takes 9 s and `sim sweep` 15 s, on a busy machine. The code whose speed matters runs on the Cortex-M4, where host numbers don't transfer. Nextest runs criterion benches once each, as tests, and measures nothing. Not adopted (Giorgio, 2026-10-10).
+  - Instead, a planned [HW] task will time the firmware paths on the board with the DWT cycle counter through probe-rs: frame encode plus MIC, and GNSS fix to TX.
+
+### Mutants after these changes
+
+- `just mutants` on `beacon-core` tested 1,292 mutants: 1,155 caught, 131 did not compile, 1 timed out (`cut /= 1`, as before) and 5 missed.
+  - Four are the documented survivors.
+  - The fifth, first seen in this run, was equivalent: `2 + 2` against `2 * 2` in `MAX_RAW`, where `*` binds first and the sum stays 271. The constant now reads `1 + 8 + 4 + 1 + …`, and its ten mutants are all caught or do not compile.
+- The run took 2 h 13 min against 13 min before: about 4 s to build and 3 s to test each mutant. The unmutated baseline was as slow (4 s and 2 s), so the mutants are not the cause. A macOS first-run scan of each fresh test binary explained part of an earlier slowdown; the rest is not yet explained.

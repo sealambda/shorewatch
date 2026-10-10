@@ -68,7 +68,8 @@ The bench hardware is the custom rev A board (section 21, ADR 0055), plus one Wi
   - rev A bring-up: rails, REGOUT0 and soft off;
   - bench radio link;
   - outdoor GNSS fix;
-  - current measurement
+  - current measurement;
+  - on-target timing: the DWT cycle counter, read through probe-rs, times frame encode plus MIC, and GNSS fix to TX. Host benchmarks do not transfer to the Cortex-M4 (ADR 0060 amendment)
 
 Acceptance:
 - Giorgio runs the procedures.

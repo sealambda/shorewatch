@@ -5,7 +5,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 **Stack**
 
 - Elixir, Phoenix + LiveView, Ecto + SQLite (`ecto_sqlite3`), `circuits_uart`.
-- MapLibre GL JS with a local PMTiles basemap, bundled with esbuild. Nothing is fetched from a CDN.
+- MapLibre GL JS with a local PMTiles basemap, driven by strict TypeScript bundled with esbuild. Nothing is fetched from a CDN.
 - Rustler NIF `beacon_nif` wrapping `core` for frame decode/encode and modem framing. Fallback if cross-compiling the NIF for Nerves causes friction: a pure Elixir codec using `:crypto`. Either way it must pass the shared test vectors.
 - No Ash: the appliance stays minimal.
 
