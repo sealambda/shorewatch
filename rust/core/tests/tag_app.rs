@@ -17,8 +17,8 @@ use beacon_core::{CoreError, Duration, Instant};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
 
-const TAG: u32 = 0x000042;
-const STATION: u32 = 0xF00001;
+const TAG: u32 = 0x00_0042;
+const STATION: u32 = 0xF0_0001;
 const KEY: [u8; 16] = [0x11; 16];
 
 fn keys() -> Keys {
@@ -49,6 +49,10 @@ impl Rig {
         Self::with(TagConfig::new(TAG, SportProfile::Wing), 0)
     }
 
+    #[expect(
+        clippy::large_types_passed_by_value,
+        reason = "moved into TagApp::new, which keeps it"
+    )]
     fn with(cfg: TagConfig, seq_reserved: u32) -> Self {
         Self {
             app: TagApp::new(cfg, keys(), seq_reserved).unwrap(),
@@ -73,7 +77,7 @@ impl Rig {
                 self.tx.push((self.now, f, *msg_type));
             }
         }
-        r.map(|_| v)
+        r.map(|()| v)
     }
 
     /// Advances one second, feeding a GNSS fix (or none) and honouring TX deadlines.
@@ -108,20 +112,6 @@ impl Rig {
     fn last_tx(&self) -> &(Instant, Frame, MsgType) {
         self.tx.last().unwrap()
     }
-
-    fn seen_frame(&self, seq: u32, target_seq: u32, level: u8) -> Vec<u8> {
-        let f = Frame::seen(
-            STATION,
-            seq,
-            Seen {
-                target_id: TAG,
-                target_seq,
-                level,
-                responder_kind: 1,
-            },
-        );
-        frame::encode(&keys(), &f).unwrap().as_slice().to_vec()
-    }
 }
 
 fn rx(bytes: &[u8]) -> Event<'_> {
@@ -130,6 +120,20 @@ fn rx(bytes: &[u8]) -> Event<'_> {
         rssi_dbm_x10: -900,
         snr_db_x10: 50,
     })
+}
+
+fn seen_frame(seq: u32, target_seq: u32, level: u8) -> Vec<u8> {
+    let f = Frame::seen(
+        STATION,
+        seq,
+        Seen {
+            target_id: TAG,
+            target_seq,
+            level,
+            responder_kind: 1,
+        },
+    );
+    frame::encode(&keys(), &f).unwrap().as_slice().to_vec()
 }
 
 #[test]
@@ -234,7 +238,7 @@ fn seen_level_2_reaches_the_frame_flags() {
     r.run(3, Some(0));
     r.handle(Event::Button(Press::Hold3s)).unwrap();
     let sos_seq = r.last_tx().1.header.seq;
-    let bytes = r.seen_frame(1, sos_seq, 2);
+    let bytes = seen_frame(1, sos_seq, 2);
     let acts = r.handle(rx(&bytes)).unwrap();
     assert!(acts.contains(&Action::SeenAccepted {
         level: SeenLevel::ResponderComing,
@@ -243,7 +247,7 @@ fn seen_level_2_reaches_the_frame_flags() {
     assert!(acts.contains(&Action::Buzz(Pattern::ResponderComing)));
     // Replay of the same SEEN is rejected.
     let acts = r.handle(rx(&bytes)).unwrap();
-    assert!(acts.is_empty());
+    assert!(acts.is_empty(), "{acts:?}");
     r.run(6, Some(0));
     let flags = r.last_tx().1.position_body().unwrap().flags;
     assert!(flags.seen_received() && flags.responder_coming());
@@ -260,7 +264,7 @@ fn seen_level_3_resolves_sos() {
     r.run(3, Some(0));
     r.handle(Event::Button(Press::Hold3s)).unwrap();
     let seq = r.last_tx().1.header.seq;
-    let bytes = r.seen_frame(1, seq, 3);
+    let bytes = seen_frame(1, seq, 3);
     r.handle(rx(&bytes)).unwrap();
     assert_eq!(r.app.state(), State::Stopped);
 }
@@ -272,8 +276,9 @@ fn seen_for_others_or_stale_frames_is_rejected() {
     r.handle(Event::Button(Press::Hold3s)).unwrap();
     let seq = r.last_tx().1.header.seq;
     // Future seq (not sent yet).
-    let b = r.seen_frame(1, seq + 1, 2);
-    assert!(r.handle(rx(&b)).unwrap().is_empty());
+    let b = seen_frame(1, seq + 1, 2);
+    let acts = r.handle(rx(&b)).unwrap();
+    assert!(acts.is_empty(), "{acts:?}");
     // Addressed to another tag.
     let other = frame::encode(
         &keys(),
@@ -289,12 +294,13 @@ fn seen_for_others_or_stale_frames_is_rejected() {
         ),
     )
     .unwrap();
-    assert!(r.handle(rx(other.as_slice())).unwrap().is_empty());
+    let acts = r.handle(rx(other.as_slice())).unwrap();
+    assert!(acts.is_empty(), "{acts:?}");
     // Sent by a tag ID.
     let forged = frame::encode(
         &keys(),
         &Frame::seen(
-            0x000099,
+            0x00_0099,
             2,
             Seen {
                 target_id: TAG,
@@ -305,7 +311,8 @@ fn seen_for_others_or_stale_frames_is_rejected() {
         ),
     )
     .unwrap();
-    assert!(r.handle(rx(forged.as_slice())).unwrap().is_empty());
+    let acts = r.handle(rx(forged.as_slice())).unwrap();
+    assert!(acts.is_empty(), "{acts:?}");
     // Wrong key.
     let foreign = frame::encode(
         &Keys::derive(&[0; 16]),
@@ -321,7 +328,8 @@ fn seen_for_others_or_stale_frames_is_rejected() {
         ),
     )
     .unwrap();
-    assert!(r.handle(rx(foreign.as_slice())).unwrap().is_empty());
+    let acts = r.handle(rx(foreign.as_slice())).unwrap();
+    assert!(acts.is_empty(), "{acts:?}");
     assert_eq!(r.app.stats().rx_rejected, 4);
     assert!(!r.app.machine().seen_received());
 }
@@ -677,13 +685,13 @@ fn seq_exhaustion_waits_an_interval_before_retrying() {
         r.handle(Event::Button(Press::Hold3s)),
         Err(CoreError::SeqExhausted)
     );
-    assert!(r.tx.is_empty());
+    assert!(r.tx.is_empty(), "{:?}", r.tx);
     assert_eq!(r.app.next_tx_at(), Some(r.now + Duration::from_secs(5)));
     r.now = r.now + Duration::from_secs(1);
     assert!(r.handle(Event::Tick).is_ok(), "not due yet");
     r.now = r.now + Duration::from_secs(4);
     assert_eq!(r.handle(Event::Tick), Err(CoreError::SeqExhausted));
-    assert!(r.tx.is_empty());
+    assert!(r.tx.is_empty(), "{:?}", r.tx);
 }
 
 #[test]
@@ -771,13 +779,13 @@ fn seen_must_acknowledge_one_of_the_last_64_frames() {
         acts.iter()
             .any(|a| matches!(a, Action::SeenAccepted { .. }))
     };
-    let b = r.seen_frame(1, last - 64, 1);
+    let b = seen_frame(1, last - 64, 1);
     assert!(!accepted(&r.handle(rx(&b)).unwrap()), "65th most recent");
-    let b = r.seen_frame(2, last - 63, 1);
+    let b = seen_frame(2, last - 63, 1);
     assert!(accepted(&r.handle(rx(&b)).unwrap()), "64th most recent");
-    let b = r.seen_frame(3, last, 1);
+    let b = seen_frame(3, last, 1);
     assert!(accepted(&r.handle(rx(&b)).unwrap()), "most recent");
-    let b = r.seen_frame(4, 0, 1);
+    let b = seen_frame(4, 0, 1);
     assert!(
         !accepted(&r.handle(rx(&b)).unwrap()),
         "far outside the window"
@@ -820,7 +828,7 @@ fn frame_larger_than_the_whole_budget_is_retried_an_hour_later() {
     r.handle(Event::Tick).unwrap();
     let phase = r.app.next_tx_at().unwrap();
     r.run(40, Some(0));
-    assert!(r.tx.is_empty());
+    assert!(r.tx.is_empty(), "{:?}", r.tx);
     assert_eq!(r.app.stats().tx_deferred_duty, 1);
     assert_eq!(r.app.next_tx_at(), Some(phase + Duration::from_secs(3600)));
     assert_eq!(r.app.duty_used_us(r.now), 0);

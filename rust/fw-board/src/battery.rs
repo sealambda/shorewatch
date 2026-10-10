@@ -3,6 +3,7 @@
 use crate::rak4631::{VBAT_ADC_BITS, VBAT_DIVIDER_COMP_MILLI, VBAT_FULL_SCALE_MV};
 
 /// Battery millivolts from a raw 12-bit SAADC sample (negative samples clamp to 0).
+#[must_use]
 pub fn mv_from_raw(raw: i16) -> u32 {
     let raw = u64::try_from(raw.max(0)).unwrap_or(0);
     // mv = raw × 3000 / 4096 × 1.73
@@ -15,6 +16,7 @@ pub fn mv_from_raw(raw: i16) -> u32 {
 /// (`mvToPercent` in the RAK4630 battery example, see `rak4631` sources):
 /// below 3.3 V → 0 %, 3.3–3.6 V → 0–10 %, then 0.15 %/mV up to 100 % at 4.2 V.
 /// An initial guess, replaced after the M6 current/discharge measurements.
+#[must_use]
 pub fn percent_from_mv(mv: u32) -> u8 {
     let pct = if mv < 3300 {
         0

@@ -1,9 +1,9 @@
 //! LIS3DH (RAK1904) high-g impact interrupt configuration.
 //!
-//! Register map and scales from the ST LIS3DH datasheet (DocID17530),
+//! Register map and scales from the ST LIS3DH datasheet (`DocID17530`),
 //! <https://www.st.com/resource/en/datasheet/lis3dh.pdf>, section 8:
-//! CTRL_REG1..5 (0x20–0x24), INT1_CFG/SRC/THS/DURATION (0x30–0x33),
-//! "INT1_THS: 1 LSb = 16 mg @ FS=2 g, 32 mg @ 4 g, 62 mg @ 8 g, 186 mg @ 16 g",
+//! `CTRL_REG1..5` (0x20–0x24), `INT1_CFG/SRC/THS/DURATION` (0x30–0x33),
+//! "`INT1_THS`: 1 `LSb` = 16 mg @ FS=2 g, 32 mg @ 4 g, 62 mg @ 8 g, 186 mg @ 16 g",
 //! HR mode at ±16 g = 12 mg/digit.
 
 pub const WHO_AM_I: u8 = 0x0F;
@@ -17,7 +17,7 @@ pub const INT1_CFG: u8 = 0x30;
 pub const INT1_SRC: u8 = 0x31;
 pub const INT1_THS: u8 = 0x32;
 pub const INT1_DURATION: u8 = 0x33;
-/// OUT_X_L with the auto-increment bit set, for a 6-byte burst read.
+/// `OUT_X_L` with the auto-increment bit set, for a 6-byte burst read.
 pub const OUT_XYZ_AUTOINC: u8 = 0x28 | 0x80;
 
 /// Threshold LSB at ±16 g full scale, in mg.
@@ -25,7 +25,8 @@ pub const THS_MG_PER_LSB_16G: u32 = 186;
 /// Output sensitivity in high-resolution mode at ±16 g, in mg per digit.
 pub const OUT_MG_PER_DIGIT_16G_HR: i32 = 12;
 
-/// INT1_THS value so the interrupt fires at ≥ `g` (rounded up), ±16 g scale.
+/// `INT1_THS` value so the interrupt fires at ≥ `g` (rounded up), ±16 g scale.
+#[must_use]
 pub fn ths_for_g(g: u8) -> u8 {
     let v = (u32::from(g) * 1000).div_ceil(THS_MG_PER_LSB_16G);
     u8::try_from(v.min(127)).unwrap_or(127)
@@ -33,13 +34,14 @@ pub fn ths_for_g(g: u8) -> u8 {
 
 /// Register writes, in order, for a latched high-g OR interrupt on INT1.
 ///
-/// - CTRL_REG1 = 0x57: 100 Hz ODR, normal mode, X/Y/Z enabled.
-/// - CTRL_REG2 = 0x00: no high-pass filter (gravity included; initial guess).
-/// - CTRL_REG3 = 0x40: I1_IA1, route interrupt-1 activity to the INT1 pin.
-/// - CTRL_REG4 = 0xB8: BDU, ±16 g, high resolution.
-/// - CTRL_REG5 = 0x08: LIR_INT1, latch until INT1_SRC is read.
-/// - INT1_THS from `ths_for_g`, INT1_DURATION = 0.
-/// - INT1_CFG = 0x2A: OR of XHIE, YHIE and ZHIE (any axis above threshold).
+/// - `CTRL_REG1` = 0x57: 100 Hz ODR, normal mode, X/Y/Z enabled.
+/// - `CTRL_REG2` = 0x00: no high-pass filter (gravity included; initial guess).
+/// - `CTRL_REG3` = 0x40: `I1_IA1`, route interrupt-1 activity to the INT1 pin.
+/// - `CTRL_REG4` = 0xB8: BDU, ±16 g, high resolution.
+/// - `CTRL_REG5` = 0x08: `LIR_INT1`, latch until `INT1_SRC` is read.
+/// - `INT1_THS` from `ths_for_g`, `INT1_DURATION` = 0.
+/// - `INT1_CFG` = 0x2A: OR of XHIE, YHIE and ZHIE (any axis above threshold).
+#[must_use]
 pub fn impact_config(g_impact: u8) -> [(u8, u8); 8] {
     [
         (CTRL_REG1, 0x57),
@@ -53,7 +55,8 @@ pub fn impact_config(g_impact: u8) -> [(u8, u8); 8] {
     ]
 }
 
-/// Peak axis magnitude in g (rounded up) from a 6-byte OUT_X_L..OUT_Z_H burst.
+/// Peak axis magnitude in g (rounded up) from a 6-byte `OUT_X_L..OUT_Z_H` burst.
+#[must_use]
 pub fn peak_g(raw: &[u8; 6]) -> u8 {
     let axis = |lo: u8, hi: u8| -> u32 {
         let v = i32::from(i16::from_le_bytes([lo, hi]) >> 4) * OUT_MG_PER_DIGIT_16G_HR;

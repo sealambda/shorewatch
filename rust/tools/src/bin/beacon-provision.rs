@@ -108,6 +108,10 @@ fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "CLI dispatch: one arm per subcommand"
+)]
 fn run(cli: Cli) -> Result<(), String> {
     match cli.cmd {
         Cmd::Keygen { out } => {

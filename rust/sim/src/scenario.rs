@@ -155,7 +155,7 @@ pub struct Channel {
     pub n: f64,
     /// Shadow fading σ in dB (initial guess 6), fast and slow parts together.
     pub sigma_db: f64,
-    /// SD of the slow, spatially correlated part of σ in dB: σ_fast =
+    /// SD of the slow, spatially correlated part of σ in dB: `σ_fast` =
     /// √(σ² − slow²), so the total is unchanged. 0 = off (ADR 0016).
     pub slow_sigma_db: f64,
     /// Decorrelation distance of the slow part (Gudmundson), m.
@@ -339,7 +339,7 @@ pub struct Riders {
     /// "synthetic" or a directory of GPX/FIT files.
     #[serde(default = "d_tracks")]
     pub tracks: String,
-    /// Riders launch at a uniform time in [0, start_spread_s].
+    /// Riders launch at a uniform time in [0, `start_spread_s`].
     #[serde(default = "d_spread")]
     pub start_spread_s: f64,
     /// Session length range; `None` rides until the scenario ends.
@@ -609,10 +609,20 @@ pub struct TagOverrides {
 }
 
 impl Scenario {
+    /// Parses a scenario from TOML.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `text` is not a valid scenario.
     pub fn from_toml(text: &str) -> Result<Self, String> {
         toml::from_str(text).map_err(|e| e.to_string())
     }
 
+    /// Loads a scenario file.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read or is not a valid scenario.
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut s = Self::from_toml(&text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -622,6 +632,7 @@ impl Scenario {
 
     /// Resolves a path from the scenario: absolute, relative to the scenario
     /// file, relative to the current directory, or relative to the repo root.
+    #[must_use]
     pub fn resolve(&self, p: &str) -> PathBuf {
         let path = PathBuf::from(p);
         if path.is_absolute() {
@@ -636,12 +647,21 @@ impl Scenario {
         candidates.into_iter().find(|c| c.exists()).unwrap_or(path)
     }
 
+    /// The deployment's community key.
+    ///
+    /// # Errors
+    ///
+    /// Fails unless `keys.community_key` is 32 hex characters.
     pub fn community_key(&self) -> Result<[u8; 16], String> {
         beacon_core::crypto::parse_hex_key(&self.keys.community_key)
             .ok_or_else(|| "keys.community_key must be 32 hex characters".to_string())
     }
 
     /// The key a visitor group's tags hold: their home deployment's, or ours.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the group's home key is not 32 hex characters.
     pub fn visitor_key(&self, group: usize) -> Result<[u8; 16], String> {
         match self
             .visitors
@@ -656,6 +676,7 @@ impl Scenario {
     }
 
     /// Home riders plus visitors.
+    #[must_use]
     pub fn total_riders(&self) -> u64 {
         u64::from(self.riders.count)
             + self
@@ -667,6 +688,15 @@ impl Scenario {
 
     /// Every simulated tag in rider order: home riders `1..=riders.count`,
     /// then each visitor group. Checks that tag IDs are valid and unique.
+    ///
+    /// # Errors
+    ///
+    /// Fails when riders and visitors together exceed the tag ID space or their IDs cannot be
+    /// allocated.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "rider numbers count the riders of one scenario, far below u32::MAX"
+    )]
     pub fn roster(&self) -> Result<Vec<TagSpec>, String> {
         if self.total_riders() > 0x0F_FFFF {
             return Err("riders plus visitors must be at most 1048575".into());
@@ -710,6 +740,12 @@ impl Scenario {
         Ok(out)
     }
 
+    /// Checks the values that parsing alone cannot.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the first value out of range: rider count, station or RIB ID, event rider,
+    /// spreading factor or channel parameters.
     pub fn validate(&self) -> Result<(), String> {
         use beacon_core::frame::IdKind;
         if self.riders.count == 0 || self.riders.count > 0x0F_FFFF {
@@ -828,7 +864,7 @@ kind = "wind_drop"
 "#;
         let s = Scenario::from_toml(text).unwrap();
         s.validate().unwrap();
-        assert_eq!(s.stations[0].id, 0xF00001);
+        assert_eq!(s.stations[0].id, 0xF0_0001);
         assert_eq!(s.ribs[0].behaviour, RibBehaviour::DispatchOnAlert);
         assert_eq!(s.events.len(), 2);
         assert_eq!(s.channel.model, PathLossModel::LogDistance);
@@ -870,9 +906,9 @@ kind = "wind_drop"
         assert_eq!(
             ids(&s),
             vec![
-                (1, 0x0A0000, None),
-                (2, 0x0A0001, None),
-                (3, 0x0A0002, None)
+                (1, 0x0A_0000, None),
+                (2, 0x0A_0001, None),
+                (3, 0x0A_0002, None)
             ]
         );
         // The very top of the tag range is usable.
@@ -886,7 +922,7 @@ kind = "wind_drop"
         s.validate().unwrap();
         assert_eq!(
             ids(&s),
-            vec![(1, 0x0B0007, None), (2, 0x42, None), (3, 0x0A0000, None)]
+            vec![(1, 0x0B_0007, None), (2, 0x42, None), (3, 0x0A_0000, None)]
         );
     }
 
@@ -932,9 +968,9 @@ kind = "wind_drop"
                 // Without first_id or ids, a visitor's tag ID is its rider number.
                 (4, 4, Some(0)),
                 (5, 5, Some(0)),
-                (6, 0x0A0000, Some(1)),
-                (7, 0x0B0002, Some(3)),
-                (8, 0x0B0001, Some(3)),
+                (6, 0x0A_0000, Some(1)),
+                (7, 0x0B_0002, Some(3)),
+                (8, 0x0B_0001, Some(3)),
             ]
         );
         assert_eq!(s.visitors[0].zones, VisitorZones::None, "default");

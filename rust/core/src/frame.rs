@@ -34,6 +34,7 @@ pub enum MsgType {
 }
 
 impl MsgType {
+    #[must_use]
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             0x1 => Some(MsgType::Beacon),
@@ -44,6 +45,7 @@ impl MsgType {
         }
     }
 
+    #[must_use]
     pub const fn body_len(self) -> Option<usize> {
         match self {
             MsgType::Beacon | MsgType::Sos => Some(POSITION_BODY_LEN),
@@ -65,6 +67,7 @@ pub enum IdKind {
 }
 
 impl IdKind {
+    #[must_use]
     pub const fn of(id: u32) -> IdKind {
         match id {
             0 | U24_MAX => IdKind::Reserved,
@@ -87,10 +90,12 @@ pub struct Header {
 }
 
 impl Header {
+    #[must_use]
     pub fn ver_type(&self) -> u8 {
         (PROTOCOL_VERSION << 4) | (self.msg_type as u8)
     }
 
+    #[must_use]
     pub fn to_bytes(&self) -> [u8; HEADER_LEN] {
         let mut b = [0u8; HEADER_LEN];
         b[0] = self.ver_type();
@@ -118,6 +123,7 @@ impl Flags {
     /// Bits 6–7 must be zero in v0.
     pub const DEFINED: u8 = 0x3F;
 
+    #[must_use]
     pub const fn has(self, bit: u8) -> bool {
         self.0 & bit != 0
     }
@@ -130,21 +136,27 @@ impl Flags {
         }
     }
 
+    #[must_use]
     pub const fn fix_valid(self) -> bool {
         self.has(Self::FIX_VALID)
     }
+    #[must_use]
     pub const fn low_battery(self) -> bool {
         self.has(Self::LOW_BATTERY)
     }
+    #[must_use]
     pub const fn impact_detected(self) -> bool {
         self.has(Self::IMPACT_DETECTED)
     }
+    #[must_use]
     pub const fn seen_received(self) -> bool {
         self.has(Self::SEEN_RECEIVED)
     }
+    #[must_use]
     pub const fn responder_coming(self) -> bool {
         self.has(Self::RESPONDER_COMING)
     }
+    #[must_use]
     pub const fn test_mode(self) -> bool {
         self.has(Self::TEST_MODE)
     }
@@ -179,27 +191,34 @@ pub struct Position {
 pub const BATTERY_UNKNOWN: u8 = 255;
 
 impl Position {
+    #[must_use]
     pub fn lat_deg(&self) -> f64 {
         geo::i24_to_lat(self.lat)
     }
+    #[must_use]
     pub fn lon_deg(&self) -> f64 {
         geo::i24_to_lon(self.lon)
     }
+    #[must_use]
     pub fn latlon(&self) -> geo::LatLon {
         geo::LatLon::new(self.lat_deg(), self.lon_deg())
     }
     /// False for a tag with no fix since boot (spec 6.2, ADR 0026):
     /// `fix_valid` = 0 with lat = lon = 0 carries no position, and receivers
     /// must not plot, range or steer to 0°N 0°E.
+    #[must_use]
     pub fn has_position(&self) -> bool {
         self.flags.fix_valid() || self.lat != 0 || self.lon != 0
     }
+    #[must_use]
     pub fn speed_mps(&self) -> f64 {
         f64::from(self.speed) / 10.0
     }
+    #[must_use]
     pub fn course_deg(&self) -> f64 {
         f64::from(self.course) * 360.0 / 256.0
     }
+    #[must_use]
     pub fn state_age_s(&self) -> u32 {
         u32::from(self.state_age) * 10
     }
@@ -246,11 +265,13 @@ pub mod units {
         clippy::cast_sign_loss,
         reason = "clamped to 0..=255 first; `as` maps NaN to 0"
     )]
+    #[must_use]
     pub fn speed_from_mps(mps: f64) -> u8 {
         (libm::round(mps * 10.0)).clamp(0.0, 255.0) as u8
     }
 
     /// mm/s → 0.1 m/s units, rounded, saturating.
+    #[must_use]
     pub fn speed_from_mmps(mmps: u32) -> u8 {
         u8::try_from(mmps.saturating_add(50) / 100).unwrap_or(u8::MAX)
     }
@@ -261,12 +282,14 @@ pub mod units {
         clippy::cast_sign_loss,
         reason = "normalised to 0..=256 first; `% 256` keeps it in a u8"
     )]
+    #[must_use]
     pub fn course_from_deg(deg: f64) -> u8 {
         let d = crate::geo::normalize_deg(deg);
         (libm::round(d * 256.0 / 360.0) as u32 % 256) as u8
     }
 
     /// Saturating conversion to u8.
+    #[must_use]
     pub fn sat_u8(v: u64) -> u8 {
         u8::try_from(v).unwrap_or(u8::MAX)
     }
@@ -286,6 +309,7 @@ pub enum SeenLevel {
 }
 
 impl SeenLevel {
+    #[must_use]
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             1 => Some(SeenLevel::Received),
@@ -308,6 +332,7 @@ pub enum ResponderKind {
 }
 
 impl ResponderKind {
+    #[must_use]
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             1 => Some(ResponderKind::Shore),
@@ -329,9 +354,11 @@ pub struct Seen {
 }
 
 impl Seen {
+    #[must_use]
     pub fn level(&self) -> Option<SeenLevel> {
         SeenLevel::from_u8(self.level)
     }
+    #[must_use]
     pub fn responder_kind(&self) -> Option<ResponderKind> {
         ResponderKind::from_u8(self.responder_kind)
     }
@@ -348,7 +375,7 @@ impl Seen {
         b
     }
 
-    fn from_bytes(b: &[u8; SEEN_BODY_LEN]) -> Self {
+    fn from_bytes(b: [u8; SEEN_BODY_LEN]) -> Self {
         Self {
             target_id: geo::read_u24_le(&[b[0], b[1], b[2]]),
             target_seq: geo::read_u24_le(&[b[3], b[4], b[5]]),
@@ -375,10 +402,12 @@ pub struct Frame {
 }
 
 impl Frame {
+    #[must_use]
     pub fn beacon(src_id: u32, seq: u32, pos: Position) -> Self {
         Self::position(MsgType::Beacon, src_id, seq, pos)
     }
 
+    #[must_use]
     pub fn sos(src_id: u32, seq: u32, pos: Position) -> Self {
         Self::position(MsgType::Sos, src_id, seq, pos)
     }
@@ -394,6 +423,7 @@ impl Frame {
         }
     }
 
+    #[must_use]
     pub fn seen(src_id: u32, seq: u32, seen: Seen) -> Self {
         Self {
             header: Header {
@@ -405,6 +435,7 @@ impl Frame {
         }
     }
 
+    #[must_use]
     pub fn position_body(&self) -> Option<&Position> {
         match &self.body {
             Body::Position(p) => Some(p),
@@ -412,6 +443,7 @@ impl Frame {
         }
     }
 
+    #[must_use]
     pub fn seen_body(&self) -> Option<&Seen> {
         match &self.body {
             Body::Seen(s) => Some(s),
@@ -471,18 +503,22 @@ impl core::fmt::Debug for FrameBuf {
 }
 
 impl FrameBuf {
+    #[must_use]
     pub fn as_slice(&self) -> &[u8] {
         self.buf.get(..usize::from(self.len)).unwrap_or(&[])
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         usize::from(self.len)
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
+    #[must_use]
     pub fn from_slice(bytes: &[u8]) -> Option<Self> {
         let mut fb = FrameBuf::default();
         let dst = fb.buf.get_mut(..bytes.len())?;
@@ -493,6 +529,13 @@ impl FrameBuf {
 }
 
 /// Encodes `frame` into `out`, returning the frame length.
+///
+/// # Errors
+///
+/// [`FrameError::ReservedId`] for a source in the reserved ID range,
+/// [`FrameError::OutOfRange`] for a sequence number or SEEN target that does not fit in 24
+/// bits, [`FrameError::BodyMismatch`] when the body does not match the message type, and
+/// [`FrameError::BufferTooSmall`] when `out` cannot hold the frame.
 pub fn encode_into(keys: &Keys, frame: &Frame, out: &mut [u8]) -> Result<usize, FrameError> {
     let h = &frame.header;
     if IdKind::of(h.src_id) == IdKind::Reserved {
@@ -534,6 +577,10 @@ pub fn encode_into(keys: &Keys, frame: &Frame, out: &mut [u8]) -> Result<usize, 
 }
 
 /// Encodes `frame` into a [`FrameBuf`].
+///
+/// # Errors
+///
+/// As [`encode_into`].
 pub fn encode(keys: &Keys, frame: &Frame) -> Result<FrameBuf, FrameError> {
     let mut fb = FrameBuf::default();
     let n = encode_into(keys, frame, &mut fb.buf)?;
@@ -543,6 +590,11 @@ pub fn encode(keys: &Keys, frame: &Frame) -> Result<FrameBuf, FrameError> {
 
 /// Parses the cleartext header without authenticating it. Use only for
 /// statistics (for example recording the RSSI of duplicates); never trust it.
+///
+/// # Errors
+///
+/// [`FrameError::TooShort`] for fewer bytes than a header, [`FrameError::UnsupportedVersion`]
+/// for another protocol version and [`FrameError::UnknownType`] for an unknown message type.
 pub fn peek_header(bytes: &[u8]) -> Result<Header, FrameError> {
     let h: &[u8; HEADER_LEN] = bytes
         .get(..HEADER_LEN)
@@ -561,6 +613,13 @@ pub fn peek_header(bytes: &[u8]) -> Result<Header, FrameError> {
 
 /// Verifies and decodes a received frame. The MIC is checked before
 /// decrypting; failures are returned as errors for the caller to count.
+///
+/// # Errors
+///
+/// [`FrameError::TooShort`] or [`FrameError::BadLength`] when the length does not match the
+/// message type, the header errors of [`peek_header`], [`FrameError::BadMic`] when
+/// authentication fails, [`FrameError::ReservedId`] for a source in the reserved ID range and
+/// [`FrameError::UnknownType`] for a RELAY frame, which this version does not decode.
 pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
     if bytes.len() < HEADER_LEN + MIC_LEN {
         return Err(FrameError::TooShort);
@@ -589,7 +648,7 @@ pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
             let sb: [u8; SEEN_BODY_LEN] = [
                 body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7],
             ];
-            Body::Seen(Seen::from_bytes(&sb))
+            Body::Seen(Seen::from_bytes(sb))
         }
         MsgType::Relay => return Err(FrameError::UnknownType),
     };
@@ -621,7 +680,7 @@ mod tests {
 
     #[test]
     fn beacon_round_trip_and_length() {
-        let f = Frame::beacon(0x000123, 77, pos());
+        let f = Frame::beacon(0x00_0123, 77, pos());
         let fb = encode(&keys(), &f).unwrap();
         assert_eq!(fb.len(), 25);
         assert_eq!(fb.as_slice()[0], 0x01);
@@ -631,7 +690,7 @@ mod tests {
     #[test]
     fn seen_round_trip_and_length() {
         let f = Frame::seen(
-            0xF00001,
+            0xF0_0001,
             5,
             Seen {
                 target_id: 0x123,
@@ -678,7 +737,7 @@ mod tests {
             Err(FrameError::ReservedId)
         );
         assert_eq!(
-            encode(&keys(), &Frame::beacon(0xFFFFFF, 1, pos())),
+            encode(&keys(), &Frame::beacon(0xFF_FFFF, 1, pos())),
             Err(FrameError::ReservedId)
         );
         assert_eq!(
@@ -689,12 +748,12 @@ mod tests {
 
     #[test]
     fn id_kinds() {
-        assert_eq!(IdKind::of(0x000001), IdKind::Tag);
-        assert_eq!(IdKind::of(0x0FFFFF), IdKind::Tag);
-        assert_eq!(IdKind::of(0x100000), IdKind::Unassigned);
-        assert_eq!(IdKind::of(0xF00001), IdKind::Station);
-        assert_eq!(IdKind::of(0xF10001), IdKind::Mobile);
-        assert_eq!(IdKind::of(0xFFFFFF), IdKind::Reserved);
+        assert_eq!(IdKind::of(0x00_0001), IdKind::Tag);
+        assert_eq!(IdKind::of(0x0F_FFFF), IdKind::Tag);
+        assert_eq!(IdKind::of(0x10_0000), IdKind::Unassigned);
+        assert_eq!(IdKind::of(0xF0_0001), IdKind::Station);
+        assert_eq!(IdKind::of(0xF1_0001), IdKind::Mobile);
+        assert_eq!(IdKind::of(0xFF_FFFF), IdKind::Reserved);
     }
 
     #[test]
@@ -721,7 +780,7 @@ mod tests {
         assert_eq!(POSITION_FRAME_LEN, 25);
         assert_eq!(SEEN_FRAME_LEN, 19);
         assert_eq!(MAX_FRAME_LEN, 25);
-        let seen = Frame::seen(0xF00001, 1, Seen::default());
+        let seen = Frame::seen(0xF0_0001, 1, Seen::default());
         assert_eq!(encode(&keys(), &seen).unwrap().len(), SEEN_FRAME_LEN);
         let beacon = Frame::beacon(1, 1, pos());
         assert_eq!(encode(&keys(), &beacon).unwrap().len(), POSITION_FRAME_LEN);
@@ -755,7 +814,7 @@ mod tests {
             peek_header(&v),
             Ok(Header {
                 msg_type: MsgType::Relay,
-                src_id: 0xF10001,
+                src_id: 0xF1_0001,
                 seq: 9,
             })
         );
@@ -813,7 +872,7 @@ mod tests {
         let k = keys();
         let seen = |target_id, target_seq| {
             Frame::seen(
-                0xF00001,
+                0xF0_0001,
                 1,
                 Seen {
                     target_id,
@@ -850,7 +909,7 @@ mod tests {
     #[test]
     fn body_must_match_message_type() {
         let k = keys();
-        let mut f = Frame::seen(0xF00001, 1, Seen::default());
+        let mut f = Frame::seen(0xF0_0001, 1, Seen::default());
         f.header.msg_type = MsgType::Beacon;
         assert_eq!(encode(&k, &f), Err(FrameError::BodyMismatch));
         let mut f = Frame::beacon(1, 1, pos());
@@ -910,6 +969,7 @@ mod tests {
     #[test]
     fn flag_accessors_read_their_own_bit() {
         // Spec 6.2: bit0 fix_valid … bit5 test_mode.
+        type Accessor = (u8, fn(Flags) -> bool);
         let none = Flags(0);
         assert!(!none.fix_valid());
         assert!(!none.low_battery());
@@ -917,7 +977,6 @@ mod tests {
         assert!(!none.seen_received());
         assert!(!none.responder_coming());
         assert!(!none.test_mode());
-        type Accessor = (u8, fn(Flags) -> bool);
         let accessors: [Accessor; 6] = [
             (0x01, Flags::fix_valid),
             (0x02, Flags::low_battery),
@@ -1045,7 +1104,7 @@ mod tests {
         let b = Frame::beacon(1, 1, pos());
         assert_eq!(b.position_body(), Some(&pos()));
         assert_eq!(b.seen_body(), None);
-        let s = Frame::seen(0xF00001, 1, Seen::default());
+        let s = Frame::seen(0xF0_0001, 1, Seen::default());
         assert_eq!(s.seen_body(), Some(&Seen::default()));
         assert_eq!(s.position_body(), None);
         assert_eq!(Frame::sos(1, 1, pos()).header.msg_type, MsgType::Sos);

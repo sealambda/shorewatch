@@ -24,13 +24,14 @@ pub struct LoraModulation {
     pub explicit_header: bool,
     /// Payload CRC on.
     pub crc: bool,
-    /// Low-data-rate optimisation; `None` = automatic (on when T_sym > 16 ms).
+    /// Low-data-rate optimisation; `None` = automatic (on when `T_sym` > 16 ms).
     pub ldro: Option<bool>,
 }
 
 impl LoraModulation {
     /// Spec section 5 defaults: SF7, BW125, CR 4/5, 8-symbol preamble,
     /// explicit header, CRC on.
+    #[must_use]
     pub const fn v0_default() -> Self {
         Self {
             sf: 7,
@@ -43,11 +44,13 @@ impl LoraModulation {
         }
     }
 
+    #[must_use]
     pub const fn with_sf(self, sf: u8) -> Self {
         Self { sf, ..self }
     }
 
     /// Symbol time in microseconds (rounded down).
+    #[must_use]
     pub fn symbol_time_us(&self) -> u64 {
         if self.bw_hz == 0 {
             return 0;
@@ -71,6 +74,7 @@ impl Default for LoraModulation {
 }
 
 /// Number of payload symbols (the `8 + max(...)` term).
+#[must_use]
 pub fn payload_symbols(m: &LoraModulation, payload_len: usize) -> u64 {
     let sf = i64::from(m.sf);
     let pl = i64::try_from(payload_len).unwrap_or(i64::MAX / 16);
@@ -89,6 +93,7 @@ pub fn payload_symbols(m: &LoraModulation, payload_len: usize) -> u64 {
 }
 
 /// Time on air in microseconds, rounded to the nearest microsecond.
+#[must_use]
 pub fn airtime_us(m: &LoraModulation, payload_len: usize) -> u32 {
     if m.bw_hz == 0 {
         return u32::MAX;
@@ -102,6 +107,7 @@ pub fn airtime_us(m: &LoraModulation, payload_len: usize) -> u32 {
 }
 
 /// Time on air in whole milliseconds, rounded up (the simulator's resolution).
+#[must_use]
 pub fn airtime_ms_ceil(m: &LoraModulation, payload_len: usize) -> u64 {
     u64::from(airtime_us(m, payload_len)).div_ceil(1000)
 }

@@ -29,9 +29,8 @@ pub async fn console_task(mut class: CdcAcmClass<'static, UsbDriver>) -> ! {
         let _ = write_all(&mut class, b"beacon tag console. Type help.\r\n").await;
         let mut lines = LineBuf::default();
         'conn: loop {
-            let n = match class.read_packet(&mut pkt).await {
-                Ok(n) => n,
-                Err(_) => break 'conn,
+            let Ok(n) = class.read_packet(&mut pkt).await else {
+                break 'conn;
             };
             for &b in pkt.iter().take(n) {
                 let mut reply: TextBuf<640> = TextBuf::default();

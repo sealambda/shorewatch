@@ -1,5 +1,6 @@
 //! `sim` command-line interface.
 
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -35,7 +36,7 @@ enum Cmd {
         /// Override the rider count.
         #[arg(long)]
         riders: Option<u32>,
-        /// Override the RIDING/STOPPED/PRE_ALERT interval (seconds).
+        /// Override the `RIDING/STOPPED/PRE_ALERT` interval (seconds).
         #[arg(long)]
         interval: Option<f64>,
         /// Override the spreading factor.
@@ -89,7 +90,7 @@ enum Cmd {
         labels: Option<PathBuf>,
         #[arg(long, default_value = "wing")]
         profile: String,
-        /// TOML overrides of beacon_core::params::Params (durations in ms).
+        /// TOML overrides of `beacon_core::params::Params` (durations in ms).
         #[arg(long)]
         params: Option<PathBuf>,
         /// TOML grid: each key lists values to sweep; writes CSV instead.
@@ -142,7 +143,7 @@ enum Cmd {
 /// accepting stdin commands and optionally printing log events.
 fn run_twin(
     scenario: &std::path::Path,
-    opts: twin::TwinOpts,
+    opts: &twin::TwinOpts,
     log: bool,
     exit_after_s: Option<f64>,
 ) -> Result<(), String> {
@@ -151,14 +152,13 @@ fn run_twin(
     for line in h.discovery_lines() {
         println!("{line}");
     }
-    use std::io::Write as _;
     let _ = std::io::stdout().flush();
     // Commands on stdin (ADR 0006 grammar); EOF just stops reading.
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<String>();
     std::thread::spawn(move || {
         let stdin = std::io::stdin();
         let mut line = String::new();
-        while stdin.read_line(&mut line).map(|n| n > 0).unwrap_or(false) {
+        while stdin.read_line(&mut line).is_ok_and(|n| n > 0) {
             if cmd_tx.send(line.trim().to_string()).is_err() {
                 return;
             }
@@ -196,6 +196,10 @@ fn parse_profile(s: &str) -> Result<beacon_core::params::SportProfile, String> {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "CLI dispatch: one arm per subcommand"
+)]
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let r = match cli.cmd {
@@ -224,7 +228,7 @@ fn main() -> ExitCode {
                 if interval.is_none() {
                     c.tag.interval_s = sc.tag.interval_s;
                 }
-                c.name = sc.name.clone();
+                c.name.clone_from(&sc.name);
                 sc = c;
             }
             let t0 = std::time::Instant::now();
@@ -292,7 +296,7 @@ fn main() -> ExitCode {
             exit_after_s,
         } => run_twin(
             &scenario,
-            twin::TwinOpts {
+            &twin::TwinOpts {
                 speed,
                 control,
                 seed,
@@ -309,7 +313,7 @@ fn main() -> ExitCode {
             log,
         } => run_twin(
             &scenario,
-            twin::TwinOpts {
+            &twin::TwinOpts {
                 control,
                 hil_modem: Some(modem),
                 ..Default::default()

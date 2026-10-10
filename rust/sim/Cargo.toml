@@ -30,3 +30,11 @@ path = "src/lib.rs"
 [[bin]]
 name = "sim"
 path = "src/main.rs"
+
+[lints.clippy]
+# Pedantic group (ADR 0060 amendment); individual lints below override it.
+pedantic = { level = "warn", priority = -1 }
+# Giorgio, 2026-10-10: 74 hits, each a count, index or ms/µs timestamp turned into f64
+# for statistics, rates or seconds; precision is lost only above 2^53, which no run
+# reaches. Simulator only: core and firmware keep the lint.
+cast_precision_loss = "allow"

@@ -118,6 +118,16 @@ fn instant_us(us: u64) -> Instant {
 
 #[embassy_executor::task]
 pub async fn radio_task(hw: RadioHw) {
+    run(hw).await;
+}
+
+// Outside the task macro, which copies attributes onto its generated wrapper,
+// so an `expect` there is always unfulfilled on one of the two.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one task owns the radio: bring-up, then the RX/TX loop over shared local state"
+)]
+async fn run(hw: RadioHw) {
     let _ant_power = hw.ant_power;
     let snoop = Cell::new(RadioSnoop::default());
     let spi = SnoopSpi::new(hw.spim, hw.nss, Delay, &snoop);

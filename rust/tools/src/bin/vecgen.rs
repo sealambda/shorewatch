@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 const KEY_HEX: &str = "000102030405060708090a0b0c0d0e0f";
 
 /// A position given in engineering units, as a tag would produce it.
+#[derive(Clone, Copy)]
 struct PosInput {
     lat_deg: f64,
     lon_deg: f64,
@@ -34,7 +35,7 @@ struct PosInput {
 }
 
 impl PosInput {
-    fn to_position(&self) -> Position {
+    fn to_position(self) -> Position {
         Position {
             lat: geo::lat_to_i24(self.lat_deg),
             lon: geo::lon_to_i24(self.lon_deg),
@@ -160,11 +161,15 @@ fn raw_frame(keys: &Keys, header: [u8; 7], plain_body: &[u8]) -> Vec<u8> {
     [&header[..], &body, &mic].concat()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of over-the-air vector cases, read top to bottom"
+)]
 fn ota_vectors() -> Value {
     let key = parse_hex_key(KEY_HEX).expect("key");
     let keys = Keys::derive(&key);
     let fix = Flags::FIX_VALID;
-    let tag = 0x000123;
+    let tag = 0x00_0123;
 
     let mut frames = vec![
         position_case(
@@ -232,8 +237,8 @@ fn ota_vectors() -> Value {
             "sos",
             "Manual SOS, seen and responder flags set",
             MsgType::Sos,
-            0x0FFFFF,
-            0x00FFFFFE,
+            0x0F_FFFF,
+            0x00FF_FFFE,
             PosInput {
                 lat_deg: 46.16,
                 lon_deg: 9.33,
@@ -252,7 +257,7 @@ fn ota_vectors() -> Value {
             "alert_impact_low_battery",
             "ALERT after impact, low battery, test mode",
             MsgType::Beacon,
-            0x000001,
+            0x00_0001,
             7,
             PosInput {
                 lat_deg: -33.9,
@@ -350,9 +355,9 @@ fn ota_vectors() -> Value {
     ];
     for level in 1..=3u8 {
         let (src, kind) = if level == 2 {
-            (0xF10001, 2)
+            (0xF1_0001, 2)
         } else {
-            (0xF00001, 1)
+            (0xF0_0001, 1)
         };
         frames.push(seen_case(
             &keys,
@@ -489,10 +494,14 @@ fn ota_vectors() -> Value {
     })
 }
 
-fn modem_case(name: &str, dir: &str, fields: Value, raw: &[u8], wire: &[u8]) -> Value {
+fn modem_case(name: &str, dir: &str, fields: &Value, raw: &[u8], wire: &[u8]) -> Value {
     json!({ "name": name, "direction": dir, "fields": fields, "raw_hex": hex::encode(raw), "wire_hex": hex::encode(wire) })
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of modem vector cases, read top to bottom"
+)]
 fn modem_vectors() -> Value {
     let frame = hex::decode("0123010000e80300112233445566778899aabbccddeeff0011").expect("hex");
     let mut cases = Vec::new();
@@ -504,7 +513,7 @@ fn modem_vectors() -> Value {
         cases.push(modem_case(
             name,
             "host_to_modem",
-            fields,
+            &fields,
             &raw[..n],
             &wire[..w],
         ));
@@ -533,8 +542,8 @@ fn modem_vectors() -> Value {
     );
     push_host(
         "ping",
-        HostMsg::Ping { token: 0xDEADBEEF },
-        json!({ "token": 0xDEADBEEFu32 }),
+        HostMsg::Ping { token: 0xDEAD_BEEF },
+        json!({ "token": 0xDEAD_BEEF_u32 }),
     );
     push_host("get_status", HostMsg::GetStatus, json!({}));
 
@@ -546,7 +555,7 @@ fn modem_vectors() -> Value {
         cases.push(modem_case(
             name,
             "modem_to_host",
-            fields,
+            &fields,
             &raw[..n],
             &wire[..w],
         ));
@@ -579,10 +588,10 @@ fn modem_vectors() -> Value {
     push_modem(
         "pong",
         ModemMsg::Pong {
-            token: 0xDEADBEEF,
+            token: 0xDEAD_BEEF,
             modem_now_us: 5_000_000,
         },
-        json!({ "token": 0xDEADBEEFu32, "modem_now_us": 5_000_000 }),
+        json!({ "token": 0xDEAD_BEEF_u32, "modem_now_us": 5_000_000 }),
     );
     let st = Status {
         fw_version: 0x0000_0100,

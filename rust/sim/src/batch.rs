@@ -8,11 +8,16 @@ use crate::scenario::Scenario;
 use crate::world::{Mode, World};
 
 /// Seed of run `i` (deterministic, independent of thread scheduling).
+#[must_use]
 pub fn run_seed(base: u64, i: usize) -> u64 {
     rng::hash(&[base, i as u64, 0xBA7C])
 }
 
 /// Runs `runs` simulations of `sc` and returns their metrics in run order.
+///
+/// # Errors
+///
+/// Fails when the world cannot be built from `sc` or a run fails.
 pub fn run_many(sc: &Scenario, runs: usize, threads: usize) -> Result<Vec<RunMetrics>, String> {
     sc.validate()?;
     // Fail fast on a broken scenario before spawning threads.
@@ -51,11 +56,16 @@ pub fn run_many(sc: &Scenario, runs: usize, threads: usize) -> Result<Vec<RunMet
         .collect()
 }
 
+#[must_use]
 pub fn default_threads() -> usize {
-    std::thread::available_parallelism().map_or(4, |n| n.get())
+    std::thread::available_parallelism().map_or(4, std::num::NonZero::get)
 }
 
 /// Writes `run-NNNN.json` per run and `summary.json` into `out`.
+///
+/// # Errors
+///
+/// Fails when `out` cannot be created or a file cannot be serialised or written.
 pub fn write_results(out: &Path, runs: &[RunMetrics], summary: &Summary) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for (i, r) in runs.iter().enumerate() {

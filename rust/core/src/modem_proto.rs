@@ -46,6 +46,7 @@ pub enum ProtoError {
 // ---------------------------------------------------------------- CRC & COBS
 
 /// CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, no xorout.
+#[must_use]
 pub fn crc16_ccitt_false(data: &[u8]) -> u16 {
     let mut crc: u16 = 0xFFFF;
     for &b in data {
@@ -62,6 +63,10 @@ pub fn crc16_ccitt_false(data: &[u8]) -> u16 {
 }
 
 /// COBS-encodes `src` into `dst` (no trailing delimiter). Returns the length.
+///
+/// # Errors
+///
+/// [`ProtoError::BufferTooSmall`] when `dst` cannot hold the encoding.
 pub fn cobs_encode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
     let mut code_idx = 0usize;
     let mut out = 1usize;
@@ -89,6 +94,11 @@ pub fn cobs_encode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
 }
 
 /// Decodes one COBS block (without the 0x00 delimiter) into `dst`.
+///
+/// # Errors
+///
+/// [`ProtoError::Cobs`] for a malformed block (a zero byte or a code that runs past the end)
+/// and [`ProtoError::BufferTooSmall`] when `dst` cannot hold the decoding.
 pub fn cobs_decode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
     let mut i = 0usize;
     let mut out = 0usize;
@@ -117,7 +127,7 @@ pub fn cobs_decode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
 
 // ------------------------------------------------------------------ messages
 
-/// Reasons for TX_REJECTED.
+/// Reasons for `TX_REJECTED`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -129,6 +139,7 @@ pub enum RejectReason {
 }
 
 impl RejectReason {
+    #[must_use]
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             1 => Some(Self::DutyCycle),
@@ -306,6 +317,11 @@ impl<'a> R<'a> {
 
 impl HostMsg<'_> {
     /// Writes `type ‖ payload` (no CRC, no COBS).
+    ///
+    /// # Errors
+    ///
+    /// [`ProtoError::BufferTooSmall`] when `out` cannot hold the message and
+    /// [`ProtoError::TooLong`] for a frame longer than [`MAX_LORA_FRAME`].
     pub fn write_raw(&self, out: &mut [u8]) -> Result<usize, ProtoError> {
         let mut w = W::new(out);
         match self {
@@ -328,6 +344,12 @@ impl HostMsg<'_> {
     }
 
     /// Parses `type ‖ payload` (CRC already checked and stripped).
+    ///
+    /// # Errors
+    ///
+    /// [`ProtoError::UnknownType`] for an unknown type, [`ProtoError::Truncated`]
+    /// when the payload ends early and [`ProtoError::TooLong`] when bytes are
+    /// left over.
     pub fn parse_raw(raw: &[u8]) -> Result<HostMsg<'_>, ProtoError> {
         let mut r = R { buf: raw, i: 0 };
         let msg = match r.u8()? {
@@ -345,6 +367,10 @@ impl HostMsg<'_> {
     }
 
     /// Full wire encoding: COBS(type ‖ payload ‖ crc16) ‖ 0x00.
+    ///
+    /// # Errors
+    ///
+    /// As `write_raw` and [`frame_raw`].
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, ProtoError> {
         let mut raw = [0u8; MAX_RAW];
         let n = self.write_raw(&mut raw)?;
@@ -353,6 +379,12 @@ impl HostMsg<'_> {
 }
 
 impl ModemMsg<'_> {
+    /// Writes `type ‖ payload` (no CRC, no COBS).
+    ///
+    /// # Errors
+    ///
+    /// [`ProtoError::BufferTooSmall`] when `out` cannot hold the message and
+    /// [`ProtoError::TooLong`] for a frame longer than [`MAX_LORA_FRAME`].
     pub fn write_raw(&self, out: &mut [u8]) -> Result<usize, ProtoError> {
         let mut w = W::new(out);
         match self {
@@ -426,6 +458,14 @@ impl ModemMsg<'_> {
         Ok(w.n)
     }
 
+    /// Parses `type ‖ payload` (CRC already checked and stripped).
+    ///
+    /// # Errors
+    ///
+    /// [`ProtoError::UnknownType`] for an unknown type, [`ProtoError::Truncated`]
+    /// when the payload ends early, [`ProtoError::TooLong`] when bytes are left
+    /// over, and [`ProtoError::BadValue`] for an unknown reject reason or a log
+    /// text that is not UTF-8.
     pub fn parse_raw(raw: &[u8]) -> Result<ModemMsg<'_>, ProtoError> {
         let mut r = R { buf: raw, i: 0 };
         let msg = match r.u8()? {
@@ -469,6 +509,11 @@ impl ModemMsg<'_> {
         Ok(msg)
     }
 
+    /// Full wire encoding: COBS(type ‖ payload ‖ crc16) ‖ 0x00.
+    ///
+    /// # Errors
+    ///
+    /// As `write_raw` and [`frame_raw`].
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, ProtoError> {
         let mut raw = [0u8; MAX_RAW];
         let n = self.write_raw(&mut raw)?;
@@ -478,6 +523,11 @@ impl ModemMsg<'_> {
 
 /// Appends the CRC to `raw[..n]`, COBS-encodes it into `out` and terminates
 /// with 0x00.
+///
+/// # Errors
+///
+/// [`ProtoError::BufferTooSmall`] when `raw` has no room for the CRC after `n` bytes or `out`
+/// cannot hold the encoding.
 pub fn frame_raw(raw: &mut [u8], n: usize, out: &mut [u8]) -> Result<usize, ProtoError> {
     let body = raw.get(..n).ok_or(ProtoError::BufferTooSmall)?;
     let crc = crc16_ccitt_false(body).to_le_bytes();
@@ -492,6 +542,12 @@ pub fn frame_raw(raw: &mut [u8], n: usize, out: &mut [u8]) -> Result<usize, Prot
 
 /// Decodes one COBS block (delimiter stripped) into `scratch` and verifies
 /// the CRC. Returns `type ‖ payload`.
+///
+/// # Errors
+///
+/// [`ProtoError::Cobs`] for a malformed block, [`ProtoError::BufferTooSmall`] when `scratch`
+/// is too small, [`ProtoError::Truncated`] for fewer than three bytes and [`ProtoError::Crc`]
+/// when the CRC does not match.
 pub fn unframe<'s>(block: &[u8], scratch: &'s mut [u8]) -> Result<&'s [u8], ProtoError> {
     let n = cobs_decode(block, scratch)?;
     if n < 3 {
@@ -610,7 +666,7 @@ mod tests {
                 tx_at_us: 123_456_789,
                 frame: &frame,
             },
-            HostMsg::Ping { token: 0xDEADBEEF },
+            HostMsg::Ping { token: 0xDEAD_BEEF },
             HostMsg::GetStatus,
         ];
         for m in hosts {
@@ -666,7 +722,7 @@ mod tests {
     #[test]
     fn largest_message_sizes() {
         // Spec 8: the largest message is RX with a 255-byte frame:
-        // type 1 + rx_done_us 8 + rssi 2 + snr 2 + len 1 + frame 255 + crc 2.
+        // type 1 + `rx_done_us` 8 + rssi 2 + snr 2 + len 1 + frame 255 + crc 2.
         assert_eq!(MAX_RAW, 271);
         // COBS adds one byte per 254, plus the leading code and the delimiter.
         assert_eq!(MAX_ENCODED, 274);
@@ -727,7 +783,7 @@ mod tests {
         let n = HostMsg::Ping { token: 7 }.write_raw(&mut raw).unwrap();
         assert_eq!(n, 5);
         assert!(HostMsg::parse_raw(&raw[..n]).is_ok());
-        assert_eq!(HostMsg::parse_raw(&raw[..n + 1]), Err(ProtoError::TooLong));
+        assert_eq!(HostMsg::parse_raw(&raw[..=n]), Err(ProtoError::TooLong));
         assert_eq!(
             HostMsg::parse_raw(&raw[..n - 1]),
             Err(ProtoError::Truncated)
@@ -743,7 +799,7 @@ mod tests {
         .write_raw(&mut raw)
         .unwrap();
         assert_eq!(n, 13);
-        assert_eq!(ModemMsg::parse_raw(&raw[..n + 1]), Err(ProtoError::TooLong));
+        assert_eq!(ModemMsg::parse_raw(&raw[..=n]), Err(ProtoError::TooLong));
         assert_eq!(
             ModemMsg::parse_raw(&[T_TX_REJECTED, 1, 0]),
             Err(ProtoError::TooLong)

@@ -50,7 +50,7 @@ pub async fn usb_control(ctrl: ControlChanged<'static>) -> ! {
     }
 }
 
-/// Reads host messages, answers PING/GET_STATUS directly and forwards
+/// Reads host messages, answers `PING/GET_STATUS` directly and forwards
 /// CONFIG/TX to the radio task.
 #[embassy_executor::task]
 pub async fn usb_reader(mut rx: Receiver<'static, UsbDriver>) -> ! {
@@ -60,9 +60,8 @@ pub async fn usb_reader(mut rx: Receiver<'static, UsbDriver>) -> ! {
         defmt::info!("usb configured");
         let mut deframer: Deframer = Deframer::default();
         loop {
-            let n = match rx.read_packet(&mut pkt).await {
-                Ok(n) => n,
-                Err(_) => break,
+            let Ok(n) = rx.read_packet(&mut pkt).await else {
+                break;
             };
             for &b in pkt.iter().take(n) {
                 if let Some(block) = deframer.push(b) {
@@ -100,7 +99,7 @@ fn handle_block(block: &[u8]) {
             duty_used_ms_last_hour: shared::DUTY_USED_MS.load(Ordering::Relaxed),
             rx_count: shared::RX_COUNT.load(Ordering::Relaxed),
             crc_error_count: shared::CRC_ERRORS.load(Ordering::Relaxed),
-            config: CONFIG.lock(|c| c.get()),
+            config: CONFIG.lock(core::cell::Cell::get),
         })),
         Ok(HostMsg::Config(c)) => {
             if RADIO_CMD.try_send(RadioCmd::Config(c)).is_err() {

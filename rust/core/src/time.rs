@@ -19,32 +19,39 @@ pub struct Duration(pub u64);
 impl Instant {
     pub const ZERO: Instant = Instant(0);
 
+    #[must_use]
     pub const fn from_millis(ms: u64) -> Self {
         Instant(ms)
     }
 
+    #[must_use]
     pub const fn from_secs(s: u64) -> Self {
         Instant(s.saturating_mul(1000))
     }
 
+    #[must_use]
     pub const fn as_millis(self) -> u64 {
         self.0
     }
 
     /// Microseconds, as used by the modem clock.
+    #[must_use]
     pub const fn as_micros(self) -> u64 {
         self.0.saturating_mul(1000)
     }
 
     /// Time elapsed from `earlier` to `self`, zero if `earlier` is later.
+    #[must_use]
     pub const fn saturating_since(self, earlier: Instant) -> Duration {
         Duration(self.0.saturating_sub(earlier.0))
     }
 
+    #[must_use]
     pub const fn saturating_add(self, d: Duration) -> Instant {
         Instant(self.0.saturating_add(d.0))
     }
 
+    #[must_use]
     pub const fn saturating_sub(self, d: Duration) -> Instant {
         Instant(self.0.saturating_sub(d.0))
     }
@@ -53,18 +60,22 @@ impl Instant {
 impl Duration {
     pub const ZERO: Duration = Duration(0);
 
+    #[must_use]
     pub const fn from_millis(ms: u64) -> Self {
         Duration(ms)
     }
 
+    #[must_use]
     pub const fn from_secs(s: u64) -> Self {
         Duration(s.saturating_mul(1000))
     }
 
+    #[must_use]
     pub const fn as_millis(self) -> u64 {
         self.0
     }
 
+    #[must_use]
     pub const fn as_secs(self) -> u64 {
         self.0 / 1000
     }

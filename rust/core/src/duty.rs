@@ -30,6 +30,7 @@ pub struct DutyLedger<const N: usize = DEFAULT_BUCKETS> {
 
 impl<const N: usize> DutyLedger<N> {
     /// `window_us` rolling window, `budget_us` airtime allowed within it.
+    #[must_use]
     pub fn new(window_us: u64, budget_us: u64) -> Self {
         let spans = (N as u64).saturating_sub(1).max(1);
         Self {
@@ -40,11 +41,13 @@ impl<const N: usize> DutyLedger<N> {
     }
 
     /// One hour, `permille` duty cycle (100 = 10%).
+    #[must_use]
     pub fn hourly(permille: u64) -> Self {
         let window = 3_600_000_000;
         Self::new(window, window * permille / 1000)
     }
 
+    #[must_use]
     pub fn budget_us(&self) -> u64 {
         self.budget_us
     }
@@ -62,11 +65,12 @@ impl<const N: usize> DutyLedger<N> {
         clippy::cast_possible_truncation,
         reason = "the remainder is below N, which is a usize"
     )]
-    fn slot(&self, index: u64) -> usize {
+    fn slot(index: u64) -> usize {
         (index % (N as u64).max(1)) as usize
     }
 
     /// Airtime used in the buckets that cover the window ending at `now_us`.
+    #[must_use]
     pub fn used_us(&self, now_us: u64) -> u64 {
         self.used_at_index(self.index_of(now_us))
     }
@@ -80,16 +84,17 @@ impl<const N: usize> DutyLedger<N> {
             .sum()
     }
 
+    #[must_use]
     pub fn can_transmit(&self, now_us: u64, airtime_us: u64) -> bool {
         self.used_us(now_us).saturating_add(airtime_us) <= self.budget_us
     }
 
     /// Charges `airtime_us` at `now_us`. Callers check `can_transmit` first;
-    /// the modem records actual airtime after TX_DONE. `now_us` must not be
+    /// the modem records actual airtime after `TX_DONE`. `now_us` must not be
     /// earlier than any earlier call's time (see the module docs).
     pub fn record(&mut self, now_us: u64, airtime_us: u64) {
         let idx = self.index_of(now_us);
-        let slot = self.slot(idx);
+        let slot = Self::slot(idx);
         if let Some(b) = self.buckets.get_mut(slot) {
             if b.index != idx {
                 *b = Bucket {
@@ -103,6 +108,7 @@ impl<const N: usize> DutyLedger<N> {
 
     /// Earliest time ≥ `now_us` at which `airtime_us` fits, or `None` if it
     /// never can (larger than the whole budget).
+    #[must_use]
     pub fn next_allowed(&self, now_us: u64, airtime_us: u64) -> Option<u64> {
         if airtime_us > self.budget_us {
             return None;
@@ -119,6 +125,7 @@ impl<const N: usize> DutyLedger<N> {
     }
 
     /// Share of the budget used, per mille (for STATUS and metrics).
+    #[must_use]
     pub fn used_permille_of_window(&self, now_us: u64) -> u64 {
         let window = self.bucket_us.saturating_mul((N as u64).saturating_sub(1));
         if window == 0 {

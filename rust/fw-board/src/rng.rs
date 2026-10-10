@@ -1,6 +1,6 @@
 //! A small deterministic RNG for `TagApp` jitter (core takes `rand_core::Rng`).
 //!
-//! SplitMix64 (Steele, Lea, Flood 2014), seeded from the nRF52840 hardware
+//! `SplitMix64` (Steele, Lea, Flood 2014), seeded from the nRF52840 hardware
 //! RNG at boot. Jitter needs uniformity, not secrecy.
 
 use core::convert::Infallible;
@@ -9,6 +9,7 @@ use core::convert::Infallible;
 pub struct SplitMix64(u64);
 
 impl SplitMix64 {
+    #[must_use]
     pub const fn new(seed: u64) -> Self {
         Self(seed)
     }

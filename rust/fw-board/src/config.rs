@@ -35,6 +35,7 @@ pub struct Zone {
 }
 
 impl Zone {
+    #[must_use]
     pub fn circle(&self) -> Circle {
         Circle::new(
             f64::from(self.lat_e7) / 1e7,
@@ -66,10 +67,12 @@ pub enum RecordError {
 
 impl Provisioned {
     /// True once ID and key are set, i.e. the tag may transmit.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         IdKind::of(self.id) == IdKind::Tag && self.key.is_some()
     }
 
+    #[must_use]
     pub fn zone_count(&self) -> usize {
         self.zones.iter().flatten().count()
     }
@@ -85,6 +88,7 @@ impl Provisioned {
     }
 
     /// The `TagConfig` for `TagApp`, or `None` until provisioning is complete.
+    #[must_use]
     pub fn tag_config(&self) -> Option<TagConfig> {
         if !self.is_complete() {
             return None;
@@ -97,6 +101,7 @@ impl Provisioned {
         Some(cfg)
     }
 
+    #[must_use]
     pub fn encode(&self) -> [u8; RECORD_LEN] {
         let mut b = [0u8; RECORD_LEN];
         b[0] = RECORD_VERSION;
@@ -130,6 +135,14 @@ impl Provisioned {
         b
     }
 
+    /// Decodes a stored record.
+    ///
+    /// # Errors
+    ///
+    /// [`RecordError::TooShort`] for fewer than a record's bytes,
+    /// [`RecordError::Version`] for another record version, [`RecordError::Crc`]
+    /// when the CRC does not match, and [`RecordError::Field`] for an unknown
+    /// sport profile or too many zones.
     pub fn decode(bytes: &[u8]) -> Result<Self, RecordError> {
         let b: &[u8; RECORD_LEN] = bytes
             .get(..RECORD_LEN)
@@ -179,6 +192,7 @@ impl Provisioned {
 }
 
 /// Encodes/decodes the persisted `seq_reserved` (spec 6.5) with a CRC.
+#[must_use]
 pub fn encode_seq_reserved(v: u32) -> [u8; 6] {
     let mut b = [0u8; 6];
     b[..4].copy_from_slice(&v.to_le_bytes());
@@ -187,6 +201,7 @@ pub fn encode_seq_reserved(v: u32) -> [u8; 6] {
     b
 }
 
+#[must_use]
 pub fn decode_seq_reserved(b: &[u8]) -> Option<u32> {
     let b: &[u8; 6] = b.get(..6)?.try_into().ok()?;
     let crc = u16::from_le_bytes([b[4], b[5]]);
@@ -199,7 +214,7 @@ mod tests {
 
     fn sample() -> Provisioned {
         let mut p = Provisioned {
-            id: 0x000042,
+            id: 0x00_0042,
             key: Some([7; 16]),
             profile: SportProfile::Kite,
             test_mode: true,
@@ -245,7 +260,7 @@ mod tests {
         p.key = None;
         assert!(p.tag_config().is_none());
         p.key = Some([1; 16]);
-        p.id = 0xF00001; // station range: not a tag
+        p.id = 0xF0_0001; // station range: not a tag
         assert!(p.tag_config().is_none());
     }
 

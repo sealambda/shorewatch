@@ -41,6 +41,7 @@ pub struct UbxMessage {
 }
 
 impl UbxMessage {
+    #[must_use]
     pub fn payload(&self) -> &[u8] {
         self.payload.get(..self.len).unwrap_or(&[])
     }
@@ -218,17 +219,15 @@ pub struct NavPvt {
 }
 
 fn u16_at(p: &[u8], o: usize) -> u16 {
-    match p.get(o..o + 2) {
-        Some(&[a, b]) => u16::from_le_bytes([a, b]),
-        _ => 0,
-    }
+    p.get(o..o + 2)
+        .and_then(|s| s.try_into().ok())
+        .map_or(0, u16::from_le_bytes)
 }
 
 fn u32_at(p: &[u8], o: usize) -> u32 {
-    match p.get(o..o + 4) {
-        Some(&[a, b, c, d]) => u32::from_le_bytes([a, b, c, d]),
-        _ => 0,
-    }
+    p.get(o..o + 4)
+        .and_then(|s| s.try_into().ok())
+        .map_or(0, u32::from_le_bytes)
 }
 
 fn i32_at(p: &[u8], o: usize) -> i32 {
@@ -240,6 +239,12 @@ fn u8_at(p: &[u8], o: usize) -> u8 {
 }
 
 impl NavPvt {
+    /// Decodes a NAV-PVT message.
+    ///
+    /// # Errors
+    ///
+    /// [`UbxError::WrongMessage`] for anything but NAV-PVT, and the errors of
+    /// [`NavPvt::parse_payload`].
     pub fn parse(msg: &UbxMessage) -> Result<Self, UbxError> {
         if msg.class != CLASS_NAV || msg.id != ID_NAV_PVT {
             return Err(UbxError::WrongMessage);
@@ -247,6 +252,11 @@ impl NavPvt {
         Self::parse_payload(msg.payload())
     }
 
+    /// Decodes a NAV-PVT payload.
+    ///
+    /// # Errors
+    ///
+    /// [`UbxError::BadLength`] unless the payload is exactly a NAV-PVT payload long.
     pub fn parse_payload(p: &[u8]) -> Result<Self, UbxError> {
         if p.len() != NAV_PVT_LEN {
             return Err(UbxError::BadLength);
@@ -278,11 +288,13 @@ impl NavPvt {
     }
 
     /// `gnssFixOK` and a 2D/3D (or GNSS+DR) fix.
+    #[must_use]
     pub fn has_fix(&self) -> bool {
         self.flags & 0x01 != 0 && matches!(self.fix_type, 2..=4)
     }
 
     /// The tag's view of this solution, or `None` without a valid fix.
+    #[must_use]
     pub fn to_fix(&self) -> Option<Fix> {
         self.has_fix().then(|| Fix {
             lat_e7: self.lat_e7,
@@ -296,6 +308,11 @@ impl NavPvt {
 }
 
 /// Writes a UBX frame (sync, header, payload, checksum) into `out`.
+///
+/// # Errors
+///
+/// [`UbxError::BadLength`] for a payload longer than 65535 bytes and
+/// [`UbxError::BufferTooSmall`] when `out` cannot hold the frame.
 pub fn write_frame(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<usize, UbxError> {
     let total = 8 + payload.len();
     let len = u16::try_from(payload.len()).map_err(|_| UbxError::BadLength)?;
@@ -316,6 +333,7 @@ pub fn write_frame(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<
 
 /// Returns `Some(true)` for ACK-ACK and `Some(false)` for ACK-NAK of
 /// `class`/`id`, `None` for anything else.
+#[must_use]
 pub fn ack_for(msg: &UbxMessage, class: u8, id: u8) -> Option<bool> {
     if msg.class != CLASS_ACK || msg.payload() != [class, id] {
         return None;
@@ -334,7 +352,7 @@ pub const CLASS_MON: u8 = 0x0A;
 pub const ID_MON_VER: u8 = 0x04;
 
 /// CFG-VALSET `layers` bits (3.10.5): RAM applies at once; BBR survives while
-/// V_BCKP is powered. The tag configures RAM and BBR on every start.
+/// `V_BCKP` is powered. The tag configures RAM and BBR on every start.
 pub const LAYER_RAM: u8 = 0x01;
 pub const LAYER_BBR: u8 = 0x02;
 
@@ -414,6 +432,11 @@ pub mod m10 {
 /// width is checked against the size bits of its key, so a wrong key or type
 /// fails here instead of being NAKed or, worse, accepted with a different
 /// meaning by the receiver.
+///
+/// # Errors
+///
+/// [`UbxError::TooManyItems`] for more than [`VALSET_MAX_ITEMS`] items, [`UbxError::KeySize`]
+/// when a value's width does not match its key, and the errors of [`write_frame`].
 pub fn cfg_valset(layers: u8, items: &[CfgItem], out: &mut [u8]) -> Result<usize, UbxError> {
     if items.len() > VALSET_MAX_ITEMS {
         return Err(UbxError::TooManyItems);
@@ -437,12 +460,17 @@ pub fn cfg_valset(layers: u8, items: &[CfgItem], out: &mut [u8]) -> Result<usize
 }
 
 /// MON-VER poll (empty payload); the reply carries the firmware version strings.
+///
+/// # Errors
+///
+/// [`UbxError::BufferTooSmall`] when `out` cannot hold the frame.
 pub fn mon_ver_poll(out: &mut [u8]) -> Result<usize, UbxError> {
     write_frame(CLASS_MON, ID_MON_VER, &[], out)
 }
 
 /// MAX-M10S port and rate: UBX only on UART1 (NMEA off), NAV-PVT every
 /// solution, 1 Hz. The same result as the M8 CFG-PRT/MSG/RATE sequence.
+#[must_use]
 pub fn m10_port_items() -> [CfgItem; 6] {
     [
         CfgItem {
@@ -476,6 +504,7 @@ pub fn m10_port_items() -> [CfgItem; 6] {
 /// only (spec 21.5): GPS L1C/A, Galileo E1, QZSS L1C/A and SBAS on; BeiDou
 /// and GLONASS off. GPS+Galileo is a supported combination, and GPS always
 /// runs with SBAS and QZSS (MAX-M10S data sheet R08, 1.3 note 5).
+#[must_use]
 pub fn m10_signal_items() -> [CfgItem; 10] {
     [
         CfgItem {
@@ -680,7 +709,7 @@ mod tests {
         stream[1..].copy_from_slice(&out[..n]);
         let msg = feed(&mut p, &stream).unwrap();
         assert_eq!((msg.class, msg.id), (CLASS_CFG, ID_CFG_VALSET));
-        assert!(msg.payload().is_empty());
+        assert_eq!(msg.payload(), &[] as &[u8]);
         assert_eq!(p.errors, 0);
         // Messages back to back, checksums reset between them.
         let mut two = [0u8; 16];

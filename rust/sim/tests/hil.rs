@@ -2,7 +2,7 @@
 //!
 //! A "real tag" frame received by the real modem enters the twin as one more
 //! tag; the station host answers through its twin modem; the SEEN goes out
-//! through the real modem at the real modem's rx_done + 400 ms.
+//! through the real modem at the real modem's `rx_done` + 400 ms.
 
 use std::io::{Read, Write};
 use std::sync::mpsc;
@@ -16,7 +16,7 @@ use beacon_sim::pty::{HostOwned, ModemOwned, Pty, StreamDecoder, open_serial, sp
 use beacon_sim::scenario::{DEFAULT_KEY_HEX, Scenario};
 use beacon_sim::twin::{self, TwinOpts};
 
-const REAL_TAG: u32 = 0x000100;
+const REAL_TAG: u32 = 0x00_0100;
 
 fn modem_bytes(m: ModemMsg<'_>) -> Vec<u8> {
     let mut b = vec![0u8; 400];
@@ -26,6 +26,11 @@ fn modem_bytes(m: ModemMsg<'_>) -> Vec<u8> {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::too_many_lines,
+    reason = "one end-to-end HIL scenario; µs timestamps are far below 2^63"
+)]
 fn real_tag_frames_join_the_twin_and_seen_goes_out_on_the_real_modem() {
     let sc = Scenario::from_toml(
         r#"
@@ -47,7 +52,7 @@ start_on_water = true
     let mut real_rd = real.reader().unwrap();
     let h = twin::start(
         sc,
-        TwinOpts {
+        &TwinOpts {
             hil_modem: Some(real.path.clone()),
             ..Default::default()
         },
@@ -115,7 +120,7 @@ start_on_water = true
                     assert_eq!(rssi_dbm_x10, -950, "real RSSI passes through");
                     let seq = fr.header.seq;
                     let seen = Frame::seen(
-                        0xF00001,
+                        0xF0_0001,
                         0,
                         Seen {
                             target_id: REAL_TAG,
@@ -177,7 +182,7 @@ fn hil_requires_real_time() {
     let real = Pty::open().unwrap();
     let r = twin::start(
         sc,
-        TwinOpts {
+        &TwinOpts {
             speed: 20.0,
             hil_modem: Some(real.path.clone()),
             ..Default::default()

@@ -41,7 +41,7 @@ pub struct GnssUartHw {
     pub txd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_16>,
 }
 
-/// WisBlock: power-cycle 3V3_S through WB_IO2 (also the RAK12501's RESET), as
+/// WisBlock: power-cycle `3V3_S` through `WB_IO2` (also the RAK12501's RESET), as
 /// RAK's example does (`rak4631::GNSS_POWER_CYCLE_MS`).
 #[cfg(feature = "board-wisblock")]
 async fn power_on(power: &mut Output<'static>) {
@@ -52,7 +52,7 @@ async fn power_on(power: &mut Output<'static>) {
     Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
 }
 
-/// Rev A: switch GNSS_3V3 on through the soft start (spec 21.3; the switch's
+/// Rev A: switch `GNSS_3V3` on through the soft start (spec 21.3; the switch's
 /// gate pull-up keeps it off until here) and wait for the ROM boot.
 #[cfg(feature = "board-rev-a")]
 async fn power_on(power_n: &mut Output<'static>) {
@@ -64,12 +64,12 @@ async fn power_on(power_n: &mut Output<'static>) {
 /// forwards every solution as `Fix` / `NoFix`.
 #[embassy_executor::task]
 pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
+    static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
+    static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
     power_on(&mut power).await;
 
     let mut uart_cfg = uarte::Config::default();
     uart_cfg.baudrate = GNSS_BAUD;
-    static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
-    static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
     let mut uart = BufferedUarte::new(
         hw.uarte,
         hw.timer,
@@ -147,9 +147,10 @@ async fn configure(uart: &mut Uart, rx: &mut Gnss) {
         let bytes = frame.get(..msg.len).unwrap_or(&[]);
         match msg.after {
             After::PauseMs(ms) => {
-                match uart_write(uart, bytes).await {
-                    Ok(()) => defmt::info!("gnss cfg {} sent", msg.name),
-                    Err(()) => defmt::warn!("gnss cfg {} write failed", msg.name),
+                if let Ok(()) = uart_write(uart, bytes).await {
+                    defmt::info!("gnss cfg {} sent", msg.name);
+                } else {
+                    defmt::warn!("gnss cfg {} write failed", msg.name);
                 }
                 Timer::after_millis(ms).await;
             }

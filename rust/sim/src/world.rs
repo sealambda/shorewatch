@@ -149,6 +149,10 @@ impl PartialOrd for QItem {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "alive, visitor, cancel_pending and manual_sos are independent facts about one simulated tag"
+)]
 pub struct TagSim {
     /// Tag ID on air (ADR 0015); `rider.number` is the rider number.
     pub id: u32,
@@ -251,6 +255,17 @@ pub struct World {
 }
 
 impl World {
+    /// Builds the world from a scenario.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the scenario is invalid or a coverage raster or spot file cannot be loaded.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::too_many_lines,
+        reason = "builds the whole world from the scenario in one place; scenario seconds are non-negative and the visitor count is small"
+    )]
     pub fn new(sc: Scenario, seed: u64, mode: Mode) -> Result<Self, String> {
         sc.validate()?;
         let keys = Keys::derive(&sc.community_key()?);
@@ -580,10 +595,12 @@ impl World {
         }));
     }
 
+    #[must_use]
     pub fn now_s(&self) -> f64 {
         self.now as f64 / 1000.0
     }
 
+    #[must_use]
     pub fn end_ms(&self) -> u64 {
         self.end
     }
@@ -604,6 +621,7 @@ impl World {
     }
 
     /// Runs a batch scenario to the end and returns its metrics.
+    #[must_use]
     pub fn run(mut self) -> RunMetrics {
         let end = self.end;
         self.advance_to(end);
@@ -646,6 +664,11 @@ impl World {
         self.metrics
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "background airtime in µs fits u32 for frames under 71 minutes; delays are positive seconds"
+    )]
     fn dispatch(&mut self, ev: Ev) {
         match ev {
             Ev::Second => self.second(),
@@ -692,6 +715,11 @@ impl World {
 
     // ------------------------------------------------------------ per second
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "battery percent is clamped at zero and starts from the scenario's range"
+    )]
     fn second(&mut self) {
         let t = self.now_s();
         if !self.paused {
@@ -702,7 +730,7 @@ impl World {
                 b: &self.sc.behaviour,
             };
             let mut fixes = Vec::with_capacity(self.tags.len());
-            for tag in self.tags.iter_mut() {
+            for tag in &mut self.tags {
                 if self.now > 0 {
                     tag.rider.step(t, 1.0, &env);
                 }
@@ -748,7 +776,7 @@ impl World {
             self.sample_position_age();
         }
         self.air.retain(|tx| tx.end + AIR_RETENTION_MS > self.now);
-        for t in self.tags.iter_mut() {
+        for t in &mut self.tags {
             let now = self.now;
             t.rx_windows.retain(|w| w.1 >= now);
         }
@@ -933,6 +961,13 @@ impl World {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::many_single_char_names,
+        clippy::too_many_lines,
+        reason = "one match over every tag action; i, a, f, p and t are the tag index, action, frame, position and time; delays are positive seconds"
+    )]
     fn tag_action(&mut self, i: usize, a: Action) {
         match a {
             Action::Transmit {
@@ -1131,15 +1166,12 @@ impl World {
         // A twin radio also carries its host's transmissions. It is one radio,
         // so both use the modem's busy list and duty ledger, and each sees the
         // other's transmissions.
-        let (ledger, accepted) = match modem {
-            Some(m) => {
-                m.prune(now);
-                (&mut m.ledger, &mut m.scheduled)
-            }
-            None => {
-                accepted.retain(|&(_, e)| e > now);
-                (ledger, accepted)
-            }
+        let (ledger, accepted) = if let Some(m) = modem {
+            m.prune(now);
+            (&mut m.ledger, &mut m.scheduled)
+        } else {
+            accepted.retain(|&(_, e)| e > now);
+            (ledger, accepted)
         };
         if accepted.iter().any(|&(s, e)| overlaps(s, e, t, end))
             || !ledger.can_transmit(t * 1000, u64::from(air))
@@ -1151,6 +1183,10 @@ impl World {
         true
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "a, b, c and d are the two endpoints, the channel and the distance, as in the path-loss formulas"
+    )]
     fn path_loss(&self, a: &Ep, b: &Ep) -> f64 {
         let c = &self.sc.channel;
         let d = dist(a.pos, b.pos);
@@ -1219,8 +1255,8 @@ impl World {
                 (Some(_), None) => rx_ep.pos,
                 (None, Some(_)) => src.pos,
                 _ => (
-                    (src.pos.0 + rx_ep.pos.0) / 2.0,
-                    (src.pos.1 + rx_ep.pos.1) / 2.0,
+                    f64::midpoint(src.pos.0, rx_ep.pos.0),
+                    f64::midpoint(src.pos.1, rx_ep.pos.1),
                 ),
             };
             fast * rng::hashed_normal(&[self.seed, tx.id, key])
@@ -1344,6 +1380,10 @@ impl World {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "RSSI and SNR in dB x10 fit i16, and as saturates"
+    )]
     fn tx_end(&mut self, id: u64) {
         let Some(tx) = self.air.iter().find(|t| t.id == id).cloned() else {
             return;
@@ -1450,6 +1490,10 @@ impl World {
         modem.map_or(self.radio, |m| m.config)
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "RSSI and SNR are clamped to the i16 range just before"
+    )]
     fn deliver(&mut self, rx: Node, tx: &Tx, rssi: f64, snr: f64) {
         let rx_done = tx.end;
         // A real tag's frame reports what the real modem measured.
@@ -1663,6 +1707,10 @@ impl World {
         });
     }
 
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "e, t, b and i are the event, its time, the behaviour and the rider index"
+    )]
     pub fn apply_event(&mut self, e: &EventSpec) {
         let t = self.now_s();
         let b = self.sc.behaviour.clone();
@@ -1726,6 +1774,11 @@ impl World {
     }
 
     /// Applies one control command (ADR 0006 grammar).
+    ///
+    /// # Errors
+    ///
+    /// Fails on an empty or unknown command, a missing or unknown rider, or a malformed
+    /// number.
     pub fn command(&mut self, line: &str) -> Result<(), String> {
         let parts: Vec<&str> = line.split_whitespace().collect();
         let rider = |i: usize| -> Result<u32, String> {
@@ -1800,6 +1853,7 @@ impl World {
     }
 
     /// World state for `GET /state` (ADR 0006).
+    #[must_use]
     pub fn state_json(&self) -> Value {
         let t = self.now_s();
         let tags: Vec<Value> = self
@@ -1845,11 +1899,13 @@ impl World {
         json!({"id": r.id, "lat": ll.lat, "lon": ll.lon, "heading_deg": r.heading, "speed_mps": r.speed, "target": target})
     }
 
+    #[must_use]
     pub fn rib_index(&self, id: u32) -> Option<usize> {
         self.ribs.iter().position(|r| r.id == id)
     }
 
     /// `GET /rib/<id>`: the RIB's own GNSS.
+    #[must_use]
     pub fn rib_gnss(&self, id: u32) -> Option<Value> {
         let r = &self.ribs[self.rib_index(id)?];
         let ll = self.proj.to_latlon(r.pos);
@@ -1857,6 +1913,10 @@ impl World {
     }
 
     /// `POST /rib/<id>/steer`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `id` is not a RIB of this world.
     pub fn rib_steer(&mut self, id: u32, target: Option<(LatLon, f64)>) -> Result<(), String> {
         let k = self.rib_index(id).ok_or("unknown rib")?;
         let t = self.now_s();
@@ -1870,6 +1930,7 @@ impl World {
     }
 
     /// Ground truth position of a rider (for virtual-RIB checks).
+    #[must_use]
     pub fn rider_position(&self, rider: u32) -> Option<LatLon> {
         self.tags
             .get(rider.checked_sub(1)? as usize)
@@ -1880,6 +1941,10 @@ impl World {
 
     /// Handles a raw host message (type ‖ payload, CRC already verified) for
     /// the modem of station `j` or RIB `k`. `now_us` is the modem clock.
+    #[expect(
+        clippy::similar_names,
+        reason = "now_ms (world clock) and now_us (modem clock) both appear; the suffix is the unit"
+    )]
     pub fn host_message(&mut self, node: Node, msg: HostMsg<'_>, now_us: u64) {
         let now_ms = self.now;
         let tol = self.tx_late_tolerance_ms;
@@ -1960,6 +2025,11 @@ impl World {
     /// twin receiver gets it at the real RSSI. Twin hosts see the real RSSI
     /// and SNR. Returns the tag ID and the twin `rx_done` (ms) at which
     /// receivers will get it, for the real-to-twin clock offset.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the frame does not decode, its source is not a tag, or it clashes with a
+    /// twin tag's ID.
     pub fn inject_real_frame(
         &mut self,
         bytes: &[u8],
@@ -2044,6 +2114,7 @@ impl World {
     }
 
     /// All virtual-modem receivers in scenario order: `(kind, id, node)`.
+    #[must_use]
     pub fn receivers(&self) -> Vec<(&'static str, u32, Node)> {
         let mut v: Vec<(&'static str, u32, Node)> = self
             .stations
@@ -2061,26 +2132,31 @@ impl World {
     }
 
     /// Key for tools that need to decode (twin only prints it).
+    #[must_use]
     pub fn key_hex(&self) -> String {
         self.sc.keys.community_key.clone()
     }
 
     /// True when `id` is the tag ID of a simulated rider or visitor.
+    #[must_use]
     pub fn is_tag(&self, id: u32) -> bool {
         self.tag_index.contains_key(&id)
     }
 
     /// Rider number of a simulated tag ID.
+    #[must_use]
     pub fn rider_of(&self, id: u32) -> Option<u32> {
         self.tag_index.get(&id).map(|&i| self.tags[i].rider.number)
     }
 
     /// Airtime of a SEEN at the scenario modulation, µs.
+    #[must_use]
     pub fn seen_airtime_us(&self) -> u32 {
         airtime::airtime_us(&self.modulation, SEEN_FRAME_LEN)
     }
 
     /// Airtime of a BEACON at the scenario modulation, µs.
+    #[must_use]
     pub fn beacon_airtime_us(&self) -> u32 {
         airtime::airtime_us(&self.modulation, POSITION_FRAME_LEN)
     }

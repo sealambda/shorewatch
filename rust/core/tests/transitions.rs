@@ -617,12 +617,12 @@ fn seen_levels_set_flags_and_buzz_only_when_rising() {
     assert!(r.m.seen_received() && !r.m.responder_coming());
     // Automatic level-1 answers to every SOS frame do not buzz again.
     let fx = r.seen(STILL, SeenLevel::Received);
-    assert!(fx.is_empty());
+    assert!(fx.is_empty(), "{fx:?}");
     let fx = r.seen(STILL, SeenLevel::ResponderComing);
     assert!(has(&fx, Effect::Buzz(Pattern::ResponderComing)));
     assert!(r.m.responder_coming());
     let fx = r.seen(STILL, SeenLevel::Received);
-    assert!(fx.is_empty());
+    assert!(fx.is_empty(), "{fx:?}");
     assert!(
         r.m.responder_coming(),
         "level never drops within an emergency"
@@ -647,7 +647,7 @@ fn seen_outside_emergency_is_ignored() {
     let mut r = Rig::new();
     r.riding();
     let fx = r.seen(RIDE, SeenLevel::ResponderComing);
-    assert!(fx.is_empty());
+    assert!(fx.is_empty(), "{fx:?}");
     assert!(!r.m.seen_received());
 }
 

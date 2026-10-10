@@ -73,12 +73,11 @@ async fn main(spawner: Spawner) {
     // (Run) a breakpoint or a probe-rs re-flash over a running image resets
     // the board mid-session.
     wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
-    let handle = match Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
-        Ok((_wdt, [h])) => Some(h),
-        Err(_) => {
-            defmt::warn!("watchdog already running with another config");
-            None
-        }
+    let handle = if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
+        Some(h)
+    } else {
+        defmt::warn!("watchdog already running with another config");
+        None
     };
 
     // SX1262 on SPIM2: SCK P1.11, MISO P1.13, MOSI P1.12, NSS P1.10,

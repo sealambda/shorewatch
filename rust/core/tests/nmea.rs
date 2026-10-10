@@ -39,7 +39,7 @@ fn hms(t: u64) -> String {
 /// prints them: `ddmm.mmmmm`, speed in knots with two decimals.
 fn epoch(t: u64, knots_e2: u32, hdop: &str, status: char, gga_first: bool) -> Vec<u8> {
     let utc = hms(t);
-    let quality = if status == 'A' { 1 } else { 0 };
+    let quality = i32::from(status == 'A');
     let gga = line(&format!(
         "GNGGA,{utc},4609.00000,N,00921.00000,E,{quality},08,{hdop},300.0,M,48.0,M,,"
     ));
@@ -183,7 +183,7 @@ fn a_receiver_without_a_fix_reports_no_fix() {
     for t in 0..30 {
         k.second(&epoch(t, 0, "99.0", 'V', true));
     }
-    assert!(k.fixes.is_empty());
+    assert!(k.fixes.is_empty(), "{:?}", k.fixes);
     assert_eq!(k.app.state(), State::Idle);
 }
 

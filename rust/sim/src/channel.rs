@@ -14,11 +14,13 @@ pub const SLOW_TERMS: u64 = 64;
 const SLOW_DOMAIN: u64 = 0x5_1047_5AD0;
 
 /// Thermal noise floor: −174 dBm/Hz + 10·log10(BW) + NF.
+#[must_use]
 pub fn noise_floor_dbm(bw_hz: f64, nf_db: f64) -> f64 {
     -174.0 + 10.0 * bw_hz.log10() + nf_db
 }
 
 /// Minimum SNR to decode per spreading factor (spec 11.1).
+#[must_use]
 pub fn snr_threshold_db(sf: u8) -> f64 {
     match sf {
         ..=7 => -7.5,
@@ -31,12 +33,14 @@ pub fn snr_threshold_db(sf: u8) -> f64 {
 }
 
 /// Free-space path loss in dB.
+#[must_use]
 pub fn fspl_db(d_m: f64, f_hz: f64) -> f64 {
     let d = d_m.max(1.0);
     20.0 * (4.0 * std::f64::consts::PI * d * f_hz / C).log10()
 }
 
 /// Log-distance model without shadowing: PL = PL(1 m) + 10·n·log10(d / 1 m).
+#[must_use]
 pub fn log_distance_db(d_m: f64, n: f64, ref_loss_db: f64) -> f64 {
     ref_loss_db + 10.0 * n * d_m.max(1.0).log10()
 }
@@ -44,6 +48,11 @@ pub fn log_distance_db(d_m: f64, n: f64, ref_loss_db: f64) -> f64 {
 /// Flat-water two-ray model: free space up to the crossover distance
 /// 4π·ht·hr/λ, then 40·log10(d) − 20·log10(ht·hr) beyond it. Uses the larger
 /// of the two so the curve is continuous and never optimistic.
+#[must_use]
+#[expect(
+    clippy::similar_names,
+    reason = "ht and hr are the transmitter and receiver heights of the two-ray model"
+)]
 pub fn two_ray_db(d_m: f64, ht_m: f64, hr_m: f64, f_hz: f64) -> f64 {
     let d = d_m.max(1.0);
     let ht = ht_m.max(0.05);
@@ -53,7 +62,7 @@ pub fn two_ray_db(d_m: f64, ht_m: f64, hr_m: f64, f_hz: f64) -> f64 {
 }
 
 /// RSSI from a link budget (spec 11.1):
-/// P_tx + G_tx + G_rx − PL − cable loss − mount loss + Xσ.
+/// `P_tx` + `G_tx` + `G_rx` − PL − cable loss − mount loss + Xσ.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Budget {
     pub tx_power_dbm: f64,
@@ -62,6 +71,7 @@ pub struct Budget {
 }
 
 impl Budget {
+    #[must_use]
     pub fn rssi(&self, path_loss_db: f64, shadow_db: f64) -> f64 {
         self.tx_power_dbm + self.gains_dbi - path_loss_db - self.losses_db + shadow_db
     }
@@ -78,6 +88,7 @@ impl Budget {
 /// hash of (seed, link): a pure function, independent of evaluation order,
 /// frame IDs and other links. Its covariance is exactly the target; its
 /// marginal is close to Gaussian.
+#[must_use]
 pub fn slow_shadow_db(
     seed: u64,
     link: u64,
@@ -101,10 +112,12 @@ pub fn slow_shadow_db(
 }
 
 /// Converts dBm to milliwatts.
+#[must_use]
 pub fn dbm_to_mw(dbm: f64) -> f64 {
     10f64.powf(dbm / 10.0)
 }
 
+#[must_use]
 pub fn mw_to_dbm(mw: f64) -> f64 {
     10.0 * mw.log10()
 }
@@ -147,6 +160,10 @@ mod tests {
     }
 
     /// Mean, SD and correlation of the slow field over many links (ADR 0016).
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "sums of a, b and their products, as in the correlation formula"
+    )]
     fn slow_stats(lag: (f64, f64), dt: f64, decorr_s: Option<f64>) -> (f64, f64, f64) {
         let n = 4000u64;
         let (mut sa, mut sb, mut saa, mut sbb, mut sab) = (0.0, 0.0, 0.0, 0.0, 0.0);

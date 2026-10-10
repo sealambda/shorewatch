@@ -36,3 +36,7 @@ path = "src/bin/beacon-provision.rs"
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints.clippy]
+# Pedantic group (ADR 0060 amendment); individual lints below override it.
+pedantic = { level = "warn", priority = -1 }

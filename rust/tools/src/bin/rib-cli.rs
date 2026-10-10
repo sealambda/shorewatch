@@ -3,7 +3,7 @@
 //! Attaches to a modem (the twin's RIB pseudo-terminal, or a real modem),
 //! decodes frames with `beacon-core`, and prints bearing and distance from
 //! the boat's own position to every active SOS or ALERT. A keypress (or
-//! `--auto`) sends SEEN level 2 in the mobile slot (rx_done + 900 ms ± 50).
+//! `--auto`) sends SEEN level 2 in the mobile slot (`rx_done` + 900 ms ± 50).
 //! With `--auto` it also steers the boat to the nearest target.
 //!
 //! The control URL stands in for the boat's GNSS and helm (ADR 0006); there
@@ -124,6 +124,11 @@ impl SeqStore {
     }
 }
 
+#[expect(
+    clippy::similar_names,
+    clippy::too_many_lines,
+    reason = "the RIB console's setup and event loop; seqs (the store) and seq0 (its first value) are distinct"
+)]
 fn main() -> ExitCode {
     let a = Args::parse();
     if IdKind::of(a.id) != IdKind::Mobile {
@@ -160,7 +165,7 @@ fn main() -> ExitCode {
     let (mut seqs, seq0) = SeqStore::open(a.seq_file.clone());
     let mut resp = Responder::new(a.id, Keys::derive(&key), seq0);
     resp.auto_seen = a.auto;
-    let mut rng = ChaCha8Rng::seed_from_u64(u64::from(a.id) ^ seq0 as u64);
+    let mut rng = ChaCha8Rng::seed_from_u64(u64::from(a.id) ^ u64::from(seq0));
 
     // Keypresses: "r" acknowledges the nearest target, "q" quits.
     let (ktx, krx) = mpsc::channel::<String>();
@@ -173,7 +178,11 @@ fn main() -> ExitCode {
     });
 
     let t0 = Instant::now();
-    let mut last_tick = Instant::now() - Duration::from_secs(2);
+    // Two seconds back, so the first loop ticks at once. `Instant - Duration`
+    // panics when the monotonic clock is younger than that (just after boot).
+    let mut last_tick = Instant::now()
+        .checked_sub(Duration::from_secs(2))
+        .unwrap_or_else(Instant::now);
     let mut pending_ack: Option<u32> = None;
     let mut here = LatLon::default();
     loop {

@@ -41,7 +41,11 @@ fn parse_time(s: &str) -> Option<f64> {
 }
 
 /// GPX 1.0/1.1 track points with `<time>` and optional `<speed>` (plain or
-/// inside Garmin TrackPointExtension).
+/// inside Garmin `TrackPointExtension`).
+///
+/// # Errors
+///
+/// Fails when `text` is not well-formed XML.
 pub fn load_gpx(text: &str) -> Result<Vec<Sample>, String> {
     let doc = roxmltree::Document::parse(text).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -70,6 +74,10 @@ pub fn load_gpx(text: &str) -> Result<Vec<Sample>, String> {
 }
 
 /// FIT `record` messages: timestamp, position (semicircles) and speed.
+///
+/// # Errors
+///
+/// Fails when `bytes` is not a valid FIT file.
 pub fn load_fit(bytes: &[u8]) -> Result<Vec<Sample>, String> {
     let recs = fitparser::from_bytes(bytes).map_err(|e| e.to_string())?;
     let semi = 180.0 / 2f64.powi(31);
@@ -102,6 +110,11 @@ pub fn load_fit(bytes: &[u8]) -> Result<Vec<Sample>, String> {
     Ok(out)
 }
 
+/// Loads a GPX or FIT track, chosen by file extension.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read or parsed, or its extension is neither `gpx` nor `fit`.
 pub fn load_track(path: &Path) -> Result<Vec<Sample>, String> {
     let ext = path
         .extension()
@@ -127,6 +140,13 @@ pub struct Tick {
 
 /// Linear resampling to whole seconds. Gaps longer than `max_gap_s` become
 /// "no fix" seconds, as a tag without sky view would see them.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    reason = "track times are Unix seconds, far inside i64; s, a, b, j, k and lat/lon are the interpolation's notation"
+)]
 pub fn resample_1hz(s: &[Sample], max_gap_s: f64) -> Vec<Tick> {
     let mut out = Vec::new();
     let (Some(first), Some(last)) = (s.first(), s.last()) else {
@@ -177,6 +197,10 @@ pub struct Label {
 }
 
 /// `start_iso,end_iso,label` with an optional header line.
+///
+/// # Errors
+///
+/// Fails on a line without three fields or with an unparsable time.
 pub fn load_labels(text: &str) -> Result<Vec<Label>, String> {
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -201,6 +225,10 @@ pub fn load_labels(text: &str) -> Result<Vec<Label>, String> {
 
 /// Applies `key = value` overrides (durations in ms, speeds in mm/s, g) to
 /// a profile's parameters.
+///
+/// # Errors
+///
+/// Fails on an unknown parameter or a value of the wrong type.
 pub fn params_with_overrides(
     profile: SportProfile,
     overrides: &toml::Table,
@@ -233,6 +261,7 @@ pub struct ReplayOpts {
 }
 
 impl ReplayOpts {
+    #[must_use]
     pub fn new(profile: SportProfile) -> Self {
         Self {
             profile,
@@ -269,6 +298,12 @@ fn in_any(t: f64, spans: &[&Label], grace: f64) -> bool {
 }
 
 /// Replays one session through `TagApp`.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "ticks are sorted, so t - t0 is non-negative; fix fields are scaled to the protocol's integer units, and speed is clamped at zero"
+)]
 pub fn replay_session(
     name: &str,
     samples: &[Sample],
@@ -289,14 +324,11 @@ pub fn replay_session(
             cfg.add_zone(Circle::new(p.0, p.1, o.zone_radius_m));
         }
     }
-    let mut app = match TagApp::new(cfg, Keys::derive(&[0; 16]), 0) {
-        Ok(a) => a,
-        Err(_) => {
-            return SessionReport {
-                name: name.into(),
-                ..Default::default()
-            };
-        }
+    let Ok(mut app) = TagApp::new(cfg, Keys::derive(&[0; 16]), 0) else {
+        return SessionReport {
+            name: name.into(),
+            ..Default::default()
+        };
     };
     let mut r = rng::stream(1, 13);
     let mut rep = SessionReport {
@@ -383,6 +415,11 @@ pub struct ReplaySummary {
     pub delay_max_s: Option<f64>,
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "percentile rank from p in [0, 1], clamped to the sample range"
+)]
 pub fn summarize(reports: &[SessionReport]) -> ReplaySummary {
     let rh: f64 = reports.iter().map(|r| r.rider_hours).sum();
     let per = |n: usize| if rh > 0.0 { n as f64 / rh } else { 0.0 };
@@ -424,6 +461,11 @@ pub struct SessionFiles {
     pub labels: Option<PathBuf>,
 }
 
+/// Pairs each track in `tracks` with its label file, if any.
+///
+/// # Errors
+///
+/// Fails when the `tracks` directory cannot be read.
 pub fn discover(tracks: &Path, labels: Option<&Path>) -> Result<Vec<SessionFiles>, String> {
     let mut v = Vec::new();
     let rd = std::fs::read_dir(tracks).map_err(|e| format!("{}: {e}", tracks.display()))?;
@@ -461,6 +503,11 @@ pub struct Loaded {
     pub labels: Vec<Label>,
 }
 
+/// Loads every session's track and labels.
+///
+/// # Errors
+///
+/// Fails when a track or a label file cannot be read or parsed.
 pub fn load_all(files: &[SessionFiles]) -> Result<Vec<Loaded>, String> {
     files
         .iter()
@@ -479,6 +526,7 @@ pub fn load_all(files: &[SessionFiles]) -> Result<Vec<Loaded>, String> {
         .collect()
 }
 
+#[must_use]
 pub fn run(sessions: &[Loaded], o: &ReplayOpts) -> Vec<SessionReport> {
     sessions
         .iter()
@@ -489,6 +537,10 @@ pub fn run(sessions: &[Loaded], o: &ReplayOpts) -> Vec<SessionReport> {
 /// Parameter sweep: the cartesian product of `grid` (parameter → values)
 /// to CSV, one row per combination, for a Pareto plot of false ALERTs per
 /// rider-hour against detection delay (spec 13).
+///
+/// # Errors
+///
+/// Fails when a grid parameter is not a known parameter.
 pub fn sweep(
     sessions: &[Loaded],
     base: &ReplayOpts,
@@ -544,6 +596,11 @@ pub fn sweep(
 // ------------------------------------------------------------ synthetic data
 
 /// Writes a GPX file from 1 Hz samples.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "sample times in ms since the epoch fit i64"
+)]
 pub fn write_gpx(samples: &[Sample]) -> String {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.0\" creator=\"beacon-sim synthetic\">\n<trk><name>synthetic</name><trkseg>\n",
@@ -566,12 +623,17 @@ pub fn write_gpx(samples: &[Sample]) -> String {
     s
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "times in ms since the epoch fit i64"
+)]
 fn iso(t: f64) -> String {
     DateTime::<Utc>::from_timestamp_millis((t * 1000.0) as i64)
         .unwrap_or_default()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
+#[must_use]
 pub fn write_labels(labels: &[Label]) -> String {
     let mut s = String::from("start_iso,end_iso,label\n");
     for l in labels {
@@ -583,6 +645,16 @@ pub fn write_labels(labels: &[Label]) -> String {
 /// Synthetic incident generator (spec 13 "No data yet?"): one rider per
 /// session using the simulator's rider model, with optional crash or wind
 /// drop, written as GPX plus a label CSV.
+///
+/// # Errors
+///
+/// Fails when `out` or a session file cannot be written.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::many_single_char_names,
+    reason = "duration_s is a positive session length in seconds; n, k, s and t are the session count, session, second and time"
+)]
 pub fn generate_sessions(
     out: &Path,
     n: usize,
@@ -602,7 +674,7 @@ pub fn generate_sessions(
             .map_err(|e| e.to_string())?;
     let water = Polygon::from_geojson(&water_text, &proj)?;
     // The launch zone of scenarios/upper-como/spot.placeholder.toml.
-    let home = proj.to_xy(LatLon::new(46.149109, 9.333255));
+    let home = proj.to_xy(LatLon::new(46.149_109, 9.333_255));
     let b = Behaviour::default();
     let t_base = 1_780_300_800.0; // 2026-06-01T08:00:00Z
     for k in 0..n {
@@ -696,8 +768,8 @@ mod tests {
     fn gpx_round_trip_and_resample() {
         let s: Vec<Sample> = (0..10)
             .map(|i| Sample {
-                t: 1_780_300_800.0 + i as f64 * 2.0,
-                lat: 46.15 + i as f64 * 1e-5,
+                t: 1_780_300_800.0 + f64::from(i) * 2.0,
+                lat: 46.15 + f64::from(i) * 1e-5,
                 lon: 9.35,
                 speed: Some(1.0),
             })
@@ -759,7 +831,7 @@ mod tests {
     }
 
     /// Minimal FIT writer for tests: file header, one definition and N
-    /// `record` data messages (timestamp, position_lat/long, speed), CRCs.
+    /// `record` data messages (timestamp, `position_lat/long`, speed), CRCs.
     fn fit_file(points: &[(u32, i32, i32, u16)]) -> Vec<u8> {
         fn crc(mut c: u16, b: u8) -> u16 {
             const T: [u16; 16] = [
@@ -786,7 +858,7 @@ mod tests {
         }
         let mut f = vec![14u8, 0x20];
         f.extend_from_slice(&2132u16.to_le_bytes());
-        f.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        f.extend_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
         f.extend_from_slice(b".FIT");
         let hc = f.iter().fold(0u16, |c, b| crc(c, *b));
         f.extend_from_slice(&hc.to_le_bytes());
@@ -797,13 +869,17 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "test FIT writer: record lengths and semicircles fit their fields"
+    )]
     fn fit_records_import() {
         let semi = |deg: f64| (deg * 2f64.powi(31) / 180.0) as i32;
         let pts: Vec<(u32, i32, i32, u16)> = (0..5)
             .map(|i| {
                 (
                     1_100_000_000 + i,
-                    semi(46.15 + i as f64 * 1e-4),
+                    semi(46.15 + f64::from(i) * 1e-4),
                     semi(9.35),
                     8500,
                 )

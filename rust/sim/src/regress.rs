@@ -1,6 +1,7 @@
 //! Scenario regression checks for every row of the spec 16 thresholds table
 //! (fixed seeds). Run in CI via `sim regress`.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -40,7 +41,7 @@ struct SosShares {
 }
 
 fn sos_shares(runs: &[RunMetrics]) -> SosShares {
-    let first: Vec<_> = runs.iter().flat_map(|r| r.sos.first()).collect();
+    let first: Vec<_> = runs.iter().filter_map(|r| r.sos.first()).collect();
     let eps: Vec<_> = first
         .iter()
         .filter(|e| e.station_distance_m.is_some_and(|d| d <= SOS_LOS_MAX_M))
@@ -60,11 +61,22 @@ fn load(dir: &Path, f: &str) -> Result<Scenario, String> {
 }
 
 /// Default directory of the regression scenarios.
+#[must_use]
 pub fn scenario_dir() -> PathBuf {
     crate::scenario::repo_root().join("scenarios/regression")
 }
 
 /// Runs all checks. `scale` multiplies the run counts (1.0 = CI).
+///
+/// # Errors
+///
+/// Fails when a scenario in `dir` cannot be loaded or a batch fails.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    reason = "the table of spec 16 checks reads best in one place; run counts come from a positive scale factor"
+)]
 pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, String> {
     let n = |base: usize| ((base as f64 * scale).ceil() as usize).max(2);
     let mut out = Vec::new();
@@ -190,12 +202,15 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
 }
 
 /// Batch path used by the regression report helper.
+#[must_use]
 pub fn report(checks: &[Check]) -> String {
     let mut s = String::new();
     for c in checks {
         let samples = c.samples.map_or(String::new(), |n| format!(" (n={n})"));
-        s.push_str(&format!(
-            "{} {:<30} {:<40} runs={:<4} value={:<8} threshold {}{}\n",
+        // Writing to a String cannot fail.
+        let _ = writeln!(
+            s,
+            "{} {:<30} {:<40} runs={:<4} value={:<8} threshold {}{}",
             match (c.gating, c.pass) {
                 (false, _) => "INFO",
                 (true, true) => "PASS",
@@ -207,7 +222,7 @@ pub fn report(checks: &[Check]) -> String {
             c.value.map_or("-".into(), |v| format!("{v:.4}")),
             c.threshold,
             samples
-        ));
+        );
     }
     s
 }

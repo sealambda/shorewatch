@@ -66,10 +66,14 @@ fn http(url: &str, method: &str, path: &str, body: &str) -> (u16, Value) {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one end-to-end exchange over a pty, step by step"
+)]
 fn virtual_modem_speaks_spec8_over_a_pty() {
     let h = twin::start(
         scenario(""),
-        TwinOpts {
+        &TwinOpts {
             speed: 20.0,
             ..Default::default()
         },
@@ -82,7 +86,7 @@ fn virtual_modem_speaks_spec8_over_a_pty() {
     );
     assert!(lines.last().unwrap().contains("\"event\":\"ready\""));
     let station = &h.receivers[0];
-    assert_eq!(station.id, 0xF00001);
+    assert_eq!(station.id, 0xF0_0001);
 
     let port = open_serial(&station.pty).unwrap();
     let mut w = port.try_clone().unwrap();
@@ -129,7 +133,7 @@ fn virtual_modem_speaks_spec8_over_a_pty() {
     // Schedule a SEEN in the shore slot after the latest RX: TX_DONE follows.
     let (rx_done, f) = *decoded.last().unwrap();
     let seen = Frame::seen(
-        0xF00001,
+        0xF0_0001,
         0,
         Seen {
             target_id: f.header.src_id,
@@ -228,7 +232,7 @@ fn virtual_modem_speaks_spec8_over_a_pty() {
 fn pause_freezes_the_modem_clock() {
     let h = twin::start(
         scenario(""),
-        TwinOpts {
+        &TwinOpts {
             speed: 10.0,
             ..Default::default()
         },
@@ -253,7 +257,7 @@ fn a_modem_on_the_wrong_channel_hears_nothing() {
     // catch a station that configures the wrong SF or sync word.
     let h = twin::start(
         scenario(""),
-        TwinOpts {
+        &TwinOpts {
             speed: 20.0,
             ..Default::default()
         },
@@ -298,7 +302,7 @@ fn registry_ids_and_visitor_keys_go_on_air() {
         scenario(&format!(
             "first_id = 0x0A0000\n[[visitors]]\ncount = 1\nfirst_id = 0x0B0000\ncommunity_key = \"{foreign}\""
         )),
-        TwinOpts {
+        &TwinOpts {
             speed: 20.0,
             ..Default::default()
         },
@@ -315,23 +319,24 @@ fn registry_ids_and_visitor_keys_go_on_air() {
     let tags = state["tags"].as_array().unwrap();
     assert_eq!(tags.len(), 9);
     assert_eq!(tags[2]["rider"], 3);
-    assert_eq!(tags[2]["id"], 0x0A0002);
+    assert_eq!(tags[2]["id"], 0x0A_0002);
     assert_eq!(tags[2]["visitor"], false);
     assert_eq!(tags[8]["rider"], 9);
-    assert_eq!(tags[8]["id"], 0x0B0000);
+    assert_eq!(tags[8]["id"], 0x0B_0000);
     assert_eq!(tags[8]["visitor"], true);
 
     h.command("sos 3").unwrap();
     h.command("sos 9").unwrap();
     let home = wait_for(&rx, Duration::from_secs(5), |m| match m {
-        ModemOwned::Rx { frame, .. } => frame::decode(&keys, frame)
-            .is_ok_and(|f| f.header.src_id == 0x0A0002 && f.header.msg_type == frame::MsgType::Sos),
+        ModemOwned::Rx { frame, .. } => frame::decode(&keys, frame).is_ok_and(|f| {
+            f.header.src_id == 0x0A_0002 && f.header.msg_type == frame::MsgType::Sos
+        }),
         _ => false,
     });
     assert!(home.is_some(), "rider 3's SOS under tag ID 0x0A0002");
     let visitor = wait_for(&rx, Duration::from_secs(5), |m| match m {
         ModemOwned::Rx { frame, .. } => {
-            frame::peek_header(frame).is_ok_and(|hd| hd.src_id == 0x0B0000)
+            frame::peek_header(frame).is_ok_and(|hd| hd.src_id == 0x0B_0000)
                 && frame::decode(&keys, frame).is_err()
                 && frame::decode(&visitor_keys, frame)
                     .is_ok_and(|f| f.header.msg_type == frame::MsgType::Sos)

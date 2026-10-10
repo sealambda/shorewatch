@@ -26,8 +26,9 @@ impl Default for Grid {
 }
 
 /// Applies one grid cell to the base scenario: the swept interval applies to
-/// RIDING, STOPPED and PRE_ALERT; IDLE stays at max(30 s, interval); ALERT
+/// RIDING, STOPPED and `PRE_ALERT`; IDLE stays at max(30 s, interval); ALERT
 /// and SOS keep their 5 s.
+#[must_use]
 pub fn cell(base: &Scenario, riders: u32, interval_s: f64, sf: u8) -> Scenario {
     let mut s = base.clone();
     s.riders.count = riders;
@@ -47,6 +48,10 @@ pub fn cell(base: &Scenario, riders: u32, interval_s: f64, sf: u8) -> Scenario {
 pub const HEADER: &str = "riders,interval_s,sf,runs,offered_load_g,station_pdr_riding_3km,station_pdr,collision_rate,duty_mean,duty_max,alert_detection_p95_s";
 
 /// Runs the grid and returns CSV text (one row per cell).
+///
+/// # Errors
+///
+/// Fails when a batch fails.
 pub fn run(
     base: &Scenario,
     grid: &Grid,
@@ -61,11 +66,10 @@ pub fn run(
                 let sc = cell(base, n, iv, sf);
                 let runs = batch::run_many(&sc, grid.runs, threads)?;
                 let s = Summary::of(&runs);
-                let air = beacon_core::airtime::airtime_us(
+                let air = f64::from(beacon_core::airtime::airtime_us(
                     &beacon_core::airtime::LoraModulation::v0_default().with_sf(sf),
                     beacon_core::frame::POSITION_FRAME_LEN,
-                ) as f64
-                    / 1e6;
+                )) / 1e6;
                 let frames: u64 = runs.iter().map(|r| r.tag_frames_sent).sum();
                 let dur: f64 = runs.iter().map(|r| r.duration_s).sum();
                 let g = frames as f64 * air / dur.max(1.0);

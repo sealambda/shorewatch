@@ -13,6 +13,7 @@ pub struct Proj {
 }
 
 impl Proj {
+    #[must_use]
     pub fn new(origin: LatLon) -> Self {
         let ky = EARTH_RADIUS_M * std::f64::consts::PI / 180.0;
         Self {
@@ -22,6 +23,7 @@ impl Proj {
         }
     }
 
+    #[must_use]
     pub fn to_xy(&self, p: LatLon) -> (f64, f64) {
         (
             (p.lon - self.origin.lon) * self.kx,
@@ -29,6 +31,7 @@ impl Proj {
         )
     }
 
+    #[must_use]
     pub fn to_latlon(&self, xy: (f64, f64)) -> LatLon {
         LatLon::new(
             self.origin.lat + xy.1 / self.ky,
@@ -37,16 +40,19 @@ impl Proj {
     }
 }
 
+#[must_use]
 pub fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
 /// Compass bearing (0 = north, 90 = east) from `a` to `b`, degrees [0, 360).
+#[must_use]
 pub fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
     beacon_core::geo::normalize_deg((b.0 - a.0).atan2(b.1 - a.1).to_degrees())
 }
 
 /// Moves `p` by `d` metres along compass heading `h`.
+#[must_use]
 pub fn advance(p: (f64, f64), h_deg: f64, d: f64) -> (f64, f64) {
     let r = h_deg.to_radians();
     (p.0 + d * r.sin(), p.1 + d * r.cos())
@@ -59,6 +65,7 @@ pub struct Polygon {
 }
 
 impl Polygon {
+    #[must_use]
     pub fn contains(&self, p: (f64, f64)) -> bool {
         let mut inside = false;
         let n = self.ring.len();
@@ -78,6 +85,7 @@ impl Polygon {
     }
 
     /// Area-weighted centroid.
+    #[must_use]
     pub fn centroid(&self) -> (f64, f64) {
         let n = self.ring.len();
         let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
@@ -108,6 +116,7 @@ impl Polygon {
     }
 
     /// Nearest point on the boundary.
+    #[must_use]
     pub fn nearest_edge_point(&self, p: (f64, f64)) -> (f64, f64) {
         let n = self.ring.len();
         let mut best = (f64::INFINITY, p);
@@ -121,8 +130,12 @@ impl Polygon {
         best.1
     }
 
-    /// Loads the first polygon of a GeoJSON file (Feature, FeatureCollection,
-    /// Polygon or MultiPolygon) and projects it.
+    /// Loads the first polygon of a GeoJSON file (Feature, `FeatureCollection`,
+    /// Polygon or `MultiPolygon`) and projects it.
+    ///
+    /// # Errors
+    ///
+    /// Fails on invalid JSON, a file without a polygon, or a ring of fewer than three points.
     pub fn from_geojson(text: &str, proj: &Proj) -> Result<Self, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         let ring = first_ring(&v).ok_or("no polygon in GeoJSON")?;
@@ -215,7 +228,7 @@ mod tests {
         let w = Polygon::from_geojson(&text, &pr).unwrap();
         assert!(w.contains(pr.to_xy(LatLon::new(46.14, 9.355))), "mid-lake");
         for (lat, lon, what) in [
-            (46.148633, 9.330871, "station site"),
+            (46.148_633, 9.330_871, "station site"),
             (46.1525, 9.329, "Domaso"),
             (46.12407, 9.33303, "Piona abbey"),
         ] {

@@ -61,6 +61,8 @@ debug = 2
 unsafe_code = "deny"
 
 [lints.clippy]
+# Pedantic group (ADR 0060 amendment); individual lints below override it.
+pedantic = { level = "warn", priority = -1 }
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

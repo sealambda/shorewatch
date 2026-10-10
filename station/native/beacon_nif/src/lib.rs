@@ -80,7 +80,7 @@ fn binary<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
     b.into()
 }
 
-fn ok<'a>(env: Env<'a>, t: impl Encoder) -> Term<'a> {
+fn ok(env: Env<'_>, t: impl Encoder) -> Term<'_> {
     (atoms::ok(), t).encode(env)
 }
 
@@ -107,7 +107,7 @@ fn int<T: TryFrom<i64> + TryFrom<u64>>(t: Term) -> Result<T, Atom> {
     })
 }
 
-fn get<'a>(map: Term<'a>, key: Atom) -> Result<Term<'a>, Atom> {
+fn get(map: Term<'_>, key: Atom) -> Result<Term<'_>, Atom> {
     map.map_get(key).map_err(|_| atoms::bad_term())
 }
 
@@ -134,7 +134,7 @@ fn u24(map: Term, key: Atom) -> Result<u32, Atom> {
     valid(get_int(map, key)?, |v: u32| v <= U24_MAX)
 }
 
-fn bin<'a>(t: Term<'a>) -> Result<Binary<'a>, Atom> {
+fn bin(t: Term<'_>) -> Result<Binary<'_>, Atom> {
     t.decode::<Binary>().map_err(|_| atoms::bad_term())
 }
 
@@ -247,6 +247,10 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
 
 /// `frame_encode(key, type, src_id, seq, fields)` → `{:ok, bytes}` | `{:error, reason}`.
 #[rustler::nif]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "errors return as {:error, reason} terms; NifResult matches the other NIFs, and rustler encodes Ok(t) as t"
+)]
 fn frame_encode<'a>(
     env: Env<'a>,
     key: Term<'a>,
@@ -330,6 +334,10 @@ fn encode_wire<'a>(env: Env<'a>, r: Result<usize, Atom>, buf: &[u8]) -> Term<'a>
 
 /// `modem_encode_host(msg)` → `{:ok, wire}`; wire = COBS(raw ‖ crc) ‖ 0x00.
 #[rustler::nif]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "errors return as {:error, reason} terms; NifResult matches the other NIFs, and rustler encodes Ok(t) as t"
+)]
 fn modem_encode_host<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
     let mut wire = [0u8; MAX_ENCODED];
     let r = (|| {
@@ -364,6 +372,10 @@ fn modem_encode_host<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
 
 /// `modem_encode_modem(msg)` → `{:ok, wire}` (used by the fake modem in tests).
 #[rustler::nif]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "errors return as {:error, reason} terms; NifResult matches the other NIFs, and rustler encodes Ok(t) as t"
+)]
 fn modem_encode_modem<'a>(env: Env<'a>, msg: Term<'a>) -> NifResult<Term<'a>> {
     let mut wire = [0u8; MAX_ENCODED];
     let r = (|| {
@@ -503,7 +515,7 @@ fn modem_decode<'a>(env: Env<'a>, block: Binary<'a>, direction: Atom) -> NifResu
     })
 }
 
-/// LoRa time on air in µs for `payload_len` bytes (spec 5).
+/// `LoRa` time on air in µs for `payload_len` bytes (spec 5).
 #[rustler::nif]
 fn airtime_us(sf: u8, bw_khz: u32, cr: u8, preamble: u16, payload_len: usize) -> u32 {
     let m = LoraModulation {
