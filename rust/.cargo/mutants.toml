@@ -31,4 +31,8 @@ exclude_re = [
     # LOG truncation loop `cut > 0 && !is_char_boundary(cut)`: index 0 is
     # always a char boundary, so `>=` stops at the same place.
     '^core/src/modem_proto\.rs:\d+:\d+: replace > with >= in ModemMsg<._>::write_raw$',
+    # Scratch size `4 + VALSET_MAX_ITEMS * 8`: 64 items of key + U4 already
+    # fit exactly, so the larger `4 * ..` buffer is never filled further.
+    # It is the only `+` cargo-mutants mutates in that function.
+    '^core/src/ubx\.rs:\d+:\d+: replace \+ with \* in cfg_valset$',
 ]

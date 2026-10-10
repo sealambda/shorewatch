@@ -1,0 +1,7 @@
+# zizmor (`just lint-repo`, ADR 0060). Actions are pinned to their newest full
+# version tag, not to a commit hash; a hash pin is Giorgio's call (spec 19).
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin

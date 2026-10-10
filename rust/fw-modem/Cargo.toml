@@ -47,3 +47,12 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "warn"
+# A lossy `as` states its reason (spec 9, ADR 0060).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+
+# cargo-shear (ADR 0060): cortex-m-rt provides the reset vector and link.x, and
+# cortex-m the critical-section implementation, without a `use`.
+[package.metadata.cargo-shear]
+ignored = ["cortex-m", "cortex-m-rt"]

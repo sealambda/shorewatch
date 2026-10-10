@@ -30,8 +30,11 @@ impl LatLon {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "`as` saturates and maps NaN to 0, then the clamp applies"
+)]
 fn clamp_i24(v: f64) -> i32 {
-    // `as` saturates and maps NaN to 0, so this never panics.
     (libm::round(v) as i32).clamp(I24_MIN, I24_MAX)
 }
 
@@ -67,13 +70,13 @@ pub fn read_u24_le(b: &[u8; 3]) -> u32 {
 
 /// Writes a signed 24-bit value (two's complement) little-endian.
 pub fn write_i24_le(out: &mut [u8; 3], v: i32) {
-    write_u24_le(out, (v as u32) & 0x00FF_FFFF);
+    write_u24_le(out, v.cast_unsigned() & 0x00FF_FFFF);
 }
 
 /// Reads a signed 24-bit value and sign-extends it.
 pub fn read_i24_le(b: &[u8; 3]) -> i32 {
     let u = read_u24_le(b);
-    ((u << 8) as i32) >> 8
+    (u << 8).cast_signed() >> 8
 }
 
 /// Haversine great-circle distance in metres.

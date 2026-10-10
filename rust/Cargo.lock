@@ -95,7 +95,6 @@ name = "beacon-core"
 version = "0.1.0"
 dependencies = [
  "aes",
- "cipher",
  "cmac",
  "ctr",
  "hex",
@@ -115,8 +114,6 @@ dependencies = [
  "chrono",
  "clap",
  "fitparser",
- "hex",
- "libc",
  "nix",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",

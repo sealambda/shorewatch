@@ -111,3 +111,67 @@ Giorgio asked for static analysis in the station. This reverses part of "Not ado
 - **mix_audit** (`mix deps.audit`) checks Hex packages against known vulnerabilities in `just audit`, next to `mix hex.audit`.
 - **`beacon_nif`** is a standalone crate outside the `rust/` workspace, so no recipe checked it. It is now formatted (the first `cargo fmt` changed only layout), linted with clippy and audited with cargo-deny, using `rust/deny.toml`.
 - `just station-lint` runs Credo, Sobelow and the NIF crate's checks. `just lint` and `just station-test` (and so the CI `station` job) call it.
+
+## Amendment (2026-10-10): the rejected tools, measured
+
+Giorgio asked for a review of what this ADR left out, and of tools it never considered. Each was run on the repo as it stands, and kept or dropped on what it found, not on its reputation.
+
+**Corrections to the text above.**
+- `.tool-versions` no longer exists. ADR 0069 moved every tool into `flake.nix`, cargo-mutants included, so the "Pins" bullet is historical.
+- "proptest covers the codec" was only partly true:
+  - `frame::decode` and the NMEA and UBX framers got arbitrary bytes, but only up to 64 bytes, and modem messages go up to `MAX_RAW`.
+  - The UBX and NMEA checksums stop random bytes before the payload and field parsers, so those parsers had never seen garbage.
+
+### Adopted
+
+- **Arbitrary input for every outside-byte decoder** (spec 9).
+  - New properties:
+    - modem messages of every type up to `MAX_RAW`, through `parse_raw`, the deframer and `unframe`;
+    - UBX NAV-PVT and ACK payloads inside valid frames;
+    - GGA and RMC sentences with one garbage field and a valid checksum.
+  - No panic in 100,000 cases each.
+  - This gives most of what a fuzzer would, on stable Rust and in every CI run.
+- **Cast lints in `core` and the firmware crates**: `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap`.
+  - Ten hits in `core` and two in `fw-board`; none was a bug.
+  - Sign reinterpretations now say so with `cast_signed()` or `cast_unsigned()`.
+  - The saturating float conversions and the duty-ledger slot carry an `allow` with the reason.
+- **`just lint-repo`** runs locally, in `just ci` and in a new `repo-lint` CI job:
+  - **cargo-shear** found six unused dependencies, all removed: `cipher` in `core`, `hex` and `libc` in `sim`, and `embedded-storage`, `embedded-storage-async` and `rand_core` in `fw-tag`. `cortex-m-rt` (both firmware crates) and `cortex-m` (`fw-modem`) are needed without a `use`, so they are listed as ignored.
+  - **cargo-hack** checks every feature combination of `core`: all of them on the host, and all without `std` on `thumbv7em-none-eabihf`. All pass today, and a `serde`-without-`std` break would now fail CI.
+  - **actionlint** found nothing.
+  - **zizmor** found two real issues:
+    - jobs had the default token permissions, now `contents: read`;
+    - `actions/checkout` left the token in `.git`, now `persist-credentials: false`.
+
+    Its `unpinned-uses` audit wants commit-hash pins. The project pins the newest full version tag, so `.github/zizmor.yml` accepts tag pins. Hash pinning is an open question for Giorgio (spec 19).
+  - **shellcheck** (one script), **nixfmt**, **deadnix** and **statix**. deadnix found one unused lambda argument in `flake.nix`.
+- **Station tests with warnings as errors** (`mix test --warnings-as-errors`). `mix compile` never covered the `.exs` test files. They are clean today.
+- **Credo `UnsafeToAtom` on `lib/`.** Atoms are never collected, so an atom made from serial or HTTP input could fill the table and stop the VM. No hit in `lib/` today; tests may still use `String.to_atom`.
+- **ruff `RUF100` and `SIM115`.**
+  - `RUF100` removed 8 `noqa` comments that suppressed nothing.
+  - `SIM115` found the bench tool `modem_bench.py` writing its CSV through an 8 KB buffer until Ctrl-C, so a pulled cable lost the last rows. It is now line-buffered.
+  - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale.
+- **`npm audit`** of the station's browser bundle (MapLibre, PMTiles, the Protomaps styles) in `just audit`. The browser bundle is the only shipped lockfile that was not audited.
+- **Mutants, re-run** on `beacon-core` after these changes: 1,300 mutants. Two new survivors, both in `ubx.rs`:
+  - The skip limit `len > MAX_SKIP_LEN` against `>=`: the test at exactly 512 bytes now hides a frame in the payload, which would decode if the header were dropped.
+  - `cfg_valset`'s scratch size `4 + 64 * 8` against `4 * 64 * 8`: 64 items of key + `U4` fit exactly, so the larger buffer is equivalent and excluded.
+
+  Four survivors stay visible: the two `PROTOCOL_VERSION` ones, `1 << 0` against `1 >> 0`, and `normalize_lon`'s `d + 180` against `d - 180`, which differ only in float rounding under `% 360`. One mutant still times out (`cut /= 1` in the `LOG` truncation loop never ends). Run on a busy machine, two more mutants hit the timeout; one of them was the `normalize_lon` survivor.
+
+### Still not adopted, with the measurement
+
+| Tool | What it found | Why not |
+| --- | --- | --- |
+| Dialyzer | 53 s with a cold PLT. 7 warnings because Mix is missing from the PLT, and 1 real one: an unreachable `segments([], _)` clause in `Rules.Engine`, now deleted | One dead clause in 56 modules. Elixir 1.20's checks cover the rest, and CI would need a PLT cache in the Nix job |
+| Pedantic clippy, whole group | 276 (`core`), 628 (`sim`), 580 (`tools`), 136 of them `must_use_candidate` | Churn. Its three cast lints are adopted above |
+| `arithmetic_side_effects` | 91 sites in `core` | The codec relies on wrapping and saturating arithmetic. The property tests run in debug, where overflow panics, so they would catch an accidental overflow |
+| cargo-fuzz | Not run | Nightly is no longer the blocker, since rust-overlay could pin one. But the decoders are small and bounded (at most 255-byte frames, fixed layouts, no recursion), the new properties reach past every checksum, and a time-boxed fuzzer gives no pass or fail in CI. Revisit with the first variable-length or nested format (field-update images, ADR 0053) |
+| typos | 198 hits, 0 real typos: register names (`THS`), `hte`/`thr` (heights, thresholds), German and Italian in `hw/research/`, and `tio` | A growing allow-list with nothing to catch |
+| ty (Python types, 0.0.x) | 4 in `analysis/` (one worth a look: `float(p.get("lat"))` on a GPX point without `lat`), 96 in `hw/`, mostly missing stubs for SKiDL and build123d | Pre-1.0, so the noise outweighs the findings. Revisit at 1.0 |
+| Credo optional checks | 318 `Specs`, 185 `UnusedVariableNames`, 86 `ImplTrue`, about 45 `ABCSize`, 19 `PassAsyncInTestCases`, nothing in `DuplicatedCode` | Style. Only `UnsafeToAtom` guards against a failure, and it is adopted above |
+| biome (JS) | 3 style warnings in 517 lines | Too little code to justify a linter |
+| gitleaks | Hits only in vendored `deps/` and the dev and test `secret_key_base` | Nothing in the tracked tree |
+| Licence checks | — | Still waiting on the project licence (ADR 0002) |
+| cargo-nextest, cargo-semver-checks, Miri | — | Speed only; no published API (`publish = false`); `core` forbids `unsafe` |
+| A commit hook | — | As before |
+| pip-audit for the Python tools | — | Offline developer tools that never ship |

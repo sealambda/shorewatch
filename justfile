@@ -12,7 +12,7 @@ default:
     @just --list
 
 # Full local CI: every job that runs on push, except the online `audit`.
-ci: rust-host conformance fw-build station-test analysis-test hw-check e2e regression test-cov
+ci: rust-host conformance fw-build station-test analysis-test lint-repo hw-check e2e regression test-cov
 
 # Format check, clippy and tests for the host workspace (core, sim, tools).
 rust-host:
@@ -56,8 +56,8 @@ check: lint
     cd station && mix format --check-formatted
     ruff format --check .
 
-# Lints only: clippy, rustdoc, Elixir warnings-as-errors, the station's static analysis and ruff.
-lint: station-lint
+# Lints only: clippy, rustdoc, Elixir warnings-as-errors, the station's static analysis, ruff and the repo lints.
+lint: station-lint lint-repo
     cargo clippy {{m}} --workspace --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc {{m}} -q --workspace --no-deps
     cd station && MIX_ENV=test mix compile --warnings-as-errors
@@ -70,6 +70,19 @@ station-lint:
 
 # --- Quality (ADR 0060) -----------------------------------------------------
 
+# Lints no language job owns: unused Rust dependencies, every feature combination of core
+# (std does not exist on the firmware target), workflows, shell scripts and Nix files.
+lint-repo:
+    for c in rust rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo shear); done
+    cargo hack check {{m}} -q -p beacon-core --feature-powerset
+    cargo hack check {{m}} -q -p beacon-core --feature-powerset --exclude-features std --target thumbv7em-none-eabihf
+    actionlint
+    zizmor --offline --quiet .github/workflows
+    shellcheck station/scripts/*.sh
+    nixfmt --check flake.nix nix/*.nix
+    deadnix --fail flake.nix nix
+    statix check .
+
 # HTML reports: rust/target/llvm-cov/html/index.html, station/cover/ and analysis/htmlcov/.
 # Test coverage with floors: Rust (floor on beacon-core), the station and the Python tools.
 test-cov: _mix-bootstrap
@@ -79,14 +92,15 @@ test-cov: _mix-bootstrap
     cd analysis && uv run pytest -q --cov --cov-report=term --cov-report=html
 
 # Reports land in rust/mutants.out/; other crates: `just mutants -p beacon-sim -f world.rs`.
-# Mutation testing (slow). A clean beacon-core run exits non-zero: 5 documented survivors, 1 expected timeout (ADR 0060).
+# Mutation testing (slow). A clean beacon-core run exits non-zero: 4 documented survivors, 1 expected timeout (ADR 0060).
 mutants *args="-p beacon-core":
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants {{args}}
 
-# Security advisories, crate sources and duplicate versions for every lockfile, plus retired and vulnerable Hex packages. Online.
+# Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, and npm advisories for the station's browser bundle. Online.
 audit: _mix-bootstrap
     cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
     cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
+    cd station/assets && npm audit --omit=dev
 
 # --- Firmware (M6) ---------------------------------------------------------
 
@@ -182,7 +196,7 @@ station-setup: _mix-bootstrap
 station-test: _mix-bootstrap
     cd station && mix deps.get --quiet && mix format --check-formatted
     just station-lint
-    cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test
+    cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test --warnings-as-errors
 
 # Station against the Python fake twin on a real pty (needs uv).
 station-test-pty:

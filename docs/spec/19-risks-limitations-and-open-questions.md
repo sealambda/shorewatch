@@ -40,6 +40,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [ ] Sample GPX/FIT sessions and one phone sensor log from a ride
 - [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
 - [x] Repository host and CI: local only for now; the workflow is host-agnostic (ADR 0002)
+- [ ] Pin GitHub Actions to commit hashes? zizmor recommends it, because a tag can be moved. Today each action is pinned to its newest full version tag, and `.github/zizmor.yml` accepts that (ADR 0060 amendment)
 - [x] License: closed for now; decide before any paid pilot (ADR 0002)
 - [x] Product name to replace the `beacon` codename: keep `beacon` for now (ADR 0002)
 - [ ] Acceptable false-alarm targets (sections 13 and 16), and whether the report-only submerged-SOS row (ADR 0016: 0.919 within 15 s, 0.967 SEEN within 30 s) gets a threshold

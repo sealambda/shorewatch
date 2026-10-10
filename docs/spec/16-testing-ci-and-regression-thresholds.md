@@ -4,19 +4,19 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 **Test layers**
 
-- **Rust host:** `cargo test` for `core` and `sim`. Use proptest for codec round trips and state-machine invariants, for example: SOS is never left without a 10 s hold or SEEN level 3; scheduled airtime never exceeds the duty-cycle budget.
+- **Rust host:** `cargo test` for `core` and `sim`. Use proptest for codec round trips and state-machine invariants, for example: SOS is never left without a 10 s hold or SEEN level 3; scheduled airtime never exceeds the duty-cycle budget. Every decoder of outside bytes takes arbitrary input without panicking (section 9).
 - **Transition coverage:** every row of the section 7.2 table has a named test.
-- **Firmware:** both binaries build for `thumbv7em-none-eabihf`; clippy denies `unwrap`, `expect` and `panic` in `core` and firmware.
+- **Firmware:** both binaries build for `thumbv7em-none-eabihf`; clippy denies `unwrap`, `expect`, `panic` and lossy casts without a reason in `core` and firmware.
 - **Conformance:** `spec/test-vectors/v0.json` is checked by `core` and by the station codec.
 - **Station:** `mix test`, including integration tests through an in-process fake modem.
 - **End to end:** the station runs against `sim twin` at 20× speed and asserts alerts, SEEN round trips and the virtual-RIB dispatch.
 
-**Quality gates** (ADR 0060)
+**Quality gates** (ADR 0060 and its amendments)
 
-- **Lint:** clippy and rustdoc deny warnings; the station compiles with warnings as errors and passes `mix format --check-formatted`; Python passes `ruff check` with the rule set in `ruff.toml` and `ruff format --check`. `just check` runs every lint and format check without tests.
+- **Lint:** clippy and rustdoc deny warnings; the station and its tests compile with warnings as errors, pass `mix format --check-formatted`, Credo (strict) and Sobelow; Python passes `ruff check` with the rule set in `ruff.toml` and `ruff format --check`. `just lint-repo` checks what no language job owns: unused Rust dependencies (`cargo-shear`), every feature combination of `core` (`cargo-hack`), the workflows (`actionlint`, `zizmor`), shell scripts (`shellcheck`) and Nix files (`nixfmt`, `deadnix`, `statix`). `just check` runs every lint and format check without tests.
 - **Coverage:** `just test-cov` measures Rust per package, the station and the Python tools. It fails when `beacon-core` line coverage, the station total or the Python total drops below its floor. A floor sits a little below the measured value and is only ever raised.
 - **Mutation testing:** `just mutants` runs `cargo-mutants`, by default on `beacon-core`. It is slow and stays out of CI; run it after changing `core`, and kill or explain every surviving mutant.
-- **Audit:** `just audit` checks every Rust lockfile for RustSec advisories, unknown sources and duplicate versions (`cargo-deny`), and the station for retired Hex packages. Licences are not checked until the project's own licence is decided (ADR 0002).
+- **Audit:** `just audit` checks every Rust lockfile for RustSec advisories, unknown sources and duplicate versions (`cargo-deny`), the station for retired and vulnerable Hex packages, and the station's npm lockfile (`npm audit`). Licences are not checked until the project's own licence is decided (ADR 0002).
 
 **Scenario regression thresholds** (fixed seeds; initial targets, revised after M4 and M8)
 
@@ -31,4 +31,4 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 Report-only rows print as `INFO` lines in `sim regress` and never fail it.
 
-**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).
+**CI jobs** (GitHub Actions, assuming a repo under the Sealambda organisation; confirm): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage`, `repo-lint`, `nix` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).

@@ -8,13 +8,13 @@ from xml.sax.saxutils import escape
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib import colormaps  # noqa: E402
-from shapely.geometry.base import BaseGeometry  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import colormaps
+from shapely.geometry.base import BaseGeometry
 
-from .config import Site  # noqa: E402
-from .raster_io import Grid  # noqa: E402
+from .config import Site
+from .raster_io import Grid
 
 RSSI_RANGE = (-130.0, -60.0)
 

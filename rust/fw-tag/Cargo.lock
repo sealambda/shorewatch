@@ -48,7 +48,6 @@ name = "beacon-core"
 version = "0.1.0"
 dependencies = [
  "aes",
- "cipher",
  "cmac",
  "ctr",
  "libm",
@@ -750,12 +749,9 @@ dependencies = [
  "embassy-time",
  "embassy-usb",
  "embedded-hal-async",
- "embedded-storage",
- "embedded-storage-async",
  "fw-board",
  "lora-phy",
  "panic-probe",
- "rand_core 0.10.1",
  "sequential-storage",
  "static_cell",
 ]

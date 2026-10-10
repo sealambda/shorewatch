@@ -10,8 +10,6 @@ beacon-core = { workspace = true, features = ["std"] }
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
 fitparser = "0.11"
-hex = "0.4"
-libc = "0.2"
 nix = { version = "0.31", features = ["term", "fs", "poll"] }
 rand_chacha = "0.10"
 rand_core = "0.10"

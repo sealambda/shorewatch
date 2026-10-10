@@ -81,6 +81,10 @@ fn parse_id(s: &str) -> Result<u32, ParseError> {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "range-checked above, so v × 1e7 fits an i32"
+)]
 fn parse_e7(s: &str, limit: f64, err: ParseError) -> Result<i32, ParseError> {
     let v: f64 = s.parse().map_err(|_| err)?;
     if !v.is_finite() || v < -limit || v > limit {
