@@ -114,13 +114,13 @@ config :esbuild,
   path: System.get_env("MIX_ESBUILD_PATH"),
   station: [
     args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=. --loader:.woff2=file --loader:.svg=file),
+      ~w(js/app.ts --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=. --loader:.woff2=file --loader:.svg=file),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ],
   # MapLibre GL 6 runs its tile worker as a separate ES module that imports a
   # shared chunk. The app bundle cannot inline it, so bundle the worker into one
-  # self-contained module served next to app.js (see map_hook.js setWorkerUrl).
+  # self-contained module served next to app.js (see map_hook.ts setWorkerUrl).
   maplibre_worker: [
     args:
       ~w(node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs --bundle --format=esm --target=es2022 --outfile=../priv/static/assets/js/maplibre-gl-worker.js),

@@ -139,7 +139,7 @@ components:
 
 # Design System: Shorewatch
 
-Normative product decisions live in spec 14.4 (`docs/spec/14-station-software.md`) and ADR 0074 (`docs/decisions/0074-shorewatch-day-chart-operator-view.md`). This file records how they landed in the build. Sources: `assets/css/app.css` (tokens), `assets/js/map_hook.js` (map), `lib/station_web/present.ex` (shapes, glyphs, level tables), `lib/station_web/live/live_common.ex` (cards, marks).
+Normative product decisions live in spec 14.4 (`docs/spec/14-station-software.md`) and ADR 0074 (`docs/decisions/0074-shorewatch-day-chart-operator-view.md`). This file records how they landed in the build. Sources: `assets/css/app.css` (tokens), `assets/js/map_hook.ts` (map), `lib/station_web/present.ex` (shapes, glyphs, level tables), `lib/station_web/live/live_common.ex` (cards, marks).
 
 ## Overview
 
@@ -179,7 +179,7 @@ Four flag-cloth colours, one per level.
 - **Ink 2** (`ink-2`): secondary text such as table heads, subtitles, the notice line and map spot labels.
 - **Muted** (`muted`): de-emphasised meta (counts, column heads, the IDLE ring and its glyph).
 - **Line** (`line`): 1 px dividers and card borders. **Line Strong** (`line-strong`): resting input border.
-- **Sea Glass** (`water`) and **Pale Sand** (`land`): the map's water and land. The basemap's other land-use shades are retinted near `land` in `flavor()` in `map_hook.js`. They are not tokens.
+- **Sea Glass** (`water`) and **Pale Sand** (`land`): the map's water and land. The basemap's other land-use shades are retinted near `land` in `flavor()` in `map_hook.ts`. They are not tokens.
 
 ### Named Rules
 **The Reserved Flag Rule.** Yellow, orange, red and blue mean levels and nothing else. Green means help is coming and nothing else. "All clear" stays ink (`.ok-text`).

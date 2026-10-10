@@ -66,6 +66,9 @@
             pkgs.nodejs_24
             pkgs.esbuild
             pkgs.tailwindcss_4
+            # Station TypeScript: esbuild only strips types, tsc checks them; biome lints (ADR 0060).
+            pkgs.typescript
+            pkgs.biome
             # Build-time basemap cut (just basemap).
             pkgs.pmtiles
             # Quality (ADR 0060).

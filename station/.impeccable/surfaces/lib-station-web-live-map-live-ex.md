@@ -2,7 +2,7 @@
 version: 1
 slug: "lib-station-web-live-map-live-ex"
 primary_target: "lib/station_web/live/map_live.ex"
-related_targets: ["lib/station_web/components/layouts.ex","lib/station_web/live/live_common.ex","assets/js/map_hook.js"]
+related_targets: ["lib/station_web/components/layouts.ex","lib/station_web/live/live_common.ex","assets/js/map_hook.ts"]
 ---
 
 # Live map (station operator view)
