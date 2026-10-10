@@ -72,6 +72,8 @@ jobs:
         with:
           install_args: just
       - uses: astral-sh/setup-uv@v10.3.0
+      # The image keeps KiCad's global library tables in its own home; Actions sets HOME=/github/home.
+      - run: mkdir -p ~/.config/kicad/10.0 && cp /usr/share/kicad/template/*-lib-table ~/.config/kicad/10.0/
       - run: just hw-check
 
   e2e-twin:
