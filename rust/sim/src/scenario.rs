@@ -786,6 +786,10 @@ impl Scenario {
         if c.slow_decorr_m <= 0.0 || c.slow_decorr_s.is_some_and(|s| s <= 0.0) {
             return Err("channel.slow_decorr_m and slow_decorr_s must be positive".into());
         }
+        // World converts it to whole µs in a u32; a larger value would wrap to a short burst.
+        if c.background_airtime_ms > u64::from(u32::MAX / 1000) {
+            return Err("channel.background_airtime_ms must be at most 4294967".into());
+        }
         self.community_key()?;
         Ok(())
     }

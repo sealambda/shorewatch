@@ -245,6 +245,7 @@ fn channel_options_are_validated() {
         ("slow_sigma_db = -1.0", "slow_sigma_db"),
         ("slow_decorr_m = 0.0", "slow_decorr_m"),
         ("slow_decorr_s = -5.0", "slow_decorr_s"),
+        ("background_airtime_ms = 4294968", "background_airtime_ms"),
     ] {
         let e = base(&format!("[channel]\n{extra}\n{STATION}"))
             .validate()
