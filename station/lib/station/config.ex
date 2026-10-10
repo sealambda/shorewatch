@@ -189,6 +189,8 @@ defmodule Station.Config do
     s
   end
 
+  # The path is the operator's BEACON_SPOT setting.
+  # sobelow_skip ["Traversal.FileModule"]
   defp default_spot_geojson do
     path = Application.get_env(:station, :spot_file)
 
@@ -273,14 +275,16 @@ defmodule Station.Config do
 
   @impl true
   def handle_call({:put_spot, geojson}, _from, state) do
-    with {:ok, spot} <- parse_spot(geojson) do
-      put("spot", spot.geojson)
-      :persistent_term.put(@spot_key, spot)
-      Station.Events.log(:spot_updated, %{name: spot.name, zones: length(spot.launch_zones)})
-      Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
-      {:reply, {:ok, spot}, state}
-    else
-      err -> {:reply, err, state}
+    case parse_spot(geojson) do
+      {:ok, spot} ->
+        put("spot", spot.geojson)
+        :persistent_term.put(@spot_key, spot)
+        Station.Events.log(:spot_updated, %{name: spot.name, zones: length(spot.launch_zones)})
+        Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
+        {:reply, {:ok, spot}, state}
+
+      err ->
+        {:reply, err, state}
     end
   end
 end

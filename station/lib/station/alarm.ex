@@ -8,6 +8,8 @@ defmodule Station.Alarm do
   """
   use GenServer
 
+  alias Station.Rules.Engine
+
   @callback sound(level :: :alert | :sos, info :: map()) :: :ok
   @callback silence() :: :ok
   @callback test() :: :ok
@@ -39,7 +41,7 @@ defmodule Station.Alarm do
       alerts
       |> Enum.filter(&(is_nil(&1.acked_at) and &1.level in ["alert", "sos"]))
       |> Enum.map(&String.to_existing_atom(&1.level))
-      |> Station.Rules.Engine.max_level()
+      |> Engine.max_level()
 
     cond do
       sounding == s.level ->

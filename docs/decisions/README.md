@@ -52,7 +52,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
 | [0058](0058-conformity-strategy.md) | Conformity strategy: self-declared CE, module kept, 22 dBm kept | Proposed |
 | [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Proposed |
-| [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed |
+| [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Proposed; amendment (Credo, Sobelow, mix_audit) proposed |
 | [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Accepted |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted |

@@ -45,23 +45,28 @@ test-core:
 # Format Rust (host and firmware), Elixir and Python.
 fmt:
     cargo fmt {{m}} --all
-    for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt); done
+    for c in rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo fmt); done
     cd station && mix format
     ruff format .
 
 # Fast gate before pushing: formatting and lints in every language, no tests.
 check: lint
     cargo fmt {{m}} --all --check
-    for c in fw-board fw-tag fw-modem; do (cd rust/$c && cargo fmt --check); done
+    for c in rust/fw-board rust/fw-tag rust/fw-modem station/native/beacon_nif; do (cd $c && cargo fmt --check); done
     cd station && mix format --check-formatted
     ruff format --check .
 
-# Lints only: clippy, rustdoc, Elixir warnings-as-errors and ruff.
-lint:
+# Lints only: clippy, rustdoc, Elixir warnings-as-errors, the station's static analysis and ruff.
+lint: station-lint
     cargo clippy {{m}} --workspace --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc {{m}} -q --workspace --no-deps
     cd station && MIX_ENV=test mix compile --warnings-as-errors
     ruff check .
+
+# Station static analysis (ADR 0060 amendment): Credo, Sobelow, and format plus clippy on the NIF crate.
+station-lint:
+    cd station && mix credo && mix sobelow --quiet
+    cd station/native/beacon_nif && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 # --- Quality (ADR 0060) -----------------------------------------------------
 
@@ -78,10 +83,10 @@ test-cov: _mix-bootstrap
 mutants *args="-p beacon-core":
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" mise exec cargo:cargo-mutants@27.1.0 -- cargo mutants {{args}}
 
-# Security advisories, crate sources and duplicate versions for every lockfile, plus retired Hex packages. Online.
+# Security advisories, crate sources and duplicate versions for every lockfile, plus retired and vulnerable Hex packages. Online.
 audit: _mix-bootstrap
-    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
-    cd station && mix deps.get --quiet && mix hex.audit && mix deps.unlock --check-unused
+    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
+    cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
 
 # --- Firmware (M6) ---------------------------------------------------------
 
@@ -173,9 +178,10 @@ hw-review:
 station-setup: _mix-bootstrap
     cd station && mix setup
 
-# Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView.
+# Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView; static analysis first.
 station-test: _mix-bootstrap
     cd station && mix deps.get --quiet && mix format --check-formatted
+    just station-lint
     cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test
 
 # Station against the Python fake twin on a real pty (needs uv).

@@ -213,11 +213,10 @@ defmodule Station.Codec.Pure do
 
     case rest do
       <<run::binary-size(^n), more::binary>> ->
-        if :binary.match(run, <<0>>) != :nomatch do
-          {:error, :cobs}
-        else
-          tail = if code != 0xFF and more != <<>>, do: [<<0>>, run], else: [run]
-          cobs_decode(more, tail ++ acc)
+        cond do
+          :binary.match(run, <<0>>) != :nomatch -> {:error, :cobs}
+          code != 0xFF and more != <<>> -> cobs_decode(more, [<<0>>, run | acc])
+          true -> cobs_decode(more, [run | acc])
         end
 
       _ ->

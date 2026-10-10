@@ -1,0 +1,18 @@
+# Sobelow, Phoenix security lint (ADR 0060 amendment). `exit: "low"` fails on any
+# finding. A confirmed false positive gets an inline `# sobelow_skip [...]` with the
+# reason at its call site; only config-level checks are ignored here, each for a reason.
+[
+  verbose: false,
+  private: false,
+  skip: true,
+  exit: "low",
+  ignore: [
+    # Plain HTTP by design: an offline appliance on its own access point (spec 14.6).
+    "Config.HTTPS",
+    # check_origin is `:conn` in prod, set in config/runtime.exs, which Sobelow does not read.
+    "Config.CSWH",
+    # Real hardening gap, deferred (spec 19): a CSP that MapLibre's worker and the
+    # LiveView socket accept needs checking in a browser, not a blind header.
+    "Config.CSP"
+  ]
+]

@@ -4,6 +4,7 @@ defmodule Station.TrackerTest do
 
   import Bitwise
   alias Station.ReplayWindow
+  alias Station.Tracker.Tag
 
   test "replay window survives a restart through devices.last_seq / seq_bitmap", %{fake: fake} do
     for seq <- [10, 12, 13], do: receive_frame(fake, position_frame(0x51, seq), seq * 1_000_000)
@@ -31,7 +32,7 @@ defmodule Station.TrackerTest do
     Station.Store.flush()
     t = Tracker.get(0x52)
     assert t.gaps == 2
-    assert_in_delta Station.Tracker.Tag.delivery_ratio(t), 0.5, 1.0e-9
+    assert_in_delta Tag.delivery_ratio(t), 0.5, 1.0e-9
     assert length(t.track) == 2
     assert Station.Repo.aggregate(Station.Schema.FrameRow, :count) == 2
     assert Station.Repo.aggregate(Station.Schema.Position, :count) == 2
@@ -124,10 +125,10 @@ defmodule Station.TrackerTest do
   test "tag updates and replay rejections are broadcast to the UI", %{fake: fake} do
     Tracker.subscribe()
     receive_frame(fake, position_frame(0x59, 100), 1_000_000)
-    assert_received {:tag, %Station.Tracker.Tag{id: 0x59, received: 1}}
+    assert_received {:tag, %Tag{id: 0x59, received: 1}}
 
     receive_frame(fake, position_frame(0x59, 1), 2_000_000)
-    assert_received {:tag, %Station.Tracker.Tag{id: 0x59, replay_rejected: 1}}
+    assert_received {:tag, %Tag{id: 0x59, replay_rejected: 1}}
   end
 
   test "stored frame rows that cannot be decoded are skipped on restore", %{fake: fake} do
@@ -154,7 +155,7 @@ defmodule Station.TrackerTest do
   end
 
   test "a tag without frame or track has no position" do
-    assert Station.Tracker.Tag.position(%Station.Tracker.Tag{}) == nil
+    assert Tag.position(%Tag{}) == nil
     assert Tracker.discount_deaf(0, 0) == :ok
   end
 end

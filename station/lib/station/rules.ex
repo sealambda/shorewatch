@@ -111,6 +111,8 @@ defmodule Station.Rules do
 
   # ------------------------------------------------------------ radio health
 
+  # Alert logic pinned by ADR 0025's tests; not restructured for a metric.
+  # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   defp radio_health(s) do
     cfg = config()
     now = Clock.now_ms()
