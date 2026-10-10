@@ -69,6 +69,7 @@
             # Build-time basemap cut (just basemap).
             pkgs.pmtiles
             # Quality (ADR 0060).
+            pkgs.cargo-nextest
             pkgs.cargo-llvm-cov
             pkgs.cargo-deny
             pkgs.cargo-mutants

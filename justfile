@@ -19,12 +19,13 @@ rust-host:
     cargo fmt {{m}} --all --check
     cargo clippy {{m}} --workspace --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc {{m}} -q --workspace --no-deps
-    cargo test {{m}} --workspace
+    cargo nextest run {{m}} --workspace
+    cargo test {{m}} -q --workspace --doc
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
 # Test vectors: committed files are current and pass an independent implementation.
 conformance: vectors-check
-    cargo test {{m}} -p beacon-core --test vectors
+    cargo nextest run {{m}} -p beacon-core --test vectors
     uv run --python 3.12 spec/test-vectors/check_vectors.py
     just _mix-bootstrap
     cd station && mix deps.get --quiet && mix test test/station/codec_conformance_test.exs
@@ -39,7 +40,8 @@ vectors-check:
 
 # Run beacon-core tests only (M1 acceptance).
 test-core:
-    cargo test {{m}} -p beacon-core
+    cargo nextest run {{m}} -p beacon-core
+    cargo test {{m}} -q -p beacon-core --doc
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
 # Format Rust (host and firmware), Elixir and Python.
@@ -86,7 +88,7 @@ lint-repo:
 # HTML reports: rust/target/llvm-cov/html/index.html, station/cover/ and analysis/htmlcov/.
 # Test coverage with floors: Rust (floor on beacon-core), the station and the Python tools.
 test-cov: _mix-bootstrap
-    cd rust && cargo llvm-cov --workspace --html
+    cd rust && cargo llvm-cov nextest --workspace --html
     cd rust && cargo llvm-cov report --summary-only --package beacon-core --fail-under-lines {{core_line_floor}}
     cd station && mix deps.get --quiet && mix test --cover
     cd analysis && uv run pytest -q --cov --cov-report=term --cov-report=html
@@ -106,7 +108,7 @@ audit: _mix-bootstrap
 
 # Host tests and lint for hardware-independent firmware logic.
 fw-test:
-    cd rust/fw-board && cargo fmt --check && cargo test && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
+    cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
 
 # Build and lint the modem and the tag firmware for both tag boards (thumbv7em-none-eabihf; spec 21.7).
 # Each tag build must link its own GNSS receiver and none of the other's (ADR 0038);
@@ -252,7 +254,8 @@ coverage-fixtures:
 
 # Simulator and tools tests (channel, collisions, ALOHA, twin, rib-cli, replay, HIL, provisioning).
 sim-test:
-    cargo test --manifest-path rust/Cargo.toml -p beacon-sim -p beacon-tools
+    cargo nextest run {{m}} -p beacon-sim -p beacon-tools
+    cargo test {{m}} -q -p beacon-sim -p beacon-tools --doc
 
 # Monte Carlo batch: per-run JSON + summary (spec 11.3).
 sim-batch scenario="scenarios/upper-como-30-riders-wind-drop.toml" runs="200":

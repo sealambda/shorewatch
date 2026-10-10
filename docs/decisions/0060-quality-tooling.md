@@ -152,6 +152,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
   - `SIM115` found the bench tool `modem_bench.py` writing its CSV through an 8 KB buffer until Ctrl-C, so a pulled cable lost the last rows. It is now line-buffered.
   - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale.
 - **`npm audit`** of the station's browser bundle (MapLibre, PMTiles, the Protomaps styles) in `just audit`. The browser bundle is the only shipped lockfile that was not audited.
+- **cargo-nextest** runs the Rust tests in every recipe, `fw-board` and coverage (`cargo llvm-cov nextest`) included. The host workspace's 370 tests take 10 s instead of 21.5 s (warm, three runs each), because each test is its own process and test binaries run in parallel. Nextest does not run doctests, so each recipe follows it with `cargo test --doc`. `just mutants` keeps cargo's runner, because its speed with nextest was not measured.
 - **Mutants, re-run** on `beacon-core` after these changes: 1,300 mutants. Two new survivors, both in `ubx.rs`:
   - The skip limit `len > MAX_SKIP_LEN` against `>=`: the test at exactly 512 bytes now hides a frame in the payload, which would decode if the header were dropped.
   - `cfg_valset`'s scratch size `4 + 64 * 8` against `4 * 64 * 8`: 64 items of key + `U4` fit exactly, so the larger buffer is equivalent and excluded.
@@ -172,6 +173,6 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 | biome (JS) | 3 style warnings in 517 lines | Too little code to justify a linter |
 | gitleaks | Hits only in vendored `deps/` and the dev and test `secret_key_base` | Nothing in the tracked tree |
 | Licence checks | — | Still waiting on the project licence (ADR 0002) |
-| cargo-nextest, cargo-semver-checks, Miri | — | Speed only; no published API (`publish = false`); `core` forbids `unsafe` |
+| cargo-semver-checks, Miri | — | No published API (`publish = false`); `core` forbids `unsafe` |
 | A commit hook | — | As before |
 | pip-audit for the Python tools | — | Offline developer tools that never ship |

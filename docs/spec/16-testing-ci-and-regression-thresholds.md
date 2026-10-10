@@ -4,7 +4,7 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 **Test layers**
 
-- **Rust host:** `cargo test` for `core` and `sim`. Use proptest for codec round trips and state-machine invariants, for example: SOS is never left without a 10 s hold or SEEN level 3; scheduled airtime never exceeds the duty-cycle budget. Every decoder of outside bytes takes arbitrary input without panicking (section 9).
+- **Rust host:** `cargo nextest run` for `core` and `sim`, and `cargo test --doc` for the doctests nextest does not run. Use proptest for codec round trips and state-machine invariants, for example: SOS is never left without a 10 s hold or SEEN level 3; scheduled airtime never exceeds the duty-cycle budget. Every decoder of outside bytes takes arbitrary input without panicking (section 9).
 - **Transition coverage:** every row of the section 7.2 table has a named test.
 - **Firmware:** both binaries build for `thumbv7em-none-eabihf`; clippy denies `unwrap`, `expect`, `panic` and lossy casts without a reason in `core` and firmware.
 - **Conformance:** `spec/test-vectors/v0.json` is checked by `core` and by the station codec.
