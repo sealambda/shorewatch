@@ -30,7 +30,7 @@ Every tool comes from the Nix dev shell in `flake.nix` (`nix develop`), pinned b
 
 | Area | Toolchain | Notes |
 | --- | --- | --- |
-| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | `cargo test`, clippy, proptest |
+| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | cargo-nextest (doctests through `cargo test --doc`), clippy, proptest |
 | Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
 | Station | Current stable Elixir/OTP, Node.js, esbuild, tailwind and the `pmtiles` CLI for the build-time basemap, from the Nix shell; Phoenix + LiveView, Rustler | No CDN: JS bundled with esbuild, map assets cut locally by `just basemap` (ADR 0028). `nix build .#station` builds the release offline in the Nix sandbox; `nixosModules.station` runs it on NixOS (ADR 0069) |
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
