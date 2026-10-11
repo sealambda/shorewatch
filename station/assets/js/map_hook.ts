@@ -300,6 +300,229 @@ const anchorOffsets = (side: keyof typeof ORDER, d: number): maplibregl.Expressi
   ORDER[side].flatMap((a) => [a, OFFSET[a].map((v) => v * d)]),
 ]
 
+// Map layers, added in this order on load: it is their drawing order (bottom first).
+
+// The spot: water (only without a basemap), launch zones and range rings,
+// under the basemap's labels so place names stay readable.
+function addSpotLayers(map: maplibregl.Map, spot: Spot, assets: Assets, p: Palette): void {
+  const labels = map.getStyle().layers.find((l) => l.type === "symbol")
+  const under = (layer: maplibregl.LayerSpecification) => map.addLayer(layer, labels?.id)
+  map.addSource("spot", { type: "geojson", data: spot.features })
+  // The basemap already shows the water; draw the spot's own only without it.
+  if (!assets.basemap)
+    under({
+      id: "spot-water",
+      type: "fill",
+      source: "spot",
+      filter: ["==", ["get", "role"], "water"],
+      paint: { "fill-color": p.water },
+    })
+  under({
+    id: "spot-zones",
+    type: "fill",
+    source: "spot",
+    filter: ["==", ["get", "role"], "launch_zone"],
+    paint: { "fill-color": p.ink, "fill-opacity": 0.06 },
+  })
+  under({
+    id: "spot-zones-outline",
+    type: "line",
+    source: "spot",
+    filter: ["==", ["get", "role"], "launch_zone"],
+    paint: { "line-color": p.ink, "line-width": 1.5, "line-opacity": 0.55, "line-dasharray": [2, 2] },
+  })
+  under({
+    id: "rings",
+    type: "line",
+    source: "spot",
+    filter: ["==", ["get", "role"], "ring"],
+    paint: { "line-color": p.ink, "line-width": 1, "line-opacity": 0.3, "line-dasharray": [4, 3] },
+  })
+}
+
+// Tails, the drift arrow's line and the selected rider's track.
+function addTrackLayers(map: maplibregl.Map, p: Palette): void {
+  map.addSource("tails", { type: "geojson", data: emptyFC() })
+  map.addLayer({
+    id: "tails",
+    type: "line",
+    source: "tails",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": ["get", "o"] },
+  })
+
+  // Drift: where the last drift window's drift would take the rider next.
+  map.addSource("drift", { type: "geojson", data: emptyFC() })
+  map.addLayer({
+    id: "drift",
+    type: "line",
+    source: "drift",
+    filter: ["==", ["geometry-type"], "LineString"],
+    layout: { "line-cap": "round" },
+    paint: { "line-color": p.ink, "line-width": 2.5, "line-dasharray": [1.5, 1.5], "line-opacity": 0.9 },
+  })
+
+  map.addSource("track", { type: "geojson", data: emptyFC() })
+  map.addLayer({
+    id: "track-casing",
+    type: "line",
+    source: "track",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": p.paper, "line-width": 7, "line-opacity": 0.85 },
+  })
+  map.addLayer({
+    id: "track",
+    type: "line",
+    source: "track",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["get", "color"], "line-width": 3.5 },
+  })
+}
+
+// The pulse under alerting markers, the station and the drift arrow's head.
+function addMarkerUnderlays(map: maplibregl.Map): void {
+  map.addSource("tags", { type: "geojson", data: emptyFC() })
+  map.addLayer({
+    id: "pulse",
+    type: "circle",
+    source: "tags",
+    filter: ["==", ["get", "pulse"], true],
+    paint: {
+      "circle-color": ["get", "fill"],
+      "circle-radius": 22,
+      "circle-opacity": 0.25,
+      "circle-stroke-color": ["get", "fill"],
+      "circle-stroke-width": 2,
+      "circle-stroke-opacity": 0.8,
+    },
+  })
+
+  map.addLayer({
+    id: "station",
+    type: "symbol",
+    source: "spot",
+    filter: ["==", ["get", "role"], "station"],
+    layout: { "icon-image": "station", "icon-allow-overlap": true, "icon-ignore-placement": true },
+  })
+
+  map.addLayer({
+    id: "drift-head",
+    type: "symbol",
+    source: "drift",
+    filter: ["==", ["geometry-type"], "Point"],
+    layout: {
+      "icon-image": "arrow",
+      "icon-rotate": ["get", "bearing"],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+  })
+}
+
+const halo = (p: Palette) => ({ "text-halo-color": p.paper, "text-halo-width": 2.5 })
+
+// Ring distances and spot names; only with glyphs.
+function addLabelLayers(map: maplibregl.Map, p: Palette): void {
+  // Ring distances along the rings, sparse and quiet; this layer sits
+  // below the riders, so a ring label gives way to any rider or name.
+  map.addLayer({
+    id: "ring-labels",
+    type: "symbol",
+    source: "spot",
+    filter: ["==", ["get", "role"], "ring"],
+    layout: {
+      "text-field": ["get", "name"],
+      "text-font": ["Noto Sans Italic"],
+      "text-size": 11,
+      "symbol-placement": "line",
+      "symbol-spacing": 900,
+      "text-keep-upright": true,
+    },
+    paint: { "text-color": p.muted, ...halo(p) },
+  })
+  map.addLayer({
+    id: "spot-labels",
+    type: "symbol",
+    source: "spot",
+    filter: ["in", ["get", "role"], ["literal", ["station", "launch_zone"]]],
+    layout: {
+      "text-field": ["get", "name"],
+      "text-font": ["Noto Sans Italic"],
+      "text-size": 12,
+      "text-variable-anchor": ["top", "bottom", "left", "right"],
+      "text-radial-offset": 1.5,
+    },
+    paint: { "text-color": p.ink2, ...halo(p) },
+  })
+}
+
+// Rider markers and names, and the rescue badge.
+function addTagLayers(map: maplibregl.Map, p: Palette, text: boolean): void {
+  // Markers always show; names give way to other markers and names. The
+  // top layer is placed first: SOS, then other levels, then calm riders.
+  const urgent: maplibregl.ExpressionSpecification = [">=", ["get", "rank"], RANK.watch]
+  const anchors: maplibregl.ExpressionSpecification = [
+    "match",
+    ["get", "side"],
+    "e",
+    anchorOffsets("e", 1.1),
+    "e!",
+    anchorOffsets("e", 1.5),
+    "w",
+    anchorOffsets("w", 1.1),
+    "w!",
+    anchorOffsets("w", 1.5),
+    "n",
+    anchorOffsets("n", 1.1),
+    "n!",
+    anchorOffsets("n", 1.5),
+    "s",
+    anchorOffsets("s", 1.1),
+    "s!",
+    anchorOffsets("s", 1.5),
+    anchorOffsets("e", 1.1),
+  ]
+  const tagLayer = (id: string, filter: maplibregl.FilterSpecification): maplibregl.SymbolLayerSpecification => ({
+    id,
+    type: "symbol",
+    source: "tags",
+    filter,
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-rotate": ["get", "heading"],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "symbol-sort-key": ["get", "rank"],
+      ...(text
+        ? {
+            "text-field": ["get", "name"],
+            "text-font": ["Noto Sans Medium"],
+            "text-size": ["case", urgent, 14, 12],
+            "text-optional": true,
+            "text-justify": "auto",
+            "text-variable-anchor-offset": anchors,
+          }
+        : {}),
+    },
+    paint: {
+      "icon-opacity": ["case", ["get", "dim"], 0.3, 1],
+      ...(text ? { "text-color": p.ink, ...halo(p), "text-opacity": ["case", ["get", "dim"], 0.35, 1] } : {}),
+    },
+  })
+  map.addLayer(tagLayer("tags-calm", ["<=", ["get", "rank"], RANK.ok]))
+  map.addLayer(tagLayer("tags-level", ["all", [">", ["get", "rank"], RANK.ok], ["<", ["get", "rank"], RANK.sos]]))
+  map.addLayer(tagLayer("tags-sos", ["==", ["get", "rank"], RANK.sos]))
+  map.addLayer({
+    id: "rescue",
+    type: "symbol",
+    source: "tags",
+    filter: ["==", ["get", "rescue"], true],
+    layout: { "icon-image": "rescue", "icon-allow-overlap": true, "icon-ignore-placement": true },
+    paint: { "icon-translate": [13, -13] },
+  })
+}
+
 export class MapHook extends ViewHook {
   private map: maplibregl.Map | null = null
   private marks: Marks | null = null
@@ -366,235 +589,37 @@ export class MapHook extends ViewHook {
 
     map.on("load", () => {
       const text = !!assets.glyphs
-      // Spot layers go under the basemap labels so place names stay readable.
-      const labels = map.getStyle().layers.find((l) => l.type === "symbol")
-      const under = (layer: maplibregl.LayerSpecification) => map.addLayer(layer, labels?.id)
-      map.addSource("spot", { type: "geojson", data: spot.features })
-      // The basemap already shows the water; draw the spot's own only without it.
-      if (!assets.basemap)
-        under({
-          id: "spot-water",
-          type: "fill",
-          source: "spot",
-          filter: ["==", ["get", "role"], "water"],
-          paint: { "fill-color": p.water },
-        })
-      under({
-        id: "spot-zones",
-        type: "fill",
-        source: "spot",
-        filter: ["==", ["get", "role"], "launch_zone"],
-        paint: { "fill-color": p.ink, "fill-opacity": 0.06 },
-      })
-      under({
-        id: "spot-zones-outline",
-        type: "line",
-        source: "spot",
-        filter: ["==", ["get", "role"], "launch_zone"],
-        paint: { "line-color": p.ink, "line-width": 1.5, "line-opacity": 0.55, "line-dasharray": [2, 2] },
-      })
-      under({
-        id: "rings",
-        type: "line",
-        source: "spot",
-        filter: ["==", ["get", "role"], "ring"],
-        paint: { "line-color": p.ink, "line-width": 1, "line-opacity": 0.3, "line-dasharray": [4, 3] },
-      })
-
-      map.addSource("tails", { type: "geojson", data: emptyFC() })
-      map.addLayer({
-        id: "tails",
-        type: "line",
-        source: "tails",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": ["get", "o"] },
-      })
-
-      // Drift: where the last drift window's drift would take the rider next.
-      map.addSource("drift", { type: "geojson", data: emptyFC() })
-      map.addLayer({
-        id: "drift",
-        type: "line",
-        source: "drift",
-        filter: ["==", ["geometry-type"], "LineString"],
-        layout: { "line-cap": "round" },
-        paint: { "line-color": p.ink, "line-width": 2.5, "line-dasharray": [1.5, 1.5], "line-opacity": 0.9 },
-      })
-
-      map.addSource("track", { type: "geojson", data: emptyFC() })
-      map.addLayer({
-        id: "track-casing",
-        type: "line",
-        source: "track",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": p.paper, "line-width": 7, "line-opacity": 0.85 },
-      })
-      map.addLayer({
-        id: "track",
-        type: "line",
-        source: "track",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 3.5 },
-      })
-
-      map.addSource("tags", { type: "geojson", data: emptyFC() })
-      map.addLayer({
-        id: "pulse",
-        type: "circle",
-        source: "tags",
-        filter: ["==", ["get", "pulse"], true],
-        paint: {
-          "circle-color": ["get", "fill"],
-          "circle-radius": 22,
-          "circle-opacity": 0.25,
-          "circle-stroke-color": ["get", "fill"],
-          "circle-stroke-width": 2,
-          "circle-stroke-opacity": 0.8,
-        },
-      })
-
-      map.addLayer({
-        id: "station",
-        type: "symbol",
-        source: "spot",
-        filter: ["==", ["get", "role"], "station"],
-        layout: { "icon-image": "station", "icon-allow-overlap": true, "icon-ignore-placement": true },
-      })
-
-      map.addLayer({
-        id: "drift-head",
-        type: "symbol",
-        source: "drift",
-        filter: ["==", ["geometry-type"], "Point"],
-        layout: {
-          "icon-image": "arrow",
-          "icon-rotate": ["get", "bearing"],
-          "icon-rotation-alignment": "map",
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-        },
-      })
-
-      const halo = { "text-halo-color": p.paper, "text-halo-width": 2.5 }
-      if (text) {
-        // Ring distances along the rings, sparse and quiet; this layer sits
-        // below the riders, so a ring label gives way to any rider or name.
-        map.addLayer({
-          id: "ring-labels",
-          type: "symbol",
-          source: "spot",
-          filter: ["==", ["get", "role"], "ring"],
-          layout: {
-            "text-field": ["get", "name"],
-            "text-font": ["Noto Sans Italic"],
-            "text-size": 11,
-            "symbol-placement": "line",
-            "symbol-spacing": 900,
-            "text-keep-upright": true,
-          },
-          paint: { "text-color": p.muted, ...halo },
-        })
-        map.addLayer({
-          id: "spot-labels",
-          type: "symbol",
-          source: "spot",
-          filter: ["in", ["get", "role"], ["literal", ["station", "launch_zone"]]],
-          layout: {
-            "text-field": ["get", "name"],
-            "text-font": ["Noto Sans Italic"],
-            "text-size": 12,
-            "text-variable-anchor": ["top", "bottom", "left", "right"],
-            "text-radial-offset": 1.5,
-          },
-          paint: { "text-color": p.ink2, ...halo },
-        })
-      }
-
-      // Markers always show; names give way to other markers and names. The
-      // top layer is placed first: SOS, then other levels, then calm riders.
-      const urgent: maplibregl.ExpressionSpecification = [">=", ["get", "rank"], RANK.watch]
-      const anchors: maplibregl.ExpressionSpecification = [
-        "match",
-        ["get", "side"],
-        "e",
-        anchorOffsets("e", 1.1),
-        "e!",
-        anchorOffsets("e", 1.5),
-        "w",
-        anchorOffsets("w", 1.1),
-        "w!",
-        anchorOffsets("w", 1.5),
-        "n",
-        anchorOffsets("n", 1.1),
-        "n!",
-        anchorOffsets("n", 1.5),
-        "s",
-        anchorOffsets("s", 1.1),
-        "s!",
-        anchorOffsets("s", 1.5),
-        anchorOffsets("e", 1.1),
-      ]
-      const tagLayer = (id: string, filter: maplibregl.FilterSpecification): maplibregl.SymbolLayerSpecification => ({
-        id,
-        type: "symbol",
-        source: "tags",
-        filter,
-        layout: {
-          "icon-image": ["get", "icon"],
-          "icon-rotate": ["get", "heading"],
-          "icon-rotation-alignment": "map",
-          "icon-allow-overlap": true,
-          "symbol-sort-key": ["get", "rank"],
-          ...(text
-            ? {
-                "text-field": ["get", "name"],
-                "text-font": ["Noto Sans Medium"],
-                "text-size": ["case", urgent, 14, 12],
-                "text-optional": true,
-                "text-justify": "auto",
-                "text-variable-anchor-offset": anchors,
-              }
-            : {}),
-        },
-        paint: {
-          "icon-opacity": ["case", ["get", "dim"], 0.3, 1],
-          ...(text ? { "text-color": p.ink, ...halo, "text-opacity": ["case", ["get", "dim"], 0.35, 1] } : {}),
-        },
-      })
-      map.addLayer(tagLayer("tags-calm", ["<=", ["get", "rank"], RANK.ok]))
-      map.addLayer(tagLayer("tags-level", ["all", [">", ["get", "rank"], RANK.ok], ["<", ["get", "rank"], RANK.sos]]))
-      map.addLayer(tagLayer("tags-sos", ["==", ["get", "rank"], RANK.sos]))
-      map.addLayer({
-        id: "rescue",
-        type: "symbol",
-        source: "tags",
-        filter: ["==", ["get", "rescue"], true],
-        layout: { "icon-image": "rescue", "icon-allow-overlap": true, "icon-ignore-placement": true },
-        paint: { "icon-translate": [13, -13] },
-      })
-
-      const tagLayers = ["tags-calm", "tags-level", "tags-sos"]
-      for (const l of tagLayers) {
-        map.on("click", l, (e) => {
-          const id = e.features?.[0]?.properties.id
-          if (id != null) this.pushEvent("select", { id })
-        })
-        map.on("mouseenter", l, () => {
-          map.getCanvas().style.cursor = "pointer"
-        })
-        map.on("mouseleave", l, () => {
-          map.getCanvas().style.cursor = ""
-        })
-      }
-      // A tap on open water closes the drawer.
-      map.on("click", (e) => {
-        if (this.selected == null) return
-        if (map.queryRenderedFeatures(e.point, { layers: tagLayers }).length === 0) this.pushEvent("close_drawer", {})
-      })
-
+      addSpotLayers(map, spot, assets, p)
+      addTrackLayers(map, p)
+      addMarkerUnderlays(map)
+      if (text) addLabelLayers(map, p)
+      addTagLayers(map, p, text)
+      this.bindTagHandlers(map)
       this.ready = true
       this.render()
       this.pushEvent("map_ready", {})
+    })
+  }
+
+  // A tap on a rider selects it; a tap on open water closes the drawer.
+  private bindTagHandlers(map: maplibregl.Map): void {
+    const tagLayers = ["tags-calm", "tags-level", "tags-sos"]
+    for (const l of tagLayers) {
+      map.on("click", l, (e) => {
+        const id = e.features?.[0]?.properties.id
+        if (id != null) this.pushEvent("select", { id })
+      })
+      map.on("mouseenter", l, () => {
+        map.getCanvas().style.cursor = "pointer"
+      })
+      map.on("mouseleave", l, () => {
+        map.getCanvas().style.cursor = ""
+      })
+    }
+    // A tap on open water closes the drawer.
+    map.on("click", (e) => {
+      if (this.selected == null) return
+      if (map.queryRenderedFeatures(e.point, { layers: tagLayers }).length === 0) this.pushEvent("close_drawer", {})
     })
   }
 

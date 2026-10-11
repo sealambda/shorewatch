@@ -192,12 +192,21 @@ defmodule Station.Rules.Engine do
     end
   end
 
-  # Consecutive track segments at least `min_ms` long, oldest first.
-  defp segments([p | rest], min_ms) do
-    case Enum.drop_while(rest, &(&1.t_ms - p.t_ms < min_ms)) do
-      [q | _] = tail -> [{p, q} | segments(tail, min_ms)]
-      [] -> []
-    end
+  # Consecutive track segments at least `min_ms` long, oldest first. A loop
+  # over the track, not body recursion over runtime data (ADR 0075, R1).
+  defp segments(track, min_ms) do
+    track
+    |> Stream.unfold(fn
+      [p | rest] ->
+        case Enum.drop_while(rest, &(&1.t_ms - p.t_ms < min_ms)) do
+          [q | _] = tail -> {{p, q}, tail}
+          [] -> nil
+        end
+
+      [] ->
+        nil
+    end)
+    |> Enum.to_list()
   end
 
   # Timestamp of the oldest point in the newest-first run satisfying `pred`.

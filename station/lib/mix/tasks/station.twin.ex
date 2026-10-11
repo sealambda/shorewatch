@@ -118,6 +118,7 @@ defmodule Mix.Tasks.Station.Twin do
   defp parse_id("0x" <> hex), do: String.to_integer(hex, 16)
   defp parse_id(dec), do: String.to_integer(dec)
 
+  # p10: allow R1 -- tail recursion that ends at stdin EOF (development task) (ADR 0075).
   defp relay_stdin(twin) do
     case IO.gets("") do
       :eof ->
@@ -133,6 +134,7 @@ defmodule Mix.Tasks.Station.Twin do
     end
   end
 
+  # p10: allow R1 -- tail recursion that ends when the twin exits (development task) (ADR 0075).
   defp wait(twin) do
     port = twin.port
 

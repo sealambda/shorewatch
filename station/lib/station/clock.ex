@@ -20,6 +20,7 @@ defmodule Station.Clock do
   end
 
   @doc "Rule-clock time in ms."
+  # p10: allow R1 -- one re-dispatch, after `init/0` has stored the clock (ADR 0075).
   def now_ms do
     case :persistent_term.get(@key, nil) do
       {:manual, _base, _scale, ref} ->

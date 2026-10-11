@@ -190,6 +190,7 @@ defmodule StationWeb.CoreComponents do
     include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
                 multiple pattern placeholder readonly required rows size step)
 
+  # p10: allow R1 -- one re-dispatch, from a form field to plain assigns (ADR 0075).
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
 
