@@ -2,7 +2,7 @@
 
 The modem and its host exchange COBS-framed binary messages over USB CDC-ACM. The same framing runs over a pseudo-terminal in the digital twin and, later, over a BLE serial service on the RIB, so the station cannot tell real hardware from simulation.
 
-**Framing.** Each frame is `msg_type (u8) ‖ payload ‖ crc16 (LE)`, CRC-16/CCITT-FALSE over type and payload, COBS-encoded, terminated by 0x00. Integers are little-endian. The modem clock is a u64 microsecond counter since boot.
+**Framing.** Each frame is `msg_type (u8) ‖ payload ‖ crc16 (LE)`, CRC-16/CCITT-FALSE over type and payload, COBS-encoded, terminated by 0x00. A frame that ends in exactly 254 non-zero bytes is encoded with a trailing `0x01` group (ADR 0100); decoders accept both that and the canonical form, and a vector pins the encoder's choice. Integers are little-endian. The modem clock is a u64 microsecond counter since boot.
 
 **Host → modem**
 

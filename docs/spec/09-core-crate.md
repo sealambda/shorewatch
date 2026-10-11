@@ -8,18 +8,19 @@
 - No silent lossy casts: clippy warns on `cast_possible_truncation`, `cast_sign_loss` and `cast_possible_wrap`. An intended one uses `cast_signed()`, `cast_unsigned()` or `try_from`, or carries an `allow` with its reason.
 - Time, randomness, storage and radio arrive through traits, never globals.
 - Encoders write into caller-provided fixed buffers; decoders borrow from input slices.
+- Fixed-capacity collections are `heapless` (ADR 0100). A crate replaces our own code only when it does not grow any firmware image and agrees with our decoder on the test corpus; ADR 0100 records what was measured and kept.
 
 | Module | Responsibility |
 | --- | --- |
 | `frame` | Header, message types, encode/decode of BEACON, SOS, SEEN |
-| `crypto` | Key derivation, AES-CTR, CMAC tag (RustCrypto crates) |
-| `geo` | i24 lat/lon codec, distance and bearing, point-in-circle for launch zones |
+| `crypto` | Key derivation, AES-CTR, CMAC tag and its constant-time check (RustCrypto crates) |
+| `geo` | i24 lat/lon codec, distance and bearing, point-in-circle for launch zones, integer parsing of decimal degrees (no float parsing in firmware, ADR 0100) |
 | `airtime` | Semtech airtime formula (section 5) |
 | `duty` | Rolling one-hour airtime ledger, shared by tag scheduler and modem |
 | `sched` | Next TX time per state, jitter from injected RNG, RX window timing, responder slots |
 | `state` | Tag state machine (section 7) as a pure step function |
 | `params` | Sport profiles and runtime config |
-| `ubx` | Minimal u-blox UBX parser (NAV-PVT, ACK) and the M10 CFG-VALSET encoder. A length above 512 bytes is a false header after lost bytes, and the parser resyncs at once (ADR 0037). The legacy M8 messages went with the RAK12500 (ADR 0038) |
+| `ubx` | Minimal u-blox UBX parser (NAV-PVT, ACK) and the M10 CFG-VALSET encoder. The parser keeps the frame it is reading; a frame that fails its checksum, or whose length is above what it keeps, is rescanned from the byte after its sync, so a false header after lost bytes loses no real frame (ADRs 0037, 0101). The legacy M8 messages went with the RAK12500 (ADR 0038) |
 | `nmea` | Minimal NMEA 0183 for the L76K (ADR 0038): a streaming, checksum-checked sentence parser that resyncs on `$`, integer-only RMC and GGA decoding into `Fix` with h_acc and speed_acc from HDOP × `params::NmeaAccuracy`, and sentence framing for PCAS commands |
 | `modem_proto` | COBS framing, CRC, modem message encode/decode (section 8) |
 | `replay` | Per-sender seq window used by receivers (section 6.5) |

@@ -54,7 +54,7 @@ The tag exposes a USB CDC-ACM serial port (VID:PID 1209:0001, product "beacon ri
 | `id <hex>` | 1–6 hex digits, optional `0x`; must be in the tag range 0x000001–0x0FFFFF | Sets the tag ID |
 | `key <32 hex>` | Exactly 32 hex digits (AES-128 community key) | Sets the key; it is never echoed |
 | `profile wing\|kite` | | Sets the sport profile (7.3) |
-| `zone add <lat> <lon> <radius_m>` | Decimal degrees with lat in −90..90 and lon in −180..180 (stored at 1e-7 degree); radius 1–5000 m | Adds a launch zone; at most 8 |
+| `zone add <lat> <lon> <radius_m>` | Decimal degrees, `[+-]digits[.digits]` with no exponent, with lat in −90..90 and lon in −180..180 (stored at 1e-7 degree, rounded half away from zero); radius 1–5000 m | Adds a launch zone; at most 8 |
 | `zone clear` | | Removes all zones |
 | `test on\|off` | | Test mode (2 s beacons, `test_mode` flag) |
 | `show` | | Prints the report below, then `ok` |
