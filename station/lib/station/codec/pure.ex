@@ -178,6 +178,7 @@ defmodule Station.Codec.Pure do
   @doc "CRC-16/CCITT-FALSE."
   def crc16(data), do: crc16(data, 0xFFFF)
 
+  # p10: allow R1 -- tail recursion, one step per input byte (ADR 0075).
   defp crc16(<<>>, crc), do: crc
 
   defp crc16(<<b, rest::binary>>, crc) do
@@ -199,12 +200,14 @@ defmodule Station.Codec.Pure do
     |> IO.iodata_to_binary()
   end
 
+  # p10: allow R1 -- one step per 254 bytes of a segment; frames are at most 255 bytes (ADR 0075).
   defp cobs_segment(<<run::binary-254, rest::binary>>), do: [0xFF, run | cobs_segment(rest)]
   defp cobs_segment(seg), do: [byte_size(seg) + 1, seg]
 
   @doc "Decodes one COBS block (delimiter stripped)."
   def cobs_decode(block), do: cobs_decode(block, [])
 
+  # p10: allow R1 -- tail recursion that consumes at least one byte per step (ADR 0075).
   defp cobs_decode(<<>>, acc), do: {:ok, IO.iodata_to_binary(Enum.reverse(acc))}
   defp cobs_decode(<<0, _::binary>>, _acc), do: {:error, :cobs}
 
@@ -398,6 +401,7 @@ defmodule Station.Codec.Pure do
 
   defp utf8(_), do: {:error, :bad_term}
 
+  # p10: allow R1 -- at most 3 steps: a UTF-8 character is at most 4 bytes (ADR 0075).
   defp truncate_utf8(text, max) when byte_size(text) <= max, do: text
 
   defp truncate_utf8(text, max) do

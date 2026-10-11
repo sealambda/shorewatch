@@ -43,6 +43,7 @@ defmodule Station.Janitor do
   # In chunks, so no one delete holds SQLite's write lock for longer than an
   # insert waits for it (`busy_timeout`, ADR 0075 #8). Ends when a chunk
   # comes back short: each pass deletes a full chunk or is the last.
+  # p10: allow R1 -- tail recursion; each pass deletes a full chunk of a finite table or is the last (ADR 0075).
   defp delete_older(schema, ts, cutoff, total \\ 0) do
     # At least 1: a chunk of 0 would never come back short.
     chunk = max(cfg()[:delete_chunk] || 1_000, 1)

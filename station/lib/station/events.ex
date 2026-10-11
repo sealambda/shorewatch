@@ -61,6 +61,7 @@ defmodule Station.Events do
     )
   end
 
+  # p10: allow R1 -- bounded by the payload's depth; payloads are built in code, a few levels deep (ADR 0075).
   defp stringify(%_{} = s), do: s |> Map.from_struct() |> stringify()
   defp stringify(m) when is_map(m), do: Map.new(m, fn {k, v} -> {to_string(k), stringify(v)} end)
   defp stringify(l) when is_list(l), do: Enum.map(l, &stringify/1)

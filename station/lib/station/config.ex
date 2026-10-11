@@ -62,6 +62,7 @@ defmodule Station.Config do
     GenServer.call(__MODULE__, {:put_spot, geojson})
   end
 
+  # p10: allow R1 -- one re-dispatch, from the JSON text to the decoded map (ADR 0075).
   def parse_spot(json) when is_binary(json) do
     case Jason.decode(json) do
       {:ok, m} -> parse_spot(m)

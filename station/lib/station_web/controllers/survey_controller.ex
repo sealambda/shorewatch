@@ -48,6 +48,7 @@ defmodule StationWeb.SurveyController do
     conn
   end
 
+  # p10: allow R1 -- one re-dispatch, once the chunked response has started (ADR 0075).
   defp send_chunk(conn, data, opts) do
     conn
     |> put_resp_content_type("text/csv")

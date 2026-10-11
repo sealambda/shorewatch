@@ -56,6 +56,7 @@ defmodule Station.Twin do
     loop(twin, deadline)
   end
 
+  # p10: allow R1 -- tail recursion that ends at the deadline, the ready line or the twin's exit (ADR 0075).
   defp loop(twin, deadline) do
     remaining = max(0, deadline - System.monotonic_time(:millisecond))
     port = twin.port

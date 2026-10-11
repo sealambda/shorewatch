@@ -369,6 +369,7 @@ defmodule Station.Survey do
     end)
   end
 
+  # p10: allow R1 -- tail recursion over the marks list (ADR 0075).
   defp advance(current, [m | rest] = pending, t) do
     if DateTime.compare(m.at, t) == :gt, do: {current, pending}, else: advance(m, rest, t)
   end

@@ -101,6 +101,7 @@ defmodule Station.Geo do
   def in_geometry?(point, %{"type" => "MultiPolygon", "coordinates" => polys}),
     do: Enum.any?(polys, &in_polygon?(point, &1))
 
+  # p10: allow R1 -- one re-dispatch, from a Feature to its geometry (ADR 0075).
   def in_geometry?(point, %{"type" => "Feature", "geometry" => g}), do: in_geometry?(point, g)
   def in_geometry?(_point, _), do: false
 
