@@ -462,6 +462,8 @@ pub enum EventKind {
     Sos,
     Submerge,
     Press,
+    /// Ride straight away from the nearest station (spec 11.2, ADR 0092).
+    RideOut,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -476,7 +478,7 @@ pub struct EventSpec {
     /// and then alternates as in a crash (ADR 0016).
     #[serde(default)]
     pub submerged_s: Option<[f64; 2]>,
-    /// Submerge: duration.
+    /// Submerge: duration. `ride_out`: how long to ride away (default 1800 s).
     #[serde(default)]
     pub duration_s: Option<f64>,
     /// Press: "short" | "hold3" | "hold10".
@@ -584,6 +586,15 @@ pub struct StationRules {
     /// `responder_coming` for the level being sent (spec 14.3, ADR 0009).
     /// Set false to reproduce the original "every frame" rule.
     pub seen_until_acknowledged: bool,
+    /// Weak link (spec 14.7, ADR 0092): median margin over
+    /// `weak_link_window_s` (at least `weak_link_min_frames` frames) below
+    /// `weak_link_margin_db`, or fewer than `weak_link_min_delivery` of the
+    /// expected frames over `weak_link_loss_window_s`.
+    pub weak_link_margin_db: f64,
+    pub weak_link_window_s: f64,
+    pub weak_link_min_frames: usize,
+    pub weak_link_loss_window_s: f64,
+    pub weak_link_min_delivery: f64,
 }
 
 impl Default for StationRules {
@@ -595,6 +606,11 @@ impl Default for StationRules {
             auto_seen: true,
             operator_responding_after_s: None,
             seen_until_acknowledged: true,
+            weak_link_margin_db: 3.0,
+            weak_link_window_s: 60.0,
+            weak_link_min_frames: 3,
+            weak_link_loss_window_s: 120.0,
+            weak_link_min_delivery: 0.5,
         }
     }
 }

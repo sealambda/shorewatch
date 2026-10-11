@@ -41,6 +41,12 @@ pub enum Activity {
     Drifting {
         speed: f64,
     },
+    /// Riding straight away from the station until `until`, then home
+    /// (`ride_out`, ADR 0092). It crosses the shore if it must: the event
+    /// models range, not navigation.
+    RidingOut {
+        until: f64,
+    },
     Crashed,
     Sos,
 }
@@ -209,6 +215,23 @@ impl Rider {
         self.crash_range = Some(r);
     }
 
+    /// Rides straight away from `station` for `secs` at cruise speed, if on
+    /// the water and not in trouble (ADR 0092).
+    pub fn ride_out(&mut self, t: f64, station: (f64, f64), secs: f64) {
+        if matches!(
+            self.activity,
+            Activity::Launching
+                | Activity::Riding
+                | Activity::Fallen { .. }
+                | Activity::Resting { .. }
+                | Activity::Relaunching { .. }
+                | Activity::Returning
+        ) {
+            self.heading = bearing(station, self.pos);
+            self.activity = Activity::RidingOut { until: t + secs };
+        }
+    }
+
     pub fn sos(&mut self) {
         self.activity = Activity::Sos;
         self.condition = Condition::Sos;
@@ -361,16 +384,28 @@ impl Rider {
                     self.pos = next;
                 }
             }
-            Activity::Crashed => {
-                self.speed = rng::range(&mut self.rng, [0.0, 0.1]);
-                self.heading = beacon_core::geo::normalize_deg(env.wind_from + 180.0);
-                self.move_inside(env, self.speed * dt);
-            }
-            Activity::Sos => {
-                self.speed = rng::range(&mut self.rng, [0.0, 0.2]);
-                self.heading = beacon_core::geo::normalize_deg(env.wind_from + 180.0);
-                self.move_inside(env, self.speed * dt);
-            }
+            Activity::RidingOut { until } => self.step_riding_out(t, dt, until),
+            Activity::Crashed | Activity::Sos => self.step_adrift(dt, env),
+        }
+    }
+
+    /// Crashed or in SOS: barely moving, downwind, never out of the water.
+    fn step_adrift(&mut self, dt: f64, env: &Env) {
+        let max = if self.activity == Activity::Sos {
+            0.2
+        } else {
+            0.1
+        };
+        self.speed = rng::range(&mut self.rng, [0.0, max]);
+        self.heading = beacon_core::geo::normalize_deg(env.wind_from + 180.0);
+        self.move_inside(env, self.speed * dt);
+    }
+
+    fn step_riding_out(&mut self, t: f64, dt: f64, until: f64) {
+        self.speed = self.cruise;
+        self.pos = advance(self.pos, self.heading, self.speed * dt);
+        if t >= until {
+            self.activity = Activity::Returning;
         }
     }
 

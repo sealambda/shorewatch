@@ -214,6 +214,30 @@ defmodule Station.Rules.EngineTest do
              :alert
   end
 
+  # One link sample every 15 s over the last `secs`, newest first.
+  defp link(snr, missed \\ 0, secs \\ 120, now \\ 1_000_000),
+    do: for(t <- 0..secs//15, do: %{t_ms: now - t * 1000, snr: snr, rssi: -110, missed: missed})
+
+  defp weak(tag), do: Engine.evaluate(tag, 1_000_000, Map.put(cfg(), :sf, 7), @spot)[:weak_link]
+
+  test "weak link: low margin or half the frames lost → INFO (ADR 0092)" do
+    riding = tag(state: :riding, speed: 8.0)
+    # SF7: margin = SNR + 7.5 dB.
+    assert weak(%{riding | link: link(-5.0)}) == :info
+    refute weak(%{riding | link: link(-4.0)})
+    # Two frames missed before each one heard: a third arrived.
+    assert weak(%{riding | link: link(5.0, 2)}) == :info
+    refute weak(%{riding | link: link(5.0, 1)}), "half arrived is not fewer than half"
+    # Too few frames for a median; none at all says nothing.
+    refute weak(%{riding | link: link(-5.0, 0, 15)})
+    refute weak(riding)
+  end
+
+  test "weak link never fires for IDLE or in a launch zone (ADR 0092)" do
+    refute weak(%{tag(state: :idle) | link: link(-5.0, 3)})
+    refute weak(%{tag(state: :riding, speed: 4.0, pos: @ashore) | link: link(-5.0, 3)})
+  end
+
   test "ashore: in a launch zone and slow for 2 min → INFO, suppressing the automatic rules" do
     t =
       tag(

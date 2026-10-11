@@ -54,6 +54,15 @@ config :station, Station.Rules,
   critical_battery_pct: 5,
   critical_min_interval_s: 60,
   critical_min_interval_sos_s: 10,
+  # Weak link (ADR 0092): median margin over weak_link_window_s (at least
+  # weak_link_min_frames frames) below weak_link_margin_db, or fewer than
+  # weak_link_min_delivery of the frames sent over weak_link_loss_window_s
+  # arrived, counted from seq gaps.
+  weak_link_margin_db: 3,
+  weak_link_window_s: 60,
+  weak_link_min_frames: 3,
+  weak_link_loss_window_s: 120,
+  weak_link_min_delivery: 0.5,
   drift_window_s: 300,
   drift_min_mps: 0.2,
   drift_max_mps: 1.0,

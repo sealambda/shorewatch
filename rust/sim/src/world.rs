@@ -168,7 +168,8 @@ pub struct TagSim {
     pub alive: bool,
     rx_windows: Vec<(u64, u64)>,
     wake_at: Option<u64>,
-    battery: f64,
+    /// Simulated battery, percent; the tag dies at 0 (ADR 0092).
+    pub battery: f64,
     cancel_pending: bool,
     /// Start of the rider's open incident; `None` while out of trouble
     /// (ADR 0016).
@@ -438,6 +439,7 @@ impl World {
                         sc.station_rules.clone(),
                         rng::stream(seed, 5000 + j as u64),
                     )
+                    .with_snr_threshold(channel::snr_threshold_db(sc.radio.sf))
                 }),
                 modem: (mode == Mode::Twin).then(|| VirtualModem::new(station_radio)),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
@@ -763,6 +765,12 @@ impl World {
                     continue;
                 }
                 tag.battery = (tag.battery - drain).max(0.0);
+                // An empty battery silences the tag, as `kill` does (ADR 0092).
+                if tag.battery <= 0.0 {
+                    tag.alive = false;
+                    self.begin_incident(i, "battery_death");
+                    continue;
+                }
                 if self.now.is_multiple_of(60_000) {
                     let pct = tag.battery.round() as u8;
                     self.tag_handle(i, Event::Battery { percent: pct });
@@ -1518,7 +1526,7 @@ impl World {
                     m.outbox.push(ev);
                 }
                 let outs = match self.stations[j].model.as_mut() {
-                    Some(model) => model.on_frame(rx_done, &tx.bytes),
+                    Some(model) => model.on_frame(rx_done, &tx.bytes, snr),
                     None => Vec::new(),
                 };
                 self.station_outputs(j, outs);
@@ -1748,6 +1756,18 @@ impl World {
                 self.tags[i].alive = false;
                 self.begin_incident(i, "kill");
             }
+            (EventKind::RideOut, Some(i)) => {
+                let pos = self.tags[i].rider.pos;
+                let nearest =
+                    self.stations.iter().map(|s| s.pos).min_by(|a, b| {
+                        crate::geo::dist(*a, pos).total_cmp(&crate::geo::dist(*b, pos))
+                    });
+                if let Some(st) = nearest {
+                    self.tags[i]
+                        .rider
+                        .ride_out(t, st, e.duration_s.unwrap_or(1800.0));
+                }
+            }
             (EventKind::Submerge, Some(i)) => {
                 let secs = e.duration_s.unwrap_or(30.0);
                 self.tags[i].rider.submerge(t, secs);
@@ -1818,6 +1838,26 @@ impl World {
                 self.apply_event(&ev(EventKind::Kill, Some(r)));
             }
             Some("wind_drop") => self.apply_event(&ev(EventKind::WindDrop, None)),
+            Some("ride_out") => {
+                let r = rider(1)?;
+                self.rider_index(r)?;
+                self.apply_event(&ev(EventKind::RideOut, Some(r)));
+            }
+            Some("battery") => {
+                let i = self.rider_index(rider(1)?)?;
+                let pct: u8 = parts
+                    .get(2)
+                    .ok_or("missing percent")?
+                    .parse()
+                    .map_err(|e: std::num::ParseIntError| e.to_string())?;
+                if pct > 100 {
+                    return Err(format!("battery percent must be 0..=100, got {pct}"));
+                }
+                self.tags[i].battery = f64::from(pct);
+                if self.tags[i].alive {
+                    self.tag_handle(i, Event::Battery { percent: pct });
+                }
+            }
             Some("submerge") => {
                 let r = rider(1)?;
                 self.rider_index(r)?;

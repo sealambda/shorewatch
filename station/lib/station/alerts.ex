@@ -303,6 +303,7 @@ defmodule Station.Alerts do
   defp clear_note("tag_pre_alert", %{state: :stopped}), do: "rider cancelled pre-alert"
   defp clear_note("tag_pre_alert", %{state: :alert}), do: "escalated to tag ALERT"
   defp clear_note("lost_contact", _), do: "contact restored"
+  defp clear_note("weak_link", _), do: "link recovered"
   defp clear_note("radio_down", _), do: "radio restored"
   defp clear_note("storage_down", _), do: "storage writable again"
   defp clear_note(_rule, %{state: s}) when not is_nil(s), do: "condition cleared (tag #{s})"

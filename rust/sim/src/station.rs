@@ -7,14 +7,14 @@
 //! real station (Elixir) implements the full rule set; this model exists so
 //! batch runs can measure detection and SEEN round trips without it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use beacon_core::Instant;
 use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen};
 use beacon_core::geo::{Circle, LatLon};
 use beacon_core::params::{Params, SchedParams};
-use beacon_core::replay::ReplayWindow;
+use beacon_core::replay::{ReplayWindow, Verdict};
 use beacon_core::sched;
 use beacon_core::state::State;
 
@@ -77,6 +77,10 @@ struct Tracked {
     prealert: bool,
     lost_watch: bool,
     lost_alert: bool,
+    /// The last 5 minutes of `(rx_done_ms, margin_db, missed)` for the
+    /// weak-link rule (ADR 0092): `missed` is the seq gap before the frame.
+    link: VecDeque<(u64, f64, u32)>,
+    weak: bool,
     responding_at_ms: Option<u64>,
 }
 
@@ -88,6 +92,8 @@ pub struct StationModel {
     zones: Vec<Circle>,
     rules: StationRules,
     sched: SchedParams,
+    /// Decode threshold of the spreading factor: margin = SNR − this.
+    snr_threshold_db: f64,
     rng: SimRng,
     pub rejected: u64,
 }
@@ -103,9 +109,18 @@ impl StationModel {
             zones,
             rules,
             sched: SchedParams::v0(),
+            snr_threshold_db: crate::channel::snr_threshold_db(7),
             rng,
             rejected: 0,
         }
+    }
+
+    /// Link margins are measured against this decode threshold (the
+    /// scenario's spreading factor).
+    #[must_use]
+    pub const fn with_snr_threshold(mut self, db: f64) -> Self {
+        self.snr_threshold_db = db;
+        self
     }
 
     /// Handles a received frame (any type) ending at `rx_done_ms`.
@@ -115,7 +130,7 @@ impl StationModel {
         clippy::too_many_lines,
         reason = "one decode-and-classify path per frame, as the station does; the response delay is a non-negative number of seconds"
     )]
-    pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8]) -> Vec<StationOut> {
+    pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8], snr_db: f64) -> Vec<StationOut> {
         let mut out = Vec::new();
         let Ok(f) = frame::decode(&self.keys, bytes) else {
             self.rejected += 1;
@@ -129,10 +144,29 @@ impl StationModel {
             return out;
         }
         let t = self.tracked.entry(id).or_default();
-        if !t.window.accept(f.header.seq).is_accept() {
+        let Verdict::Accept { gap, .. } = t.window.accept(f.header.seq) else {
             return out;
-        }
+        };
+        // A reboot jumps to the next reserved seq block (6.5): no more frames
+        // can have been missed than fit between this one and the last.
+        let elapsed = rx_done_ms.saturating_sub(t.last_seen_ms);
+        let iv = t.interval_ms.max(1);
+        let cap = ((elapsed + iv / 2) / iv).saturating_sub(1);
+        let missed = if t.link.is_empty() && t.last_seen_ms == 0 {
+            0
+        } else {
+            gap.min(u32::try_from(cap).unwrap_or(u32::MAX))
+        };
         t.last_seen_ms = rx_done_ms;
+        t.link
+            .push_back((rx_done_ms, snr_db - self.snr_threshold_db, missed));
+        while t
+            .link
+            .front()
+            .is_some_and(|&(at, _, _)| at + LINK_WINDOW_MS < rx_done_ms)
+        {
+            t.link.pop_front();
+        }
         t.state = pos.state;
         t.interval_ms = State::from_u8(pos.state)
             .map_or(self.sched.critical_min_interval, |s| {
@@ -247,6 +281,7 @@ impl StationModel {
         let zones = &self.zones;
         for (id, t) in &mut self.tracked {
             if t.state == State::Idle as u8 || zones.iter().any(|z| z.contains(t.pos)) {
+                t.weak = false;
                 continue;
             }
             let silent = now_ms.saturating_sub(t.last_seen_ms);
@@ -270,9 +305,60 @@ impl StationModel {
                     level: Level::Alert,
                 });
             }
+            let weak = weak_link(t, now_ms, &self.rules);
+            if weak && !t.weak {
+                out.push(StationOut::Alert {
+                    tag: *id,
+                    rule: "weak_link",
+                    level: Level::Info,
+                });
+            }
+            t.weak = weak;
         }
         out
     }
+}
+
+/// Link history kept per tag (ADR 0092).
+const LINK_WINDOW_MS: u64 = 300_000;
+
+/// Weak link (spec 14.7, ADR 0092): the median margin of the last
+/// `weak_link_window_s` (at least `weak_link_min_frames` frames) is below
+/// `weak_link_margin_db`, or the frames of the last `weak_link_loss_window_s`
+/// are fewer than `weak_link_min_delivery` of those sent, counted from seq
+/// gaps. Seq gaps hold across a change of beacon interval, where a count
+/// against the newest interval would not.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "window lengths are non-negative seconds"
+)]
+fn weak_link(t: &Tracked, now_ms: u64, r: &StationRules) -> bool {
+    let window = (r.weak_link_window_s * 1000.0) as u64;
+    let mut recent: Vec<f64> = t
+        .link
+        .iter()
+        .filter(|&&(at, _, _)| at + window >= now_ms)
+        .map(|&(_, m, _)| m)
+        .collect();
+    recent.sort_by(f64::total_cmp);
+    let low_margin = recent.len() >= r.weak_link_min_frames
+        && recent
+            .get(recent.len() / 2)
+            .is_some_and(|&m| m < r.weak_link_margin_db);
+
+    let loss_window = (r.weak_link_loss_window_s * 1000.0) as u64;
+    let (arrived, missed) = t
+        .link
+        .iter()
+        .filter(|&&(at, _, _)| at + loss_window >= now_ms)
+        .fold((0u32, 0u32), |(n, m), &(_, _, g)| {
+            (n + 1, m.saturating_add(g))
+        });
+    let lossy = arrived > 0
+        && f64::from(arrived) < r.weak_link_min_delivery * (f64::from(arrived) + f64::from(missed));
+
+    low_margin || lossy
 }
 
 #[cfg(test)]
@@ -297,7 +383,7 @@ mod tests {
             ..Position::default()
         };
         let bytes = frame::encode(&keys, &Frame::beacon(0x00_0042, 1, pos)).unwrap();
-        st.on_frame(0, bytes.as_slice());
+        st.on_frame(0, bytes.as_slice(), 10.0);
         (1..=600)
             .find(|s| {
                 st.tick(s * 1000).iter().any(|o| {

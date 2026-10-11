@@ -12,6 +12,7 @@ defmodule Station.Rules.Engine do
   | `:drifting`       | over 5 min, from positions: 0.2–1.0 m/s, heading ±30°, not RIDING | WATCH  |
   | `:outside_boundary` | outside the boundary polygon and launch zones for 60 s   | WATCH        |
   | `:low_battery`    | last known reading low while on the water; below critical  | INFO → WATCH |
+  | `:weak_link`      | not IDLE, outside launch zones: median margin low, or half the frames lost | INFO |
   | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
   | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
 
@@ -60,6 +61,7 @@ defmodule Station.Rules.Engine do
         |> put_if(drifting?(tag, now_ms, cfg), :drifting, :watch)
         |> shore_or_boundary(tag, now_ms, cfg, spot)
         |> put_level(:low_battery, if(not in_zone, do: low_battery(tag, cfg)))
+        |> put_if(weak_link?(tag, now_ms, in_zone, cfg), :weak_link, :info)
       end
 
     Map.merge(auto, tag_conditions)
@@ -116,6 +118,37 @@ defmodule Station.Rules.Engine do
       state == :sos -> max(base, cfg.critical_min_interval_sos_s)
       true -> max(base, cfg.critical_min_interval_s)
     end
+  end
+
+  @doc """
+  Weak link (spec 14.7, ADR 0092): not IDLE, outside launch zones, and over
+  listening time (deaf time excluded, as for lost contact) either the median
+  link margin of the last `weak_link_window_s` (at least
+  `weak_link_min_frames` frames) is below `weak_link_margin_db`, or fewer than
+  `weak_link_min_delivery` of the frames sent over `weak_link_loss_window_s`
+  arrived. Losses are counted from seq gaps, which hold across a change of
+  beacon interval.
+  """
+  def weak_link?(%Tag{frame: %{state: :idle}}, _now_ms, _in_zone, _cfg), do: false
+  def weak_link?(_tag, _now_ms, true, _cfg), do: false
+
+  def weak_link?(%Tag{link: link}, now_ms, _in_zone, cfg) do
+    heard_until = min(now_ms, Map.get(cfg, :deaf_since_ms) || now_ms)
+    since = fn s -> Enum.take_while(link, &(heard_until - &1.t_ms <= s * 1000)) end
+
+    margins =
+      cfg.weak_link_window_s |> since.() |> Enum.map(&margin_db(&1.snr, cfg.sf)) |> Enum.sort()
+
+    low_margin =
+      length(margins) >= cfg.weak_link_min_frames and
+        Enum.at(margins, div(length(margins), 2)) < cfg.weak_link_margin_db
+
+    recent = since.(cfg.weak_link_loss_window_s)
+    arrived = length(recent)
+    lost = Enum.sum_by(recent, &Map.get(&1, :missed, 0))
+    lossy = arrived > 0 and arrived < cfg.weak_link_min_delivery * (arrived + lost)
+
+    low_margin or lossy
   end
 
   @doc """

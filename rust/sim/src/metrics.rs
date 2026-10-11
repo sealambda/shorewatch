@@ -243,6 +243,11 @@ pub struct RunMetrics {
     /// view of where riders are (ADR 0010 proposal; spec 16 candidate).
     #[serde(default)]
     pub position_age_hist: Vec<u64>,
+    /// For each lost-contact WATCH on a home rider, how long before it the
+    /// same tag's weak-link alert was raised; `None` when there was none
+    /// (ADR 0092).
+    #[serde(default)]
+    pub weak_link_lead_s: Vec<Option<f64>>,
 }
 
 /// What visiting tags did in one run (ADR 0015).
@@ -259,6 +264,22 @@ pub struct VisitorMetrics {
     pub prealert_causes: BTreeMap<String, u64>,
     pub prealert_ashore: u64,
     pub false_alerts_per_rider_hour: BTreeMap<String, f64>,
+}
+
+/// Lead of the latest weak-link alert before each lost-contact WATCH of the
+/// same tag (home riders only), or `None` (ADR 0092).
+fn weak_link_leads(alerts: &[AlertRecord]) -> Vec<Option<f64>> {
+    alerts
+        .iter()
+        .filter(|a| !a.visitor && a.rule == "lost_contact" && a.level == "WATCH")
+        .map(|lc| {
+            alerts
+                .iter()
+                .filter(|w| w.id == lc.id && w.rule == "weak_link" && w.t_s <= lc.t_s)
+                .map(|w| lc.t_s - w.t_s)
+                .min_by(f64::total_cmp)
+        })
+        .collect()
 }
 
 /// Position ages at or above this land in the last histogram bucket.
@@ -304,6 +325,7 @@ impl RunMetrics {
         }
         self.false_alerts_per_rider_hour = by_rule;
         self.lost_contact_false_watch_per_rider_hour = lc_watch / rh;
+        self.weak_link_lead_s = weak_link_leads(&self.alerts);
     }
 
     /// Station PDR within `max_m` (all stations combined), optionally riding-only.
@@ -444,6 +466,11 @@ pub struct Summary {
     pub prealert_ashore: u64,
     pub seen_sent: u64,
     pub seen_dropped_duty: u64,
+    /// Weak-link warning ahead of lost contact (ADR 0092): `n` lost-contact
+    /// alerts at WATCH, `detected` of them warned, and the lead-time
+    /// percentiles.
+    #[serde(default)]
+    pub weak_link_lead_s: Latency,
     /// Visiting tags (ADR 0015); every other field covers home riders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visitors: Option<VisitorSummary>,
@@ -596,6 +623,8 @@ impl Summary {
         s.false_alerts_per_rider_hour =
             false_counts.into_iter().map(|(k, v)| (k, v / rh)).collect();
         s.lost_contact_false_watch_per_rider_hour = lc / rh;
+        s.weak_link_lead_s =
+            Latency::of(runs.iter().flat_map(|r| r.weak_link_lead_s.iter().copied()));
         let sos: Vec<&Episode> = runs
             .iter()
             .flat_map(|r| &r.sos)

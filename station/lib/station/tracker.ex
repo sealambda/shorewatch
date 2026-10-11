@@ -12,6 +12,7 @@ defmodule Station.Tracker do
   require Logger
 
   alias Station.{Clock, Frame, ReplayWindow, Store}
+  alias Station.Rules.Engine
 
   @table :station_tags
 
@@ -36,8 +37,9 @@ defmodule Station.Tracker do
               # `{percent, low_battery}` of the newest frame whose battery was
               # known (ADR 0090): an unknown reading (255) never replaces it.
               last_battery: nil,
-              # The last `link_window_s` of `%{t_ms, snr, rssi}`, newest first,
-              # from every accepted frame, with or without a position (ADR 0091).
+              # The last `link_window_s` of `%{t_ms, snr, rssi, missed}`, newest
+              # first, from every accepted frame, with or without a position
+              # (ADR 0091). `missed` is the seq gap before it (ADR 0092).
               link: [],
               # Emergency episode counter (ADR 0071): see `next_episode/3`.
               episode: 0
@@ -411,7 +413,10 @@ defmodule Station.Tracker do
         track: track,
         link:
           if(meta[:snr],
-            do: [link_sample(now_ms, meta[:snr], meta[:rssi]) | recent_link(tag.link, now_ms)],
+            do: [
+              %{link_sample(now_ms, meta[:snr], meta[:rssi]) | missed: missed(tag, gap, now_ms)}
+              | recent_link(tag.link, now_ms)
+            ],
             else: recent_link(tag.link, now_ms)
           ),
         window: window,
@@ -447,7 +452,17 @@ defmodule Station.Tracker do
   end
 
   defp link_window_s, do: Application.get_env(:station, __MODULE__, [])[:link_window_s] || 300
-  defp link_sample(t_ms, snr, rssi), do: %{t_ms: t_ms, snr: snr, rssi: rssi}
+  defp link_sample(t_ms, snr, rssi), do: %{t_ms: t_ms, snr: snr, rssi: rssi, missed: 0}
+
+  # The seq gap before a frame, capped by how many beacons fit between it and
+  # the last frame: a reboot jumps to the next reserved seq block (6.5).
+  # ponytail: restored samples carry missed 0; the loss check refills in 2 min.
+  defp missed(%Tag{frame: nil}, _gap, _now_ms), do: 0
+
+  defp missed(%Tag{frame: f, last_seen_ms: seen}, gap, now_ms) do
+    iv_ms = Engine.expected_interval_s(f, Station.Rules.config()) * 1000
+    min(gap, max(round((now_ms - seen) / iv_ms) - 1, 0))
+  end
 
   defp recent_link(link, now_ms),
     do: Enum.take_while(link, &(now_ms - &1.t_ms <= link_window_s() * 1000))

@@ -171,6 +171,18 @@ defmodule Station.RestartTest do
     assert Enum.map(Tracker.get(@a).link, & &1.snr) == [-6.0, 4.0]
   end
 
+  test "a seq jump after a reboot is not counted as lost frames (ADR 0092)", %{fake: fake} do
+    riding = [state: :riding] ++ @on_water
+    receive_frame(fake, position_frame(@b, 1, riding), 1_000_000, snr_x10: 40)
+    # Two beacons lost: 45 s later at 15 s beacons.
+    Clock.advance(45_000)
+    receive_frame(fake, position_frame(@b, 4, riding), 46_000_000, snr_x10: 40)
+    # A reboot 15 s later jumps to the next reserved block.
+    Clock.advance(15_000)
+    receive_frame(fake, position_frame(@b, 1028, riding), 61_000_000, snr_x10: 40)
+    assert Enum.map(Tracker.get(@b).link, & &1.missed) == [0, 2, 0]
+  end
+
   test "a tag with no restored frame keeps its alerts", %{fake: fake} do
     receive_frame(fake, position_frame(@a, 1, [state: :sos] ++ @on_water), 1_000_000)
     [alert] = Alerts.open_for(@a)
