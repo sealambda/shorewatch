@@ -24,7 +24,7 @@ mod storage;
 use defmt_rtt as _;
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_executor::Spawner;
-use embassy_nrf::config::{Config, HfclkSource, LfclkSource, Reg0Voltage};
+use embassy_nrf::config::{Config, Debug, HfclkSource, LfclkSource, Reg0Voltage};
 use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull};
 use embassy_nrf::nvmc::Nvmc;
 use embassy_nrf::pwm::{Prescaler, SimpleConfig, SimplePwm};
@@ -33,19 +33,23 @@ use embassy_nrf::saadc::{self, ChannelConfig, Saadc};
 use embassy_nrf::twim::{self, Twim};
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
-use embassy_nrf::wdt::{self, Watchdog, WatchdogHandle};
+use embassy_nrf::wdt::{Watchdog, WatchdogHandle};
 use embassy_nrf::{bind_interrupts, peripherals, spim, usb as nrf_usb};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::mutex::Mutex;
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
+use embassy_usb::class::dfu::app_mode::DfuState;
 use embassy_usb::{Builder, Config as UsbConfig};
 use static_cell::StaticCell;
 
 use crate::board::BUZZER_FREQ_HZ;
 use crate::radio::RadioHw;
 use crate::shared::STORAGE;
-use crate::storage::Storage;
+use crate::storage::{Nvm, Storage};
+use beacon_core::fwimage::{ImageInfo, Target, layout};
+use core::cell::RefCell;
+use fw_board::boot::{self, Detach, UsbState};
 
 /// Spawns a task, logging (not panicking) if its pool is exhausted.
 macro_rules! spawn {
@@ -78,6 +82,22 @@ bind_interrupts!(struct Irqs {
     QSPI => embassy_nrf::qspi::InterruptHandler<peripherals::QSPI>;
 });
 
+#[cfg(feature = "board-wisblock")]
+const TARGET: Target = Target::TagWisblock;
+#[cfg(feature = "board-rev-a")]
+const TARGET: Target = Target::TagRevA;
+
+/// Image info (spec 10.7), linked at image offset 0x100 by `build.rs`. The
+/// signer and the bootloader read the target and the version from here.
+#[expect(unsafe_code, reason = "placed at a fixed offset for the bootloader")]
+#[unsafe(link_section = ".image_info")]
+#[used]
+static IMAGE_INFO: [u8; 16] = ImageInfo {
+    target: TARGET,
+    version: fw_board::FW_VERSION,
+}
+.to_bytes();
+
 /// pid.codes test VID/PID (<https://pid.codes/1209/0001/>), ADR 0031.
 const USB_VID: u16 = 0x1209;
 const USB_PID: u16 = 0x0001;
@@ -93,10 +113,32 @@ async fn main(spawner: Spawner) {
     // VDD = 3.3 V from REG0 (high-voltage mode), matching the SX1262 I/O and
     // sensor rail. Written to UICR.REGOUT0 once, then reset (rak4631::REG0_VDD_MV).
     cfg.dcdc.reg0_voltage = Some(Reg0Voltage::_3V3);
+    // The bootloader owns SWD access (spec 10.7, ADR 0102).
+    cfg.debug = Debug::NotConfigured;
     let p = embassy_nrf::init(cfg);
     defmt::info!("fw-tag {:x} board {}", fw_board::FW_VERSION, board::NAME);
     let reason = board::start_reason();
-    defmt::info!("start reason {}", reason);
+    let handoff = boot::take_handoff();
+    let docked_at_boot = boot::vbus();
+    defmt::info!("start reason {} boot {}", reason, handoff);
+
+    // The bootloader started the watchdog (spec 10.7): take its handle now
+    // and feed it through the bring-up below, which waits up to a few
+    // seconds. The feed task takes over at the end of `main`.
+    let mut wdt_handle =
+        if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, boot::watchdog_config()) {
+            Some(h)
+        } else {
+            // Started by an image with another config: it cannot be fed, so
+            // expect a reset (ADR 0039 #7, 0102).
+            defmt::error!("watchdog already running with another config");
+            None
+        };
+    let mut pet = || {
+        if let Some(h) = wdt_handle.as_mut() {
+            h.pet();
+        }
+    };
 
     // SOS button, pulled up, active low: J11 AIN1 on the WisBlock (ADR 0032),
     // the button pads on rev A; P0.31 on both.
@@ -111,6 +153,7 @@ async fn main(spawner: Spawner) {
             defmt::info!("short press while off: back to soft off");
             power::system_off();
         }
+        pet();
         reason.button
     };
     #[cfg(feature = "board-wisblock")]
@@ -136,33 +179,23 @@ async fn main(spawner: Spawner) {
         Timer::after_millis(fw_board::rev_a::RAIL_3V3_SETTLE_MS).await;
         en
     };
-
-    let mut wdt_cfg = wdt::Config::default();
-    // 5 s, plus the 5 s stall limit of the feed: a wedge resets within 10 s
-    // (spec 10.6). The RTC ticks at 32768 Hz.
-    wdt_cfg.timeout_ticks = 5 * 32_768;
-    // Pause while the debugger halts the core: with embassy-nrf's default
-    // (Run) a breakpoint or a probe-rs re-flash over a running image resets
-    // the board mid-session.
-    wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
-    let wdt_handle = if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
-        Some(h)
-    } else {
-        // Something else (a bootloader, an older image) started it with
-        // another config: it cannot be fed, so expect a reset (ADR 0039 #7).
-        defmt::error!("watchdog already running with another config");
-        None
-    };
+    pet();
 
     // Seed for TagApp's jitter from the hardware RNG.
     let mut seed = [0u8; 8];
     Rng::new_blocking(p.RNG).blocking_fill_bytes(&mut seed);
 
-    // Storage in the last 32 KiB of internal flash.
-    match Storage::new(Nvmc::new(p.NVMC)) {
+    // The internal flash: the storage in its last 32 KiB, and the CONFIRM
+    // page for a trial image (spec 10.7).
+    static NVM: StaticCell<Nvm> = StaticCell::new();
+    let nvm: &'static Nvm = NVM.init(embassy_sync::blocking_mutex::Mutex::new(RefCell::new(
+        Nvmc::new(p.NVMC),
+    )));
+    match Storage::new(nvm) {
         Ok(s) => *STORAGE.lock().await = Some(s),
         Err(e) => defmt::error!("storage init: {}", e),
     }
+    let confirm = storage::region(nvm, layout::CONFIRM_START, layout::CONFIRM_END);
 
     // SX1262, wired inside the RAK4630 module (see fw-modem/src/main.rs and
     // fw_board::rak4631 for sources), on SPIM2 because of nRF52840 erratum 198.
@@ -237,6 +270,12 @@ async fn main(spawner: Spawner) {
     // USB CDC-ACM provisioning console.
     let driver = Driver::new(p.USBD, Irqs, HardwareVbusDetect::new(Irqs));
     let mut usb_cfg = UsbConfig::new(USB_VID, USB_PID);
+    // CDC console plus the DFU runtime interface: a composite device with
+    // IADs (class EF/02/01), so hosts still bind the CDC port.
+    usb_cfg.composite_with_iads = true;
+    usb_cfg.device_class = 0xEF;
+    usb_cfg.device_sub_class = 0x02;
+    usb_cfg.device_protocol = 0x01;
     usb_cfg.manufacturer = Some("beacon");
     usb_cfg.product = Some("beacon rider tag");
     usb_cfg.serial_number = Some("tag");
@@ -264,6 +303,13 @@ async fn main(spawner: Spawner) {
         CONTROL_BUF.init([0; 128]),
     );
     let class = CdcAcmClass::new(&mut builder, CDC_STATE.init(State::new()), 64);
+    static DFU_STATE: StaticCell<DfuState<Detach>> = StaticCell::new();
+    static USB_STATE: StaticCell<UsbState> = StaticCell::new();
+    boot::add_usb(
+        &mut builder,
+        DFU_STATE.init(boot::dfu_runtime_state()),
+        USB_STATE.init(UsbState),
+    );
     let usb = builder.build();
 
     // GNSS on UARTE0, nRF RX P0.15 and TX P0.16 on both boards. WisBlock: the
@@ -314,9 +360,38 @@ async fn main(spawner: Spawner) {
     spawn!(spawner, io::buzzer_task(pwm));
     spawn!(
         spawner,
-        app::app_task(u64::from_le_bytes(seed), reason.start())
+        // A trial boot follows an update on the dock: it resumes nothing
+        // (spec 7.8, 10.6).
+        app::app_task(
+            u64::from_le_bytes(seed),
+            if handoff.trial {
+                beacon_core::state::Start::Docked
+            } else {
+                reason.start()
+            }
+        )
     );
+    pet();
     spawn!(spawner, watchdog(wdt_handle));
+    spawn!(spawner, trial(confirm, handoff, docked_at_boot));
+}
+
+/// Confirms a trial image once the application loop runs and the radio has
+/// initialised, plus a USB host if it booted on the dock (spec 10.7).
+#[embassy_executor::task]
+async fn trial(confirm: storage::Region, handoff: boot::Handoff, docked_at_boot: bool) {
+    let limit = beacon_core::params::FirmwareParams::v0()
+        .stall_limit
+        .as_millis();
+    let limit_ms = u32::try_from(limit).unwrap_or(u32::MAX);
+    boot::supervise_trial(
+        confirm,
+        fw_board::FW_VERSION,
+        handoff,
+        docked_at_boot,
+        || shared::radio_ready() && shared::app_iterated_within(limit_ms),
+    )
+    .await;
 }
 
 /// Feeds the watchdog only while the application loop keeps iterating (it

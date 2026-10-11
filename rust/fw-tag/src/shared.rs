@@ -97,13 +97,35 @@ fn now_ms_u32() -> u32 {
 /// this stays fresh (spec 10.6).
 static APP_ALIVE_MS: AtomicU32 = AtomicU32::new(0);
 
+/// The application loop has iterated at least once since boot. `APP_ALIVE_MS`
+/// starts at 0, so its age alone looks fresh for the first seconds.
+static APP_ITERATED: AtomicBool = AtomicBool::new(false);
+
 pub fn app_alive() {
     APP_ALIVE_MS.store(now_ms_u32(), Ordering::Relaxed);
+    APP_ITERATED.store(true, Ordering::Relaxed);
+}
+
+/// The application loop has iterated in the last `limit_ms` (and at all).
+pub fn app_iterated_within(limit_ms: u32) -> bool {
+    APP_ITERATED.load(Ordering::Relaxed) && app_alive_age_ms() < limit_ms
 }
 
 /// Milliseconds since the application loop last iterated.
 pub fn app_alive_age_ms() -> u32 {
     now_ms_u32().wrapping_sub(APP_ALIVE_MS.load(Ordering::Relaxed))
+}
+
+/// The SX1262 has initialised once since boot: a trial image needs it
+/// before it confirms itself (spec 10.7).
+static RADIO_READY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_radio_ready() {
+    RADIO_READY.store(true, Ordering::Relaxed);
+}
+
+pub fn radio_ready() -> bool {
+    RADIO_READY.load(Ordering::Relaxed)
 }
 
 /// When the radio task started its current operation, and whether it has one

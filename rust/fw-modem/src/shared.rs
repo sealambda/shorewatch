@@ -1,7 +1,7 @@
 //! State and queues shared between the modem tasks.
 
 use core::cell::Cell;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use beacon_core::modem_proto::{MAX_ENCODED, MAX_LORA_FRAME, ModemMsg};
 use beacon_core::params::RadioConfig;
@@ -63,8 +63,13 @@ pub fn uptime_s() -> u32 {
     u32::try_from(Instant::now().as_secs()).unwrap_or(u32::MAX)
 }
 
+/// The radio has shown progress once since boot: a trial image needs it
+/// before it confirms itself (spec 10.7).
+pub static RADIO_ALIVE: AtomicBool = AtomicBool::new(false);
+
 pub fn heartbeat() {
     HEARTBEAT_S.store(uptime_s(), Ordering::Relaxed);
+    RADIO_ALIVE.store(true, Ordering::Relaxed);
 }
 
 /// Encodes and queues a message for the host; drops it if the queue is

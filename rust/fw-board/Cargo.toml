@@ -11,10 +11,18 @@ default = []
 defmt = ["dep:defmt"]
 # Radio construction helpers for the firmware binaries (pulls in lora-phy).
 lora = ["dep:lora-phy", "defmt"]
+# The firmwares' half of the bootloader ABI (spec 10.7): hand-off, confirmation,
+# DFU runtime interface, the shared watchdog configuration.
+boot = ["defmt", "dep:cortex-m", "dep:embassy-nrf", "dep:embassy-time", "dep:embassy-usb", "dep:embedded-storage"]
 
 [dependencies]
 beacon-core = { path = "../core" }
+cortex-m = { version = "0.7", optional = true }
 defmt = { version = "1", optional = true }
+embassy-nrf = { version = "0.11", features = ["nrf52840", "unstable-pac"], optional = true }
+embassy-time = { version = "0.5", optional = true }
+embassy-usb = { version = "0.6", optional = true }
+embedded-storage = { version = "0.3", optional = true }
 embedded-hal = "1.0"
 embedded-hal-async = "1.0"
 lora-phy = { version = "3.0.1", optional = true }

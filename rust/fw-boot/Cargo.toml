@@ -1,0 +1,75 @@
+[package]
+name = "fw-boot"
+description = "Bootloader for fw-tag and fw-modem: embassy-boot, USB DFU, signed images (spec 10.7, ADR 0102)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[features]
+# Target (spec 10.7): exactly one. It selects the images accepted and the way
+# into DFU mode without the application.
+default = ["target-tag-wisblock"]
+target-tag-wisblock = []
+target-tag-rev-a = []
+target-modem = []
+# Production: SWD locked (UICR.APPROTECT), and the build refuses the dev key.
+debug-lock = []
+
+[[bin]]
+name = "fw-boot"
+test = false
+bench = false
+
+[dependencies]
+beacon-core = { path = "../core", features = ["fw-verify"] }
+fw-board = { path = "../fw-board" }
+cortex-m = { version = "0.7", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7"
+defmt = "1"
+defmt-rtt = "1"
+embassy-boot = { version = "0.7", features = ["defmt"] }
+embassy-embedded-hal = "0.6"
+embassy-futures = "0.1"
+# unstable-pac: POWER, ACL, CLOCK and FICR are read and written directly; no
+# time driver and no `init`, so the jump to the application leaves the clocks
+# and interrupts as a reset does (ADR 0102).
+embassy-nrf = { version = "0.11", features = ["nrf52840", "defmt", "unstable-pac"] }
+embassy-sync = "0.8"
+embassy-usb = { version = "0.6", features = ["defmt"] }
+embedded-storage = "0.3"
+
+[build-dependencies]
+beacon-core = { path = "../core" }
+
+[profile.release]
+debug = 2
+lto = "fat"
+# Size matters more than speed: BOOT is 84 KiB, forever (ADR 0102).
+opt-level = "z"
+codegen-units = 1
+incremental = false
+
+[profile.dev]
+opt-level = "z"
+debug = 2
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+# Pedantic group (ADR 0060 amendment); individual lints below override it.
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "warn"
+# A lossy `as` states its reason (spec 9, ADR 0060).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+
+# cargo-shear (ADR 0060): cortex-m-rt provides the reset vector and link.x
+# without a `use`.
+[package.metadata.cargo-shear]
+ignored = ["cortex-m-rt"]

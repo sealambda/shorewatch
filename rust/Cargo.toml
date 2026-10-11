@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["core", "sim", "tools"]
-# fw-tag, fw-modem and fw-board build for thumbv7em-none-eabihf with their own Cargo.lock;
+# fw-boot, fw-tag, fw-modem and fw-board build for thumbv7em-none-eabihf with their own Cargo.lock;
 # fuzz builds with nightly (just fuzz).
-exclude = ["fw-tag", "fw-modem", "fw-board", "fuzz"]
+exclude = ["fw-boot", "fw-tag", "fw-modem", "fw-board", "fuzz"]
 
 [workspace.package]
 version = "0.1.0"

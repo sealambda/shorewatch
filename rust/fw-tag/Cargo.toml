@@ -27,7 +27,7 @@ bench = false
 
 [dependencies]
 beacon-core = { path = "../core" }
-fw-board = { path = "../fw-board", features = ["defmt", "lora"] }
+fw-board = { path = "../fw-board", features = ["defmt", "lora", "boot"] }
 cortex-m = { version = "0.7", features = ["inline-asm", "critical-section-single-core"] }
 cortex-m-rt = "0.7"
 defmt = "1"
@@ -44,6 +44,9 @@ static_cell = "2"
 sequential-storage = { version = "8.0.2", features = ["defmt"] }
 embassy-embedded-hal = "0.6"
 embedded-hal-async = "1.0"
+
+[build-dependencies]
+beacon-core = { path = "../core" }
 
 [profile.release]
 debug = 2

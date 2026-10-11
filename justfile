@@ -25,7 +25,7 @@ rust-host:
 
 # Test vectors: committed files are current and pass an independent implementation.
 conformance: vectors-check
-    cargo nextest run {{m}} -p beacon-core --test vectors
+    cargo nextest run {{m}} -p beacon-core --features fw-verify --test vectors
     uv run --python 3.12 spec/test-vectors/check_vectors.py
     just _mix-bootstrap
     cd station && mix deps.get --quiet && mix test test/station/codec_conformance_test.exs
@@ -40,14 +40,14 @@ vectors-check:
 
 # Run beacon-core tests only (M1 acceptance).
 test-core:
-    cargo nextest run {{m}} -p beacon-core
+    cargo nextest run {{m}} -p beacon-core --features fw-verify
     cargo test {{m}} -q -p beacon-core --doc
     cargo build {{m}} -p beacon-core --target thumbv7em-none-eabihf
 
 # Format Rust (host and firmware), Elixir and Python.
 fmt:
     cargo fmt {{m}} --all
-    for c in rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt); done
+    for c in rust/fw-board rust/fw-boot rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt); done
     cd station && mix format
     cd station/assets && biome check --write --linter-enabled=false .
     ruff format .
@@ -55,7 +55,7 @@ fmt:
 # Fast gate before pushing: formatting and lints in every language, no tests.
 check: lint
     cargo fmt {{m}} --all --check
-    for c in rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt --check); done
+    for c in rust/fw-board rust/fw-boot rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo fmt --check); done
     cd station && mix format --check-formatted
     ruff format --check .
 
@@ -77,7 +77,7 @@ station-lint:
 # Lints no language job owns: unused Rust dependencies, clippy on every feature combination of core
 # (std does not exist on the firmware target), workflows, shell scripts and Nix files.
 lint-repo:
-    for c in rust rust/fw-board rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo shear); done
+    for c in rust rust/fw-board rust/fw-boot rust/fw-tag rust/fw-modem rust/fuzz station/native/beacon_nif; do (cd $c && cargo shear); done
     cd rust/fuzz && cargo clippy -q --all-targets -- -D warnings
     cargo hack clippy {{m}} -q -p beacon-core --feature-powerset -- -D warnings
     cargo hack clippy {{m}} -q -p beacon-core --feature-powerset --exclude-features std --target thumbv7em-none-eabihf -- -D warnings
@@ -109,13 +109,13 @@ mutants-diff base="origin/main" *args="-j 4":
 # Local only, as a time box has no pass or fail for CI. A crash lands in
 # rust/fuzz/artifacts/<target>/: turn it into a regression test in core.
 # Coverage-guided fuzzing of core's outside-byte decoders, on the pinned nightly (ADR 0060).
-fuzz seconds="60" *targets="frame modem ubx nmea":
+fuzz seconds="60" *targets="frame modem ubx nmea fwimage":
     uv run --python 3.12 rust/fuzz/seed.py
     cd rust/fuzz && for t in {{targets}}; do nix develop "{{justfile_directory()}}#fuzz" -c cargo fuzz run "$t" -O -- -max_total_time={{seconds}}; done
 
 # Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, and npm advisories for the station's browser bundle. Online.
 audit: _mix-bootstrap
-    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
+    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-boot/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
     cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
     cd station/assets && npm audit --omit=dev
 
@@ -123,13 +123,14 @@ audit: _mix-bootstrap
 
 # Host tests and lint for hardware-independent firmware logic.
 fw-test:
-    cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo clippy --target thumbv7em-none-eabihf --features lora -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora
+    cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo clippy --target thumbv7em-none-eabihf --features lora,boot -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora,boot
 
-# Build and lint the modem and the tag firmware for both tag boards (thumbv7em-none-eabihf; spec 21.7).
-# Each tag build must link its own GNSS receiver and none of the other's (ADR 0038);
-# the cross pairings are linted so a receiver swap stays one feature.
-fw-build: fw-test
+# Build and lint the bootloader for every target, the modem and the tag firmware for both tag boards
+# (thumbv7em-none-eabihf; spec 10.7, 21.7). Each tag build must link its own GNSS receiver and none of
+# the other's (ADR 0038); the cross pairings are linted so a receiver swap stays one feature.
+fw-build: fw-test fw-boot-build
     cd rust/fw-modem && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
+    cd rust/fw-modem && for f in boot-test-hang boot-test-no-confirm boot-test-acl boot-test-old; do cargo clippy --release --features $f -- -D warnings; done
     cd rust/fw-tag && cargo fmt --check
     just _fw-tag board-wisblock,gnss-l76k nmea ubx
     just _fw-tag board-rev-a,gnss-m10 ubx nmea
@@ -152,15 +153,67 @@ _fw-tag features linked absent:
     echo "fw-tag {{features}}: {{linked}} $linked symbols, {{absent}} $absent"
     if [ "$linked" -eq 0 ] || [ "$absent" -ne 0 ]; then echo "fw-tag {{features}} must link {{linked}} and not {{absent}}" >&2; exit 1; fi
 
-# Flash the modem over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
+# Each build must link within BOOT (84 KiB, memory.x); a debug-lock build must refuse to build without
+# BEACON_FW_KEYS or with the dev key, and builds with a throwaway key.
+# Lint and build the bootloader for every target, and its debug-lock guards (spec 10.7).
+fw-boot-build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd rust/fw-boot
+    cargo fmt --check
+    for t in tag-wisblock tag-rev-a modem; do
+        cargo clippy --release --no-default-features --features target-$t -- -D warnings
+        cargo build --release --no-default-features --features target-$t
+    done
+    if cargo build -q --release --features debug-lock 2>/dev/null; then echo "debug-lock built without BEACON_FW_KEYS" >&2; exit 1; fi
+    if BEACON_FW_KEYS=keys/dev.pub cargo build -q --release --features debug-lock 2>/dev/null; then echo "debug-lock built with the dev key" >&2; exit 1; fi
+    keys="$(mktemp -d)"
+    trap 'rm -rf "$keys"' EXIT
+    (cd "{{justfile_directory()}}" && cargo run -q {{m}} -p beacon-tools --bin beacon-fwsign -- keygen --out "$keys/ci" >/dev/null)
+    BEACON_FW_KEYS="$keys/ci.pub" cargo clippy --release --features debug-lock -- -D warnings
+
+# target: tag-wisblock, tag-rev-a or modem. Only BOOT is written; STATE, the application and the tag's storage stay.
+# Flash the bootloader over SWD, once per board [HW] (spec 10.7, procedure 11).
+fw-flash-boot target="tag-wisblock":
+    cd rust/fw-boot && cargo build --release --no-default-features --features target-{{target}}
+    probe-rs download --chip nRF52840_xxAA rust/fw-boot/target/thumbv7em-none-eabihf/release/fw-boot
+    probe-rs reset --chip nRF52840_xxAA
+
+# app: tag, tag-rev-a or modem; features: extra cargo features (the modem's boot-test-*); key: the dev key by default.
+# Build and sign an application image into rust/target/fw/ (spec 10.7).
+fw-sign app="tag" features="" key="rust/fw-boot/keys/dev.seed":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{app}}" in
+        tag) dir=fw-tag; feats=board-wisblock,gnss-l76k ;;
+        tag-rev-a) dir=fw-tag; feats=board-rev-a,gnss-m10 ;;
+        modem) dir=fw-modem; feats= ;;
+        *) echo "app must be tag, tag-rev-a or modem" >&2; exit 2 ;;
+    esac
+    feats="$(echo "$feats,{{features}}" | sed 's/^,//; s/,$//')"
+    (cd "rust/$dir" && cargo build --release --no-default-features ${feats:+--features "$feats"})
+    tools="$(dirname "$(ls "$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-objcopy)")"
+    mkdir -p rust/target/fw
+    "$tools/llvm-objcopy" -O binary "rust/$dir/target/thumbv7em-none-eabihf/release/$dir" "rust/target/fw/{{app}}.bin"
+    cargo run -q {{m}} -p beacon-tools --bin beacon-fwsign -- sign --key "{{key}}" --image "rust/target/fw/{{app}}.bin" --out "rust/target/fw/{{app}}.signed.bin"
+
+# The running firmware detaches into the bootloader, which checks the image and swaps it in on trial.
+# Sign an application and send it over USB DFU [HW] (spec 10.7, procedure 11).
+fw-update app="tag" features="" key="rust/fw-boot/keys/dev.seed":
+    just fw-sign "{{app}}" "{{features}}" "{{key}}"
+    cp "rust/target/fw/{{app}}.signed.bin" "rust/target/fw/{{app}}.dfu"
+    dfu-suffix -v 1209 -p 0001 -a "rust/target/fw/{{app}}.dfu"
+    dfu-util -d 1209:0001 -a 0 -D "rust/target/fw/{{app}}.dfu"
+
+# Flash the modem over SWD, behind the bootloader (just fw-flash-boot modem), and stream RTT logs [HW] (procedure 01).
 fw-flash-modem:
     cd rust/fw-modem && cargo run --release
 
-# Flash a tag over SWD and stream RTT logs [HW] (docs/procedures/01-flashing.md).
+# Flash a tag over SWD, behind the bootloader (just fw-flash-boot), and stream RTT logs [HW] (procedure 01).
 fw-flash-tag:
     cd rust/fw-tag && cargo run --release
 
-# Flash a rev A tag board over SWD (Tag-Connect) and stream RTT logs [HW] (docs/procedures/07-rev-a-bring-up.md).
+# Flash a rev A tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-a), and stream RTT logs [HW] (procedure 07).
 fw-flash-tag-rev-a:
     cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-a,gnss-m10
 

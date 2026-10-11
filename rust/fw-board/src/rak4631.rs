@@ -179,3 +179,19 @@ pub const BUZZER_FREQ_HZ: u32 = 4000;
 pub const VBAT_FULL_SCALE_MV: u32 = 3000;
 pub const VBAT_ADC_BITS: u32 = 12;
 pub const VBAT_DIVIDER_COMP_MILLI: u32 = 1730;
+
+/// Watchdog configuration shared by `fw-boot`, `fw-tag` and `fw-modem` (spec
+/// 10.6, 10.7, ADR 0102). The bootloader starts the watchdog; a firmware's
+/// `Watchdog::try_new` then succeeds only with exactly this configuration
+/// (timeout, debug-halt and sleep behaviour, reload-register count), because
+/// a running nRF52840 watchdog cannot be reconfigured ([NRF-PS] WDT).
+///
+/// Timeout in 32 768 Hz ticks: 5 s.
+pub const WDT_TIMEOUT_TICKS: u32 = 5 * 32_768;
+/// Pause while a debugger halts the core, so a breakpoint or a probe-rs
+/// re-flash does not reset the board mid-session.
+pub const WDT_PAUSE_ON_DEBUG_HALT: bool = true;
+/// Keep counting while the CPU sleeps (embassy-nrf's default).
+pub const WDT_RUN_IN_SLEEP: bool = true;
+/// Reload registers in use: one.
+pub const WDT_HANDLES: usize = 1;

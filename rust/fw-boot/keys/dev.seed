@@ -1,0 +1,3 @@
+# DEV KEY, PUBLIC ON PURPOSE (spec 10.7, ADR 0102): signs lab images. Only dev
+# bootloaders trust it; a debug-lock build refuses it.
+215d90ce48fb8faa254c3bfb755868569ad063c7497c128e25ce3af13e661bb1
