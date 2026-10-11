@@ -40,7 +40,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
 | Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025) |
 
-Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser.
+Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser. Until the physical alarm exists (M8), every page repeats the ALERT and SOS sound in the browser (14.4, ADR 0085).
 
 ### 14.3 Operator flow
 
@@ -80,6 +80,11 @@ The dashboard is called **Shorewatch** (ADR 0074).
 - **Setup:** device registry (ID ↔ rider name), spot config as GeoJSON upload, radio config, alarm test button, and a link to **Survey** (condition marks and the CSV export for M8, 14.8).
 - High-contrast light theme readable in sunlight, usable on a phone. Yellow, orange, red and blue belong to the levels; navigation, branding and notices never use them. Type is Atkinson Hyperlegible Next, bundled, with tabular figures. An optional 4–6 digit operator PIN gates actions; viewing is open on the local Wi-Fi. If the PIN cannot be read (a database error), actions are locked, not opened.
 - **Every page chimes** for a newly raised WATCH, ALERT or SOS, so a WATCH, which has no physical alarm, is heard whichever page is open.
+- **The browser alarm (ADR 0085).** Until the M8 GPIO alarm, the browser is the station's only sound, so every page repeats it:
+  - while the server's alarm level is ALERT or SOS, the page sounds that level every `chime_repeat_s` (5 s, initial guess) until the alarm is acknowledged;
+  - ALERT and SOS have different patterns: three even beeps for ALERT, a two-tone siren for SOS;
+  - the page sounds at once when the alarm level rises (a WATCH escalating to ALERT, an SOS on top of an ALERT) and when it loads while the alarm is on, after a reconnect too;
+  - while the browser blocks sound, which it does until the first tap after the page loads, a banner says so and a tap on it turns sound on.
 - **Last seen** is the real time since the station last heard the tag. The lost-contact rules use their own silence clock, which deaf time and restarts move forward (14.7). Shown to an operator, that clock would say a tag was heard more recently than it was (ADR 0073).
 
 ### 14.5 Data model (SQLite)

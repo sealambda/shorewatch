@@ -100,6 +100,32 @@ defmodule StationWeb.OperatorFlowLiveTest do
       for view <- views, do: refute_push_event(view, "chime", %{})
     end
 
+    test "every page carries the alarm level the browser repeats until it is acknowledged (ADR 0085)",
+         %{conn: conn, fake: fake} do
+      views = for path <- ~w(/ /alerts /roster /setup /survey), do: elem(live(conn, path), 1)
+      for view <- views, do: assert(has_element?(view, "#alarm-sound[data-repeat-ms='5000']"))
+      for view <- views, do: refute(has_element?(view, "#alarm-sound[data-level]"))
+
+      receive_frame(fake, position_frame(0x14, 1, [state: :alert] ++ @on_water), 1_000_000)
+      for view <- views, do: assert(has_element?(view, "#alarm-sound[data-level=alert]"))
+
+      receive_frame(fake, position_frame(0x15, 1, [state: :sos] ++ @on_water), 1_100_000)
+      for view <- views, do: assert(has_element?(view, "#alarm-sound[data-level=sos]"))
+
+      # A page opened while the alarm sounds starts with it (a reconnect too).
+      {:ok, late, _} = live(conn, ~p"/")
+      assert has_element?(late, "#alarm-sound[data-level=sos]")
+
+      for a <- Alerts.list_open(), do: {:ok, _} = Alerts.ack(a.id, "op")
+      for view <- [late | views], do: refute(has_element?(view, "#alarm-sound[data-level]"))
+    end
+
+    test "the root layout has the sound-blocked banner, hidden until the browser blocks sound",
+         %{conn: conn} do
+      html = conn |> get(~p"/") |> html_response(200)
+      assert html =~ ~r/<button[^>]*id="sound-banner"[^>]*hidden/
+    end
+
     test "tag updates reach the map in batches", %{conn: conn, fake: fake} do
       {:ok, view, _} = live(conn, ~p"/")
       receive_frame(fake, position_frame(0x12, 1, [state: :riding] ++ @on_water), 1_000_000)

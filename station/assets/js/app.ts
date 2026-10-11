@@ -5,7 +5,7 @@ import { Socket } from "phoenix"
 import { LiveSocket } from "phoenix_live_view"
 import { hooks as colocatedHooks } from "phoenix-colocated/station"
 import topbar from "../vendor/topbar"
-import { chime } from "./chime"
+import { chime, startAlarm } from "./chime"
 import { MapHook } from "./map_hook"
 
 // The development-only live reloader (phoenix_live_reload), as far as used here.
@@ -41,6 +41,8 @@ window.addEventListener("phx:page-loading-stop", (_info) => topbar.hide())
 
 // The alert chime is pushed by every page (StationWeb.LiveCommon.on_alert/2).
 window.addEventListener("phx:chime", ({ detail }) => chime(detail.level))
+// ALERT and SOS repeat until acknowledged; a banner shows while sound is blocked (ADR 0085).
+startAlarm()
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()
