@@ -51,6 +51,10 @@ impl LoraModulation {
 
     /// Symbol time in microseconds (rounded down).
     #[must_use]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "2^12 * 10^6 fits a u64, and bw_hz is not 0"
+    )]
     pub fn symbol_time_us(&self) -> u64 {
         if self.bw_hz == 0 {
             return 0;
@@ -58,6 +62,10 @@ impl LoraModulation {
         (1u64 << u32::from(self.sf.min(12))) * 1_000_000 / u64::from(self.bw_hz)
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "2^12 * 1000 and 16 * u32::MAX fit a u64"
+    )]
     fn ldro_on(&self) -> bool {
         match self.ldro {
             Some(v) => v,
@@ -73,11 +81,19 @@ impl Default for LoraModulation {
     }
 }
 
+/// Longest payload [`payload_symbols`] counts; longer ones count as this.
+/// Far above LoRa's 255 bytes, it keeps the arithmetic in range.
+const MAX_PAYLOAD_LEN: u16 = u16::MAX;
+
 /// Number of payload symbols (the `8 + max(...)` term).
 #[must_use]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "pl <= 65535 and the other terms are u8 or bool: |num| < 2^20, blocks * (cr + 4) < 2^26"
+)]
 pub fn payload_symbols(m: &LoraModulation, payload_len: usize) -> u64 {
     let sf = i64::from(m.sf);
-    let pl = i64::try_from(payload_len).unwrap_or(i64::MAX / 16);
+    let pl = i64::from(u16::try_from(payload_len).unwrap_or(MAX_PAYLOAD_LEN));
     let crc = i64::from(m.crc);
     let ih = i64::from(!m.explicit_header);
     let de = i64::from(m.ldro_on());
@@ -94,6 +110,10 @@ pub fn payload_symbols(m: &LoraModulation, payload_len: usize) -> u64 {
 
 /// Time on air in microseconds, rounded to the nearest microsecond.
 #[must_use]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "quarter_syms < 2^28 (see payload_symbols), times 2^12 * 10^6 < 2^62; den is not 0"
+)]
 pub fn airtime_us(m: &LoraModulation, payload_len: usize) -> u32 {
     if m.bw_hz == 0 {
         return u32::MAX;
@@ -264,6 +284,10 @@ mod tests {
         // shrinking: symbols never decrease as the payload grows.
         assert!(payload_symbols(&m, usize::MAX) >= payload_symbols(&m, 1 << 30));
         assert!(payload_symbols(&m, 1 << 30) > payload_symbols(&m, 255));
+        // ADR 0039 #9: these overflowed (8 * pl, and quarter symbols * 2^12 * 10^6).
+        assert!(payload_symbols(&m, 1 << 62) >= payload_symbols(&m, 255));
+        let slowest = m.with_sf(12);
+        assert!(airtime_us(&slowest, 1 << 30) >= airtime_us(&slowest, 255));
     }
 
     #[test]
