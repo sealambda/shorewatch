@@ -118,6 +118,12 @@ defmodule Station.Rules.Engine do
     end
   end
 
+  @doc """
+  Link margin: SNR above the decode threshold of spreading factor `sf`
+  (spec 11.1: SF7 −7.5 dB, 2.5 dB lower per step).
+  """
+  def margin_db(snr, sf), do: snr + 7.5 + 2.5 * (sf - 7)
+
   # Low battery (ADR 0090): INFO from the tag's own flag, WATCH below the
   # critical level where the tag stretches its beacons. Read from the last
   # known reading, so an unknown one cannot clear it.

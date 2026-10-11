@@ -4,7 +4,7 @@
 // without any of them.
 
 import { type Flavor, namedFlavor, layers as protomapsLayers } from "@protomaps/basemaps"
-import type { Feature, FeatureCollection, Geometry, LineString, Point } from "geojson"
+import type { Feature, FeatureCollection, Geometry, LineString, Point, Polygon } from "geojson"
 import * as maplibregl from "maplibre-gl"
 import { ViewHook } from "phoenix_live_view"
 import { Protocol } from "pmtiles"
@@ -34,8 +34,10 @@ interface Assets {
   glyphs: string | null
 }
 
-// StationWeb.Present.tag_vm/4. `drift` is `drifting? && drift(track)`: false,
-// nil or the arrow. A tag without a fix has neither lat nor lon.
+// StationWeb.Present.tag_vm/5. `drift` is `drifting? && drift(track)`: false,
+// nil or the arrow. A tag without a fix has neither lat nor lon. A stale tag
+// carries its real silence as `ago`, and a searched one where to look
+// (ADR 0091): the line it rode on to, if still riding, and the drift circle.
 type TagVM = {
   id: number
   name: string
@@ -46,6 +48,9 @@ type TagVM = {
   rescue: boolean
   tail: LngLat[]
   drift: { to: LngLat; bearing: number } | false | null
+  stale: boolean
+  ago: string | false
+  search: { riding: { to: LngLat; m: number } | null; drift: { at: LngLat; r: number } } | false | null
 } & ({ lat: number; lon: number } | { lat: null; lon: null })
 
 // StationWeb.MapLive push_event/3 payloads.
@@ -200,7 +205,7 @@ function style({ basemap, glyphs }: Assets, p: Palette): maplibregl.StyleSpecifi
 // Ids: "m:<level>:<glyph>" ("m:ok:moving", "m:ok:still"), "rescue", "station".
 function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ratio: number } | null {
   const ratio = Math.max(2, Math.ceil(window.devicePixelRatio || 1))
-  const [kind, level, glyph] = id.split(":")
+  const [kind, level, glyph, hollow] = id.split(":")
   let size: number | undefined
   if (kind === "m") size = isLevel(level) ? SIZE[level] : undefined
   else if (kind === "rescue") size = 18
@@ -238,11 +243,13 @@ function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ra
     const d = shape === undefined ? undefined : marks.shapes[shape]
     if (d === undefined) return null
     const path = new Path2D(d)
-    ctx.fillStyle = p.fill[level]
+    // A stale rider without an alert is hollow: unheard, not a level (ADR 0091).
+    const empty = level === "ok" && hollow === "hollow"
+    ctx.fillStyle = empty ? p.paper : p.fill[level]
     ctx.fill(path)
     ctx.shadowColor = "transparent"
-    ctx.lineWidth = level === "idle" ? 3 : 2
-    ctx.strokeStyle = level === "ok" ? p.paper : level === "idle" ? p.muted : p.ink
+    ctx.lineWidth = level === "idle" ? 3 : empty ? 2.5 : 2
+    ctx.strokeStyle = level === "ok" && !empty ? p.paper : level === "idle" ? p.muted : p.ink
     ctx.stroke(path)
     const g = glyph === undefined ? undefined : marks.glyphs[glyph]
     if (glyph === "sos") {
@@ -298,6 +305,19 @@ function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ra
   }
   return { image: ctx.getImageData(0, 0, px, px), ratio }
 }
+
+// A circle of `r` metres around `at` as a ring, first point due north.
+// ponytail: equirectangular, fine at the few kilometres a search reaches.
+function circle([lon, lat]: LngLat, r: number): LngLat[] {
+  const dLat = r / 111_320
+  const dLon = dLat / Math.cos((lat * Math.PI) / 180)
+  return Array.from({ length: 49 }, (_, i) => {
+    const a = (i / 48) * 2 * Math.PI
+    return [lon + dLon * Math.sin(a), lat + dLat * Math.cos(a)] as LngLat
+  })
+}
+
+const distance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`)
 
 const emptyFC = <G extends Geometry>(): FeatureCollection<G> => ({ type: "FeatureCollection", features: [] })
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -446,6 +466,39 @@ function addTrackLayers(map: maplibregl.Map, p: Palette): void {
     paint: { "line-color": p.ink, "line-width": 2.5, "line-dasharray": [1.5, 1.5], "line-opacity": 0.9 },
   })
 
+  // Where to look for a silent tag (ADR 0091): the drift circle, and the
+  // dotted line it would have ridden. Ink, never a level colour.
+  map.addSource("search", { type: "geojson", data: emptyFC() })
+  map.addLayer({
+    id: "search-area",
+    type: "fill",
+    source: "search",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": p.ink, "fill-opacity": 0.05 },
+  })
+  map.addLayer({
+    id: "search-area-line",
+    type: "line",
+    source: "search",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "line-color": p.ink, "line-width": 1.5, "line-opacity": 0.6 },
+  })
+  map.addLayer({
+    id: "search-path",
+    type: "line",
+    source: "search",
+    filter: ["==", ["geometry-type"], "LineString"],
+    layout: { "line-cap": "round" },
+    paint: { "line-color": p.ink, "line-width": 2.5, "line-dasharray": [0.1, 2], "line-opacity": 0.8 },
+  })
+  map.addLayer({
+    id: "search-end",
+    type: "circle",
+    source: "search",
+    filter: ["==", ["get", "dot"], true],
+    paint: { "circle-radius": 5, "circle-color": p.paper, "circle-stroke-color": p.ink, "circle-stroke-width": 2 },
+  })
+
   map.addSource("track", { type: "geojson", data: emptyFC() })
   map.addLayer({
     id: "track-casing",
@@ -506,8 +559,22 @@ function addMarkerUnderlays(map: maplibregl.Map): void {
 
 const halo = (p: Palette) => ({ "text-halo-color": p.paper, "text-halo-width": 2.5 })
 
-// Ring distances and spot names; only with glyphs.
+// Ring distances, spot names and search labels; only with glyphs.
 function addLabelLayers(map: maplibregl.Map, p: Palette): void {
+  map.addLayer({
+    id: "search-labels",
+    type: "symbol",
+    source: "search",
+    filter: ["has", "label"],
+    layout: {
+      "text-field": ["get", "label"],
+      "text-font": ["Noto Sans Italic"],
+      "text-size": 12,
+      "text-variable-anchor": ["top", "bottom", "left", "right"],
+      "text-radial-offset": 0.9,
+    },
+    paint: { "text-color": p.ink2, ...halo(p) },
+  })
   // Ring distances along the rings, sparse and quiet; this layer sits
   // below the riders, so a ring label gives way to any rider or name.
   map.addLayer({
@@ -765,7 +832,9 @@ export class MapHook extends ViewHook {
       // Only riders without an open alert dim (spec 14.4).
       const dim = this.selected != null && t.id !== this.selected && rank <= RANK.ok
       const icon =
-        t.level === "ok" ? `m:ok:${t.heading == null ? "still" : "moving"}` : `m:${t.level}:${t.glyph || "none"}`
+        t.level === "ok"
+          ? `m:ok:${t.heading == null ? "still" : "moving"}${t.stale ? ":hollow" : ""}`
+          : `m:${t.level}:${t.glyph || "none"}`
       pulsing ||= t.pulse
       const ahead = t.heading == null ? "e" : "nesw".charAt(Math.round((((t.heading % 360) + 360) % 360) / 90) % 4)
       points.features.push({
@@ -773,7 +842,7 @@ export class MapHook extends ViewHook {
         geometry: { type: "Point", coordinates: [t.lon, t.lat] },
         properties: {
           id: t.id,
-          name: t.name,
+          name: t.stale && t.ago ? `${t.name} · ${t.ago} ago` : t.name,
           rank,
           icon,
           dim,
@@ -813,6 +882,38 @@ export class MapHook extends ViewHook {
         properties: { bearing: t.drift.bearing },
       })
     }
+    const search = emptyFC<LineString | Point | Polygon>()
+    for (const t of this.tags.values()) {
+      if (t.lat == null || !t.search) continue
+      const { riding, drift: d } = t.search
+      if (d.r > 0) {
+        search.features.push({
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: [circle(d.at, d.r)] },
+          properties: {},
+        })
+        const top = circle(d.at, d.r)[0]
+        if (top) {
+          search.features.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: top },
+            properties: { label: `if drifting: within ${distance(d.r)}`, dot: false },
+          })
+        }
+      }
+      if (riding && riding.m > 0) {
+        search.features.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: [[t.lon, t.lat], riding.to] },
+          properties: {},
+        })
+        search.features.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: riding.to },
+          properties: { label: `if riding: ${distance(riding.m)}`, dot: true },
+        })
+      }
+    }
     const track = emptyFC<LineString>()
     const sel = this.selected == null ? undefined : this.tags.get(this.selected)
     // Only the selected tag's own track: a stale one stays out until its "track" arrives.
@@ -826,6 +927,7 @@ export class MapHook extends ViewHook {
       track.features.push(feature)
     }
     map.getSource<maplibregl.GeoJSONSource>("drift")?.setData(drift)
+    map.getSource<maplibregl.GeoJSONSource>("search")?.setData(search)
     map.getSource<maplibregl.GeoJSONSource>("tags")?.setData(points)
     map.getSource<maplibregl.GeoJSONSource>("tails")?.setData(tails)
     map.getSource<maplibregl.GeoJSONSource>("track")?.setData(track)

@@ -54,7 +54,7 @@ defmodule StationWeb.MapLive do
     do:
       Enum.map(
         tags,
-        &Present.tag_vm(&1, socket.assigns.levels, socket.assigns.tops, socket.assigns.drifting)
+        &Present.tag_vm(&1, socket.assigns.levels, socket.assigns.tops, socket.assigns.rules)
       )
 
   # Only the selected tag's whole track goes to the map; every other tag
@@ -137,8 +137,19 @@ defmodule StationWeb.MapLive do
      |> push_navigate(to: ~p"/")}
   end
 
-  def handle_info(:tick, socket),
-    do: {:noreply, socket |> assign(:now, Clock.utc_now()) |> assign_rows()}
+  # Silent tags get no frames to push them: the tick does, so their age and
+  # search hypotheses grow (ADR 0091). A frame un-stales a tag by itself.
+  def handle_info(:tick, socket) do
+    now = Clock.utc_now()
+
+    stale =
+      Enum.filter(Tracker.all(), &Present.stale?(&1, Present.seen_age_s(&1.last_seen_at, now)))
+
+    socket =
+      if stale == [], do: socket, else: push_event(socket, "tags", %{tags: vms(socket, stale)})
+
+    {:noreply, socket |> assign(:now, now) |> assign_rows()}
+  end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 
@@ -276,8 +287,10 @@ defmodule StationWeb.MapLive do
               <.fact label="RSSI / SNR">
                 {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
               </.fact>
+              <.fact label="Link margin">{Present.fmt_db(Present.link_margin(@sel.snr))} dB</.fact>
               <.fact label="Delivery">{Present.fmt_pct(@sel.delivery)}</.fact>
             </dl>
+            <LiveCommon.evidence :if={@sel.evidence} row={@sel} class="mt-3" />
           </section>
 
           <section id="open-alerts" class={["space-y-2", @open_alerts != [] && "p-3"]}>

@@ -3,6 +3,7 @@ defmodule StationWeb.LiveCommon do
   use StationWeb, :html
 
   alias Station.Alerts
+  alias Station.Rules.Engine
   alias StationWeb.{OperatorAuth, Present}
 
   def subscribe(extra \\ []) do
@@ -23,7 +24,7 @@ defmodule StationWeb.LiveCommon do
     |> Phoenix.Component.assign(:open_alerts, open)
     |> Phoenix.Component.assign(:levels, Present.levels_by_device(open))
     |> Phoenix.Component.assign(:tops, Present.top_alerts(open))
-    |> Phoenix.Component.assign(:drifting, Present.drifting_ids(open))
+    |> Phoenix.Component.assign(:rules, Present.rules_by_device(open))
     |> Phoenix.Component.assign(:alarm, Station.Alarm.current())
   end
 
@@ -47,7 +48,7 @@ defmodule StationWeb.LiveCommon do
     end
   end
 
-  defp rank(level), do: Station.Rules.Engine.level_rank(String.to_existing_atom(level))
+  defp rank(level), do: Engine.level_rank(String.to_existing_atom(level))
 
   @doc "Handles ack / responding / resolve events (PIN-gated)."
   def handle_alert_event(event, %{"id" => id} = params, socket) do
@@ -76,6 +77,24 @@ defmodule StationWeb.LiveCommon do
 
   defp blank_to_nil(nil), do: nil
   defp blank_to_nil(s), do: if(String.trim(s) == "", do: nil, else: s)
+
+  @doc """
+  What the station knew when it last heard a silent tag (ADR 0091): facts for
+  the operator, who tells a dead battery from a submerged antenna, not a rule.
+  """
+  attr :row, :map, required: true
+  attr :class, :any, default: nil
+
+  def evidence(assigns) do
+    ~H"""
+    <div class={["text-sm", @class]}>
+      <p class="font-bold">Last heard {Present.fmt_age(@row.last_seen_s)} ago:</p>
+      <ul class="list-disc pl-5">
+        <li :for={line <- @row.evidence}>{line}</li>
+      </ul>
+    </div>
+    """
+  end
 
   attr :alert, :map, required: true
   attr :can_act, :boolean, default: true
@@ -146,7 +165,8 @@ defmodule StationWeb.LiveCommon do
       </div>
       <div
         :if={
-          @alert.acked_at || @alert.responding_at || @alert.notes || @help_confirmed || @also != []
+          @alert.acked_at || @alert.responding_at || @alert.notes || @help_confirmed || @also != [] ||
+            (@row && @row.evidence)
         }
         class="mt-2 text-sm space-y-0.5"
       >
@@ -163,6 +183,7 @@ defmodule StationWeb.LiveCommon do
           Tag confirms help is coming: a responder answered.
         </p>
         <p :if={@alert.notes}>{@alert.notes}</p>
+        <.evidence :if={@row && @row.evidence} row={@row} />
         <p :if={@also != []}>
           Also open: {Enum.map_join(@also, ", ", fn x ->
             "#{Present.fmt_level(x.level)} · #{Present.rule_name(x.rule)}"

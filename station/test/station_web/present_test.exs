@@ -12,7 +12,7 @@ defmodule StationWeb.PresentTest do
   defp riding(flags \\ %{}) do
     track =
       for i <- 20..0//-1,
-          do: %{t_ms: i * 15_000, lat: 46.14 + i * 0.0008, lon: 9.33}
+          do: %{t_ms: i * 15_000, lat: 46.14 + i * 0.0008, lon: 9.33, speed_mps: 6.0}
 
     [p | _] = track
 
@@ -48,7 +48,7 @@ defmodule StationWeb.PresentTest do
     refute Present.tag_vm(riding(), %{}).drift
 
     %{to: [_lon, lat], bearing: b} =
-      Present.tag_vm(riding(), %{}, %{}, MapSet.new([7])).drift
+      Present.tag_vm(riding(), %{}, %{}, %{7 => MapSet.new(["drifting"])}).drift
 
     # 300 s of drift northward (the whole test track), drawn on by as much again.
     assert b in [0, 360]
@@ -80,5 +80,83 @@ defmodule StationWeb.PresentTest do
 
     responding = %{watch | responding_at: DateTime.utc_now()}
     assert Present.tag_vm(old, %{7 => :watch}, %{7 => responding}).rescue
+  end
+
+  defp silent(tag, s, now), do: %{tag | last_seen_at: DateTime.add(now, -s, :second)}
+
+  test "a tag is stale after 2 missed beacons, IDLE never (ADR 0091)" do
+    now = DateTime.utc_now()
+    refute Present.tag_vm(silent(riding(), 29, now), %{}, %{}, %{}, now).stale
+
+    vm = Present.tag_vm(silent(riding(), 30, now), %{}, %{}, %{}, now)
+    assert vm.stale and vm.ago == "30 s"
+    refute vm.search, "no open lost contact, no emergency"
+
+    idle = put_in(riding().frame.state, :idle)
+    refute Present.tag_vm(silent(idle, 600, now), %{}, %{}, %{}, now).stale
+  end
+
+  test "lost contact draws where to look: kept riding and the drift circle (ADR 0091)" do
+    now = DateTime.utc_now()
+    lost = %{7 => MapSet.new(["lost_contact"])}
+    last = 46.14 + 20 * 0.0008
+
+    %{search: %{riding: r, drift: d}} =
+      Present.tag_vm(silent(riding(), 100, now), %{}, %{}, lost, now)
+
+    # North at 6 m/s for 100 s, at most: the spot's shore may cut it.
+    assert r.m <= 600
+    assert_in_delta Enum.at(r.to, 1), last + r.m / 111_195, 1.0e-4
+    # Not drifting: the circle stays on the last fix and grows at 1 m/s.
+    assert d == %{at: [9.33, last], r: 100}
+
+    # Capped at search_max_s.
+    %{search: %{drift: %{r: 600}}} =
+      Present.tag_vm(silent(riding(), 7200, now), %{}, %{}, lost, now)
+
+    # A stopped tag only drifts.
+    stopped = put_in(riding().frame.state, :stopped)
+    assert %{riding: nil} = Present.tag_vm(silent(stopped, 100, now), %{}, %{}, lost, now).search
+  end
+
+  test "the kept-riding line stops at the shore (ADR 0091)" do
+    # Water from 46.10 to 46.11 N; the start is 1001 m south of its northern shore.
+    water = %{
+      "type" => "Polygon",
+      "coordinates" => [[[9.0, 46.10], [9.1, 46.10], [9.1, 46.11], [9.0, 46.11], [9.0, 46.10]]]
+    }
+
+    from = {46.101, 9.05}
+    assert Present.water_reach_m(from, 0.0, 600.0, water) == 600.0
+    assert Present.water_reach_m(from, 0.0, 3000.0, water) == 1000
+    assert Present.water_reach_m(from, 0.0, 3000.0, nil) == 3000.0
+  end
+
+  test "a stale SOS gets where to look before lost contact (ADR 0091)" do
+    now = DateTime.utc_now()
+    sos = put_in(riding().frame.state, :sos)
+    assert Present.tag_vm(silent(sos, 11, now), %{7 => :sos}, %{}, %{}, now).search
+  end
+
+  test "lost-contact evidence: battery, link trend, last state (ADR 0091)" do
+    fading = [%{t_ms: 120_000, snr: -6.0, rssi: -120}, %{t_ms: 0, snr: 4.0, rssi: -110}]
+    tag = %{riding(%{impact_detected: true}) | last_battery: {3, true}, link: fading}
+
+    assert Present.evidence(tag) == [
+             "Battery 3%",
+             "Link fading: 1.5 dB margin, down 10.0 dB",
+             "Last riding, 6.0 m/s, impact"
+           ]
+
+    # Strong at the end, however far it fell: not a fade.
+    strong = %{
+      riding()
+      | link: [%{t_ms: 60_000, snr: 5.0, rssi: -90}, %{t_ms: 0, snr: 25.0, rssi: -70}]
+    }
+
+    assert ["Battery unknown", "Link strong until silent: 12.5 dB margin", _] =
+             Present.evidence(strong)
+
+    assert [_, "Last riding, 6.0 m/s"] = Present.evidence(riding())
   end
 end
