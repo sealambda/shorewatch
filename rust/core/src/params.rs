@@ -363,6 +363,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tx_timeout_is_twice_the_airtime_plus_the_margin() {
+        let fw = FirmwareParams::v0();
+        // 61.7 ms at SF7 (spec 5): 2 × 61.7 rounds up to 124 ms.
+        assert_eq!(fw.tx_timeout(61_700), Duration::from_millis(624));
+        assert_eq!(fw.tx_timeout(0), Duration::from_millis(500));
+        assert_eq!(
+            fw.tx_timeout(u32::MAX),
+            Duration::from_millis(8_589_935 + 500)
+        );
+    }
+
+    #[test]
     fn profiles_differ_only_where_spec_says() {
         let w = Params::wing();
         let k = Params::kite();

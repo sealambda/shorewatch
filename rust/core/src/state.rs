@@ -657,6 +657,26 @@ mod tests {
     }
 
     #[test]
+    fn resume_keeps_impact_only_in_a_session() {
+        let r = |state| Retained {
+            state,
+            seen_level: 2,
+            impact: true,
+        };
+        let t = Instant::from_secs(5);
+        let idle = Machine::resume(t, r(State::Idle));
+        assert!(!idle.impact_detected());
+        assert_eq!(idle.retained(), Retained::default());
+        let stopped = Machine::resume(t, r(State::PreAlert));
+        assert_eq!(stopped.state(), State::Stopped);
+        assert!(stopped.impact_detected());
+        assert!(!stopped.seen_received());
+        let sos = Machine::resume(t, r(State::Sos));
+        assert!(sos.impact_detected() && sos.responder_coming());
+        assert_eq!(sos.entered_at(), t);
+    }
+
+    #[test]
     fn by_speed_rides_only_at_or_above_v_ride() {
         // ADR 0003: RIDING at or above v_ride, otherwise STOPPED.
         let p = Params::wing();
