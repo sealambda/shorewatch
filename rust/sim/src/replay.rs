@@ -353,7 +353,7 @@ pub fn replay_session(
             None => Event::NoFix,
         };
         out.clear();
-        let _ = app.handle(now, ev, &mut r, &mut out);
+        crate::world::check_handled(app.handle(now, ev, &mut r, &mut out));
         for a in out.iter() {
             if let Action::StateChanged { from, to, cause } = a {
                 let t = tk.t as f64;
