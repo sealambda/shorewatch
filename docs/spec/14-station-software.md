@@ -137,7 +137,7 @@ On the basemap the station draws only the launch zones, the station, the range r
   GNSS heading of motion scatters by tens of degrees at drift speeds, while a few metres of position noise are small against 60–240 m of drift.
 - **Outside boundary** uses only frames with `fix_valid`. When the spot has no `boundary` feature, the water polygon is the boundary.
 - **Alert identity.** There is one open alert per (device, rule). Lost contact escalates the same alert from WATCH to ALERT; escalation clears the acknowledgement so the alarm sounds again.
-- **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "rider reported OK", "resolved by a responder (SEEN level 3)" (a tag ALERT that ends in RIDING; the tag never clears ALERT on motion, spec 7.2), "contact restored".
+- **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "rider reported OK", "tag back to RIDING" (after a SEEN level 3, or a rider OK whose frame was lost; the tag never clears ALERT on motion, spec 7.2), "contact restored".
 - **Operator resolution** closes the alert and suppresses the same (device, rule) until the condition clears, rises above the resolved level, or the tag starts a new emergency episode. A tag still in SOS while level 3 is on its way does not re-raise; a rider who presses SOS again does, and Responding on a still-open emergency alert carries over to the new episode (ADR 0071).
 - **INFO alerts** (low battery, ashore) appear in the alert lists but never sound the alarm or chime.
 - **Spot file.** The spot is a GeoJSON FeatureCollection whose features carry `properties.role`:
