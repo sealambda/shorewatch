@@ -44,7 +44,8 @@ defmodule Station.Janitor do
   # insert waits for it (`busy_timeout`, ADR 0075 #8). Ends when a chunk
   # comes back short: each pass deletes a full chunk or is the last.
   defp delete_older(schema, ts, cutoff, total \\ 0) do
-    chunk = cfg()[:delete_chunk] || 1_000
+    # At least 1: a chunk of 0 would never come back short.
+    chunk = max(cfg()[:delete_chunk] || 1_000, 1)
     ids = from r in schema, where: field(r, ^ts) < ^cutoff, select: r.id, limit: ^chunk
     {n, _} = Repo.delete_all(from r in schema, where: r.id in subquery(ids))
     if n < chunk, do: total + n, else: delete_older(schema, ts, cutoff, total + n)
