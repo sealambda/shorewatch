@@ -212,7 +212,6 @@ dependencies = [
  "embassy-futures",
  "embedded-hal",
  "embedded-hal-async",
- "libm",
  "lora-phy",
  "rand_core",
 ]
