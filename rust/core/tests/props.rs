@@ -1,6 +1,7 @@
 //! Property tests (spec 16): codec round trips, decoders never panic, and
 //! state-machine / scheduler invariants.
 #![allow(
+    clippy::arithmetic_side_effects,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

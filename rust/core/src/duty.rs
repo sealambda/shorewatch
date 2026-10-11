@@ -44,7 +44,7 @@ impl<const N: usize> DutyLedger<N> {
     #[must_use]
     pub fn hourly(permille: u64) -> Self {
         let window = 3_600_000_000;
-        Self::new(window, window * permille / 1000)
+        Self::new(window, window.saturating_mul(permille) / 1000)
     }
 
     #[must_use]
@@ -57,6 +57,10 @@ impl<const N: usize> DutyLedger<N> {
         self.budget_us = self.budget_us.min(budget_us);
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "`new` makes bucket_us at least 1"
+    )]
     fn index_of(&self, t_us: u64) -> u64 {
         t_us / self.bucket_us
     }
@@ -65,6 +69,7 @@ impl<const N: usize> DutyLedger<N> {
         clippy::cast_possible_truncation,
         reason = "the remainder is below N, which is a usize"
     )]
+    #[expect(clippy::arithmetic_side_effects, reason = "the divisor is at least 1")]
     fn slot(index: u64) -> usize {
         (index % (N as u64).max(1)) as usize
     }
@@ -118,7 +123,7 @@ impl<const N: usize> DutyLedger<N> {
         }
         let cur = self.index_of(now_us);
         (1..=N as u64).find_map(|k| {
-            let idx = cur + k;
+            let idx = cur.saturating_add(k);
             (self.used_at_index(idx).saturating_add(airtime_us) <= self.budget_us)
                 .then(|| idx.saturating_mul(self.bucket_us))
         })
@@ -128,10 +133,10 @@ impl<const N: usize> DutyLedger<N> {
     #[must_use]
     pub fn used_permille_of_window(&self, now_us: u64) -> u64 {
         let window = self.bucket_us.saturating_mul((N as u64).saturating_sub(1));
-        if window == 0 {
-            return 0;
-        }
-        self.used_us(now_us).saturating_mul(1000) / window
+        self.used_us(now_us)
+            .saturating_mul(1000)
+            .checked_div(window)
+            .unwrap_or(0)
     }
 }
 

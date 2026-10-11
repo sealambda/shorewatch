@@ -9,8 +9,6 @@
 //! 2.1 (sentence structure and checksum), 2.2.1 (RMC), 2.2.2 (GGA) and 2.3
 //! (PCAS sentences).
 
-#![deny(clippy::arithmetic_side_effects)] // ADR 0039 #9
-
 use crate::params::NmeaAccuracy;
 use crate::tag::Fix;
 

@@ -1,6 +1,7 @@
 //! One named test per row of the spec 7.2 transition table (spec 16:
 //! "Transition coverage"), plus the clarifications in spec 7.8.
 #![allow(
+    clippy::arithmetic_side_effects,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

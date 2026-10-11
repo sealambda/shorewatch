@@ -1,6 +1,7 @@
 //! `TagApp` behaviour: scheduling, sequence persistence, RX windows, SEEN
 //! handling and the flags carried on air.
 #![allow(
+    clippy::arithmetic_side_effects,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

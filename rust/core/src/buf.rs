@@ -44,7 +44,7 @@ impl<T, const N: usize> ArrayVec<T, N> {
         match self.items.get_mut(self.len) {
             Some(slot) => {
                 *slot = Some(item);
-                self.len += 1;
+                self.len = self.len.saturating_add(1);
                 Ok(())
             }
             None => Err(item),

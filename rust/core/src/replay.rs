@@ -73,6 +73,10 @@ impl ReplayWindow {
 
     /// Classifies `seq` without updating the window.
     #[must_use]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "each subtraction follows the comparison that orders it, and 1 <= behind <= 64 bounds the shift"
+    )]
     pub fn check(&self, seq: u32) -> Verdict {
         let Some(h) = self.highest else {
             return Verdict::Accept {
@@ -110,6 +114,10 @@ impl ReplayWindow {
     }
 
     /// Classifies `seq` and records it if accepted.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "seq > h, or seq < h for an accepted seq at most 64 behind"
+    )]
     pub fn accept(&mut self, seq: u32) -> Verdict {
         let v = self.check(seq);
         if v.is_accept() {
