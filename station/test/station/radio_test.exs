@@ -170,6 +170,18 @@ defmodule Station.RadioTest do
       assert_received {:radio_tx, :done, %{n: 1}}
     end
 
+    test "the oldest of more pending TX than the modem can hold fail as :no_reply (ADR 0075 #11)",
+         %{frame: frame} do
+      for n <- 1..9, do: Radio.transmit(frame, 0, %{n: n})
+      settle()
+      assert_received {:radio_tx, {:rejected, :no_reply}, %{n: 1}}
+
+      for n <- 2..9 do
+        modem_says({:tx_done, 5_000_000, 41_000})
+        assert_received {:radio_tx, :done, %{n: ^n}}
+      end
+    end
+
     test "a frame the serial protocol cannot carry is refused as :too_long, not sent", %{
       fake: fake
     } do
