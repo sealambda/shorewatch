@@ -63,7 +63,10 @@ defmodule Station.Responder do
        seq: reserved,
        reserved: reserved,
        levels: %{},
-       episodes: %{},
+       # The Tracker outlives a crash of this process (rest_for_one), so its
+       # episodes are current: `Alerts.init` re-applies Responding under them
+       # (ADR 0075 #1).
+       episodes: Map.new(Tracker.all(), &{&1.id, &1.episode}),
        sent: 0,
        rejected: %{},
        exhausted: false
