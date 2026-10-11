@@ -167,7 +167,8 @@ defmodule Station.Rules do
       (s.deaf != nil and s.deaf.reason == :silence) or
         (h[:configured] == true and
            ((h[:link_up] == false and now - link_down_since >= after_ms) or
-              (h[:link_up] == true and (h[:pong_age_ms] || 0) >= after_ms)))
+              (h[:link_up] == true and (h[:pong_age_ms] || 0) >= after_ms) or
+              h[:config_mismatch] == true))
 
     cond do
       # Seen down by this run: its own trigger now decides when it clears.
@@ -203,7 +204,9 @@ defmodule Station.Rules do
 
   defp no_radio, do: %{configured: true, link_up: false, link_down_since_ms: nil}
 
-  # The link is closed, or open but the modem has stopped answering PINGs.
+  # The link is closed, or open but the modem has stopped answering PINGs, or
+  # it listens with other radio settings than the station's (ADR 0078).
+  defp link_bad?(%{configured: true, config_mismatch: true}, _after_ms), do: true
   defp link_bad?(%{configured: true, link_up: false}, _after_ms), do: true
 
   defp link_bad?(%{configured: true, link_up: true, pong_age_ms: age}, after_ms)
@@ -216,7 +219,7 @@ defmodule Station.Rules do
   # it opened, recently. An opened port alone is not proof (ADR 0025).
   defp link_ok?(%{configured: true} = h, after_ms) do
     h[:link_up] == true and h[:ponged] == true and is_integer(h[:pong_age_ms]) and
-      h[:pong_age_ms] < after_ms
+      h[:pong_age_ms] < after_ms and h[:config_mismatch] != true
   end
 
   defp link_ok?(_h, _after_ms), do: true

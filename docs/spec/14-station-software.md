@@ -38,7 +38,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Low battery | `low_battery` flag while on the water | INFO |
 | Ashore | Inside a launch zone, speed < 1 m/s for 2 min | INFO; suppresses the rules above |
 | Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
-| Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025) |
+| Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or the modem reports radio settings other than the station's twice in a row; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025, 0078) |
 
 Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser. Until the physical alarm exists (M8), every page repeats the ALERT and SOS sound in the browser (14.4, ADR 0085).
 
@@ -120,7 +120,11 @@ On the basemap the station draws only the launch zones, the station, the range r
 ### 14.7 Clarifications (v0 decisions, ADRs 0020–0023)
 
 - **Codec backends.** `Station.Codec` has two interchangeable backends: the Rustler NIF around `beacon-core` (default) and pure Elixir on `:crypto` (`BEACON_CODEC=pure`, the Nerves fallback). `mix test` runs both against `spec/test-vectors/v0.json` and `modem-v0.json` (ADR 0022). Both return the same error atom for the same malformed input, and both refuse out-of-range values on encode instead of truncating them (ADR 0022 amendment).
-- **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020).
+- **Serial transport.** `circuits_uart` opens both `/dev/ttyACM*` and twin pseudo-terminals. It discards bytes received before the port is opened, so the station sends CONFIG, PING and GET_STATUS as soon as it opens the port and again on every HELLO (ADR 0020). On a real host, name the modem by its `/dev/serial/by-id/` path, which survives replugging.
+- **Modem checks (ADR 0078).**
+  - **Settings.** The station asks for STATUS every `status_interval_ms` (30 s, initial guess) and compares the radio settings in it with its own. On a mismatch it sends CONFIG again. Two mismatches in a row count as radio down, the station is deaf meanwhile, and a matching STATUS is the proof that clears it, with a PONG.
+  - **Recovery.** A link open but without a PONG for `radio_down_after_s` plus one PING interval is closed and opened again, so a modem that re-enumerated is found again.
+  - **No modem.** A production release refuses to start without `BEACON_MODEM`. Development and the twin may run without one.
 - **Rule clock.** Station rules run on `Station.Clock`, scaled by `BEACON_TIME_SCALE` to match `sim twin --speed`. SEEN timing uses only the modem clock (`tx_at_us = rx_done_us + 400 ms ± 50 ms`). Wall-clock UTC timestamps are written to the database for logs (ADR 0023).
 - **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
 - **No database write on the SEEN path.** Between a received emergency frame and its SEEN request to the modem, the station does no SQLite write. The sequence reservation is written at start-up and topped up ahead of need (6.5). The SEEN's `events` row goes to `Station.Store`, which writes it with its next batch. An SD-card fsync, or the store's batch holding SQLite's write lock, could otherwise push a SEEN past its slot (ADR 0070).

@@ -20,7 +20,7 @@ ADR 0069. CI already boots the module in a NixOS VM (`nix flake check`, job `nix
      };
    }
    ```
-   `ls /dev/serial/by-id/` shows the modem's entry. The by-id path survives replugging; `/dev/ttyACM0` may not.
+   `ls /dev/serial/by-id/` shows the modem's entry. The by-id path survives replugging; `/dev/ttyACM0` may not. `modemDevice` is required: the release refuses to start without a modem (ADR 0078).
 2. Create `/etc/station/secrets.env`, owned by root, mode 0600:
    ```
    BEACON_KEY=<32 hex characters, the community key>

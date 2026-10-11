@@ -124,6 +124,9 @@
             nodes.machine = {
               imports = [ self.nixosModules.station ];
               services.rescue-beacon-station.enable = true;
+              # No modem in the VM: the station starts, cannot open it and raises
+              # radio_down, as a missing modem should (ADR 0078).
+              services.rescue-beacon-station.modemDevice = "/dev/serial/by-id/no-modem-in-this-vm";
               environment.systemPackages = [ pkgs.curl ];
             };
             testScript = ''

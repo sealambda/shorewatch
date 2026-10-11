@@ -50,10 +50,13 @@ in
     };
 
     modemDevice = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      example = "/dev/ttyACM0";
-      description = "Serial device of the radio modem (BEACON_MODEM). Null runs without one.";
+      type = types.str;
+      example = "/dev/serial/by-id/usb-RAKwireless_...";
+      description = ''
+        Serial device of the radio modem (BEACON_MODEM). Required: a station without
+        one hears nothing, so the release refuses to start (ADR 0078). Prefer the
+        /dev/serial/by-id/ path, which survives replugging.
+      '';
     };
 
     environment = mkOption {
@@ -92,8 +95,8 @@ in
         # A single node: no Erlang distribution, so the cookie is never used.
         RELEASE_DISTRIBUTION = "none";
         RELEASE_COOKIE = "unused";
+        BEACON_MODEM = cfg.modemDevice;
       }
-      // lib.optionalAttrs (cfg.modemDevice != null) { BEACON_MODEM = cfg.modemDevice; }
       // cfg.environment;
 
       # Prod raises without SECRET_KEY_BASE (spec 19): generate a per-device one once.

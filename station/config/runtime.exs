@@ -87,6 +87,14 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  # Without a modem the station hears nothing and raises no radio_down, so a
+  # production release refuses to start (ADR 0078).
+  System.get_env("BEACON_MODEM") ||
+    raise """
+    environment variable BEACON_MODEM is missing.
+    Point it at the radio modem, preferably by its /dev/serial/by-id/ path.
+    """
+
   database_path =
     System.get_env("DATABASE_PATH") ||
       raise """

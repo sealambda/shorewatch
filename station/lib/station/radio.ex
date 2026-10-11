@@ -15,6 +15,9 @@ defmodule Station.Radio do
 
   alias Station.{Clock, Codec, Config, Events, Ingest}
 
+  # Mismatching STATUS replies in a row that count as radio down (ADR 0078).
+  @mismatch_limit 2
+
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc "Opens `device` (path or `{:fake, pid}`), replacing any current link."
@@ -50,7 +53,9 @@ defmodule Station.Radio do
   * `pong_age_ms`: wall-clock ms since the last PONG, or since the link
     opened if no PONG has come yet (nil before the first connect);
   * `ponged`: a PONG has arrived since the link opened. Only that proves the
-    modem answers, so radio down clears on it, not on the link opening.
+    modem answers, so radio down clears on it, not on the link opening;
+  * `config_mismatch`: the modem reported radio settings other than the
+    station's in its last #{@mismatch_limit} STATUS replies (ADR 0078).
   """
   def health(timeout \\ 1_000), do: GenServer.call(__MODULE__, :health, timeout)
 
@@ -59,6 +64,16 @@ defmodule Station.Radio do
 
   defp ping_interval,
     do: Application.get_env(:station, __MODULE__, [])[:ping_interval_ms] || 10_000
+
+  defp status_interval,
+    do: Application.get_env(:station, __MODULE__, [])[:status_interval_ms] || 30_000
+
+  # A link open this long without a PONG is closed and reopened (ADR 0078): one
+  # PING interval past the moment Rules raises radio_down, so it raises first.
+  defp recycle_after_ms do
+    after_s = Application.get_env(:station, Station.Rules, [])[:radio_down_after_s] || 30
+    round(after_s * 1000) + ping_interval()
+  end
 
   @reject_reasons %{1 => :duty_cycle, 2 => :too_late, 3 => :busy, 4 => :bad_config}
 
@@ -89,7 +104,9 @@ defmodule Station.Radio do
       link_down_since_ms: Clock.now_ms(),
       last_pong_mono: nil,
       ponged: false,
-      ping_timer: nil
+      ping_timer: nil,
+      status_sent_mono: nil,
+      mismatches: 0
     }
 
     case Keyword.get(opts, :device, Application.get_env(:station, :modem_device)) do
@@ -138,7 +155,8 @@ defmodule Station.Radio do
        link_up: s.status == :connected,
        link_down_since_ms: if(s.status == :connected, do: nil, else: s.link_down_since_ms),
        pong_age_ms: pong_age,
-       ponged: s.status == :connected and s.ponged
+       ponged: s.status == :connected and s.ponged,
+       config_mismatch: s.status == :connected and s.mismatches >= @mismatch_limit
      }, s}
   end
 
@@ -167,7 +185,15 @@ defmodule Station.Radio do
 
   @impl true
   def handle_info(:ping, %{status: :connected} = s) do
-    {:noreply, s |> schedule_ping() |> ping()}
+    if System.monotonic_time(:millisecond) - s.last_pong_mono >= recycle_after_ms() do
+      # A re-enumerated or wedged port: open it again (ADR 0075 #6, ADR 0078).
+      Logger.warning("modem silent: reopening #{format_device(s.device)}")
+      Events.log(:modem_recycled, %{device: format_device(s.device)})
+      device = s.device
+      {:noreply, do_connect(%{close(s) | device: device}, device)}
+    else
+      {:noreply, s |> schedule_ping() |> ping() |> poll_status()}
+    end
   end
 
   def handle_info(:ping, s), do: {:noreply, %{s | ping_timer: nil}}
@@ -228,7 +254,9 @@ defmodule Station.Radio do
             # The PONG clock starts at connect: a modem that never answers
             # its first PING still counts as unresponsive (ADR 0025).
             last_pong_mono: System.monotonic_time(:millisecond),
-            ponged: false
+            ponged: false,
+            status_sent_mono: System.monotonic_time(:millisecond),
+            mismatches: 0
         }
 
         # The modem may have said HELLO before we opened the port: configure now.
@@ -314,6 +342,18 @@ defmodule Station.Radio do
 
   defp write(%{transport: nil}, _wire), do: {:error, :not_connected}
   defp write(s, wire), do: s.transport.write(s.handle, wire)
+
+  # GET_STATUS rides on the PING timer once `status_interval_ms` has passed.
+  defp poll_status(s) do
+    now = System.monotonic_time(:millisecond)
+
+    if s.status_sent_mono == nil or now - s.status_sent_mono >= status_interval() do
+      send_msg(s, :get_status)
+      %{s | status_sent_mono: now}
+    else
+      s
+    end
+  end
 
   defp ping(s) do
     token = s.next_token
@@ -408,7 +448,21 @@ defmodule Station.Radio do
   end
 
   defp handle_modem({:tx_rejected, _}, s), do: %{s | rejected: s.rejected + 1}
-  defp handle_modem({:status, st}, s), do: %{s | modem_status: st}
+
+  defp handle_modem({:status, st}, s) do
+    s = %{s | modem_status: st}
+    expected = Map.take(Config.radio(), Map.keys(st.config))
+
+    if st.config == expected do
+      %{s | mismatches: 0}
+    else
+      # A CONFIG may still be in flight: send it again, and count (ADR 0078).
+      Logger.warning("modem radio settings #{inspect(st.config)}, expected #{inspect(expected)}")
+      Events.log(:modem_config_mismatch, %{reported: st.config, expected: expected})
+      send_msg(s, {:config, Config.radio()})
+      %{s | mismatches: s.mismatches + 1}
+    end
+  end
 
   defp handle_modem({:log, level, text}, s) do
     Logger.info("modem log[#{level}]: #{text}")
