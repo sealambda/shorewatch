@@ -290,8 +290,10 @@ defmodule Station.Alerts do
 
   def level_atom(%Alert{level: l}), do: String.to_existing_atom(l)
 
-  # Spec 7.2: ALERT → RIDING after sustained speed is logged "cleared by motion".
-  defp clear_note("tag_alert", %{state: :riding}), do: "cleared by motion"
+  # Spec 7.2: the tag no longer clears ALERT on motion. It reaches RIDING only
+  # on SEEN level 3, and an operator's Resolved has already closed the alert,
+  # so an open one was resolved by a mobile responder.
+  defp clear_note("tag_alert", %{state: :riding}), do: "resolved by a responder (SEEN level 3)"
   defp clear_note("tag_alert", %{state: :stopped}), do: "rider reported OK"
   defp clear_note("tag_alert", %{state: :sos}), do: "rider escalated to SOS"
 
