@@ -78,3 +78,5 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
   - The Responder logs `seen_rejected` with `log_async`, like `seen_tx` (ADR 0070), so a rejection never waits on SQLite.
   - The rest of the finding is ADR 0024's design and stays.
 - **#11, unbounded `pending`.** At most 8 TX wait for a reply, twice the modem's 4-deep queue (spec 10.5). Beyond that the oldest fails with `no_reply` (spec 14.7). The cap bounds the list; replies still match first-in-first-out, so after one lost `TX_DONE` each later `TX_DONE` still answers the request before its own, until a HELLO or a closed link clears the list.
+
+**Lower priority (2026-10-11).** `Tracker.accept` and `restore_frames` read `track_window_s` through one helper with the 1800 s default. `String.to_integer` on browser ids stays: a bad id crashes only that tab's process, which reconnects.
