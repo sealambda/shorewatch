@@ -81,3 +81,7 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 - **#9, NMEA speed overflow.** A test with a 13-digit knots field panicked with "attempt to multiply with overflow" before the fix. The speed is now `checked_mul` and `checked_add`, and an out-of-range speed is a malformed line, as one beyond `u32` already was.
   - `nmea.rs` denies `clippy::arithmetic_side_effects`. Its 17 sites are checked or saturating; `utc` keeps plain arithmetic under an `expect`, with the bound in the reason. `digit` and `unhex` use `char::to_digit`.
   - The other 80 hits in core follow module by module. The lint moves to `Cargo.toml` when the last module is clean.
+- **#3, SOS press dropped.** Presses now have their own 4-deep `BUTTON` queue, which the app reads before `APP_EVENTS`, also while unprovisioned.
+  - The button task still never blocks. Awaiting a full queue would let a release and a re-press during the wait read as one long hold, which emits `Hold10s` and cancels the SOS.
+  - Limit: while the app itself is stuck (finding 2), a press still waits until the watchdog resets the tag, and finding 1 then applies.
+  - Builds, unverified on hardware: procedure 05 step 2.
