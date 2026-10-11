@@ -164,6 +164,7 @@ defmodule Station.SosFlowTest do
     settle()
     settle()
     assert Responder.status().rejected == %{too_late: 1}
+    Station.Store.flush()
     assert [%{kind: "seen_rejected"}] = Station.Events.by_kind(:seen_rejected)
   end
 end

@@ -80,7 +80,10 @@ config :station, StationWeb.Present,
 
 config :station, Station.Radio, ping_interval_ms: 10_000
 
-config :station, Station.Janitor, frames_retention_days: 7, interval_ms: 3_600_000
+config :station, Station.Janitor,
+  frames_retention_days: 7,
+  interval_ms: 3_600_000,
+  delete_chunk: 1_000
 
 config :station, Station.Survey,
   # spec 14.8, ADR 0041 (initial guesses). The tag's test-mode interval (spec

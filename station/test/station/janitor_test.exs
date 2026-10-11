@@ -43,6 +43,17 @@ defmodule Station.JanitorTest do
     assert frame_ids() == [keep.id]
   end
 
+  test "a purge deletes in chunks until none is left (ADR 0075 #8)" do
+    cfg = Application.get_env(:station, Janitor)
+    on_exit(fn -> Application.put_env(:station, Janitor, cfg) end)
+    Application.put_env(:station, Janitor, Keyword.put(cfg, :delete_chunk, 2))
+
+    for _ <- 1..5, do: frame_aged(8)
+    keep = frame_aged(0)
+    assert {5, _} = Janitor.purge_now()
+    assert frame_ids() == [keep.id]
+  end
+
   test "the periodic purge runs and keeps running" do
     frame_aged(8)
     janitor = Process.whereis(Janitor)
