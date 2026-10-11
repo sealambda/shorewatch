@@ -34,6 +34,17 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - **Station, no Content-Security-Policy:** Sobelow's `Config.CSP` is ignored for now (ADR 0060 amendment). A CSP that the MapLibre worker, the LiveView socket and the inline styles accept has to be checked in a browser before it ships.
 - **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
+**Known issues (Power of Ten review of 2026-10-11, ADR 0039 and 0075)**
+
+Decision-free fixes land in batches and are logged in those ADRs. These wait for a decision:
+
+- **Tag, a reset forgets the emergency:** a watchdog reset, a panic or a brownout brings the tag back in IDLE, so SOS and ALERT are lost, and a brownout on the first SOS TX loses it before the station hears it (ADR 0039 #1).
+- **Tag, the watchdog cannot see radio faults:** a hung or failing radio keeps the tag silent for about 60 s, or indefinitely while it looks alive (ADR 0039 #2).
+- **Tag, the seq reservation is used before it is stored:** after a failed write and a reboot the station rejects the tag's frames as too old, for up to about 85 min in SOS (ADR 0039 #4, ADR 0033).
+- **Station, the only sound is a one-shot browser chime,** silent on escalation, on reconnect and before the first click (ADR 0075 #2).
+- **Station, a failed database write stops alerting** and can stop the app (ADR 0075 #3).
+- **Station, the modem's radio settings are never verified,** and a missing modem raises no radio-down alarm (ADR 0075 #4, #5).
+
 **Open questions for Giorgio**
 
 - [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
@@ -61,3 +72,17 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
 - [x] Mount? GoPro-style, with no weak link against kite lines: the tag is as flat as possible, as a GoPro is (Giorgio, 2026-10-08; spec 23.8)
 - [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
+- [ ] What survives a tag reset, and where: state and SEEN level in GPREGRET (watchdog and soft reset), a flash item on SOS entry (brownout)? Changes spec 7 and the core API (ADR 0039 #1)
+- [ ] The tag radio's TX timeout margin over airtime, and how many consecutive errors trigger a re-init (ADR 0039 #2)
+- [ ] Seq durability: retry the reservation before every TX, or jump seq forward after an unconfirmed reservation? (ADR 0039 #4, revisits ADR 0033)
+- [ ] A buzzer pattern for a tag that failed to load and cannot beacon (ADR 0039 #5)
+- [ ] Should a short press cancel ALERT, and should 60 s of motion clear it? A wave on an unconscious rider and a dragging kite can do either (ADR 0039)
+- [ ] A dead battery ADC reads 0 % (critical): should it read unknown? (ADR 0039)
+- [ ] Is V_BCKP supplied to the MAX-M10S on rev A? If not, the firmware must re-apply its config after a receiver reset (ADR 0039 #8)
+- [ ] Watchdog: the code allows up to 40 s, spec 10.6 says 10 s (ADR 0039 #7)
+- [ ] The station's interim alarm: a repeat pattern for the browser chime until the GPIO alarm (ADR 0075 #2)
+- [ ] What the station does when its database cannot be written (ADR 0075 #3)
+- [ ] In production, does a missing modem count as radio down, or refuse to boot? Should the station poll and verify the modem's radio config? (ADR 0075 #4, #5)
+- [ ] The survey export's maximum time range (ADR 0075 #10)
+- [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
+- [ ] The HIL modem reader thread is detached and keeps the serial port open after the twin stops: fix now or with M7? (ADR 0060 amendment)
