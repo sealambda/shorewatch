@@ -375,7 +375,7 @@ impl TagApp {
         let mut fx = Effects::new();
         self.machine.step(&inp, &p, &mut fx);
         let mut changed = false;
-        for e in fx.drain() {
+        for e in fx.drain(..) {
             match e {
                 Effect::Transition { from, to, cause } => {
                     changed = true;
@@ -530,7 +530,7 @@ impl TagApp {
         // Likewise an unwritten retained state, unless this step asked already:
         // an SOS whose record failed must not be lost to the next brownout.
         let retain = Action::Retain(self.retained);
-        if !self.retained_durable && !out.iter().any(|a| *a == retain) {
+        if !self.retained_durable && !out.contains(&retain) {
             push(out, retain)?;
         }
         let state = self.state();

@@ -18,6 +18,7 @@ serde = ["dep:serde"]
 aes = { version = "0.9", default-features = false }
 cmac = { version = "0.8", default-features = false }
 ctr = { version = "0.10", default-features = false }
+heapless = { version = "0.9", default-features = false }
 libm = { version = "0.2", default-features = false }
 rand_core = { version = "0.10", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive"], optional = true }

@@ -50,6 +50,7 @@ dependencies = [
  "aes",
  "cmac",
  "ctr",
+ "heapless 0.9.3",
  "libm",
  "rand_core 0.10.1",
 ]

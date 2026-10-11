@@ -160,7 +160,7 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
                 other => defmt::error!("TagApp: {}", defmt::Debug2Format(&other)),
             }
         }
-        for action in out.drain() {
+        for action in out.drain(..) {
             match execute(action).await {
                 Some(Written::Seq(r)) => app.persisted(r),
                 Some(Written::Retained(r)) => app.retained_written(r),

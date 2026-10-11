@@ -354,7 +354,7 @@ pub fn replay_session(
         };
         out.clear();
         crate::world::check_handled(app.handle(now, ev, &mut r, &mut out));
-        for a in out.iter() {
+        for a in &out {
             if let Action::StateChanged { from, to, cause } = a {
                 let t = tk.t as f64;
                 rep.transitions.push((

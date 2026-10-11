@@ -79,13 +79,18 @@ impl Keys {
         c.apply_keystream(data);
     }
 
-    /// Truncated CMAC over `header ‖ ciphertext`.
-    #[must_use]
-    pub fn mic(&self, header: &[u8], ciphertext: &[u8]) -> [u8; MIC_LEN] {
+    /// CMAC over `header ‖ ciphertext`, not yet finalised.
+    fn cmac(&self, header: &[u8], ciphertext: &[u8]) -> Cmac<Aes128> {
         let mut mac = <Cmac<Aes128> as KeyInit>::new(&Array::from(self.k_mic));
         mac.update(header);
         mac.update(ciphertext);
-        let full = mac.finalize().into_bytes();
+        mac
+    }
+
+    /// Truncated CMAC over `header ‖ ciphertext`.
+    #[must_use]
+    pub fn mic(&self, header: &[u8], ciphertext: &[u8]) -> [u8; MIC_LEN] {
+        let full = self.cmac(header, ciphertext).finalize().into_bytes();
         let mut out = [0u8; MIC_LEN];
         for (o, b) in out.iter_mut().zip(full.iter()) {
             *o = *b;
@@ -93,18 +98,16 @@ impl Keys {
         out
     }
 
-    /// Constant-time check of a received MIC.
+    /// Constant-time check of a received MIC, by the `digest` crate (ADR 0100).
     #[must_use]
     pub fn verify_mic(&self, header: &[u8], ciphertext: &[u8], mic: &[u8]) -> bool {
-        if mic.len() != MIC_LEN {
-            return false;
-        }
-        let expected = self.mic(header, ciphertext);
-        let diff = expected
-            .iter()
-            .zip(mic.iter())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
-        diff == 0
+        // The crate accepts any tag of 1 to 16 bytes: a 1-byte MIC would pass
+        // one time in 256.
+        mic.len() == MIC_LEN
+            && self
+                .cmac(header, ciphertext)
+                .verify_truncated_left(mic)
+                .is_ok()
     }
 }
 
@@ -192,6 +195,8 @@ mod tests {
         assert!(!keys.verify_mic(b"header?", b"body", &mic));
         assert!(!keys.verify_mic(b"header!", b"bodY", &mic));
         assert!(!keys.verify_mic(b"header!", b"body", &mic[..3]));
+        assert!(!keys.verify_mic(b"header!", b"body", &mic[..1]));
+        assert!(!keys.verify_mic(b"header!", b"body", &[]));
     }
 
     #[test]

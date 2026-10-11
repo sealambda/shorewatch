@@ -893,7 +893,7 @@ impl World {
         let mut out = ActionBuf::new();
         let tag = &mut self.tags[i];
         check_handled(tag.app.handle(now, ev, &mut tag.rng, &mut out));
-        let actions: Vec<Action> = out.drain().collect();
+        let actions: Vec<Action> = out.drain(..).collect();
         for a in actions {
             self.tag_action(i, a);
         }
