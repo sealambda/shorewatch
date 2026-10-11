@@ -309,4 +309,38 @@ defmodule Station.Rules.EngineTest do
   test "ashore needs a slow speed, not only a launch-zone position" do
     refute eval(tag(state: :stopped, pos: @ashore, speed: 3.0, secs: 180))[:ashore]
   end
+
+  test "a launch zone counts as inside the boundary, waiting on the beach or leaving it (ADR 0076)" do
+    refute Geo.in_geometry?(@ashore, @water), "the beach is land"
+    refute eval(tag(state: :idle, pos: @ashore, speed: 0.0, secs: 90))[:outside_boundary]
+    # Launching: faster than ashore allows, with minutes of beach behind.
+    refute eval(tag(state: :riding, pos: @ashore, speed: 4.0, secs: 300))[:outside_boundary]
+  end
+
+  # 10 m and 200 m into the water from the middle of the north shore edge.
+  @near_shore Geo.destination({46.155, 9.34}, 180.0, 10.0)
+  @off_shore Geo.destination({46.155, 9.34}, 180.0, 200.0)
+
+  test "ashore away from launch: slow on land or at the water's edge for 2 min → WATCH (ADR 0076)" do
+    assert Geo.in_geometry?(@near_shore, @water)
+    assert Geo.edge_distance_m(@near_shore, @water) < 10.0
+
+    on_land = eval(tag(state: :stopped, pos: @on_land, speed: 0.2, secs: 120))
+    assert on_land[:ashore_away] == :watch
+    refute on_land[:outside_boundary], "replaced while ashore away"
+
+    assert eval(tag(state: :pre_alert, pos: @near_shore, speed: 0.0, secs: 120))[:ashore_away] ==
+             :watch
+
+    refute eval(tag(state: :stopped, pos: @on_land, speed: 0.2, secs: 100))[:ashore_away]
+    refute eval(tag(state: :stopped, pos: @on_land, speed: 1.5, secs: 180))[:ashore_away]
+    refute eval(tag(state: :idle, pos: @on_land, speed: 0.0, secs: 180))[:ashore_away]
+    refute eval(tag(state: :stopped, pos: @off_shore, speed: 0.0, secs: 180))[:ashore_away]
+    refute eval(tag(state: :stopped, pos: @ashore, speed: 0.0, secs: 180))[:ashore_away]
+
+    refute Engine.evaluate(tag(state: :stopped, pos: @on_land, secs: 180), 1_000_000, cfg(), %{
+             @spot
+             | water: nil
+           })[:ashore_away]
+  end
 end

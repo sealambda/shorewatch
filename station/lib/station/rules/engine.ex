@@ -10,9 +10,10 @@ defmodule Station.Rules.Engine do
   | `:tag_pre_alert`  | state PRE_ALERT                                             | WATCH        |
   | `:lost_contact`   | silent ≥ 120 s, last state ≠ IDLE, outside launch zones     | WATCH → ALERT at 300 s |
   | `:drifting`       | over 5 min, from positions: 0.2–1.0 m/s, heading ±30°, not RIDING | WATCH  |
-  | `:outside_boundary` | outside the boundary polygon for 60 s                    | WATCH        |
+  | `:outside_boundary` | outside the boundary polygon and launch zones for 60 s   | WATCH        |
   | `:low_battery`    | `low_battery` flag while on the water                       | INFO         |
   | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
+  | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
 
   The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
   owns the radio health and deaf time (ADR 0025).
@@ -57,11 +58,19 @@ defmodule Station.Rules.Engine do
         %{}
         |> put_level(:lost_contact, lost_contact(tag, now_ms, in_zone, cfg))
         |> put_if(drifting?(tag, now_ms, cfg), :drifting, :watch)
-        |> put_if(outside_boundary?(tag, now_ms, cfg, spot), :outside_boundary, :watch)
+        |> shore_or_boundary(tag, now_ms, cfg, spot)
         |> put_if(f.flags.low_battery and not in_zone, :low_battery, :info)
       end
 
     Map.merge(auto, tag_conditions)
+  end
+
+  # Ashore away from launch replaces outside boundary: on land the fixes
+  # straddle the water's edge, and the boundary run keeps restarting (ADR 0076).
+  defp shore_or_boundary(map, tag, now_ms, cfg, spot) do
+    if ashore_away?(tag, now_ms, cfg, spot),
+      do: Map.put(map, :ashore_away, :watch),
+      else: put_if(map, outside_boundary?(tag, now_ms, cfg, spot), :outside_boundary, :watch)
   end
 
   defp put_if(map, true, rule, level), do: Map.put(map, rule, level)
@@ -97,13 +106,48 @@ defmodule Station.Rules.Engine do
     since != nil and now_ms - since >= cfg.ashore_s * 1000
   end
 
-  @doc "Outside the boundary polygon (valid fixes only) for `outside_boundary_s`."
+  @doc """
+  Outside the boundary polygon (valid fixes only) for `outside_boundary_s`.
+  A launch zone counts as inside: the beach is land, outside a water boundary,
+  and riders reach the water from there (ADR 0076).
+  """
   def outside_boundary?(_tag, _now, _cfg, %{boundary: nil}), do: false
 
   def outside_boundary?(%Tag{track: track}, now_ms, cfg, spot) do
     fixes = Enum.filter(track, & &1.fix_valid)
-    since = since(fixes, fn p -> not Geo.in_geometry?({p.lat, p.lon}, spot.boundary) end)
+
+    since =
+      since(fixes, fn p ->
+        pos = {p.lat, p.lon}
+        not Geo.in_geometry?(pos, spot.boundary) and not Geo.in_circles?(pos, spot.launch_zones)
+      end)
+
     since != nil and now_ms - since >= cfg.outside_boundary_s * 1000
+  end
+
+  @doc """
+  Ashore away from launch (ADR 0076): latest state not IDLE, and for
+  `ashore_s` every valid fix is outside launch zones, slower than
+  `ashore_max_mps`, and on land or within `shore_margin_m` of the water's edge.
+  """
+  def ashore_away?(_tag, _now, _cfg, %{water: nil}), do: false
+  def ashore_away?(%Tag{frame: %{state: :idle}}, _now, _cfg, _spot), do: false
+
+  def ashore_away?(%Tag{track: track}, now_ms, cfg, spot) do
+    margin = Map.get(cfg, :shore_margin_m, 20)
+
+    since =
+      track
+      |> Enum.filter(& &1.fix_valid)
+      |> since(fn p ->
+        pos = {p.lat, p.lon}
+
+        p.speed_mps < cfg.ashore_max_mps and not Geo.in_circles?(pos, spot.launch_zones) and
+          (not Geo.in_geometry?(pos, spot.water) or
+             (Geo.edge_distance_m(pos, spot.water) || margin + 1) <= margin)
+      end)
+
+    since != nil and now_ms - since >= cfg.ashore_s * 1000
   end
 
   @doc """

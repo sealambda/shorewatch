@@ -120,6 +120,45 @@ defmodule Station.Geo do
     end)
   end
 
+  @doc """
+  Distance in metres from `{lat, lon}` to the nearest edge of a GeoJSON
+  Polygon or MultiPolygon (every ring, holes included), or nil without one.
+  Flat projection around the point: fine at the scale of a spot.
+  """
+  def edge_distance_m(point, %{"type" => "Feature", "geometry" => g}),
+    do: edge_distance_m(point, g)
+
+  def edge_distance_m(point, %{"type" => "Polygon", "coordinates" => rings}),
+    do: rings_distance(point, rings)
+
+  def edge_distance_m(point, %{"type" => "MultiPolygon", "coordinates" => polys}),
+    do: polys |> Enum.map(&rings_distance(point, &1)) |> Enum.min(fn -> nil end)
+
+  def edge_distance_m(_point, _), do: nil
+
+  defp rings_distance({lat, lon}, rings) do
+    ky = 111_320.0
+    kx = ky * :math.cos(rad(lat))
+    xy = fn [x, y | _] -> {(x - lon) * kx, (y - lat) * ky} end
+
+    rings
+    |> Enum.flat_map(fn ring ->
+      pts = Enum.map(ring, xy)
+      Enum.zip(pts, tl(pts))
+    end)
+    |> Enum.map(fn {a, b} -> origin_to_segment(a, b) end)
+    |> Enum.min(fn -> nil end)
+  end
+
+  # Distance from the origin to segment a–b.
+  defp origin_to_segment({ax, ay}, {bx, by}) do
+    dx = bx - ax
+    dy = by - ay
+    len2 = dx * dx + dy * dy
+    t = if len2 == 0, do: 0.0, else: max(0.0, min(1.0, -(ax * dx + ay * dy) / len2))
+    :math.sqrt(:math.pow(ax + t * dx, 2) + :math.pow(ay + t * dy, 2))
+  end
+
   @doc "Circular mean of angles in degrees, or nil for an empty list."
   def circular_mean([]), do: nil
 
