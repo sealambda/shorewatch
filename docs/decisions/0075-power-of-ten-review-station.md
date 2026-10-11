@@ -64,4 +64,6 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 
 ### Improvement log
 
-(none yet)
+**Batch 1 (2026-10-11).**
+
+- **#1, Responding lost after a Responder crash.** `Responder.init` seeds its episodes from the Tracker, which outlives the crash. `restart_test.exs` has a test that crashes only the Responder; it failed before the fix, with no SEEN sent at all. A full restart still starts every episode again, as ADR 0071 says.

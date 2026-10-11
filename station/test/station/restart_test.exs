@@ -127,6 +127,28 @@ defmodule Station.RestartTest do
     assert [%{seen: %{level: 2, target_seq: 2}}] = Enum.drop(seen_txs(fake), n)
   end
 
+  # ADR 0075 #1: the Tracker survives a Responder crash with the tag's episode
+  # at 1; the restarted Responder must store Responding under that episode.
+  test "an operator's Responding survives a crash of the Responder alone", %{fake: fake} do
+    receive_frame(fake, position_frame(@a, 1, [state: :sos] ++ @on_water), 1_000_000)
+    [alert] = Alerts.open_for(@a)
+    {:ok, _} = Alerts.responding(alert.id, "anna")
+    settle()
+
+    crash_restart(Station.Responder, fake, [])
+    n = length(seen_txs(fake))
+
+    flags = [fix_valid: true, seen_received: true]
+
+    receive_frame(
+      fake,
+      position_frame(@a, 2, [state: :sos, flags: flags] ++ @on_water),
+      6_000_000
+    )
+
+    assert [%{seen: %{level: 2, target_seq: 2}}] = Enum.drop(seen_txs(fake), n)
+  end
+
   test "a tag with no restored frame keeps its alerts", %{fake: fake} do
     receive_frame(fake, position_frame(@a, 1, [state: :sos] ++ @on_water), 1_000_000)
     [alert] = Alerts.open_for(@a)
