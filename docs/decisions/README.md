@@ -40,6 +40,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART, soft off | Accepted |
 | [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
 | [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit, receivers by feature | Accepted |
+| [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Proposed |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 | [0041](0041-station-survey-export.md) | Station survey export and condition marks | Proposed |
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
@@ -67,6 +68,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |
 | [0073](0073-operator-view-fixes.md) | Operator view: last seen in real time, a chime on every page, a PIN that fails closed | Accepted |
 | [0074](0074-shorewatch-day-chart-operator-view.md) | Shorewatch: a day-chart operator view with short tails and shape-coded levels | Proposed |
+| [0075](0075-power-of-ten-review-station.md) | Power of Ten review: station | Proposed |
 | [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
 | [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
 | [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Proposed |
