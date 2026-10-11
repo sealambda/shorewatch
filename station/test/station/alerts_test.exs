@@ -37,15 +37,15 @@ defmodule Station.AlertsTest do
     assert Station.Alarm.current() == nil
   end
 
-  test "tag ALERT that ends in RIDING was resolved by a responder, never cleared by motion (spec 7.2)",
+  test "tag ALERT that ends in RIDING is noted as seen, not as cleared by motion (spec 7.2)",
        %{fake: fake} do
-    # The tag leaves ALERT for RIDING only on SEEN level 3; an operator's
-    # Resolved has already closed the alert, so here a mobile responder did.
+    # RIDING right after ALERT follows a SEEN level 3, or a rider OK whose
+    # frame was lost: the note claims neither.
     receive_frame(fake, position_frame(@id, 1, state: :alert), 1_000_000)
     assert [%{id: id, rule: "tag_alert"}] = Alerts.list_open()
     receive_frame(fake, position_frame(@id, 2, state: :riding, speed_mps: 7.0), 2_000_000)
     assert Alerts.list_open() == []
-    assert Alerts.get(id).notes == "resolved by a responder (SEEN level 3)"
+    assert Alerts.get(id).notes == "tag back to RIDING"
     assert Alerts.get(id).actor == "auto"
   end
 
