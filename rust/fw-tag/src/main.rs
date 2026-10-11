@@ -5,8 +5,8 @@
 //!   (ADR 0032, 0038): RAK12501 GNSS in slot A, RAK1904 accelerometer in slot C,
 //!   RAK18001 buzzer in slot D, SOS button on header J11 `AIN1`. Pins:
 //!   `fw_board::rak4631`.
-//! - `board-rev-a` + `gnss-m10`: the custom tag board. Pins generated from its
-//!   netlist into `fw_board::tag_rev_a`; other facts in `fw_board::rev_a`.
+//! - `board-rev-b` + `gnss-m10`: the custom tag board. Pins generated from its
+//!   netlist into `fw_board::tag_rev_b`; other facts in `fw_board::rev_b`.
 #![no_std]
 #![no_main]
 
@@ -14,7 +14,7 @@ mod app;
 mod board;
 mod console;
 mod io;
-#[cfg(feature = "board-rev-a")]
+#[cfg(feature = "board-rev-b")]
 mod power;
 mod radio;
 mod sensors;
@@ -71,7 +71,7 @@ bind_interrupts!(struct Irqs {
     UARTE0 => embassy_nrf::buffered_uarte::InterruptHandler<peripherals::UARTE0>;
 });
 
-#[cfg(feature = "board-rev-a")]
+#[cfg(feature = "board-rev-b")]
 bind_interrupts!(struct Irqs {
     USBD => nrf_usb::InterruptHandler<peripherals::USBD>;
     CLOCK_POWER => nrf_usb::vbus_detect::InterruptHandler;
@@ -84,8 +84,8 @@ bind_interrupts!(struct Irqs {
 
 #[cfg(feature = "board-wisblock")]
 const TARGET: Target = Target::TagWisblock;
-#[cfg(feature = "board-rev-a")]
-const TARGET: Target = Target::TagRevA;
+#[cfg(feature = "board-rev-b")]
+const TARGET: Target = Target::TagRevB;
 
 /// Image info (spec 10.7), linked at image offset 0x100 by `build.rs`. The
 /// signer and the bootloader read the target and the version from here.
@@ -141,15 +141,15 @@ async fn main(spawner: Spawner) {
     };
 
     // SOS button, pulled up, active low: J11 AIN1 on the WisBlock (ADR 0032),
-    // the button pads on rev A; P0.31 on both.
+    // the button pads on rev B; P0.31 on both.
     let button = Input::new(p.P0_31, Pull::Up);
 
-    // Rev A: a wake from soft off by the button needs the full 3 s hold, or the
+    // Rev B: a wake from soft off by the button needs the full 3 s hold, or the
     // tag goes back to sleep (ADR 0057). Then the 3V3 rail comes up; it stays
     // off until here, after REGOUT0 has made VDD 3.3 V (ADR 0035).
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let woke_by_button = {
-        if reason.button && !power::held_for(&button, fw_board::rev_a::WAKE_HOLD_MS).await {
+        if reason.button && !power::held_for(&button, fw_board::rev_b::WAKE_HOLD_MS).await {
             defmt::info!("short press while off: back to soft off");
             power::system_off();
         }
@@ -158,25 +158,25 @@ async fn main(spawner: Spawner) {
     };
     #[cfg(feature = "board-wisblock")]
     let woke_by_button = false;
-    // Rev A: the 3V3 domain stays unpowered unless VDD is 3.3 V. A UICR left
+    // Rev B: the 3V3 domain stays unpowered unless VDD is 3.3 V. A UICR left
     // at another REGOUT0 needs an erase (procedure 07 step 3).
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     if !power::vdd_is_3v3() {
         defmt::error!("VDD is not 3.3 V (UICR.REGOUT0): erase UICR; 3V3 stays off, soft off");
         power::system_off();
     }
-    // Rev A: the GNSS switch is held off before the 3V3 rail rises, or it
-    // turns itself half on while the rail ramps (rev_a::GNSS_GATE_SETTLE_MS).
-    #[cfg(feature = "board-rev-a")]
+    // Rev B: the GNSS switch is held off before the 3V3 rail rises, or it
+    // turns itself half on while the rail ramps (rev_b::GNSS_GATE_SETTLE_MS).
+    #[cfg(feature = "board-rev-b")]
     let gnss_power_n = {
         let off = Output::new(p.P1_02, Level::High, OutputDrive::Standard);
-        Timer::after_millis(fw_board::rev_a::GNSS_GATE_SETTLE_MS).await;
+        Timer::after_millis(fw_board::rev_b::GNSS_GATE_SETTLE_MS).await;
         off
     };
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let rail_3v3 = {
         let en = Output::new(p.P0_20, Level::High, OutputDrive::Standard);
-        Timer::after_millis(fw_board::rev_a::RAIL_3V3_SETTLE_MS).await;
+        Timer::after_millis(fw_board::rev_b::RAIL_3V3_SETTLE_MS).await;
         en
     };
     pet();
@@ -211,7 +211,7 @@ async fn main(spawner: Spawner) {
     };
 
     // I2C1: SDA P0.13, SCL P0.14 on both boards. WisBlock: the accelerometer;
-    // rev A: the accelerometer, the IMU and the barometer.
+    // rev B: the accelerometer, the IMU and the barometer.
     static TWIM_BUF: StaticCell<[u8; 32]> = StaticCell::new();
     static I2C_BUS: StaticCell<Mutex<CriticalSectionRawMutex, Twim<'static>>> = StaticCell::new();
     let mut twim_cfg = twim::Config::default();
@@ -227,15 +227,15 @@ async fn main(spawner: Spawner) {
     let bus = I2C_BUS.init(Mutex::new(twim));
 
     // Accelerometer INT1. WisBlock: RAK1904 in slot C, WB_IO3 = P0.21 (ADR 0038;
-    // P0.17 is now the RAK12501's PPS, left unconfigured). Rev A: LIS2DH12 INT1, P0.17.
+    // P0.17 is now the RAK12501's PPS, left unconfigured). Rev B: LIS2DH12 INT1, P0.17.
     #[cfg(feature = "board-wisblock")]
     let imu_int = Input::new(p.P0_21, Pull::None);
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let imu_int = Input::new(p.P0_17, Pull::None);
 
     // Battery. WisBlock: AIN3 (P0.05) behind the RAK19007 divider, 3.0 V range
-    // ([RAK-BAT]), 40 µs acquisition for the high-impedance divider. Rev A: the
-    // internal VDDH/5 input (no divider), 1.2 V range (fw_board::rev_a).
+    // ([RAK-BAT]), 40 µs acquisition for the high-impedance divider. Rev B: the
+    // internal VDDH/5 input (no divider), 1.2 V range (fw_board::rev_b).
     #[cfg(feature = "board-wisblock")]
     let mut adc_ch = {
         let mut ch = ChannelConfig::single_ended(p.P0_05);
@@ -243,7 +243,7 @@ async fn main(spawner: Spawner) {
         ch.time = saadc::Time::_40US;
         ch
     };
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let mut adc_ch = {
         let mut ch = ChannelConfig::single_ended(saadc::VddhDiv5Input);
         ch.gain = saadc::Gain::Gain1_2;
@@ -257,13 +257,13 @@ async fn main(spawner: Spawner) {
 
     // Buzzer PWM: 16 MHz / 16 = 1 MHz counter, top = 1 MHz / f. WisBlock:
     // RAK18001 on WB_IO5 = P0.09 (NFC1, freed by `nfc-pins-as-gpio`) at 4 kHz.
-    // Rev A: the MLT-8540H driver gate on P0.04 at 2.7 kHz.
+    // Rev B: the MLT-8540H driver gate on P0.04 at 2.7 kHz.
     let mut pwm_cfg = SimpleConfig::default();
     pwm_cfg.prescaler = Prescaler::Div16;
     pwm_cfg.max_duty = u16::try_from(1_000_000 / BUZZER_FREQ_HZ).unwrap_or(250);
     #[cfg(feature = "board-wisblock")]
     let pwm = SimplePwm::new_1ch(p.PWM0, p.P0_09, &pwm_cfg);
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let pwm = SimplePwm::new_1ch(p.PWM0, p.P0_04, &pwm_cfg);
     pwm.disable();
 
@@ -279,9 +279,9 @@ async fn main(spawner: Spawner) {
     usb_cfg.manufacturer = Some("beacon");
     usb_cfg.product = Some("beacon rider tag");
     usb_cfg.serial_number = Some("tag");
-    // Rev A charges in the BQ24073's USB500 mode (EN1 tied to VBUS, ADR 0059),
+    // Rev B charges in the BQ24073's USB500 mode (EN1 tied to VBUS, ADR 0059),
     // up to 500 mA from VBUS; the descriptor declares it.
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     {
         usb_cfg.max_power = 500;
     }
@@ -314,13 +314,13 @@ async fn main(spawner: Spawner) {
 
     // GNSS on UARTE0, nRF RX P0.15 and TX P0.16 on both boards. WisBlock: the
     // RAK12501 on `Serial1`, powered through 3V3_S by WB_IO2 = P1.02, active
-    // high ([RAK19007-DS]). Rev A: the MAX-M10S, powered by the soft-start
+    // high ([RAK19007-DS]). Rev B: the MAX-M10S, powered by the soft-start
     // switch on P1.02, active low. The UART is built inside the task, only once
     // the receiver is powered: an idle TX line would otherwise drive the
     // unpowered receiver's RXD (spec 21.7).
     #[cfg(feature = "board-wisblock")]
     let gnss_power = Output::new(p.P1_02, Level::Low, OutputDrive::Standard);
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     let gnss_power = gnss_power_n;
     let gnss_uart = sensors::GnssUartHw {
         uarte: p.UARTE0,
@@ -332,9 +332,9 @@ async fn main(spawner: Spawner) {
         txd: p.P0_16,
     };
     spawn!(spawner, sensors::gnss_task(gnss_uart, gnss_power));
-    #[cfg(feature = "board-rev-a")]
+    #[cfg(feature = "board-rev-b")]
     {
-        // QSPI flash, for the self-test only in v0 (pins from tag_rev_a).
+        // QSPI flash, for the self-test only in v0 (pins from tag_rev_b).
         let flash = power::FlashHw {
             qspi: p.QSPI,
             sck: p.P0_03,

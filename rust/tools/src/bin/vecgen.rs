@@ -737,13 +737,13 @@ fn fwimage_vectors() -> Value {
             &good,
         ),
         fw_case(
-            "rev_a_upgrade_ok",
-            "A rev A tag image newer than the installed one",
+            "rev_b_upgrade_ok",
+            "A rev B tag image newer than the installed one",
             Expect {
-                target: Target::TagRevA,
+                target: Target::TagRevB,
                 min_version: 0x0000_0100,
             },
-            &fw_signed(&fw_image(Target::TagRevA, 0x0000_0201), &FW_SEED),
+            &fw_signed(&fw_image(Target::TagRevB, 0x0000_0201), &FW_SEED),
         ),
         fw_case(
             "payload_tampered",

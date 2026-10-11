@@ -18,21 +18,21 @@
 #[cfg(not(any(
     all(
         feature = "target-tag-wisblock",
-        not(feature = "target-tag-rev-a"),
+        not(feature = "target-tag-rev-b"),
         not(feature = "target-modem")
     ),
     all(
-        feature = "target-tag-rev-a",
+        feature = "target-tag-rev-b",
         not(feature = "target-tag-wisblock"),
         not(feature = "target-modem")
     ),
     all(
         feature = "target-modem",
         not(feature = "target-tag-wisblock"),
-        not(feature = "target-tag-rev-a")
+        not(feature = "target-tag-rev-b")
     ),
 )))]
-compile_error!("select exactly one target: target-tag-wisblock, target-tag-rev-a or target-modem");
+compile_error!("select exactly one target: target-tag-wisblock, target-tag-rev-b or target-modem");
 
 mod dfu;
 mod hw;
@@ -53,8 +53,8 @@ include!(concat!(env!("OUT_DIR"), "/keys.rs"));
 
 #[cfg(feature = "target-tag-wisblock")]
 const TARGET: Target = Target::TagWisblock;
-#[cfg(feature = "target-tag-rev-a")]
-const TARGET: Target = Target::TagRevA;
+#[cfg(feature = "target-tag-rev-b")]
+const TARGET: Target = Target::TagRevB;
 #[cfg(feature = "target-modem")]
 const TARGET: Target = Target::Modem;
 
@@ -147,7 +147,7 @@ fn main() -> ! {
     let flash: Flash = Mutex::new(RefCell::new(hw::PettingFlash(Nvmc::new(p.NVMC))));
     apply_confirmation(&flash);
 
-    #[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-a"))]
+    #[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-b"))]
     let gesture = recovery::requested(reason, p.P0_31);
     #[cfg(feature = "target-modem")]
     let gesture = recovery::requested(reason);

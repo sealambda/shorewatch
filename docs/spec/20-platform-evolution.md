@@ -43,9 +43,9 @@ A BLE update will be received by the application into DFU. It then needs the boo
 Section 18 lists the parts:
 
 - **Standard tags.** Every tag from the bench on carries a 2 MB log flash in slot B, a BLE antenna and a sealed charge-and-data connector. All three stay idle in v0 firmware.
-- **Evaluation parts.** Every rev A board carries a 6-axis IMU, a barometer and a vibration-motor driver (21.1). Their data decides what rev B keeps.
+- **Evaluation parts.** Every rev B board carries a 6-axis IMU, a barometer and a vibration-motor driver (21.1). Their data decides what rev B keeps.
 
-The custom board now exists from the bench on (section 21, ADR 0055). Rev A carries every growth part:
+The custom board now exists from the bench on (section 21, ADR 0055). Rev B carries every growth part:
 - the log flash;
 - the IMU;
 - the barometer;

@@ -2,7 +2,7 @@
 
 Commands:
     check    run every design rule, verify generated files are current, write hw/out/
-    pins     regenerate rust/fw-board/src/tag_rev_a.rs
+    pins     regenerate rust/fw-board/src/tag_rev_b.rs
     review   regenerate hw/tag/review.md
     tools    fail unless the pinned KiCad version is installed
     route    DSN SES: route a Specctra DSN exported from rev B's board with the pinned Freerouting (Java)

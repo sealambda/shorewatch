@@ -31,10 +31,10 @@ pub mod modem;
 #[cfg(feature = "lora")]
 pub mod radio;
 pub mod rak4631;
-pub mod rev_a;
+pub mod rev_b;
 pub mod rng;
 pub mod snoop_spi;
-pub mod tag_rev_a;
+pub mod tag_rev_b;
 pub mod text;
 
 /// Firmware version reported in HELLO and STATUS: 0x00MMmmpp.

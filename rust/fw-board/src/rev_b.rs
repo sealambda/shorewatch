@@ -1,4 +1,4 @@
-//! Tag board rev A: facts beyond the generated pin map (`tag_rev_a.rs`),
+//! Tag board rev B: facts beyond the generated pin map (`tag_rev_b.rs`),
 //! each with its source (spec 21.4, 21.7).
 //!
 //! Sources:

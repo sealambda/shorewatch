@@ -22,7 +22,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | A wet USB-C port docked under 5 V | Contact corrosion, a tag that stops charging | Undocked, no contact is biased (checked in spec 23.9); rinse and dry before docking; the panel-mount receptacle is a cheap swap (ADR 0080) |
 | A firmware swap or revert copies every ACTIVE page | Seconds of radio silence (estimated 15–30 s, measured in procedure 11). A revert after a reset on the water would be silent for that long | Updates happen on the dock; a trial confirms within seconds of being healthy, and on health alone if it booted undocked (10.7) |
 | The bootloader checks an image only when it receives it, not before each swap | An application that is taken over could mark its own unsigned image for a swap | The ACL blocks every application write to BOOT, STATE and ACTIVE, so only the bootloader marks a swap; a BLE update path adopts embassy-boot's bootloader-side check (ADR 0102) |
-| An application can still write UICR | A broken image could, for example, lower REGOUT0 and keep a rev A tag in soft off until an SWD erase | Accepted: UICR bits only clear, and every image is signed and tested |
+| An application can still write UICR | A broken image could, for example, lower REGOUT0 and keep a rev B tag in soft off until an SWD erase | Accepted: UICR bits only clear, and every image is signed and tested |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
@@ -58,8 +58,8 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Acceptable false-alarm targets (sections 13 and 16), and whether the report-only submerged-SOS row (ADR 0016: 0.919 within 15 s, 0.967 SEEN within 30 s) gets a threshold
 - [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
 - [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
-- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054); on the rev A board (ADR 0055)
-- [x] Custom PCB from the start? Yes; rev A is the bench board (Giorgio, 2026-10-06; ADR 0055)
+- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054); on the rev B board (ADR 0055)
+- [x] Custom PCB from the start? Yes; rev B is the bench board (Giorgio, 2026-10-06; ADR 0055)
 - [x] GNSS? MAX-M10S now, with the MAX footprint and UART so a MAX-M10N or MAX-M11N drops in later (Giorgio, 2026-10-06; 21.5)
 - [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
 - [ ] Conformity: the manufacturer's entity (Swiss or Italian), first market, pilot form, riders under 14, lab budget (section 22.9, ADR 0058)
@@ -81,7 +81,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] A buzzer pattern for a tag that cannot beacon? 3 long beeps every 10 s (Giorgio, 2026-10-11; spec 7.5)
 - [x] ALERT cancel and motion? OK takes a 1–3 s hold, released; motion never clears ALERT (Giorgio, 2026-10-11; spec 7.2, 7.8)
 - [x] A dead battery ADC? Below 2500 mV reads unknown (Giorgio, 2026-10-11; spec 7.8)
-- [x] Is V_BCKP supplied to the MAX-M10S on rev A? Yes, from 3V3 (21.5); the firmware also re-sends the configuration after 4 silent periods (ADR 0039 #8)
+- [x] Is V_BCKP supplied to the MAX-M10S on rev B? Yes, from 3V3 (21.5); the firmware also re-sends the configuration after 4 silent periods (ADR 0039 #8)
 - [x] Watchdog? A wedge resets within 10 s (Giorgio, 2026-10-11; spec 10.6)
 - [x] The station's interim alarm: every page repeats ALERT and SOS every 5 s until acknowledged, a siren for SOS, with a banner while the browser blocks sound (Giorgio took the defaults, 2026-10-11; ADR 0085)
 - [x] What the station does when its database cannot be written: alerts and the alarm live in memory, writes are best-effort, a `storage_down` ALERT sounds until a write succeeds, and the Responder answers within its stored reservation (Giorgio took the defaults, 2026-10-11; ADR 0077)

@@ -26,20 +26,20 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 **Soft off (ADR 0057).** A sealed tag has no power switch. Off means:
 - the nRF52840 in System OFF;
-- the 3V3 rail switched off (rev A, 21.4), with the SX1262, GNSS and sensors unpowered and their pins disconnected;
+- the 3V3 rail switched off (rev B, 21.4), with the SX1262, GNSS and sensors unpowered and their pins disconnected;
 - wake on a 3 s button hold or on docking (VBUS).
 
-Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is about 5–10 µA on rev A (ADR 0059).
+Turning off is only possible while docked: a console command, or the dock software at the end of the day. A tag on the water therefore cannot be switched off by accident. The off-state current is measured in M6; the estimate is about 5–10 µA on rev B (ADR 0059).
 
 The GNSS task resets its parser whenever the receiver has been silent past `GNSS_SILENCE`, so a parser caught mid-frame by lost bytes starts clean (ADR 0037).
 
-**GNSS receivers (ADR 0038).** `fw-tag` builds exactly one receiver, chosen by a cargo feature separate from the board feature: `gnss-l76k` (RAK12501, the reference kit's default) or `gnss-m10` (MAX-M10S, rev A/B). The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding. The binary links only the selected receiver, and `just fw-build` fails if the other one's code is present.
+**GNSS receivers (ADR 0038).** `fw-tag` builds exactly one receiver, chosen by a cargo feature separate from the board feature: `gnss-l76k` (RAK12501, the reference kit's default) or `gnss-m10` (MAX-M10S, rev B). The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding. The binary links only the selected receiver, and `just fw-build` fails if the other one's code is present.
 - **L76K.** 9600 baud. Configured each boot with `$PCAS04,3` (GPS + BeiDou) and `$PCAS03` (RMC and GGA only), 250 ms apart. PCAS has no ACK, so any other sentence still arriving 3 s later logs `gnss config not applied`. NMEA carries no accuracy: h_acc and speed_acc are HDOP × `params::NmeaAccuracy` (initial guesses), with HDOP from the GGA of the same or the previous epoch; without one, the accuracy is unknown (`u32::MAX`) and the speed sample is ignored (7.4). RMC status `A`/`D` with mode `A`/`D` is a fix; status `V` or mode `E` (dead reckoning) is NoFix.
 - **MAX-M10S.** 38400 baud, CFG-VALSET and NAV-PVT (21.7).
 
-**Rev A board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-a,gnss-m10`. The pins are in `fw_board::tag_rev_a`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
+**Rev B board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-b,gnss-m10`. The pins are in `fw_board::tag_rev_b`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 
-The console gains `off`: soft off, rev A only, and only reachable while docked because the console runs over USB. Boot logs a self-test line per part and `selftest pass` (procedure 07).
+The console gains `off`: soft off, rev B only, and only reachable while docked because the console runs over USB. Boot logs a self-test line per part and `selftest pass` (procedure 07).
 
 ### 10.2 `fw-modem`
 
@@ -133,13 +133,13 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
   - the application loop iterated in the last 5 s. It runs at least once a second, and an iteration blocks only on flash writes (well under 1 s) and on space in the radio queue, which a working radio frees within one operation (at most about 1.5 s, an RX window). The queue fills only behind a stuck radio;
   - the radio task is waiting for a command, or its current operation started less than 5 s ago. An idle radio is healthy: in IDLE it waits 30 s between commands.
 - **Radio recovery (ADR 0039 #2).** Every radio operation has a time limit: a TX gets twice its airtime plus 500 ms, and preparing a TX or an RX gets 500 ms (`FirmwareParams`, initial guesses). A timeout counts as an error. After 3 consecutive errors the radio task resets and re-initialises the SX1262. A failed re-initialisation leaves the task busy, so the watchdog resets the tag and the boot resumes the emergency.
-- **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev A keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
+- **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev B keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
 - **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).
 - **VDD (ADR 0035).** The nRF52840 runs in high-voltage mode: the battery feeds VDDH and REG0 makes VDD. The bootloader sets UICR.REGOUT0 to 3.3 V on first boot (10.7), and both firmwares ask for the same value, so VDD matches the SX1262 I/O and the sensor rail. An erased UICR gives 1.8 V.
 
 ### 10.7 Bootloader and field updates (ADR 0053, 0102)
 
-`fw-boot` runs before both firmwares. It is built per target (the tag on the reference kit, the tag on rev A, the modem) and flashed once over SWD (procedure 11). It is never updated in the field, so the layout, the image format and the hand-off below are frozen once units leave the lab.
+`fw-boot` runs before both firmwares. It is built per target (the tag on the reference kit, the tag on rev B, the modem) and flashed once over SWD (procedure 11). It is never updated in the field, so the layout, the image format and the hand-off below are frozen once units leave the lab.
 
 **Flash layout** (nRF52840, 4 KiB pages). The constants are `beacon_core::fwimage::layout`; each `build.rs` generates its `memory.x` from them.
 
@@ -159,7 +159,7 @@ Before it jumps to the application, the bootloader blocks writes to 0x00000–0x
 - **Image info**, 16 bytes at image offset 0x100, right after the 64-entry vector table. All integers little-endian:
   - `RBIM` (4 bytes);
   - format: 1;
-  - target: 1 = tag on the reference kit, 2 = tag on rev A, 3 = modem on the reference kit;
+  - target: 1 = tag on the reference kit, 2 = tag on rev B, 3 = modem on the reference kit;
   - 2 reserved bytes, zero;
   - firmware version, u32, `0x00MMmmpp` (`fw_board::FW_VERSION`);
   - 4 reserved bytes, zero.

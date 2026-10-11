@@ -135,7 +135,7 @@ impl Receiver for L76k {
     }
 }
 
-// --- u-blox MAX-M10S (rev A/B) ----------------------------------------------
+// --- u-blox MAX-M10S (rev B) ----------------------------------------------
 
 /// The tag board's MAX-M10S: UBX only, configured with CFG-VALSET (spec 21.5).
 #[derive(Clone, Debug, Default)]

@@ -1,6 +1,6 @@
 # 07 — Tag bring-up, rev B board [HW]
 
-Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B is rev A's circuit on a new layout (ADR 0066). Designators are on the fab layer only: find a part by its reference in KiCad (`hw/tag/tag-rev-b.kicad_pcb`). Run it on one board first; repeat steps 1–4 on the others before using them. **Nothing here is marked passed until Giorgio has pasted the output back.**
+Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B is rev A's circuit on a new layout (ADR 0066); the firmware is the `board-rev-b` build (ADR 0105). Designators are on the fab layer only: find a part by its reference in KiCad (`hw/tag/tag-rev-b.kicad_pcb`). Run it on one board first; repeat steps 1–4 on the others before using them. **Nothing here is marked passed until Giorgio has pasted the output back.**
 
 ## What you need
 
@@ -52,12 +52,12 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    **Check the default-off rails now.** With the chip erased, every pin floats, so TP 3V3 and TP GNSS must read ≈ 0 V: the LDO enable's pull-down and the GNSS switch's gate pull-up hold them off.
 3. Flash and stream the log:
    ```sh
-   just fw-flash-tag-rev-a
+   just fw-flash-tag-rev-b
    ```
    If the log stops at `VDD is not 3.3 V (UICR.REGOUT0)`, UICR was not erased: repeat step 2, then flash again. The firmware keeps 3V3 off until VDD is 3.3 V.
 4. **Expected log.** The tasks run concurrently, so the order may vary slightly. The first line appears twice, because the first boot writes REGOUT0 and resets (ADR 0035).
    ```
-   fw-tag 100 board rev-a
+   fw-tag 100 board rev-b
    start reason StartReason { button: false, vbus: false, raw: ... }
    selftest accel LIS2DH12 @19 id 33 ok
    selftest imu LSM6DSV32X @6a id 70 ok

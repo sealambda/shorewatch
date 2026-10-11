@@ -133,8 +133,8 @@ fw-build: fw-test fw-boot-build
     cd rust/fw-modem && for f in boot-test-hang boot-test-no-confirm boot-test-acl boot-test-old; do cargo clippy --release --features $f -- -D warnings; done
     cd rust/fw-tag && cargo fmt --check
     just _fw-tag board-wisblock,gnss-l76k nmea ubx
-    just _fw-tag board-rev-a,gnss-m10 ubx nmea
-    cd rust/fw-tag && for f in board-wisblock,gnss-m10 board-rev-a,gnss-l76k; do cargo clippy --release --no-default-features --features $f -- -D warnings; done
+    just _fw-tag board-rev-b,gnss-m10 ubx nmea
+    cd rust/fw-tag && for f in board-wisblock,gnss-m10 board-rev-b,gnss-l76k; do cargo clippy --release --no-default-features --features $f -- -D warnings; done
 
 # Lint and build fw-tag with `features`; fail unless the binary links beacon_core::`linked`
 # and nothing of beacon_core::`absent`. The names come from the v0-mangled symbols in .debug_str.
@@ -161,7 +161,7 @@ fw-boot-build:
     set -euo pipefail
     cd rust/fw-boot
     cargo fmt --check
-    for t in tag-wisblock tag-rev-a modem; do
+    for t in tag-wisblock tag-rev-b modem; do
         cargo clippy --release --no-default-features --features target-$t -- -D warnings
         cargo build --release --no-default-features --features target-$t
     done
@@ -172,23 +172,23 @@ fw-boot-build:
     (cd "{{justfile_directory()}}" && cargo run -q {{m}} -p beacon-tools --bin beacon-fwsign -- keygen --out "$keys/ci" >/dev/null)
     BEACON_FW_KEYS="$keys/ci.pub" cargo clippy --release --features debug-lock -- -D warnings
 
-# target: tag-wisblock, tag-rev-a or modem. Only BOOT is written; STATE, the application and the tag's storage stay.
+# target: tag-wisblock, tag-rev-b or modem. Only BOOT is written; STATE, the application and the tag's storage stay.
 # Flash the bootloader over SWD, once per board [HW] (spec 10.7, procedure 11).
 fw-flash-boot target="tag-wisblock":
     cd rust/fw-boot && cargo build --release --no-default-features --features target-{{target}}
     probe-rs download --chip nRF52840_xxAA rust/fw-boot/target/thumbv7em-none-eabihf/release/fw-boot
     probe-rs reset --chip nRF52840_xxAA
 
-# app: tag, tag-rev-a or modem; features: extra cargo features (the modem's boot-test-*); key: the dev key by default.
+# app: tag, tag-rev-b or modem; features: extra cargo features (the modem's boot-test-*); key: the dev key by default.
 # Build and sign an application image into rust/target/fw/ (spec 10.7).
 fw-sign app="tag" features="" key="rust/fw-boot/keys/dev.seed":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{app}}" in
         tag) dir=fw-tag; feats=board-wisblock,gnss-l76k ;;
-        tag-rev-a) dir=fw-tag; feats=board-rev-a,gnss-m10 ;;
+        tag-rev-b) dir=fw-tag; feats=board-rev-b,gnss-m10 ;;
         modem) dir=fw-modem; feats= ;;
-        *) echo "app must be tag, tag-rev-a or modem" >&2; exit 2 ;;
+        *) echo "app must be tag, tag-rev-b or modem" >&2; exit 2 ;;
     esac
     feats="$(echo "$feats,{{features}}" | sed 's/^,//; s/,$//')"
     (cd "rust/$dir" && cargo build --release --no-default-features ${feats:+--features "$feats"})
@@ -213,9 +213,9 @@ fw-flash-modem:
 fw-flash-tag:
     cd rust/fw-tag && cargo run --release
 
-# Flash a rev A tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-a), and stream RTT logs [HW] (procedure 07).
-fw-flash-tag-rev-a:
-    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-a,gnss-m10
+# Flash a rev A tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-b), and stream RTT logs [HW] (procedure 07).
+fw-flash-tag-rev-b:
+    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-b,gnss-m10
 
 # --- Hardware (spec 21) -----------------------------------------------------
 
@@ -240,7 +240,7 @@ hw-jlc:
 hw-fab: hw-tools
     cd hw && uv run python -m beacon_hw fab
 
-# Regenerate rust/fw-board/src/tag_rev_a.rs (pin map and straps) from the board.
+# Regenerate rust/fw-board/src/tag_rev_b.rs (pin map and straps) from the board.
 hw-pins:
     cd hw && uv run python -m beacon_hw pins
 

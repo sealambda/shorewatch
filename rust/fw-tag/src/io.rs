@@ -58,8 +58,8 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
         adc.sample(&mut buf).await;
         #[cfg(feature = "board-wisblock")]
         let raw_mv = battery::mv_from_raw(buf[0]);
-        #[cfg(feature = "board-rev-a")]
-        let raw_mv = fw_board::rev_a::vddh_mv_from_raw(buf[0]);
+        #[cfg(feature = "board-rev-b")]
+        let raw_mv = fw_board::rev_b::vddh_mv_from_raw(buf[0]);
         let mv = smooth.push(raw_mv);
         let percent = battery::percent_from_mv(mv);
         defmt::info!("battery {} mV {}%", mv, percent);
@@ -70,7 +70,7 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
 
 /// Plays patterns at the buzzer's resonance (RAK18001 4 kHz, MLT-8540H
 /// 2.7 kHz); the pin idles low after each sound ([RAK18001-DS] safety note; on
-/// rev A it is the driver MOSFET's gate).
+/// rev B it is the driver MOSFET's gate).
 #[embassy_executor::task]
 pub async fn buzzer_task(mut pwm: SimplePwm<'static>) -> ! {
     let half = pwm.max_duty() / 2;
@@ -87,7 +87,7 @@ pub async fn buzzer_task(mut pwm: SimplePwm<'static>) -> ! {
             // back to its GPIO idle level, low. Duty 0 must be inverted
             // polarity: embassy-nrf's `DutyCycle::normal` output is "high if
             // the counter is at or above the duty value", so `normal(0)` is
-            // high all period, DC through the buzzer ([RAK18001-DS]; on rev A
+            // high all period, DC through the buzzer ([RAK18001-DS]; on rev B
             // the driver MOSFET's gate).
             pwm.set_duty(0, DutyCycle::inverted(0));
             Timer::after_millis(1).await;

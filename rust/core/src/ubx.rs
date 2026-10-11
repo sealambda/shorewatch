@@ -1,5 +1,5 @@
 //! Minimal u-blox UBX support (spec 9): a streaming frame parser, NAV-PVT
-//! decoding and the M10 configuration interface (CFG-VALSET) for the rev A/B
+//! decoding and the M10 configuration interface (CFG-VALSET) for the rev B
 //! board's MAX-M10S (spec 21.5). The legacy M8 configuration messages went
 //! with the RAK12500 (ADR 0038).
 //!
@@ -561,7 +561,7 @@ pub fn m10_port_items() -> [CfgItem; 6] {
     ]
 }
 
-/// MAX-M10S signals for the rev A patch antenna, which covers 1575.42 MHz
+/// MAX-M10S signals for the rev B patch antenna, which covers 1575.42 MHz
 /// only (spec 21.5): GPS L1C/A, Galileo E1, QZSS L1C/A and SBAS on; BeiDou
 /// and GLONASS off. GPS+Galileo is a supported combination, and GPS always
 /// runs with SBAS and QZSS (MAX-M10S data sheet R08, 1.3 note 5).

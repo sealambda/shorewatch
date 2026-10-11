@@ -1,6 +1,6 @@
 # 0104 — Rev A's board and generated layout pipeline are retired; the hardware works on rev B
 
-Date: 2026-10-11 · Status: Accepted (Giorgio: "we should get rid of rev A, now we're doing everything on rev B", 2026-10-11). Supersedes ADRs 0062 and 0064; amends 0060, 0063, 0066 and 0067.
+Date: 2026-10-11 · Status: Accepted (Giorgio: "we should get rid of rev A, now we're doing everything on rev B", 2026-10-11). Supersedes ADRs 0062 and 0064; amends 0060, 0063, 0066 and 0067. Amended by [0105](0105-firmware-names-rev-b.md): the firmware is renamed too.
 
 ## Context
 
