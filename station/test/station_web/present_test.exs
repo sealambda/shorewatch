@@ -104,8 +104,10 @@ defmodule StationWeb.PresentTest do
     %{search: %{riding: r, drift: d}} =
       Present.tag_vm(silent(riding(), 100, now), %{}, %{}, lost, now)
 
-    # North at 6 m/s for 100 s, at most: the spot's shore may cut it.
-    assert r.m <= 600
+    # North at 6 m/s for 100 s, cut wherever the spot's shore is.
+    assert r.m ==
+             round(Present.water_reach_m({last, 9.33}, 0.0, 600.0, Station.Config.spot().water))
+
     assert_in_delta Enum.at(r.to, 1), last + r.m / 111_195, 1.0e-4
     # Not drifting: the circle stays on the last fix and grows at 1 m/s.
     assert d == %{at: [9.33, last], r: 100}
@@ -117,6 +119,34 @@ defmodule StationWeb.PresentTest do
     # A stopped tag only drifts.
     stopped = put_in(riding().frame.state, :stopped)
     assert %{riding: nil} = Present.tag_vm(silent(stopped, 100, now), %{}, %{}, lost, now).search
+  end
+
+  test "kept riding uses the speed they were riding at, not a slow launch (ADR 0091)" do
+    now = DateTime.utc_now()
+    lost = %{7 => MapSet.new(["lost_contact"])}
+
+    # 45 s slow off the beach, then 15 s riding north at 8 m/s.
+    track =
+      for i <- 4..0//-1 do
+        state = if i == 0, do: :riding, else: :stopped
+
+        %{
+          t_ms: i * 15_000,
+          lat: 46.14 + i * 0.001,
+          lon: 9.33,
+          speed_mps: if(i == 0, do: 8.0, else: 0.8),
+          state: state
+        }
+      end
+
+    tag = %{silent(riding(), 100, now) | track: Enum.reverse(track)}
+    [last | _] = tag.track
+    %{search: %{riding: r}} = Present.tag_vm(tag, %{}, %{}, lost, now)
+
+    assert r.m ==
+             round(
+               Present.water_reach_m({last.lat, 9.33}, 0.0, 800.0, Station.Config.spot().water)
+             )
   end
 
   test "the kept-riding line stops at the shore (ADR 0091)" do

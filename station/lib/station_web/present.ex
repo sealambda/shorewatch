@@ -103,20 +103,26 @@ defmodule StationWeb.Present do
     end
   end
 
-  defp riding(%{state: :riding}, [last | _] = fixes, t) do
+  defp riding(%{state: :riding} = frame, [last | _] = fixes, t) do
     heading = Enum.take_while(fixes, &(last.t_ms - &1.t_ms <= cfg(:search_heading_s) * 1000))
     first = List.last(heading)
     from = {last.lat, last.lon}
 
+    # The speed they were riding at: points from a launch or a fall before
+    # the last RIDING frame would pull the median down.
     speeds =
       fixes
       |> Enum.take_while(&(last.t_ms - &1.t_ms <= cfg(:search_speed_s) * 1000))
-      |> Enum.map(&Map.get(&1, :speed_mps))
-      |> Enum.filter(&is_number/1)
+      |> Enum.filter(
+        &(Map.get(&1, :state, :riding) == :riding and is_number(Map.get(&1, :speed_mps)))
+      )
+      |> Enum.map(& &1.speed_mps)
 
-    if Geo.distance_m({first.lat, first.lon}, from) > 3 and speeds != [] do
+    speed = if speeds == [], do: frame.speed_mps, else: median(speeds)
+
+    if Geo.distance_m({first.lat, first.lon}, from) > 3 and is_number(speed) do
       bearing = Geo.bearing_deg({first.lat, first.lon}, from)
-      dist = water_reach_m(from, bearing, median(speeds) * t, Config.spot().water)
+      dist = water_reach_m(from, bearing, speed * t, Config.spot().water)
       {lat, lon} = Geo.destination(from, bearing, dist)
       %{to: [lon, lat], m: round(dist)}
     end

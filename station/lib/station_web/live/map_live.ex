@@ -413,6 +413,25 @@ defmodule StationWeb.MapLive do
         </svg>
         Drift, next 5 min
       </li>
+      <li class="flex items-center gap-2">
+        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+          <path d="M8 2 13.5 14 8 11 2.5 14z" class="fill-paper stroke-ink" stroke-width="1.5" />
+        </svg>
+        Not heard lately
+      </li>
+      <li class="flex items-center gap-2">
+        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.5" class="fill-none stroke-ink" stroke-width="1.2" />
+          <path
+            d="M8 8 15 1"
+            class="stroke-ink"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-dasharray="0.1 3"
+          />
+        </svg>
+        Silent: if drifting, if riding
+      </li>
       <li :if={@shore} class="w-full h-px bg-line my-0.5" aria-hidden="true"></li>
       <li :if={@shore} class="flex items-center gap-2">
         <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
