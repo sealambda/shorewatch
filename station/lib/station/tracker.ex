@@ -134,8 +134,11 @@ defmodule Station.Tracker do
   # wall-clock times map onto the rule clock as if the station had never been
   # down: only listening time counts as silence. Older tags stay without a
   # frame, so they keep any open alert but raise nothing new.
+  # One default for both readers (ADR 0075).
+  defp track_window_s, do: Application.get_env(:station, __MODULE__, [])[:track_window_s] || 1800
+
   defp restore_frames do
-    window_s = Application.get_env(:station, __MODULE__, [])[:track_window_s] || 1800
+    window_s = track_window_s()
 
     if deaf_since = deaf_since() do
       cutoff = DateTime.add(deaf_since, -window_s, :second)
@@ -365,7 +368,7 @@ defmodule Station.Tracker do
   end
 
   defp accept(tag, frame, meta, window, gap, now_ms) do
-    window_ms = Application.get_env(:station, __MODULE__, [])[:track_window_s] * 1000
+    window_ms = track_window_s() * 1000
 
     recent = Enum.take_while(tag.track, &(now_ms - &1.t_ms <= window_ms))
     # A frame without a position (spec 6.2) adds no track point.
