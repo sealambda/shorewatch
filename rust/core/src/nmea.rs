@@ -9,6 +9,8 @@
 //! 2.1 (sentence structure and checksum), 2.2.1 (RMC), 2.2.2 (GGA) and 2.3
 //! (PCAS sentences).
 
+#![deny(clippy::arithmetic_side_effects)] // ADR 0039 #9
+
 use crate::params::NmeaAccuracy;
 use crate::tag::Fix;
 
@@ -91,7 +93,10 @@ impl Rmc {
         let hdop = gga.and_then(|g| self.hdop_from(g));
         let scale = |per_unit: u32| {
             hdop.map_or(u32::MAX, |h| {
-                let v = (u64::from(h) * u64::from(per_unit) + 50) / 100;
+                let v = u64::from(h)
+                    .saturating_mul(u64::from(per_unit))
+                    .saturating_add(50)
+                    / 100;
                 u32::try_from(v).unwrap_or(u32::MAX)
             })
         };
@@ -111,7 +116,7 @@ impl Rmc {
 
     fn hdop_from(&self, g: &Gga) -> Option<u32> {
         let (rmc, gga) = (i64::from(self.utc_ms?), i64::from(g.utc_ms?));
-        let age = (rmc - gga).rem_euclid(i64::from(DAY_MS));
+        let age = rmc.saturating_sub(gga).rem_euclid(i64::from(DAY_MS));
         (age <= i64::from(GGA_MAX_AGE_MS) && matches!(g.quality, 1..=5))
             .then_some(g.hdop_e2)
             .flatten()
@@ -182,7 +187,7 @@ impl NmeaParser {
         match self.buf.get_mut(self.len) {
             Some(slot) => {
                 *slot = b;
-                self.len += 1;
+                self.len = self.len.saturating_add(1);
             }
             None => self.drop_line(),
         }
@@ -209,14 +214,14 @@ pub fn checksum(body: &[u8]) -> u8 {
 /// [`NmeaError::BadBody`] for a body that is too long or holds a reserved byte, and
 /// [`NmeaError::BufferTooSmall`] when `out` cannot hold the sentence.
 pub fn write_sentence(body: &[u8], out: &mut [u8]) -> Result<usize, NmeaError> {
-    if body.len() + 4 > MAX_LINE
+    if body.len().saturating_add(4) > MAX_LINE
         || body
             .iter()
             .any(|b| !(0x20..=0x7E).contains(b) || matches!(b, b'$' | b'*'))
     {
         return Err(NmeaError::BadBody);
     }
-    let total = body.len() + 6;
+    let total = body.len().saturating_add(6);
     let out = out.get_mut(..total).ok_or(NmeaError::BufferTooSmall)?;
     let (head, rest) = out.split_at_mut(1);
     let (mid, tail) = rest.split_at_mut(body.len());
@@ -242,12 +247,9 @@ fn hex(n: u8) -> u8 {
 }
 
 fn unhex(c: u8) -> Option<u8> {
-    match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        b'A'..=b'F' => Some(c - b'A' + 10),
-        b'a'..=b'f' => Some(c - b'a' + 10),
-        _ => None,
-    }
+    char::from(c)
+        .to_digit(16)
+        .and_then(|d| u8::try_from(d).ok())
 }
 
 /// Parses `$<body>*HH` (no CR LF).
@@ -287,7 +289,7 @@ fn parse_rmc<'a>(mut f: impl Iterator<Item = &'a [u8]>) -> Option<Rmc> {
     let lon_e7 = coord(f.next()?, f.next()?, 180, b'E', b'W')?;
     let sog_mmps = optional(f.next()?, |s| {
         // knots → mm/s: × 1852 m / 3600 s, from thousandths of a knot.
-        let mmps = (fixed(s, 3)? * 1852 + 1800) / 3600;
+        let mmps = fixed(s, 3)?.checked_mul(1852)?.checked_add(1800)? / 3600;
         u32::try_from(mmps).ok()
     })?;
     let cog_e5 = optional(f.next()?, |s| {
@@ -343,7 +345,10 @@ fn optional<T>(s: &[u8], parse: impl FnOnce(&[u8]) -> Option<T>) -> Field<T> {
 /// fractional digits are truncated. `None` for anything else or on overflow.
 fn fixed(s: &[u8], frac: u32) -> Option<u64> {
     let (int, dec) = match s.iter().position(|&b| b == b'.') {
-        Some(i) => (s.get(..i)?, s.get(i + 1..)?),
+        Some(i) => {
+            let (int, dot_dec) = s.split_at_checked(i)?;
+            (int, dot_dec.get(1..)?)
+        }
         None => (s, &[][..]),
     };
     if int.is_empty() && dec.is_empty() {
@@ -358,17 +363,21 @@ fn fixed(s: &[u8], frac: u32) -> Option<u64> {
         let d = digit(d)?;
         if taken < frac {
             v = v.checked_mul(10)?.checked_add(d)?;
-            taken += 1;
+            taken = taken.saturating_add(1);
         }
     }
-    v.checked_mul(10u64.checked_pow(frac - taken)?)
+    v.checked_mul(10u64.checked_pow(frac.checked_sub(taken)?)?)
 }
 
 fn digit(b: u8) -> Option<u64> {
-    b.is_ascii_digit().then(|| u64::from(b - b'0'))
+    char::from(b).to_digit(10).map(u64::from)
 }
 
 /// `hhmmss.sss` → ms of the UTC day.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "hh < 24, mm < 60, ss < 61 and ms < 1000 are checked first: at most 86,460,999"
+)]
 fn utc(s: &[u8]) -> Field<u32> {
     optional(s, |s| {
         let v = fixed(s, 3)?;
@@ -384,7 +393,7 @@ fn utc(s: &[u8]) -> Field<u32> {
 /// `(d)ddmm.mmmm` with its hemisphere → 1e-7 degrees. Both fields empty is
 /// no position; one empty, minutes ≥ 60 or beyond `max_deg` is malformed.
 fn coord(value: &[u8], hemi: &[u8], max_deg: u64, pos: u8, neg: u8) -> Field<i32> {
-    let sign = match (value.is_empty(), hemi) {
+    let sign: i32 = match (value.is_empty(), hemi) {
         (true, []) => return Some(None),
         (false, [h]) if *h == pos => 1,
         (false, [h]) if *h == neg => -1,
@@ -396,11 +405,13 @@ fn coord(value: &[u8], hemi: &[u8], max_deg: u64, pos: u8, neg: u8) -> Field<i32
     if min_e7 >= 600_000_000 {
         return None;
     }
-    let e7 = deg * 10_000_000 + (min_e7 + 30) / 60;
-    if e7 > max_deg * 10_000_000 {
+    let e7 = deg
+        .checked_mul(10_000_000)?
+        .checked_add(min_e7.checked_add(30)? / 60)?;
+    if e7 > max_deg.checked_mul(10_000_000)? {
         return None;
     }
-    Some(Some(sign * i32::try_from(e7).ok()?))
+    Some(Some(sign.checked_mul(i32::try_from(e7).ok()?)?))
 }
 
 #[cfg(test)]
@@ -678,6 +689,16 @@ mod tests {
         );
         // A course of 360° or more is malformed.
         assert_eq!(one(&line("GNRMC,,A,4609.0,N,00921.0,E,1,360.0,,,,A")), None);
+        // A speed beyond u32 mm/s is malformed, also where × 1852 would
+        // overflow u64 (13 integer digits, ADR 0039 #9).
+        assert_eq!(
+            one(&line("GNRMC,,A,4609.0,N,00921.0,E,8350000,,,,,A")),
+            None
+        );
+        assert_eq!(
+            one(&line("GNRMC,,A,4609.0,N,00921.0,E,9999999999999.999,,,,,A")),
+            None
+        );
     }
 
     #[test]
