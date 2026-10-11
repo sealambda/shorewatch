@@ -1,6 +1,6 @@
 # 01 — Flashing over SWD, and restoring the factory UF2 bootloader
 
-Spec 10: both firmwares are flashed with probe-rs over SWD. This **erases the factory UF2 bootloader and SoftDevice**; step 6 puts them back.
+Spec 10: our bootloader `fw-boot` goes on first, then both firmwares are flashed with probe-rs over SWD behind it (spec 10.7). This **erases the factory UF2 bootloader and SoftDevice**; step 6 puts them back. Updates over USB, without the probe, are procedure 11.
 
 ## You need
 
@@ -17,10 +17,12 @@ Spec 10: both firmwares are flashed with probe-rs over SWD. This **erases the fa
    probe-rs list
    probe-rs info --chip nRF52840_xxAA
    ```
-3. **Erase the whole chip once.** This also clears UICR, which the factory bootloader configured. On first boot both firmwares write UICR.REGOUT0 (VDD = 3.3 V, ADR 0035) and reset once, so the first log line appears twice. The tag firmware also sets UICR.NFCPINS so P0.09 works as a GPIO.
+3. **Erase the whole chip once, then flash the bootloader.** The erase also clears UICR, which the factory bootloader configured. On first boot the bootloader writes UICR and resets once: REGOUT0 (VDD = 3.3 V, ADR 0035), the RESET pin, NFCPINS on the tag's reference kit (so P0.09 works as a GPIO), and APPROTECT to keep SWD open (ADR 0102). Use `modem` instead of `tag-wisblock` for the board that becomes the modem.
    ```sh
    probe-rs erase --chip nRF52840_xxAA --allow-erase-all
+   just fw-flash-boot tag-wisblock
    ```
+   The firmwares link behind the bootloader (at 0x16000), so they do not start on a board without it.
 4. **Flash and run the modem** (with the RTT log attached):
    ```sh
    cd rust/fw-modem && cargo run --release

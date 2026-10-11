@@ -20,6 +20,9 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | LoRa antenna cross-polarised to the station's vertical whip when the tag is worn flat | Several dB to 10+ dB lost, unmeasured | M8 compares a flat and an upright tag; a horizontal second station antenna on a second modem as the station-side remedy (spec 23.4, ADR 0082) |
 | Cells allow charging only to 45 °C; the board's NTC allows 50 °C | A cell charged above its rating in hot sun | Keep docked tags out of the sun; rev C retunes the TS divider (spec 23.5) |
 | A wet USB-C port docked under 5 V | Contact corrosion, a tag that stops charging | Undocked, no contact is biased (checked in spec 23.9); rinse and dry before docking; the panel-mount receptacle is a cheap swap (ADR 0080) |
+| A firmware swap or revert copies every ACTIVE page | Seconds of radio silence (estimated 15–30 s, measured in procedure 11). A revert after a reset on the water would be silent for that long | Updates happen on the dock; a trial confirms within seconds of being healthy, and on health alone if it booted undocked (10.7) |
+| The bootloader checks an image only when it receives it, not before each swap | An application that is taken over could mark its own unsigned image for a swap | The ACL blocks every application write to BOOT, STATE and ACTIVE, so only the bootloader marks a swap; a BLE update path adopts embassy-boot's bootloader-side check (ADR 0102) |
+| An application can still write UICR | A broken image could, for example, lower REGOUT0 and keep a rev A tag in soft off until an SWD erase | Accepted: UICR bits only clear, and every image is signed and tested |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
@@ -70,6 +73,8 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
 - [x] Mount? GoPro-style, with no weak link against kite lines: the tag is as flat as possible, as a GoPro is (Giorgio, 2026-10-08; spec 23.8)
 - [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
+- [ ] Production image-signing key: who holds it, where (an offline machine or a hardware token), and a second key for rotation (ADR 0102)
+- [ ] Flash layout: 448 KiB for the application, with a swap of every page on each update and revert (ADR 0102). Confirm, or trade application space for swap time, once procedure 11 has measured it
 - [x] What survives a tag reset, and where? The retained state in flash, written on each change: ALERT and SOS resume after any start but docking, a session as STOPPED after a fault reset (Giorgio, 2026-10-11: the proposed defaults; spec 7.8, ADR 0039)
 - [x] The tag radio's TX limit and re-init? 2 × airtime + 500 ms, a re-init after 3 consecutive errors (Giorgio, 2026-10-11; spec 10.6)
 - [x] Seq durability? Re-request an unconfirmed reservation before every TX, with a step of 64; no jump (Giorgio, 2026-10-11; ADR 0033 amendment)

@@ -190,16 +190,17 @@ All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two o
 
 **With the tag closed.**
 - USB CDC console over the USB-C: logs, provisioning, soft off and commands (spec 10). Everyday debugging never opens the tag.
-- Firmware updates through the field-update bootloader (ADR 0053).
+- Firmware updates through the field-update bootloader over USB DFU (ADR 0053, spec 10.7). A tag whose application is broken enters DFU mode when SOS is held while USB is plugged in.
 
 **With the tag open.**
 - **SWD on rev B's TC2030-NL pads (J6).** Use the Tag-Connect TC2030-IDC-NL cable with any CMSIS-DAP probe, such as the Raspberry Pi Debug Probe (spec 18). Without that cable, 30 AWG wires or pogo pins on the pads work. The VCC pin is VDD_NRF, a reference and not a supply.
 - **Test pads and solder jumpers** are on the bottom of the board (21.4): undo three standoff screws.
 - **Hackable without giving up keys.**
-  - Access-port protection (spec 20.8) locks SWD.
+  - The production bootloader (`debug-lock`, ADR 0102) locks SWD. It also accepts only signed images, so a tag cannot be reflashed over USB with someone else's firmware.
   - The nRF52840's CTRL-AP ERASEALL still erases flash and UICR, the keys included, after which a probe flashes a new image (probe-rs `--allow-erase-all`).
   - An owner can always turn a tag back into a blank, open board, and a lost tag still keeps its key.
-  - Whether the bootloader also accepts owner-signed images is deferred to the licence decision (ADR 0002, 23.11).
+  - The bootloader trusts a list of keys fixed when it is built. Whether that list also holds an owner's key, so owners can sign their own images, is deferred to the licence decision (ADR 0002, 23.11).
+  - The ERASEALL also removes our bootloader. An owner who wants it back flashes the published `fw-boot` image over SWD.
 
 **Internal connections**
 

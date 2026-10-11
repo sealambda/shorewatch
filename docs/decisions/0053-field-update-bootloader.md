@@ -30,3 +30,16 @@ The exact bootloader size and slot addresses are set by the ADR that implements 
 - `memory.x` stays as it is in v0. When the bootloader lands, the application origin moves, but the storage region does not.
 - The manufacturer holds the image-signing key, alongside the global ID registry (ADR 0051).
 - Spec 20.8 lists this as a step before any unit leaves the lab.
+
+## Amendment (2026-10-11, proposed with ADR 0102)
+
+A review of the plan against embassy-boot 0.7.0 found three gaps. ADR 0102 implements the bootloader and closes them.
+
+- **Where the signature is checked.** embassy-boot 0.7.0 checks signatures in the application (`verify_and_mark_updated`); its bootloader swaps whatever STATE marks. "Installs only signed images" therefore holds only if no application can mark a swap. Under ADR 0102 only the bootloader receives images and marks swaps, and the ACL stops the application from writing STATE.
+- **Version and target.** A signature alone lets any signed image in: an older one, or one built for another board. The signed image now carries its target and version, and the bootloader refuses a wrong target and a downgrade.
+- **Recovery without the application.** An image that confirms itself but breaks USB could otherwise be recovered only over SWD. Once SWD is locked, that means ERASEALL, which removes the keys and the bootloader. Each board now has a way into DFU mode that does not run the application.
+
+Two invariants change:
+
+- **Lab units carry the bootloader too.** Both firmwares now link at the ACTIVE origin, so one image fits every unit. Lab units run the open dev bootloader and still flash applications over SWD.
+- **The confirmation rule is stated.** A trial confirms once healthy, plus a USB host if it booted on the dock (spec 10.7). The watchdog configuration is shared by the bootloader and both firmwares, because the nRF52840 watchdog cannot be reconfigured once started.

@@ -16,7 +16,8 @@ beacon/
 │   ├── Cargo.toml            host workspace: core, sim, tools
 │   ├── core/                 package beacon-core (ADR 0001): no_std, no alloc: codec, crypto, state machine, scheduler
 │   ├── sim/                  simulator, digital twin, HIL bridge, replay
-│   ├── tools/                provisioning CLI, test-vector generator, rib-cli
+│   ├── tools/                provisioning CLI, image signer, test-vector generator, rib-cli
+│   ├── fw-boot/              Bootloader: embassy-boot, USB DFU, signed images (own target)
 │   ├── fw-tag/               Embassy firmware (own target, not in host workspace)
 │   └── fw-modem/             Embassy firmware (own target, not in host workspace)
 ├── station/                  Phoenix app; native/beacon_nif = Rustler wrapper of core
