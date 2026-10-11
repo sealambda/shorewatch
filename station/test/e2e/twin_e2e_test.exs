@@ -39,14 +39,12 @@ defmodule Station.E2E.TwinTest do
     on_exit(fn -> Twin.stop(twin) end)
 
     Station.DataCase.setup_sandbox(%{async: false, ownership_timeout: 900_000})
+    # Restores the twin's device, time scale, station ID and key afterwards.
+    env = Application.get_all_env(:station)
+    on_exit(fn -> Application.put_all_env(station: env) end)
     Twin.apply_station_env(twin)
     Station.Clock.init(mode: :system, time_scale: twin.speed)
     for child <- Station.Application.pipeline_children(), do: start_supervised!(child)
-
-    on_exit(fn ->
-      Application.put_env(:station, :modem_device, nil)
-      Application.put_env(:station, :time_scale, 1.0)
-    end)
 
     assert wait_for(fn -> Station.Radio.status().sync != nil end, 10_000),
            "modem link over the twin pty"
