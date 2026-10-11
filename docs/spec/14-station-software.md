@@ -15,7 +15,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | --- | --- |
 | `Station.Radio` | Owns the serial port (real device or twin pseudo-terminal), COBS framing, CONFIG on HELLO, PING/PONG clock sync; emits `{:rx, frame, meta}` |
 | `Station.Codec` | Verify and decode frames; build SEEN frames (NIF) |
-| `Station.Tracker` | Live per-tag state in ETS: last frame, 30-minute track ring buffer, link stats (RSSI, SNR, delivery ratio from seq gaps), replay window |
+| `Station.Tracker` | Live per-tag state in ETS: last frame, 30-minute track ring buffer, link stats (RSSI, SNR, delivery ratio from seq gaps), 5-minute link history, last known battery, replay window |
 | `Station.Rules` | Station-side detection (14.2), run on every frame and on a 1 s tick |
 | `Station.Alerts` | Alert lifecycle raised → acknowledged → responding → resolved; persistence; PubSub to the UI |
 | `Station.Responder` | Builds SEEN with the station's `src_id` and persisted seq; schedules TX at `rx_done_us` + 400 ms |
@@ -32,10 +32,11 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | SOS | Frame type SOS | SOS |
 | Tag alert | State = ALERT | ALERT |
 | Tag pre-alert | State = PRE\_ALERT | WATCH |
-| Lost contact | No frame for 120 s from a tag whose last state ≠ IDLE and whose last position is outside launch zones | WATCH at 120 s, ALERT at 300 s |
+| Lost contact | No frame from a tag whose last state ≠ IDLE and whose last position is outside launch zones, for 120 s or 3 expected beacon intervals, whichever is longer (ADR 0090) | WATCH at 120 s (or 3 intervals), ALERT at 300 s |
 | Drifting | Over 5 min: mean speed 0.2–1.0 m/s, heading within ±30°, state ≠ RIDING | WATCH |
 | Outside boundary | Outside the boundary polygon for 60 s; a point inside a launch zone is never outside (ADR 0076) | WATCH |
-| Low battery | `low_battery` flag while on the water | INFO |
+| Low battery | Last known battery reading carries `low_battery`, while on the water; below `critical_battery_pct` (5%), where the tag stretches its beacons (ADR 0090) | INFO; WATCH below critical |
+| Weak link | Last state ≠ IDLE, outside launch zones, and over the last minute the median link margin is below 3 dB, or over the last 2 minutes fewer than half the expected frames arrived (ADR 0092) | INFO |
 | Ashore | Inside a launch zone, speed < 1 m/s for 2 min | INFO; suppresses the rules above |
 | Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
 | Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or the modem reports radio settings other than the station's twice in a row; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025, 0078) |
@@ -73,8 +74,13 @@ The dashboard is called **Shorewatch** (ADR 0074).
   - An unacknowledged ALERT or SOS pulses. A static ring is shown instead when the browser asks for reduced motion.
   - **Rescue under way:** a lifebuoy badge on a tag with an open alert when the operator pressed Responding, or, in an emergency, when the tag reports `responder_coming` (a responder's level 2 reached it). The alert card says the same.
   - **Drift:** a tag with an open drifting alert gets a dashed arrow, its net drift over the drift window drawn forward by the same time.
+  - **Stale (ADR 0091).** A tag that has missed `stale_after_missed` expected beacons (2, initial guess) is drawn hollow, with its real last-seen age beside the name ("45 s ago"). It is not an alert and does not use the level colours. Before this, a tag silent for 2 minutes looked like one heard a second ago.
+  - **Where to look (ADR 0091).** A tag with an open lost-contact alert, or a stale tag with an open SOS or ALERT, gets two hypotheses that grow with its real silence time, capped at `search_max_s` (10 min, initial guess):
+    - *kept riding*, only when its last state was RIDING: a dotted line from the last fix along the net bearing of its last `search_heading_s` (30 s, initial guess) of fixes, at the median reported speed over its last 60 s, ending in a hollow mark labelled with the distance. The line stops where it leaves the water. Riders gybe every 300–1200 m, so after a minute or two it shows a direction, not a point;
+    - *drifting*: a thin ink circle of radius `drift_max_mps` × silence time, centred on the last fix moved by the tag's own drift over the drift window when it had one (the drift arrow's measure).
   - **Tails:** each tag shows only its last `tail_s` of track (60 s of rule time, initial guess, about four beacons while riding). Selecting a tag draws its full 30-minute track and dims the other tags without an open alert.
-  - Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, and bearing and distance from the station.
+  - Tapping a marker opens a drawer with rider name, state, time in state, battery, last seen, RSSI, link margin, and bearing and distance from the station.
+  - **Lost-contact evidence (ADR 0091).** A lost-contact alert card and the drawer show what the station knew when it last heard the tag, as facts, not a verdict: last known battery; link margin and its change over the 2 minutes before the silence ("fading" or "strong until silent"); last state, speed and impact flag; distance and bearing from the station. The station cannot tell a dead battery, a submerged antenna, a headland and the edge of range apart; the operator can, with these.
   - A tally shows riders out, idle tags and riders with open alerts. Beside the map, open alerts appear as one card per rider: its highest open alert, with the rider's other open alerts listed inside. The Alerts page lists every alert.
   - When the digital twin feeds the station, the header says the riders are simulated.
 - **Roster:** every tag sorted by level, then last seen.
@@ -131,7 +137,7 @@ On the basemap the station draws the launch zones, the station, the range rings,
 - **SEEN delivery.** A tag listens only in the RX window after its own transmission, so an operator's Responding (level 2) or Resolved (level 3) goes out as the answer to that tag's next SOS or ALERT frame. Until then each unacknowledged frame gets level 1 (ADR 0009). The requested level is forgotten as soon as the tag sends a non-emergency frame (ADR 0021).
 - **No database write on the SEEN path.** Between a received emergency frame and its SEEN request to the modem, the station does no SQLite write. The sequence reservation is written at start-up and topped up ahead of need (6.5). The SEEN's `events` row goes to `Station.Store`, which writes it with its next batch. An SD-card fsync, or the store's batch holding SQLite's write lock, could otherwise push a SEEN past its slot (ADR 0070).
 - **Rejections.** TX_REJECTED is matched to the newest pending TX (rejections are immediate), TX_DONE to the oldest. Rejections are logged as `seen_rejected` events. The next emergency frame produces a fresh attempt. A frame the serial protocol cannot carry (over 255 bytes) is refused before it reaches the modem with reason `too_long`; only a closed link gives `not_connected`. At most 8 TX wait for a reply, twice the modem's queue (10.5); beyond that the oldest fails with `no_reply` (ADR 0075 #11). Neither counts toward radio down, which watches the link and its PONGs (ADR 0025).
-- **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary and low battery. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
+- **Ashore suppression** covers the automatic rules only: lost contact, drifting, outside boundary, low battery and weak link. It never suppresses SOS or the tag's own ALERT or PRE_ALERT (ADR 0021).
 - **Drifting** is computed from positions, not from reported speed and course (ADR 0027). It needs at least 5 valid fixes spanning ≥ 80% of the 5-minute window:
   - "mean speed" is the net displacement between the oldest and newest fix divided by the time between them;
   - "heading within ±30°" means every 60 s segment of the track heads within 30° of the net bearing.
@@ -141,7 +147,11 @@ On the basemap the station draws the launch zones, the station, the range rings,
 - **Alert identity.** There is one open alert per (device, rule). Lost contact escalates the same alert from WATCH to ALERT; escalation clears the acknowledgement so the alarm sounds again.
 - **Auto-resolution.** When a condition disappears, its alert resolves with actor `auto` and a note. Examples: "rider reported OK", "tag back to RIDING" (after a SEEN level 3, or a rider OK whose frame was lost; the tag never clears ALERT on motion, spec 7.2), "contact restored".
 - **Operator resolution** closes the alert and suppresses the same (device, rule) until the condition clears, rises above the resolved level, or the tag starts a new emergency episode. A tag still in SOS while level 3 is on its way does not re-raise; a rider who presses SOS again does, and Responding on a still-open emergency alert carries over to the new episode (ADR 0071).
-- **INFO alerts** (low battery, ashore) appear in the alert lists but never sound the alarm or chime.
+- **INFO alerts** (low battery above critical, weak link, ashore) appear in the alert lists but never sound the alarm or chime.
+- **Expected interval (ADR 0090).** The station predicts each tag's next beacon from its newest frame, as the tag does (7.1): the interval for its state, 2 s in test mode, and the critical-battery floors (60 s, 10 s in SOS) when the battery reading is below `critical_battery_pct`. The values live in station config, mirroring `beacon_core::params`. Stale marks, lost contact and weak link count in these intervals.
+- **Last known battery (ADR 0090).** The battery rules and the evidence use the newest frame whose battery is not 255 (unknown), with its `low_battery` flag. An unknown reading, such as from a tag rebooting on a sagging cell, never clears a low-battery alert. A known reading above the low threshold does.
+- **Low battery escalates** within its one (device, rule) alert, as lost contact does: INFO, then WATCH below critical, which clears the acknowledgement so the chime sounds.
+- **Weak link (ADR 0092).** Link margin is a frame's SNR minus the decode threshold of the station's spreading factor (SF7 −7.5 dB, as in 11.1), from the best receiver of that frame. The tracker keeps each tag's last 5 minutes of margins and RSSI, whether or not the frame had a position. Expected frames are the window divided by the expected interval. Thresholds (`weak_link_margin_db` 3 dB, `weak_link_window_s` 60 s with at least 3 frames, `weak_link_loss_window_s` 120 s, `weak_link_min_delivery` 0.5) are initial guesses, tuned with `sim batch` (11.3). Falls and submersions dip the link too, which is why it stays INFO. It auto-resolves "link recovered".
 - **Spot file.** The spot is a GeoJSON FeatureCollection whose features carry `properties.role`:
   - `water` and `boundary`: Polygon or MultiPolygon;
   - `launch_zone`: Point plus `radius_m`;
@@ -153,7 +163,7 @@ On the basemap the station draws the launch zones, the station, the range rings,
 - **Persistence batching.** `frames`, `positions` and device replay windows are written in 0.5 s batches. After a crash, at most the last half-second of replay-window updates is lost.
 - **Appliance boot.** The station creates and migrates its SQLite database at startup.
 - **Restart recovery.** After a reboot or a crash of any pipeline process, the station resumes where it was (ADR 0024):
-  - the tracker restores each tag's last frame and 30-minute track from `frames`;
+  - the tracker restores each tag's last frame, 30-minute track, link history and last known battery from `frames`;
   - open alerts stay open with their acknowledgement, the alarm re-sounds for unacknowledged ALERT and SOS alerts, and an operator's Responding (SEEN level 2) is re-applied;
   - a tag with no restored frame never resolves or raises alerts until it is heard again.
 

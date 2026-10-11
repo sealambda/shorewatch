@@ -80,5 +80,8 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0084](0084-enclosure-cad-as-code.md) | Enclosure CAD as code: build123d, a board read from the KiCad file, and a float check | Accepted |
 | [0085](0085-repeating-browser-alarm.md) | The browser repeats the alarm until it is acknowledged | Accepted |
 | [0086](0086-shore-and-traffic-on-the-map.md) | Shore and traffic on the map: ferry routes, marinas, slipways, ferry piers | Proposed |
+| [0090](0090-battery-escalation-and-interval-aware-lost-contact.md) | Low battery escalates to WATCH below critical; lost contact counts expected beacons | Proposed |
+| [0091](0091-stale-tags-and-where-to-look.md) | Stale tags, lost-contact evidence, and where to look (kept riding, drifting) | Proposed |
+| [0092](0092-weak-link-warning.md) | Weak-link warning (INFO), and silent-tag scenarios in the simulator | Proposed |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085 and 0086 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors.
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085, 0086 and 0090–0099 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors.

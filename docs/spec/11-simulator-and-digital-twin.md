@@ -86,6 +86,8 @@ kind = "wind_drop"
 - `crash`: speed to zero with random submersion intervals.
 - `sos`: the rider holds the button 3 s and then drifts. With `submerged_s`, the antenna goes under right after the first SOS frame and then alternates as in a crash. A 10 s hold (`press hold10`) cancels the SOS, and the rider rides on.
 - `kill`: the tag goes silent, as with a dead battery.
+- **Battery death (ADR 0092).** A tag whose simulated battery reaches 0% goes silent, as with `kill`. Before then it sends the low flag at 15% and stretches its beacons below 5%, as a real tag does (7.1, 7.8). A scenario sets `riders.battery_pct` and `riders.battery_drain_pct_per_hour` to make it happen within a run.
+- `ride_out`: the rider rides straight away from the nearest station at riding speed without gybing, for `duration_s` or until off the spot, so the link fades gradually to nothing.
 
 ### 11.3 Batch mode
 
@@ -103,7 +105,7 @@ kind = "wind_drop"
 ### 11.4 Real-time twin
 
 - `sim twin <scenario> --speed 1.0` creates one pseudo-terminal per receiver (each station and each RIB) speaking the section 8 protocol, and prints their paths. The station opens one exactly as it would `/dev/ttyACM0`.
-- A control interface on stdin or a local HTTP port injects events live: `sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`.
+- A control interface on stdin or a local HTTP port injects events live: `sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`, `ride_out 9`, `battery 6 4` (set rider 6's battery to 4%).
 - `tools/rib-cli` attaches to the RIB's pseudo-terminal, decodes with `core`, prints bearing and distance from its own simulated position to each active SOS or ALERT, and sends SEEN level 2 on a keypress. It is the stand-in for the future phone app.
 
 ### 11.5 Hardware-in-the-loop bridge (M7)
@@ -173,7 +175,8 @@ kind = "wind_drop"
 **Batch station model.** A subset of 14.2 and 14.3:
 
 - SOS, tag ALERT and tag PRE_ALERT alerts;
-- lost contact: WATCH at 120 s, ALERT at 300 s, for non-IDLE tags outside launch zones;
+- lost contact: WATCH at 120 s (or 3 expected intervals), ALERT at 300 s, for non-IDLE tags outside launch zones;
+- weak link (14.7), so its false-alert rate and lead time can be measured (ADR 0092);
 - SEEN level 1 for SOS and ALERT frames in the shore slot until the tag's frames carry `seen_received` (14.3, ADR 0009; `station_rules.seen_until_acknowledged = false` restores "every frame"), capped by the 10% duty ledger.
 
 The full rule set lives in the Elixir station.
@@ -185,7 +188,8 @@ The batch station model and the RIB autopilot accept or refuse each SEEN when th
 - per-incident time to the first station alert of WATCH or higher (`time_to_alarm_s`), and when the incident ended (`end_s`). An incident that ended before any alert is left out of `time_to_alarm_s`: the rider was safe before the station needed to know;
 - for each SOS and ALERT episode, the rider's true distance to the nearest station when it started (`station_distance_m`);
 - PRE_ALERT entries by cause, and those entered while the rider is ashore (`prealert_ashore`);
-- SEENs sent, and SEENs refused at the duty cap or because the radio was busy.
+- SEENs sent, and SEENs refused at the duty cap or because the radio was busy;
+- weak-link lead time: for each lost-contact alert, how long before it the same tag's weak-link alert was raised, or none.
 
 **Visitors.** Rider metrics cover the deployment's own tags: frames sent, delivery, position age, episodes, alerts, incidents, rider-hours, duty cycle and PRE_ALERT counts. Visiting tags still load the channel. They are reported separately under `visitors`, with:
 
@@ -209,6 +213,7 @@ These measure the two roaming risks of ADR 0051. A visitor under a foreign key i
 | Manual SOS (a hold by a rider not in trouble) | The tag enters SOS | The tag leaves SOS, by the rider's cancel or a SEEN level 3 |
 | `wind_drop` (riders on the water) | Event time | The drifting rider reaches the shore |
 | `kill` | Event time | Never: the tag stays silent |
+| Battery death | The battery reaches 0% | Never: the tag stays silent |
 
 - A SEEN level 3 does not end a crash or an injected SOS. The simulator does not model the pickup, so the rider is still in the water.
 - A RIB reaching the rider does not end an incident either, for the same reason.
