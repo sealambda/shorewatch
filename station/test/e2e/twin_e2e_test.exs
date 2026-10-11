@@ -114,9 +114,15 @@ defmodule Station.E2E.TwinTest do
            ),
            "RIB within 20 m of rider #{rider}"
 
-    {:ok, st} = Twin.state(twin)
-
-    assert Enum.find(st["tags"], &(&1["rider"] == rider))["seen_level"] >= 2,
+    # The RIB's SEEN answers the tag's next frame, which can come after the RIB
+    # is within 20 m (spec 15 rule 5 asks only that it arrive; ADR 0075 #13).
+    assert wait_for(
+             fn ->
+               {:ok, st} = Twin.state(twin)
+               Enum.find(st["tags"], &(&1["rider"] == rider))["seen_level"] >= 2
+             end,
+             30_000
+           ),
            "the RIB's own SEEN level 2 reached the tag"
   end
 
