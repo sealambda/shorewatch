@@ -62,7 +62,10 @@ defmodule Station.Rules do
        # to say why: this run cannot know which trigger raised it, so it
        # clears only once a frame proves the station hears (ADR 0025).
        unconfirmed: deaf == nil and radio_down_open?(),
-       heartbeat_at: nil
+       heartbeat_at: nil,
+       # The radio's spreading factor, for link margins (ADR 0092): read once
+       # a tick, not per tag, since it lives in SQLite.
+       sf: radio_sf()
      }}
   end
 
@@ -87,7 +90,7 @@ defmodule Station.Rules do
   end
 
   defp tick(s) do
-    s = s |> radio_health() |> heartbeat() |> storage_health()
+    s = %{s | sf: radio_sf()} |> radio_health() |> heartbeat() |> storage_health()
     Enum.reduce(Tracker.all(), s, &evaluate/2)
   end
 
@@ -95,10 +98,12 @@ defmodule Station.Rules do
   defp evaluate(%Tracker.Tag{frame: nil}, s), do: s
 
   defp evaluate(tag, s) do
-    cfg = Map.put(config(), :deaf_since_ms, s.deaf && s.deaf.since)
+    cfg = config() |> Map.put(:deaf_since_ms, s.deaf && s.deaf.since) |> Map.put(:sf, s.sf)
     conditions = Engine.evaluate(tag, Clock.now_ms(), cfg, Config.spot())
     reconcile(s, tag.id, conditions, %{state: tag.frame.state, episode: tag.episode})
   end
+
+  defp radio_sf, do: Config.radio().sf
 
   # Only changes reach `Alerts`; a new emergency episode (ADR 0071) is a change
   # even when the conditions read the same, such as SOS again after a resolved SOS.

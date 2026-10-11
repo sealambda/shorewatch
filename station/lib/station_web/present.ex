@@ -391,6 +391,7 @@ defmodule StationWeb.Present do
     "tag_alert" => "Stopped, no response",
     "tag_pre_alert" => "Stopped, rider warned",
     "lost_contact" => "Lost contact",
+    "weak_link" => "Weak link",
     "drifting" => "Drifting",
     "outside_boundary" => "Outside boundary",
     "low_battery" => "Low battery",
@@ -451,6 +452,8 @@ defmodule StationWeb.Present do
     "exclaim" => "M12 5.5v8.5M12 18.5v.01",
     "clock" => "M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15zM12 8v4.25l2.75 1.75",
     "signal_off" => "M4 10a11 11 0 0 1 16 0M7.5 13.75a6 6 0 0 1 9 0M12 18v.01M4 4l16 16",
+    # The two lower arcs of the signal: the link is near its floor (ADR 0092).
+    "signal_weak" => "M7.5 13.75a6 6 0 0 1 9 0M12 18v.01",
     "drift" =>
       "M3.5 9c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0M3.5 15c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0",
     "boundary" => "M14 4h6v6M20 4l-8 8M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4",
@@ -483,6 +486,7 @@ defmodule StationWeb.Present do
     "tag_alert" => "exclaim",
     "tag_pre_alert" => "clock",
     "lost_contact" => "signal_off",
+    "weak_link" => "signal_weak",
     "drifting" => "drift",
     "outside_boundary" => "boundary",
     "low_battery" => "battery",

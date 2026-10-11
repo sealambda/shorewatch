@@ -350,3 +350,87 @@ fn engine_matches_pure_aloha_without_capture_or_fading() {
         "G = {g:.3}: engine {pdr:.3} vs e^(-2G) {theory:.3}"
     );
 }
+
+#[test]
+fn a_rider_riding_out_of_range_gets_a_weak_link_before_lost_contact() {
+    // ADR 0092: the link fades as the rider rides away, so the INFO comes
+    // first and lost contact follows.
+    // A lossier channel (n = 3.5) puts the edge of range within the run.
+    let sc = base(&format!(
+        "{STATION}[channel]\nn = 3.5\n{}",
+        ev(60, "ride_out", 2, "")
+    ));
+    let m = World::new(sc, 2, Mode::Batch).unwrap().run();
+    let mine: Vec<_> = m
+        .alerts
+        .iter()
+        .filter(|a| a.rider == 2)
+        .map(|a| (a.t_s, a.rule.as_str(), a.level.as_str()))
+        .collect();
+    let weak = m
+        .alerts
+        .iter()
+        .find(|a| a.rider == 2 && a.rule == "weak_link")
+        .expect("weak link");
+    let lost = m
+        .alerts
+        .iter()
+        .find(|a| a.rider == 2 && a.rule == "lost_contact")
+        .expect("lost contact");
+    assert_eq!(weak.level, "INFO");
+    assert!(weak.t_s < lost.t_s, "{mine:?}");
+    assert!(
+        m.weak_link_lead_s
+            .iter()
+            .any(|l| l.is_some_and(|s| s > 0.0)),
+        "{:?}",
+        m.weak_link_lead_s
+    );
+}
+
+#[test]
+fn an_empty_battery_silences_the_tag_and_lost_contact_follows() {
+    // ADR 0092: 6% draining 1% a minute; the tag stretches its beacons below
+    // 5% and dies at 0%, about 6 minutes in. Lost contact waits 3 of the
+    // 60 s critical beacons (ADR 0090).
+    let sc = base(&format!(
+        "battery_pct = [6, 6]\nbattery_drain_pct_per_hour = 60\n{STATION}"
+    ));
+    let m = World::new(sc, 2, Mode::Batch).unwrap().run();
+    assert!(
+        m.incidents.iter().all(|i| i.kind == "battery_death"),
+        "{:?}",
+        m.incidents
+    );
+    assert_eq!(m.incidents.len(), 10, "every rider's tag dies");
+    let lc: Vec<_> = m
+        .alerts
+        .iter()
+        .filter(|a| a.rule == "lost_contact" && a.level == "WATCH")
+        .collect();
+    assert_eq!(lc.len(), 10, "{:?}", m.alerts);
+    for a in lc {
+        let died = m.incidents.iter().find(|i| i.rider == a.rider).unwrap().t_s;
+        assert!(a.true_incident);
+        assert!(
+            a.t_s - died >= 120.0,
+            "WATCH {} s after death",
+            a.t_s - died
+        );
+    }
+}
+
+#[test]
+fn twin_commands_ride_out_and_set_the_battery() {
+    let mut w = World::new(base(STATION), 1, Mode::Twin).unwrap();
+    w.advance_to(5_000);
+    w.command("ride_out 2").unwrap();
+    assert!(matches!(
+        w.tags[1].rider.activity,
+        Activity::RidingOut { .. }
+    ));
+    w.command("battery 3 4").unwrap();
+    assert!((w.tags[2].battery - 4.0).abs() < f64::EPSILON);
+    assert!(w.command("battery 3 101").is_err());
+    assert!(w.command("battery 3").is_err());
+}

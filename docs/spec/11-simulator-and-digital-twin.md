@@ -87,7 +87,7 @@ kind = "wind_drop"
 - `sos`: the rider holds the button 3 s and then drifts. With `submerged_s`, the antenna goes under right after the first SOS frame and then alternates as in a crash. A 10 s hold (`press hold10`) cancels the SOS, and the rider rides on.
 - `kill`: the tag goes silent, as with a dead battery.
 - **Battery death (ADR 0092).** A tag whose simulated battery reaches 0% goes silent, as with `kill`. Before then it sends the low flag at 15% and stretches its beacons below 5%, as a real tag does (7.1, 7.8). A scenario sets `riders.battery_pct` and `riders.battery_drain_pct_per_hour` to make it happen within a run.
-- `ride_out`: the rider rides straight away from the nearest station at riding speed without gybing, for `duration_s` or until off the spot, so the link fades gradually to nothing.
+- `ride_out`: the rider rides straight away from the nearest station at riding speed without gybing, for `duration_s` (30 min by default), then rides home, so the link fades gradually to nothing. The rider crosses the shore if they must: the event models range, not navigation. Riders in an emergency, ashore or drifting ignore it.
 
 ### 11.3 Batch mode
 
