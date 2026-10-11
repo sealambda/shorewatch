@@ -166,3 +166,41 @@ fn modem_messages() {
         assert_eq!(&out[..n], &wire[..], "{name}");
     }
 }
+
+/// Signed firmware images (spec 10.7), checked as a bootloader would.
+#[cfg(feature = "fw-verify")]
+#[test]
+fn fwimage_cases_verify_as_recorded() {
+    use beacon_core::fwimage::{self, Expect, Target, layout};
+    let v = load("fwimage-v1.json");
+    assert_eq!(u(&v, "format"), u64::from(fwimage::FORMAT));
+    assert_eq!(
+        u(&v["layout"], "active_start"),
+        u64::from(layout::ACTIVE_START)
+    );
+    assert_eq!(u(&v["layout"], "active_len"), u64::from(layout::ACTIVE_LEN));
+    let mut key = [0u8; 32];
+    hex::decode_to_slice(v["public_key_hex"].as_str().unwrap(), &mut key).unwrap();
+    let cases = v["cases"].as_array().unwrap();
+    assert!(cases.len() >= 10);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let file = hex::decode(case["file_hex"].as_str().unwrap()).unwrap();
+        let expect = Expect {
+            target: Target::from_u8(u8::try_from(u(&case["expect"], "target")).unwrap()).unwrap(),
+            min_version: u32::try_from(u(&case["expect"], "min_version")).unwrap(),
+        };
+        let mut src = file.as_slice();
+        let got = fwimage::verify(&mut src, u32::try_from(file.len()).unwrap(), expect, &[key]);
+        match (&case["result"]["ok"], case["result"]["error"].as_str()) {
+            (ok, None) => {
+                let info = got.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+                assert_eq!(u64::from(info.target as u8), u(ok, "target"), "{name}");
+                assert_eq!(u64::from(info.version), u(ok, "version"), "{name}");
+            }
+            (_, Some(err)) => {
+                assert_eq!(got.map_err(fwimage::ImageError::as_str), Err(err), "{name}");
+            }
+        }
+    }
+}

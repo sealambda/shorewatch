@@ -1,6 +1,7 @@
 """Seed corpora for `just fuzz` (ADR 0060): valid inputs the fuzzer mutates.
 
-Frames and modem messages come from the committed test vectors; UBX and NMEA
+Frames, modem messages and signed firmware images come from the committed
+test vectors; UBX and NMEA
 get one valid message each. Writes rust/fuzz/corpus/<target>/seed-*, next to
 whatever the fuzzer has already found there.
 """
@@ -37,12 +38,14 @@ def nmea_line(body: str) -> bytes:
 def seeds() -> dict[str, list[bytes]]:
     ota = json.loads((VECTORS / "v0.json").read_text())
     modem = json.loads((VECTORS / "modem-v0.json").read_text())
+    fw = json.loads((VECTORS / "fwimage-v1.json").read_text())
     # NAV-PVT with a 3D fix flag set (fixType 3 at offset 20, gnssFixOK in flags at 21).
     pvt = bytearray(92)
     pvt[20], pvt[21] = 3, 0x01
     return {
         "frame": [bytes.fromhex(f["frame_hex"]) for f in ota["frames"] + ota["errors"]],
         "modem": [bytes.fromhex(m[k]) for m in modem["messages"] for k in ("raw_hex", "wire_hex")],
+        "fwimage": [bytes.fromhex(c["file_hex"]) for c in fw["cases"]],
         "ubx": [ubx_frame(0x01, 0x07, bytes(pvt)), ubx_frame(0x05, 0x01, bytes([0x06, 0x8A]))],
         # Framed lines for the raw stream; bare bodies, one per line, which the
         # target frames itself with a valid checksum.

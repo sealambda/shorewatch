@@ -4,20 +4,24 @@
 # ///
 """Independent check of the v0 test vectors (spec 6.6).
 
-A third implementation of the frame codec and modem framing, written from the
-spec text with the `cryptography` package, so the vectors produced by
-`beacon-core` are not only validated by `beacon-core` itself.
+A third implementation of the frame codec, the modem framing and the signed
+firmware image check (spec 10.7), written from the spec text with the
+`cryptography` package, so the vectors produced by `beacon-core` are not only
+validated by `beacon-core` itself.
 
     uv run spec/test-vectors/check_vectors.py
 """
 
+import hashlib
 import json
 import math
 import struct
 import sys
 from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import cmac
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 HERE = Path(__file__).parent
@@ -157,6 +161,33 @@ def cobs_decode(b: bytes) -> bytes:
     return bytes(out)
 
 
+def fw_check(f: bytes, target: int, min_version: int, key: bytes, layout: dict) -> dict | str:
+    """Spec 10.7 checks 1-7, in order; the first failure's name."""
+    if not 0x110 + 76 <= len(f) <= layout["active_len"]:
+        return "length"
+    n = len(f) - 76
+    magic, fmt, res, image_len = struct.unpack("<4sB3sI", f[n : n + 12])
+    if magic != b"RBSG" or fmt != 1 or res != b"\0\0\0" or image_len != n:
+        return "header"
+    magic, fmt, tgt, res1, version, res2 = struct.unpack("<4sBB2sI4s", f[0x100:0x110])
+    if magic != b"RBIM" or fmt != 1 or tgt not in (1, 2, 3) or res1 != b"\0\0" or res2 != b"\0" * 4:
+        return "info"
+    if tgt != target:
+        return "target"
+    if version < min_version:
+        return "downgrade"
+    sp, reset = struct.unpack("<II", f[:8])
+    entry = reset & ~1
+    a = layout["active_start"]
+    if not (layout["ram_start"] < sp <= layout["ram_end"] and reset & 1 and a + 0x110 <= entry < a + n):
+        return "vectors"
+    try:
+        Ed25519PublicKey.from_public_bytes(key).verify(f[n + 12 :], hashlib.sha512(f[: n + 12]).digest())
+    except InvalidSignature:
+        return "signature"
+    return {"ok": {"target": tgt, "version": version}}
+
+
 def main() -> int:
     errors: list[str] = []
     v = json.loads((HERE / "v0.json").read_text())
@@ -199,9 +230,23 @@ def main() -> int:
         if raw.hex() != case["raw_hex"] or crc16(raw) != crc:
             errors.append(f"modem {case['name']}: raw/crc")
 
+    fw = json.loads((HERE / "fwimage-v1.json").read_text())
+    fw_key = bytes.fromhex(fw["public_key_hex"])
+    for case in fw["cases"]:
+        got = fw_check(
+            bytes.fromhex(case["file_hex"]),
+            case["expect"]["target"],
+            case["expect"]["min_version"],
+            fw_key,
+            fw["layout"],
+        )
+        want = case["result"].get("error", case["result"])
+        if got != want:
+            errors.append(f"fwimage {case['name']}: {got} != {want}")
+
     for e in errors:
         print("FAIL", e)
-    n = len(v["frames"]) + len(v["errors"]) + len(m["messages"])
+    n = len(v["frames"]) + len(v["errors"]) + len(m["messages"]) + len(fw["cases"])
     print(f"{n} vectors checked, {len(errors)} failures")
     return 1 if errors else 0
 

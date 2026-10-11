@@ -1,4 +1,4 @@
-//! `vecgen` guards the frozen over-the-air and modem bytes (spec 6.6, 8;
+//! `vecgen` guards the frozen over-the-air, modem and firmware-image bytes (spec 6.6, 8, 10.7;
 //! CLAUDE.md "Frozen bytes"): the committed vectors are current, and a
 //! changed byte is caught.
 
@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 
 use beacon_sim::scenario::repo_root;
 
-const FILES: [&str; 2] = ["v0.json", "modem-v0.json"];
+const FILES: [&str; 3] = ["v0.json", "modem-v0.json", "fwimage-v1.json"];
 
 fn vecgen(args: &[&str], out_dir: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_vecgen"))

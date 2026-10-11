@@ -171,6 +171,30 @@ impl FirmwareParams {
     }
 }
 
+/// Bootloader timings (spec 10.7, ADR 0102). Initial guesses, checked on
+/// hardware in procedure 11.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BootParams {
+    /// The tag enters DFU mode when SOS is held this long while USB is
+    /// plugged in.
+    pub recovery_hold: Duration,
+    /// The modem enters DFU mode on a second RESET press within this window.
+    pub double_tap_window: Duration,
+    /// DFU mode resets after this long without a DFU request.
+    pub dfu_idle_timeout: Duration,
+}
+
+impl BootParams {
+    #[must_use]
+    pub const fn v0() -> Self {
+        Self {
+            recovery_hold: Duration::from_secs(5),
+            double_tap_window: Duration::from_millis(500),
+            dfu_idle_timeout: Duration::from_secs(120),
+        }
+    }
+}
+
 /// Transmit scheduling and RX-window timing (7.1, 7.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

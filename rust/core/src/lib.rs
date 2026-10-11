@@ -30,6 +30,7 @@ pub mod crypto;
 pub mod duty;
 pub mod error;
 pub mod frame;
+pub mod fwimage;
 pub mod geo;
 pub mod modem_proto;
 pub mod nmea;

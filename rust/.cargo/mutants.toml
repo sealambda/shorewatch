@@ -4,6 +4,10 @@
 # real code, so no test can catch them. Each pattern names the file and the
 # function, never a line number, so it cannot drift onto another mutant.
 # Exclude only true equivalents here, never mutants that are merely hard to test.
+# The firmware-image signature tests need it (spec 10.7); qualified, so other
+# packages under test (`-p beacon-sim`) build too.
+features = ["beacon-core/fw-verify"]
+
 exclude_re = [
     # `(hi << 4) | lo`: the nibbles occupy disjoint bits, so `|` and `^` agree.
     '^core/src/crypto\.rs:\d+:\d+: replace \| with \^ in parse_hex_key$',
