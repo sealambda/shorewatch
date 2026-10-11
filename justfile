@@ -101,7 +101,7 @@ test-cov: _mix-bootstrap
 mutants *args="-p beacon-core":
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants {{args}}
 
-# Mutants on the beacon-core lines changed since `base` only, in minutes. CI runs it on pull requests (ADR 0060).
+# Mutants on the beacon-core lines changed since `base` only, in minutes. CI runs it when triggered by hand (ADR 0060).
 mutants-diff base="origin/main" *args="-j 4":
     mkdir -p rust/target && git diff --relative=rust {{base}}... -- rust/core > rust/target/mutants.diff
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants -p beacon-core --in-diff target/mutants.diff {{args}}

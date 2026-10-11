@@ -299,3 +299,16 @@ A full `just mutants` run builds and tests each mutant one after the other. The 
 - A direct push to `main`, with no pull request, gets no mutants job. Branch protection, or a `just mutants-diff` before pushing, covers that.
 - The documented survivors stay out of `exclude_re`, so a pull request that edits one of their lines fails until someone looks at it again. That is the intent: the `PROTOCOL_VERSION` pair stops being equivalent as soon as the version changes.
 - The `cut /= 1` timeout recorded above is gone: since ADR 0039's arithmetic batch the loop uses `saturating_sub`, which cargo-mutants does not rewrite into an endless loop.
+
+## Amendment (2026-10-11): mutants by hand, once per stack
+
+Running `mutants-diff` on every pull request was still too slow: each layer of a stack paid for it, and every push ran it again.
+
+- **The job moves to its own workflow, `mutants.yml`, triggered only by `workflow_dispatch`.** `gh workflow run mutants --ref <branch>` mutates the `beacon-core` lines changed between `main` (the `base` input) and that branch.
+- **Run it once per stack, on the top branch, against `main`.** That diff holds the `core` changes of every layer. Finding the top of a stack automatically would need a pull-request API query on every run; a manual trigger needs none.
+- This replaces "CI runs it on every pull request" in the previous amendment. The rest of that amendment stands.
+
+### Consequences
+
+- Nothing enforces the run. A change to `core` can reach `main` without its diff being mutated: the reviewer asks for a run, or the author runs `just mutants-diff` locally.
+- A manual run reports on its commit, not as a required pull-request check.
