@@ -144,6 +144,40 @@ proptest! {
         }
     }
 
+    /// ADR 0101: whatever lost bytes leave in front (a false header, a cut
+    /// frame), every real NAV-PVT behind them decodes.
+    #[test]
+    fn ubx_garbage_hides_no_frame_behind_it(
+        garbage in proptest::collection::vec(any::<u8>(), 0..300),
+        false_len in any::<u16>(),
+        lats in proptest::collection::vec(any::<i32>(), 1..5),
+    ) {
+        // Garbage, then a false NAV-PVT header with any length.
+        let mut stream = garbage;
+        stream.extend_from_slice(&[ubx::SYNC1, ubx::SYNC2, ubx::CLASS_NAV, ubx::ID_NAV_PVT]);
+        stream.extend_from_slice(&false_len.to_le_bytes());
+        let mut out = [0u8; 128];
+        for lat in &lats {
+            let mut payload = [0u8; ubx::NAV_PVT_LEN];
+            payload[28..32].copy_from_slice(&lat.to_le_bytes());
+            let n = ubx::write_frame(ubx::CLASS_NAV, ubx::ID_NAV_PVT, &payload, &mut out).unwrap();
+            stream.extend_from_slice(&out[..n]);
+        }
+        // A false frame ends at most one whole frame later (MAX_PAYLOAD + 8);
+        // the receiver's next bytes, here zeros, close it.
+        stream.extend_from_slice(&[0u8; ubx::MAX_PAYLOAD + 8]);
+        let mut p = ubx::UbxParser::default();
+        let got: Vec<i32> = stream
+            .iter()
+            .filter_map(|b| p.push(*b))
+            .filter_map(|m| ubx::NavPvt::parse(&m).ok())
+            .map(|pvt| pvt.lat_e7)
+            .collect();
+        // Garbage can decode as a frame of its own only with a valid checksum;
+        // the real ones are the last of what comes out, in order.
+        prop_assert!(got.ends_with(&lats), "got {got:?}, want {lats:?}");
+    }
+
     #[test]
     fn cobs_round_trip(data in proptest::collection::vec(any::<u8>(), 0..600)) {
         let mut enc = vec![0u8; data.len() + data.len() / 254 + 2];

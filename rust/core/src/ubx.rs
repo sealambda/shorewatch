@@ -20,16 +20,15 @@ pub const ID_ACK_ACK: u8 = 0x01;
 pub const ID_ACK_NAK: u8 = 0x00;
 pub const NAV_PVT_LEN: usize = 92;
 
-/// Largest payload the parser keeps; longer messages are skipped.
+/// Largest payload the parser keeps. A longer length fails the frame at once,
+/// and its bytes are rescanned (ADR 0101).
 pub const MAX_PAYLOAD: usize = 100;
 
-/// Longest UBX payload the parser follows. Longer genuine messages than
-/// [`MAX_PAYLOAD`] (NAV-SAT, MON-VER) are skipped whole up to this. A length
-/// above it means the parser locked onto a false header, a `B5 62` inside a
-/// payload after lost bytes, and it resyncs at once. Following a random 16-bit
-/// length would swallow up to 64 KiB, about 11 minutes of 1 Hz NAV-PVT, so the
-/// tag would see no fix while the rider is riding (spec 7.4).
-pub const MAX_SKIP_LEN: usize = 512;
+/// Longest frame the parser keeps: sync, class, ID, length, payload, checksum.
+const MAX_FRAME: usize = MAX_PAYLOAD + 8;
+
+/// Offset of the payload in a frame.
+const HEADER: usize = 6;
 
 /// A complete, checksum-verified UBX message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,18 +59,34 @@ enum St {
     CkB,
 }
 
+/// What one byte did to the frame being read.
+enum Step {
+    More,
+    Done(UbxMessage),
+    Failed,
+}
+
 /// Byte-at-a-time UBX parser. NMEA and other bytes between frames are ignored.
+///
+/// It keeps the frame it is reading, from its `0xB5`. A frame that fails (bad
+/// checksum, or a length above [`MAX_PAYLOAD`]) is rescanned from the byte
+/// after its `0xB5`, so a false header read after lost bytes swallows no real
+/// frame behind it (ADR 0101).
 #[derive(Clone, Debug)]
 pub struct UbxParser {
     st: St,
     class: u8,
     id: u8,
     len: usize,
-    idx: usize,
     ck_a: u8,
     ck_b: u8,
     rx_ck_a: u8,
-    payload: [u8; MAX_PAYLOAD],
+    /// `buf[..cur]` is the frame being read, from its `0xB5`; `buf[cur..end]`
+    /// are bytes still to scan after a rescan or a message. One frame plus the
+    /// byte just pushed always fits: bytes wait only behind a finished frame.
+    buf: [u8; MAX_FRAME + 1],
+    cur: usize,
+    end: usize,
     /// Frames dropped for bad checksum or oversize payload.
     pub errors: u32,
 }
@@ -83,11 +98,12 @@ impl Default for UbxParser {
             class: 0,
             id: 0,
             len: 0,
-            idx: 0,
             ck_a: 0,
             ck_b: 0,
             rx_ck_a: 0,
-            payload: [0; MAX_PAYLOAD],
+            buf: [0; MAX_FRAME + 1],
+            cur: 0,
+            end: 0,
             errors: 0,
         }
     }
@@ -99,22 +115,70 @@ impl UbxParser {
         self.ck_b = self.ck_b.wrapping_add(self.ck_a);
     }
 
+    /// Drops `buf[..n]`; scanning goes on from what was `buf[n]`.
+    fn drop_front(&mut self, n: usize) {
+        let n = n.min(self.end);
+        self.buf.copy_within(n..self.end, 0);
+        self.end = self.end.saturating_sub(n);
+        self.cur = 0;
+    }
+
     /// Feeds one byte; returns a message when one completes.
+    ///
+    /// A message found by a rescan with bytes still behind it returns at once;
+    /// those bytes are scanned on the next call.
     pub fn push(&mut self, b: u8) -> Option<UbxMessage> {
-        match self.st {
-            St::Sync1 => {
-                if b == SYNC1 {
-                    self.st = St::Sync2;
+        if self.end >= self.buf.len() {
+            // Unreachable while the invariant on `buf` holds. Drop what is
+            // kept, as lost bytes would, and go on with this byte.
+            self.errors = self.errors.saturating_add(1);
+            self.st = St::Sync1;
+            self.drop_front(self.end);
+        }
+        if let Some(slot) = self.buf.get_mut(self.end) {
+            *slot = b;
+            self.end = self.end.saturating_add(1);
+        }
+        // Bounded: each pass either advances `cur` towards `end` or drops at
+        // least one byte from the front (a failed frame drops its `0xB5`), so
+        // `(end, end - cur)` falls strictly: at most 109 × 110 / 2 passes.
+        while self.cur < self.end {
+            let Some(&byte) = self.buf.get(self.cur) else {
+                break;
+            };
+            self.cur = self.cur.saturating_add(1);
+            match self.step(byte) {
+                Step::More => {}
+                Step::Done(msg) => {
+                    self.drop_front(self.cur);
+                    return Some(msg);
+                }
+                Step::Failed => {
+                    self.errors = self.errors.saturating_add(1);
+                    self.st = St::Sync1;
+                    self.drop_front(1);
                 }
             }
+            if self.st == St::Sync1 {
+                // Between frames: nothing scanned so far needs keeping.
+                self.drop_front(self.cur);
+            }
+        }
+        None
+    }
+
+    /// One byte of the frame at `buf[..cur]`; `b` is `buf[cur - 1]`.
+    fn step(&mut self, b: u8) -> Step {
+        match self.st {
+            St::Sync1 | St::Sync2 if b == SYNC1 => {
+                // The frame starts at this byte.
+                self.drop_front(self.cur.saturating_sub(1));
+                self.cur = 1;
+                self.st = St::Sync2;
+            }
+            St::Sync1 => {}
             St::Sync2 => {
-                self.st = if b == SYNC2 {
-                    St::Class
-                } else if b == SYNC1 {
-                    St::Sync2
-                } else {
-                    St::Sync1
-                };
+                self.st = if b == SYNC2 { St::Class } else { St::Sync1 };
                 self.ck_a = 0;
                 self.ck_b = 0;
             }
@@ -136,24 +200,14 @@ impl UbxParser {
             St::Len2 => {
                 self.len |= usize::from(b) << 8;
                 self.ck(b);
-                self.idx = 0;
-                self.st = if self.len > MAX_SKIP_LEN {
-                    // A false header: drop it, and let this byte start a real one.
-                    self.errors = self.errors.saturating_add(1);
-                    if b == SYNC1 { St::Sync2 } else { St::Sync1 }
-                } else if self.len == 0 {
-                    St::CkA
-                } else {
-                    St::Payload
-                };
+                if self.len > MAX_PAYLOAD {
+                    return Step::Failed;
+                }
+                self.st = if self.len == 0 { St::CkA } else { St::Payload };
             }
             St::Payload => {
-                if let Some(slot) = self.payload.get_mut(self.idx) {
-                    *slot = b;
-                }
                 self.ck(b);
-                self.idx = self.idx.saturating_add(1);
-                if self.idx >= self.len {
+                if self.cur >= HEADER.saturating_add(self.len) {
                     self.st = St::CkA;
                 }
             }
@@ -162,19 +216,24 @@ impl UbxParser {
                 self.st = St::CkB;
             }
             St::CkB => {
-                self.st = St::Sync1;
-                if self.rx_ck_a == self.ck_a && b == self.ck_b && self.len <= MAX_PAYLOAD {
-                    return Some(UbxMessage {
-                        class: self.class,
-                        id: self.id,
-                        len: self.len,
-                        payload: self.payload,
-                    });
+                if self.rx_ck_a != self.ck_a || b != self.ck_b {
+                    return Step::Failed;
                 }
-                self.errors = self.errors.saturating_add(1);
+                self.st = St::Sync1;
+                let mut payload = [0; MAX_PAYLOAD];
+                let src = self.buf.get(HEADER..HEADER.saturating_add(self.len));
+                if let (Some(dst), Some(src)) = (payload.get_mut(..self.len), src) {
+                    dst.copy_from_slice(src);
+                }
+                return Step::Done(UbxMessage {
+                    class: self.class,
+                    id: self.id,
+                    len: self.len,
+                    payload,
+                });
             }
         }
-        None
+        Step::More
     }
 }
 
@@ -554,7 +613,11 @@ pub fn m10_signal_items() -> [CfgItem; 10] {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
+    use std::vec;
+    use std::vec::Vec;
 
     fn feed(p: &mut UbxParser, bytes: &[u8]) -> Option<UbxMessage> {
         bytes.iter().filter_map(|b| p.push(*b)).last()
@@ -742,9 +805,10 @@ mod tests {
     }
 
     #[test]
-    fn long_payload_is_skipped_whole() {
-        // The length is u16 little-endian: a 300-byte message (for example
-        // NAV-SAT) is consumed entirely, even if its payload looks like a frame.
+    fn a_long_message_is_scanned_not_skipped() {
+        // A 300-byte message (for example NAV-SAT) is longer than the parser
+        // keeps: its header fails at once and its bytes are scanned (ADR 0101).
+        // A frame inside it decodes only because its own checksum holds.
         let mut ack = [0u8; 10];
         let n_ack =
             write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut ack).unwrap();
@@ -754,11 +818,95 @@ mod tests {
         let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
         assert_eq!(&out[4..6], &[0x2C, 0x01]);
         let mut p = UbxParser::default();
-        assert_eq!(out[..n].iter().filter_map(|b| p.push(*b)).count(), 0);
+        let msgs: Vec<_> = out[..n].iter().filter_map(|b| p.push(*b)).collect();
+        assert_eq!(msgs.len(), 1);
+        assert_eq!(ack_for(&msgs[0], CLASS_CFG, ID_CFG_VALSET), Some(true));
         assert_eq!(p.errors, 1, "too long to keep");
         // In sync for what follows.
         let msg = feed(&mut p, &ack[..n_ack]).unwrap();
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
+        assert_eq!(p.errors, 1);
+    }
+
+    /// Ten NAV-PVT frames with distinct latitudes, back to back.
+    fn ten_fixes() -> (Vec<u8>, Vec<i32>) {
+        let mut stream = Vec::new();
+        let mut lats = Vec::new();
+        let mut out = [0u8; MAX_FRAME];
+        for lat in 461_500_000..461_500_010_i32 {
+            let mut payload = [0u8; NAV_PVT_LEN];
+            payload[20] = 3;
+            payload[21] = 1;
+            payload[28..32].copy_from_slice(&lat.to_le_bytes());
+            let n = write_frame(CLASS_NAV, ID_NAV_PVT, &payload, &mut out).unwrap();
+            stream.extend_from_slice(&out[..n]);
+            lats.push(lat);
+        }
+        (stream, lats)
+    }
+
+    #[test]
+    fn a_false_header_loses_no_frame_behind_it() {
+        // ADR 0101: lost bytes leave `B5 62 01 07 len` in front of real frames.
+        // Whatever the length, every NAV-PVT after it decodes.
+        let (real, lats) = ten_fixes();
+        for len in (0..=600u16).chain([0x7FFF, 0xFFFF]) {
+            let mut stream = vec![SYNC1, SYNC2, CLASS_NAV, ID_NAV_PVT];
+            stream.extend_from_slice(&len.to_le_bytes());
+            stream.extend_from_slice(&real);
+            let mut p = UbxParser::default();
+            let got: Vec<i32> = stream
+                .iter()
+                .filter_map(|b| p.push(*b))
+                .filter_map(|m| NavPvt::parse(&m).ok())
+                .map(|pvt| pvt.lat_e7)
+                .collect();
+            assert_eq!(got, lats, "false length {len}");
+            assert_eq!(p.errors, 1, "false length {len}");
+        }
+    }
+
+    #[test]
+    fn a_frame_inside_an_unfinished_false_frame_waits_for_the_next_bytes() {
+        // ADR 0101: a false length of 99 needs 107 bytes; one real NAV-PVT is
+        // 100. Nothing comes out until the false frame fails on later bytes
+        // (the next epoch), then the real one does.
+        let (real, lats) = ten_fixes();
+        let mut stream = vec![SYNC1, SYNC2, CLASS_NAV, ID_NAV_PVT, 99, 0];
+        stream.extend_from_slice(&real[..MAX_FRAME - 8]);
+        let mut p = UbxParser::default();
+        assert!(feed(&mut p, &stream).is_none());
+        let later = [0u8; 7];
+        let msg = feed(&mut p, &later).expect("released by the next bytes");
+        assert_eq!(NavPvt::parse(&msg).unwrap().lat_e7, lats[0]);
+        assert_eq!(p.errors, 1);
+    }
+
+    #[test]
+    fn the_parser_keeps_one_frame() {
+        // ADR 0101: one whole frame plus the byte just pushed, nothing more.
+        assert_eq!(MAX_FRAME, 108);
+        assert!(core::mem::size_of::<UbxParser>() <= MAX_FRAME + 48);
+    }
+
+    #[test]
+    fn a_rescan_with_two_frames_returns_the_second_on_the_next_byte() {
+        // A false header of length 20 swallows two empty frames (8 bytes each).
+        let mut out = [0u8; 16];
+        let n = write_frame(CLASS_CFG, ID_CFG_VALSET, &[], &mut out).unwrap();
+        let mut stream = vec![SYNC1, SYNC2, CLASS_NAV, ID_NAV_PVT, 20, 0];
+        stream.extend_from_slice(&out[..n]);
+        stream.extend_from_slice(&out[..n]);
+        stream.extend_from_slice(&[0x00; 12]);
+        let mut p = UbxParser::default();
+        let at: Vec<usize> = stream
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| p.push(*b).map(|_| i))
+            .collect();
+        // The checksum fails on the last byte of the false frame (index 27);
+        // the rescan returns the first frame there and the second one byte later.
+        assert_eq!(at, vec![27, 28]);
         assert_eq!(p.errors, 1);
     }
 
@@ -779,22 +927,6 @@ mod tests {
         assert!(feed(&mut p, &[SYNC1, SYNC2, CLASS_NAV, 0x07, 0x00, SYNC1]).is_none());
         let msg = feed(&mut p, &ack[1..n_ack]).expect("0xB5 began the next header");
         assert_eq!(ack_for(&msg, CLASS_CFG, ID_CFG_VALSET), Some(true));
-    }
-
-    #[test]
-    fn a_length_at_the_skip_limit_is_still_followed() {
-        // A frame hidden in the payload would decode if the header were
-        // dropped as false instead.
-        let mut ack = [0u8; 10];
-        let n_ack =
-            write_frame(CLASS_ACK, ID_ACK_ACK, &[CLASS_CFG, ID_CFG_VALSET], &mut ack).unwrap();
-        let mut big = [0x11u8; MAX_SKIP_LEN];
-        big[100..100 + n_ack].copy_from_slice(&ack[..n_ack]);
-        let mut out = [0u8; MAX_SKIP_LEN + 8];
-        let n = write_frame(CLASS_NAV, 0x35, &big, &mut out).unwrap();
-        let mut p = UbxParser::default();
-        assert_eq!(out[..n].iter().filter_map(|b| p.push(*b)).count(), 0);
-        assert_eq!(p.errors, 1, "skipped whole: too long to keep");
     }
 
     #[test]
