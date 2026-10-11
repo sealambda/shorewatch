@@ -23,11 +23,14 @@ use crate::geo::{self, LatLon};
 use crate::params::TagConfig;
 use crate::replay::ReplayTable;
 use crate::sched;
-use crate::state::{Cause, Effect, Effects, Inputs, Machine, Pattern, Press, SpeedFilter, State};
+use crate::state::{
+    Cause, Effect, Effects, Inputs, Machine, Pattern, Press, Retained, SpeedFilter, State,
+};
 use crate::time::{Duration, Instant};
 
-/// Sequence numbers reserved per flash write (6.5).
-pub const SEQ_RESERVE_STEP: u32 = 1024;
+/// Sequence numbers reserved per flash write (6.5): a reservation lost to a
+/// reset reuses at most this many (ADR 0033 amendment).
+pub const SEQ_RESERVE_STEP: u32 = 64;
 
 /// A GNSS fix as delivered by u-blox NAV-PVT (only valid fixes).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,7 +106,12 @@ pub enum Action {
     },
     Buzz(Pattern),
     /// Persist `seq_reserved`; must complete before the next `Transmit`.
+    /// Repeated before every `Transmit` until [`TagApp::persisted`] confirms
+    /// it (ADR 0033 amendment).
     Persist(SeqReserve),
+    /// Write the retained state, which changed, before the next `Transmit`
+    /// (spec 7.8, ADR 0039 #1).
+    Retain(Retained),
     /// Informational, for logs and the simulator.
     StateChanged {
         from: State,
@@ -155,6 +163,12 @@ pub struct TagApp {
     battery: u8,
     seq: u32,
     seq_reserved: u32,
+    /// The last reservation the firmware confirmed as written.
+    seq_durable: u32,
+    /// The retained state as last emitted in `Retain`.
+    retained: Retained,
+    /// Applied at the first event (see `handle`).
+    resume: Option<Retained>,
     ledger: DutyLedger,
     next_tx_at: Option<Instant>,
     last_tx_at: Option<Instant>,
@@ -193,6 +207,9 @@ impl TagApp {
             battery: BATTERY_UNKNOWN,
             seq: seq_reserved,
             seq_reserved,
+            seq_durable: seq_reserved,
+            retained: Retained::default(),
+            resume: None,
             ledger,
             next_tx_at: None,
             last_tx_at: None,
@@ -243,6 +260,18 @@ impl TagApp {
         self.next_tx_at
     }
 
+    /// Starts in `r` instead of IDLE, as after a reset (spec 7.8). Takes effect
+    /// at the first event, so call it before the first `handle`. `r` is
+    /// already filtered by [`Retained::after`].
+    pub fn resume(&mut self, r: Retained) {
+        self.resume = Some(r);
+    }
+
+    /// The firmware wrote `r` to flash (ADR 0033 amendment).
+    pub fn persisted(&mut self, r: SeqReserve) {
+        self.seq_durable = self.seq_durable.max(r.0);
+    }
+
     pub fn set_test_mode(&mut self, on: bool) {
         self.cfg.test_mode = on;
     }
@@ -281,6 +310,9 @@ impl TagApp {
         if !self.clock_started {
             self.clock_started = true;
             self.machine = Machine::new(now);
+            if let Some(r) = self.resume.take() {
+                self.resume_at(now, r, out)?;
+            }
         }
         let p = self.cfg.params;
         let mut inp = Inputs {
@@ -345,8 +377,43 @@ impl TagApp {
         if changed && !self.pending_now {
             self.reschedule_after_state_change(now, rng);
         }
+        self.retain(out)?;
         self.low_battery_beep(now, out)?;
         self.maybe_transmit(now, rng, out)
+    }
+
+    fn resume_at(
+        &mut self,
+        now: Instant,
+        r: Retained,
+        out: &mut ActionBuf,
+    ) -> Result<(), CoreError> {
+        self.machine = Machine::resume(now, r);
+        self.retained = self.machine.retained();
+        let to = self.state();
+        if to != State::Idle {
+            push(
+                out,
+                Action::StateChanged {
+                    from: State::Idle,
+                    to,
+                    cause: Cause::Resumed,
+                },
+            )?;
+        }
+        // An emergency transmits at once, as on entering it (7.6).
+        self.pending_now = to.is_emergency();
+        Ok(())
+    }
+
+    /// Emits `Retain` when the retained state changed in this step.
+    fn retain(&mut self, out: &mut ActionBuf) -> Result<(), CoreError> {
+        let now = self.machine.retained();
+        if now != self.retained {
+            push(out, Action::Retain(now))?;
+            self.retained = now;
+        }
+        Ok(())
     }
 
     fn low_battery(&self) -> bool {
@@ -443,6 +510,9 @@ impl TagApp {
         }
         if self.seq >= self.seq_reserved {
             self.seq_reserved = self.seq.saturating_add(SEQ_RESERVE_STEP).min(SEQ_LIMIT);
+            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
+        } else if self.seq_durable < self.seq_reserved {
+            // The last write failed: ask again, then transmit regardless.
             push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
         }
         let state = self.state();

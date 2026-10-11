@@ -1,5 +1,7 @@
 //! Battery voltage and LiPo state of charge (spec 10.1 `battery` task).
 
+use beacon_core::frame::BATTERY_UNKNOWN;
+
 use crate::rak4631::{VBAT_ADC_BITS, VBAT_DIVIDER_COMP_MILLI, VBAT_FULL_SCALE_MV};
 
 /// Battery millivolts from a raw 12-bit SAADC sample (negative samples clamp to 0).
@@ -12,12 +14,21 @@ pub fn mv_from_raw(raw: i16) -> u32 {
     u32::try_from(mv).unwrap_or(u32::MAX)
 }
 
+/// Below this the board cannot run, so a lower reading is a fault in the
+/// measurement (a dead ADC reads 0), reported as unknown (spec 7.8, ADR 0039).
+/// Initial guess.
+pub const BATTERY_FLOOR_MV: u32 = 2500;
+
 /// LiPo percentage from millivolts, following the RAK reference curve
 /// (`mvToPercent` in the RAK4630 battery example, see `rak4631` sources):
 /// below 3.3 V → 0 %, 3.3–3.6 V → 0–10 %, then 0.15 %/mV up to 100 % at 4.2 V.
 /// An initial guess, replaced after the M6 current/discharge measurements.
+/// Below [`BATTERY_FLOOR_MV`] → `BATTERY_UNKNOWN`.
 #[must_use]
 pub fn percent_from_mv(mv: u32) -> u8 {
+    if mv < BATTERY_FLOOR_MV {
+        return BATTERY_UNKNOWN;
+    }
     let pct = if mv < 3300 {
         0
     } else if mv < 3600 {
@@ -74,6 +85,9 @@ mod tests {
     #[test]
     fn curve_matches_rak_reference() {
         assert_eq!(percent_from_mv(3000), 0);
+        assert_eq!(percent_from_mv(BATTERY_FLOOR_MV), 0);
+        assert_eq!(percent_from_mv(BATTERY_FLOOR_MV - 1), BATTERY_UNKNOWN);
+        assert_eq!(percent_from_mv(0), BATTERY_UNKNOWN);
         assert_eq!(percent_from_mv(3300), 0);
         assert_eq!(percent_from_mv(3450), 5);
         assert_eq!(percent_from_mv(3600), 10);

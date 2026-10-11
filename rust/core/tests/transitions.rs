@@ -546,33 +546,50 @@ fn row10_idle_never_escalates_on_impact() {
     assert_eq!(r.state(), State::Idle);
 }
 
-// --- Row 11: ALERT | short press | STOPPED | rider OK; transmit immediately
+// --- Row 11: ALERT | held 1–3 s, released | STOPPED | rider OK; transmit immediately
 
 #[test]
-fn row11_alert_short_press_rider_ok() {
+fn row11_alert_hold1s_rider_ok() {
     let mut r = Rig::new();
     r.alert();
-    let fx = r.press(STILL, Press::Short);
+    let fx = r.press(STILL, Press::Hold1s);
     assert_eq!(
         transition(&fx),
         Some((State::Alert, State::Stopped, Cause::RiderOk))
     );
+    assert!(has(&fx, Effect::Buzz(Pattern::Chirp)));
     assert!(has(&fx, Effect::TransmitNow));
 }
 
-// --- Row 12: ALERT | speed ≥ v_ride for 60 s | RIDING | cleared by motion
-
 #[test]
-fn row12_alert_cleared_by_motion() {
+fn row11_a_short_press_does_not_end_alert() {
+    // A knock on the button is short (ADR 0039).
     let mut r = Rig::new();
     r.alert();
-    r.hold(RIDE, 60);
+    let fx = r.press(STILL, Press::Short);
+    assert!(fx.is_empty(), "{fx:?}");
     assert_eq!(r.state(), State::Alert);
-    let fx = r.speed(RIDE);
-    assert_eq!(
-        transition(&fx),
-        Some((State::Alert, State::Riding, Cause::ClearedByMotion))
-    );
+}
+
+#[test]
+fn hold1s_outside_alert_is_ignored() {
+    let mut r = Rig::new();
+    let fx = r.press(STILL, Press::Hold1s);
+    assert!(fx.is_empty(), "{fx:?}");
+    r.prealert();
+    let fx = r.press(STILL, Press::Hold1s);
+    assert!(transition(&fx).is_none(), "{fx:?}");
+    assert_eq!(r.state(), State::PreAlert);
+}
+
+// --- Former row 12: motion no longer clears ALERT (ADR 0039)
+
+#[test]
+fn motion_never_clears_alert() {
+    let mut r = Rig::new();
+    r.alert();
+    r.hold(RIDE, 3600);
+    assert_eq!(r.state(), State::Alert);
 }
 
 // --- Row 13: STOPPED, PRE_ALERT | inside launch zone, speed < v_stop | IDLE

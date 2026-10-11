@@ -12,8 +12,10 @@ use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, Frame, MsgType, SEQ_LIMIT, Seen, SeenLevel};
 use beacon_core::geo::Circle;
 use beacon_core::params::{SportProfile, TagConfig};
-use beacon_core::state::{Pattern, Press, State};
-use beacon_core::tag::{Action, ActionBuf, Event, Fix, RxFrame, SeqReserve, TagApp};
+use beacon_core::state::{Cause, Pattern, Press, Retained, Start, State};
+use beacon_core::tag::{
+    Action, ActionBuf, Event, Fix, RxFrame, SEQ_RESERVE_STEP, SeqReserve, TagApp,
+};
 use beacon_core::{CoreError, Duration, Instant};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
@@ -43,6 +45,8 @@ struct Rig {
     now: Instant,
     tx: Vec<(Instant, Frame, MsgType)>,
     actions: Vec<(Instant, Action)>,
+    /// Whether `Persist` writes succeed (and are confirmed to the app).
+    flash_ok: bool,
 }
 
 impl Rig {
@@ -61,6 +65,7 @@ impl Rig {
             now: Instant::ZERO,
             tx: Vec::new(),
             actions: Vec::new(),
+            flash_ok: true,
         }
     }
 
@@ -70,6 +75,11 @@ impl Rig {
         let v: Vec<Action> = out.iter().copied().collect();
         for a in &v {
             self.actions.push((self.now, *a));
+            if let Action::Persist(v) = a
+                && self.flash_ok
+            {
+                self.app.persisted(*v);
+            }
             if let Action::Transmit {
                 frame, msg_type, ..
             } = a
@@ -158,7 +168,7 @@ fn first_transmission_persists_reserve_first_and_uses_idle_interval() {
     assert!(first_tx > 0);
     assert_eq!(
         r.actions[first_tx - 1].1,
-        Action::Persist(SeqReserve(5000 + 1024)),
+        Action::Persist(SeqReserve(5000 + SEQ_RESERVE_STEP)),
         "persist before the first transmission (6.5)"
     );
     assert_eq!(r.tx[0].1.header.seq, 5000);
@@ -187,7 +197,12 @@ fn persists_again_when_seq_reaches_reserve() {
             _ => None,
         })
         .collect();
-    assert_eq!(persists, vec![1024, 2048]);
+    let steps = u32::try_from(r.tx.len())
+        .unwrap()
+        .div_ceil(SEQ_RESERVE_STEP);
+    assert!(steps >= 3, "{steps}");
+    let want: Vec<u32> = (1..=steps).map(|k| k * SEQ_RESERVE_STEP).collect();
+    assert_eq!(persists, want, "one write per step, none in between");
     assert!(
         r.tx.iter()
             .all(|(_, f, _)| f.position_body().unwrap().flags.test_mode())
@@ -833,4 +848,165 @@ fn frame_larger_than_the_whole_budget_is_retried_an_hour_later() {
     assert_eq!(r.app.stats().tx_deferred_duty, 1);
     assert_eq!(r.app.next_tx_at(), Some(phase + Duration::from_secs(3600)));
     assert_eq!(r.app.duty_used_us(r.now), 0);
+}
+
+/// The actions before each transmission, back to the previous one.
+fn before_each_tx(actions: &[(Instant, Action)]) -> Vec<Vec<Action>> {
+    let mut out = Vec::new();
+    let mut cur = Vec::new();
+    for (_, a) in actions {
+        if matches!(a, Action::Transmit { .. }) {
+            out.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(*a);
+        }
+    }
+    out
+}
+
+#[test]
+fn an_unconfirmed_reservation_is_requested_before_every_transmission() {
+    // ADR 0033 amendment: a failed write is asked for again before each TX,
+    // and the tag transmits regardless.
+    let mut r = Rig::new();
+    r.flash_ok = false;
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(20, Some(0));
+    let n_failing = r.tx.len();
+    assert!(n_failing >= 4, "SOS kept transmitting: {n_failing}");
+    r.flash_ok = true;
+    r.run(20, Some(0));
+    let want = Action::Persist(SeqReserve(SEQ_RESERVE_STEP));
+    let per_tx = before_each_tx(&r.actions);
+    for (k, acts) in per_tx.iter().enumerate() {
+        let persisted = acts.contains(&want);
+        // Every TX while failing, plus the first after the flash recovers,
+        // which writes and confirms; none after that.
+        assert_eq!(persisted, k <= n_failing, "tx {k}: {acts:?}");
+    }
+    assert!(per_tx.len() > n_failing + 1);
+}
+
+#[test]
+fn retain_precedes_the_transmission_and_tracks_the_emergency() {
+    let mut r = Rig::new();
+    r.run(15, Some(5000)); // RIDING
+    assert_eq!(r.app.state(), State::Riding);
+    let acts = r.handle(Event::Button(Press::Hold3s)).unwrap();
+    let sos = Retained {
+        state: State::Sos,
+        seen_level: 0,
+        impact: false,
+    };
+    let retain = acts.iter().position(|a| *a == Action::Retain(sos)).unwrap();
+    let tx = acts
+        .iter()
+        .position(|a| matches!(a, Action::Transmit { .. }))
+        .unwrap();
+    assert!(retain < tx, "{acts:?}");
+
+    // A new SEEN level is retained too.
+    let seq = r.last_tx().1.header.seq;
+    let acts = r.handle(rx(&seen_frame(1, seq, 1))).unwrap();
+    assert!(
+        acts.contains(&Action::Retain(Retained {
+            seen_level: 1,
+            ..sos
+        })),
+        "{acts:?}"
+    );
+    // A repeated level or a quiet second changes nothing.
+    let acts = r.handle(rx(&seen_frame(2, seq, 1))).unwrap();
+    assert!(!acts.iter().any(|a| matches!(a, Action::Retain(_))));
+}
+
+#[test]
+fn riding_and_stopping_do_not_rewrite_the_retained_state() {
+    let mut r = Rig::new();
+    r.run(15, Some(5000));
+    assert_eq!(r.app.state(), State::Riding);
+    r.run(30, Some(0));
+    assert_eq!(r.app.state(), State::Stopped);
+    r.run(15, Some(5000));
+    assert_eq!(r.app.state(), State::Riding);
+    let retains: Vec<Action> = r
+        .actions
+        .iter()
+        .map(|(_, a)| *a)
+        .filter(|a| matches!(a, Action::Retain(_)))
+        .collect();
+    assert_eq!(
+        retains,
+        vec![Action::Retain(Retained {
+            state: State::Stopped,
+            seen_level: 0,
+            impact: false,
+        })],
+        "IDLE → session once; RIDING and STOPPED are one retained state"
+    );
+}
+
+#[test]
+fn a_resumed_sos_transmits_at_once_with_its_flags() {
+    let mut r = Rig::with(TagConfig::new(TAG, SportProfile::Wing), 640);
+    let kept = Retained {
+        state: State::Sos,
+        seen_level: 2,
+        impact: true,
+    };
+    r.app.resume(kept);
+    r.now = Instant::from_secs(7);
+    let acts = r.handle(Event::NoFix).unwrap();
+    assert_eq!(
+        acts[0],
+        Action::StateChanged {
+            from: State::Idle,
+            to: State::Sos,
+            cause: Cause::Resumed,
+        }
+    );
+    assert!(
+        !acts.iter().any(|a| matches!(a, Action::Retain(_))),
+        "{acts:?}"
+    );
+    let (_, f, msg) = r.last_tx();
+    assert_eq!(*msg, MsgType::Sos);
+    assert_eq!(f.header.seq, 640);
+    let flags = f.position_body().unwrap().flags;
+    assert!(flags.seen_received() && flags.responder_coming() && flags.impact_detected());
+    // Its clock starts at the boot.
+    assert_eq!(r.app.machine().entered_at(), Instant::from_secs(7));
+}
+
+#[test]
+fn a_resumed_session_waits_for_its_slot_in_stopped() {
+    let mut r = Rig::new();
+    r.app.resume(Retained {
+        state: State::Riding,
+        seen_level: 2,
+        impact: false,
+    });
+    let acts = r.handle(Event::NoFix).unwrap();
+    assert_eq!(r.app.state(), State::Stopped);
+    assert!(!acts.iter().any(|a| matches!(a, Action::Transmit { .. })));
+    // No SEEN level outside an emergency.
+    assert_eq!(r.app.machine().retained().seen_level, 0);
+}
+
+#[test]
+fn retained_after_each_start() {
+    let r = |state| Retained {
+        state,
+        seen_level: 1,
+        impact: true,
+    };
+    let idle = Retained::default();
+    for s in [State::Alert, State::Sos] {
+        assert_eq!(r(s).after(Start::PowerOn), r(s));
+        assert_eq!(r(s).after(Start::Fault), r(s));
+        assert_eq!(r(s).after(Start::Docked), idle);
+    }
+    assert_eq!(r(State::Stopped).after(Start::Fault), r(State::Stopped));
+    assert_eq!(r(State::Stopped).after(Start::PowerOn), idle);
+    assert_eq!(r(State::Stopped).after(Start::Docked), idle);
 }

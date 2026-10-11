@@ -1015,7 +1015,9 @@ impl World {
                     }
                 }
             }
-            Action::Buzz(_) | Action::Persist(_) => {}
+            // The simulated flash never fails.
+            Action::Persist(r) => self.tags[i].app.persisted(r),
+            Action::Buzz(_) | Action::Retain(_) => {}
             Action::StateChanged { from, to, cause } => {
                 let t = self.now_s();
                 let station_distance_m = self
@@ -1751,6 +1753,7 @@ impl World {
             }
             (EventKind::Press, Some(i)) => {
                 let p = match e.press.as_deref() {
+                    Some("hold1") => Press::Hold1s,
                     Some("hold3") => Press::Hold3s,
                     Some("hold10") => Press::Hold10s,
                     _ => Press::Short,

@@ -25,6 +25,7 @@ const SEEN_RECEIVED: [Step; 2] = [BEEP, LAST];
 const RESPONDER_COMING: [Step; 4] = [BEEP, BEEP, BEEP, LAST];
 const CHIRP: [Step; 1] = [s(60, 0)];
 const LOW_BATTERY: [Step; 1] = [LAST];
+const NOT_READY: [Step; 3] = [s(600, 300), s(600, 300), s(600, 0)];
 
 /// The beep sequence for a pattern. Repetition (pre-alert every 5 s,
 /// low battery every 60 s) is driven by `TagApp`, not here.
@@ -37,6 +38,7 @@ pub fn steps(p: Pattern) -> &'static [Step] {
         Pattern::ResponderComing => &RESPONDER_COMING, // 4 short beeps
         Pattern::Chirp => &CHIRP,                      // 1 short chirp
         Pattern::LowBattery => &LOW_BATTERY,           // 1 short beep
+        Pattern::NotReady => &NOT_READY,               // 3 long beeps
     }
 }
 
@@ -58,7 +60,8 @@ pub fn priority(p: Pattern) -> u8 {
         Pattern::SeenReceived => 3,
         Pattern::PreAlert => 2,
         Pattern::Chirp => 1,
-        Pattern::LowBattery => 0,
+        // NotReady plays only while the app cannot run, so nothing competes.
+        Pattern::LowBattery | Pattern::NotReady => 0,
     }
 }
 
