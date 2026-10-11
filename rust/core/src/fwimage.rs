@@ -92,8 +92,8 @@ const _: () = assert!(INFO_LEN == 16 && TRAILER_LEN == 76);
 pub enum Target {
     /// The tag on the RAK4631 reference kit.
     TagWisblock = 1,
-    /// The tag on the rev A board.
-    TagRevA = 2,
+    /// The tag on the rev B board.
+    TagRevB = 2,
     /// The modem on the RAK4631 reference kit.
     Modem = 3,
 }
@@ -103,7 +103,7 @@ impl Target {
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
             1 => Some(Self::TagWisblock),
-            2 => Some(Self::TagRevA),
+            2 => Some(Self::TagRevB),
             3 => Some(Self::Modem),
             _ => None,
         }
@@ -113,7 +113,7 @@ impl Target {
     pub const fn name(self) -> &'static str {
         match self {
             Self::TagWisblock => "tag-wisblock",
-            Self::TagRevA => "tag-rev-a",
+            Self::TagRevB => "tag-rev-b",
             Self::Modem => "modem",
         }
     }
@@ -466,7 +466,7 @@ mod tests {
 
     #[test]
     fn info_round_trips_and_rejects_every_corruption() {
-        for t in [Target::TagWisblock, Target::TagRevA, Target::Modem] {
+        for t in [Target::TagWisblock, Target::TagRevB, Target::Modem] {
             let info = ImageInfo {
                 target: t,
                 version: 0x0001_0203,
@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn names() {
         assert_eq!(Target::TagWisblock.name(), "tag-wisblock");
-        assert_eq!(Target::TagRevA.name(), "tag-rev-a");
+        assert_eq!(Target::TagRevB.name(), "tag-rev-b");
         assert_eq!(Target::Modem.name(), "modem");
         let all = [
             (ImageError::Length, "length"),
@@ -618,7 +618,7 @@ mod tests {
         g[0x100] = b'X';
         assert_eq!(ok(&g, 376, EXPECT), Err(ImageError::Info));
         let wrong = Expect {
-            target: Target::TagRevA,
+            target: Target::TagRevB,
             ..EXPECT
         };
         assert_eq!(ok(&f, 376, wrong), Err(ImageError::Target));

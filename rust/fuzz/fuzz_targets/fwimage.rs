@@ -16,7 +16,7 @@ fuzz_target!(|data: &[u8]| {
     let Ok(len) = u32::try_from(data.len()) else {
         return;
     };
-    for target in [Target::TagWisblock, Target::TagRevA, Target::Modem] {
+    for target in [Target::TagWisblock, Target::TagRevB, Target::Modem] {
         let mut src = data;
         let _ = verify(
             &mut src,

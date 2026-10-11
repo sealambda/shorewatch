@@ -8,7 +8,7 @@ use crate::hw::{self, ResetReason};
 /// Tag: SOS held while USB is plugged in (a power-on or a wake from soft off
 /// by VBUS), for `BootParams::recovery_hold`. A wake by the button (ADR
 /// 0057) never qualifies, so the rider's 3 s wake hold is not delayed.
-#[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-a"))]
+#[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-b"))]
 pub fn requested(
     reason: ResetReason,
     button: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_31>,
@@ -17,7 +17,7 @@ pub fn requested(
     if !(reason.power_on() || reason.vbus) || !hw::vbus() {
         return false;
     }
-    // SOS: P0.31 to ground, pulled up (fw_board::rak4631::SOS_BUTTON, rev A
+    // SOS: P0.31 to ground, pulled up (fw_board::rak4631::SOS_BUTTON, rev B
     // the same pin). Dropping the input disconnects the pin again.
     let sos = Input::new(button, Pull::Up);
     hw::delay_ms(5);

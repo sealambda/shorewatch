@@ -1,9 +1,9 @@
 //! GNSS and the impact accelerometer.
 //!
 //! - GNSS: one UART task for the receiver the build selects (ADR 0038): the
-//!   WisBlock's RAK12501 (L76K) on `Serial1`, or rev A's MAX-M10S on UARTE0.
+//!   WisBlock's RAK12501 (L76K) on `Serial1`, or rev B's MAX-M10S on UARTE0.
 //!   Both use nRF RX P0.15 and TX P0.16; the board decides how to power it.
-//! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev A LIS2DH12, register
+//! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev B LIS2DH12, register
 //!   compatible, on the shared I2C1 bus.
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
@@ -29,7 +29,7 @@ const GNSS_SILENCE: Duration = Duration::from_millis(2500);
 
 /// The peripherals the GNSS UART is built from, handed to the task so the UART
 /// exists only while the receiver is powered: an idle TX line would otherwise
-/// drive an unpowered receiver's RXD (rev A: "in hardware backup mode, PIOs
+/// drive an unpowered receiver's RXD (rev B: "in hardware backup mode, PIOs
 /// must not be driven", MAX-M10S data sheet 3.2; spec 21.7).
 pub struct GnssUartHw {
     pub uarte: embassy_nrf::Peri<'static, embassy_nrf::peripherals::UARTE0>,
@@ -52,12 +52,12 @@ async fn power_on(power: &mut Output<'static>) {
     Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
 }
 
-/// Rev A: switch `GNSS_3V3` on through the soft start (spec 21.3; the switch's
+/// Rev B: switch `GNSS_3V3` on through the soft start (spec 21.3; the switch's
 /// gate pull-up keeps it off until here) and wait for the ROM boot.
-#[cfg(feature = "board-rev-a")]
+#[cfg(feature = "board-rev-b")]
 async fn power_on(power_n: &mut Output<'static>) {
     power_n.set_low();
-    Timer::after_millis(fw_board::rev_a::GNSS_BOOT_MS).await;
+    Timer::after_millis(fw_board::rev_b::GNSS_BOOT_MS).await;
 }
 
 /// Powers the receiver, builds the UART, configures the receiver, then

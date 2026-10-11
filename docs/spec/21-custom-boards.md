@@ -44,7 +44,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
   The EasyEDA RAK4630 footprint was wrong: its side pads overlapped and every pad sat 0.13 mm off RAK's land pattern.
 
 **Firmware pin map.**
-- `just hw-pins` generates `rust/fw-board/src/tag_rev_a.rs` from the netlist: GPIOs, I2C addresses, polarities and the buzzer frequency.
+- `just hw-pins` generates `rust/fw-board/src/tag_rev_b.rs` from the netlist: GPIOs, I2C addresses, polarities and the buzzer frequency.
 - `just hw-check` fails if the file is stale, as `just vectors-check` does for the test vectors.
 
 **Layout** happens in KiCad 10 from the netlist (21.8). The pick-and-place file comes from the PCB.
@@ -137,7 +137,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 **Rider interface**
 - **SOS button:** wire pads, nRF pull-up. It is the one input wired off the board, so an H5VU13U ESD array sits at the pad and 1 kΩ in series protects the nRF pin. Pressed, the pin reads 0.24 V against the 13 kΩ pull-up: a solid low, and a valid SENSE wake from System OFF (ADR 0059).
-- **Buzzer: MLT-8540H magnetic,** 2.7 kHz, 85 dB at 10 cm. It runs from VSYS (3.0–4.4 V, inside its 2.5–4.5 V range) through an AO3400A, with a flyback diode. The firmware drives it at 2.7 kHz (`tag_rev_a::BUZZER_FREQ_HZ`).
+- **Buzzer: MLT-8540H magnetic,** 2.7 kHz, 85 dB at 10 cm. It runs from VSYS (3.0–4.4 V, inside its 2.5–4.5 V range) through an AO3400A, with a flyback diode. The firmware drives it at 2.7 kHz (`tag_rev_b::BUZZER_FREQ_HZ`).
 - **Vibration motor:** wire pads, from 3V3 through an AO3400A, with a flyback diode.
 - **One status LED.**
 
@@ -179,9 +179,9 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - ENIG became a paid finish at JLCPCB in July 2026; OSP is free and flat enough for the module pads.
 - Lead time is about 5–8 working days plus shipping.
 
-### 21.7 Firmware changes for rev A (ADR 0036)
+### 21.7 Firmware changes for the custom board (ADRs 0036, 0105)
 
-Implemented behind the `board-rev-a` and `gnss-m10` features of `fw-tag` (`just fw-flash-tag-rev-a`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_a.rs` holds the pins; `fw_board::rev_a` holds the other facts. Unverified on hardware until procedure 07 runs.
+Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just fw-flash-tag-rev-b`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_b.rs` holds the pins; `fw_board::rev_b` holds the other facts. Unverified on hardware until procedure 07 runs.
 
 - Enable 3V3 (P0.20) after REGOUT0 is set, before touching the SX1262 or the sensors. Keep the SX1262 and sensor pins low or disconnected while 3V3 is off, so nothing back-powers them.
   - **Check REGOUT0 first.** `embassy_nrf::init` only warns when UICR already holds another REGOUT0 value, because UICR bits only clear without an erase. In high-voltage mode, if REGOUT0 is not 3.3 V, the firmware logs it and goes to soft off with 3V3 unpowered. The fix is an erase (procedure 07 step 3).

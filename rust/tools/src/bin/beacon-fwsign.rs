@@ -50,7 +50,7 @@ enum Cmd {
         keys: PathBuf,
         #[arg(long)]
         file: PathBuf,
-        /// The receiving bootloader's target (tag-wisblock, tag-rev-a, modem);
+        /// The receiving bootloader's target (tag-wisblock, tag-rev-b, modem);
         /// default: the file's own.
         #[arg(long)]
         target: Option<String>,
@@ -69,7 +69,7 @@ fn parse_u32(s: &str) -> Result<u32, String> {
 }
 
 fn target(name: &str) -> Result<Target, String> {
-    [Target::TagWisblock, Target::TagRevA, Target::Modem]
+    [Target::TagWisblock, Target::TagRevB, Target::Modem]
         .into_iter()
         .find(|t| t.name() == name)
         .ok_or_else(|| format!("unknown target {name:?}"))

@@ -11,7 +11,7 @@ publish = false
 # into DFU mode without the application.
 default = ["target-tag-wisblock"]
 target-tag-wisblock = []
-target-tag-rev-a = []
+target-tag-rev-b = []
 target-modem = []
 # Production: SWD locked (UICR.APPROTECT), and the build refuses the dev key.
 debug-lock = []

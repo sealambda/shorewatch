@@ -1,4 +1,4 @@
-//! Rev A power (spec 21.4, 21.7): the wake check, the 3V3 rail, soft off
+//! Rev B power (spec 21.4, 21.7): the wake check, the 3V3 rail, soft off
 //! (ADR 0057), charger status and the bring-up self-test (procedure 07).
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
@@ -12,8 +12,8 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
 use embedded_hal_async::i2c::I2c;
-use fw_board::rev_a;
-use fw_board::tag_rev_a::{ACCEL_I2C_ADDR, BARO_I2C_ADDR, IMU_I2C_ADDR, SOS_BTN};
+use fw_board::rev_b;
+use fw_board::tag_rev_b::{ACCEL_I2C_ADDR, BARO_I2C_ADDR, IMU_I2C_ADDR, SOS_BTN};
 
 /// Raised by the console's `off` command (only reachable while docked).
 pub static SHUTDOWN: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -150,7 +150,7 @@ pub async fn charger_task(mut chg_n: Input<'static>, mut pgood_n: Input<'static>
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
 
-/// The session-log flash's QSPI peripheral and pins (`fw_board::tag_rev_a`:
+/// The session-log flash's QSPI peripheral and pins (`fw_board::tag_rev_b`:
 /// SCK P0.03, CS P0.26, IO0 P0.30, IO1 P0.29, IO2 P0.28, IO3 P0.02).
 pub struct FlashHw {
     pub qspi: Peri<'static, peripherals::QSPI>,
@@ -179,25 +179,25 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
         ACCEL_I2C_ADDR,
         0x0F,
         0xFF,
-        rev_a::ACCEL_WHO_AM_I,
+        rev_b::ACCEL_WHO_AM_I,
     )
     .await;
     ok &= id_check(
         &mut i2c,
         "imu LSM6DSV32X",
         IMU_I2C_ADDR,
-        rev_a::IMU_WHO_AM_I_REG,
+        rev_b::IMU_WHO_AM_I_REG,
         0xFF,
-        rev_a::IMU_WHO_AM_I,
+        rev_b::IMU_WHO_AM_I,
     )
     .await;
     ok &= id_check(
         &mut i2c,
         "baro SPA06-003",
         BARO_I2C_ADDR,
-        rev_a::BARO_ID_REG,
+        rev_b::BARO_ID_REG,
         0x0F,
-        rev_a::BARO_PROD_ID,
+        rev_b::BARO_PROD_ID,
     )
     .await;
     let mut qcfg = qspi::Config::default();
@@ -215,7 +215,7 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
     );
     let mut id = [0u8; 3];
     match qspi
-        .custom_instruction(rev_a::FLASH_RDID, &[], &mut id)
+        .custom_instruction(rev_b::FLASH_RDID, &[], &mut id)
         .await
     {
         Ok(()) if id != [0x00; 3] && id != [0xFF; 3] => {
@@ -241,7 +241,7 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
         }
     }
     if qspi
-        .custom_instruction(rev_a::FLASH_DEEP_POWER_DOWN, &[], &mut [])
+        .custom_instruction(rev_b::FLASH_DEEP_POWER_DOWN, &[], &mut [])
         .await
         .is_err()
     {

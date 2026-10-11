@@ -30,7 +30,7 @@ pub struct ResetReason {
 
 impl ResetReason {
     /// No bit set: a power-on or a brownout.
-    #[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-a"))]
+    #[cfg(any(feature = "target-tag-wisblock", feature = "target-tag-rev-b"))]
     pub fn power_on(self) -> bool {
         self.raw == 0
     }
@@ -129,7 +129,7 @@ pub fn apply_uicr() {
     written |= uicr(UICR_REGOUT0, REGOUT0_3V3, 0b111);
     written |= uicr(UICR_PSELRESET1, RESET_PIN, 0xFFFF_FFFF);
     written |= uicr(UICR_PSELRESET2, RESET_PIN, 0xFFFF_FFFF);
-    // The reference kit's buzzer is on P0.09 (NFC1); rev A keeps the
+    // The reference kit's buzzer is on P0.09 (NFC1); rev B keeps the
     // default (`fw-tag` feature `board-wisblock`, spec 21.7).
     #[cfg(feature = "target-tag-wisblock")]
     {

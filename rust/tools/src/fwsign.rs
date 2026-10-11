@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn signs_and_verifies() {
         let seed = [3u8; 32];
-        let (file, info) = sign(&image(Target::TagRevA, 0x0002_0001), &seed).unwrap();
+        let (file, info) = sign(&image(Target::TagRevB, 0x0002_0001), &seed).unwrap();
         assert_eq!(file.len(), 0x180 + 76);
         assert_eq!(info.version, 0x0002_0001);
         assert_eq!(verify(&file, &[public_key(&seed)], None), Ok(info));

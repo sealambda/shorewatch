@@ -1,6 +1,6 @@
 # 0036 — Rev A firmware port: board features, the M10 over UART, soft off
 
-Date: 2026-10-06 · Status: Accepted. Unverified on hardware until procedure 07 runs.
+Date: 2026-10-06 · Status: Accepted. Unverified on hardware until procedure 07 runs. Amended by [0105](0105-firmware-names-rev-b.md): the board is named rev B (`board-rev-b`, `fw_board::tag_rev_b`).
 
 ## Context
 

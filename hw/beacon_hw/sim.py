@@ -139,7 +139,7 @@ meas tran gend FIND v(gate) AT=19.9m
 # RT9080 start-up from EN: about 150-250 us in the data sheet's "Power On from EN" plot
 # (DS9080-09); 50 us and 1 ms bracket it.
 RAIL_RISE_US = (50.0, 200.0, 1000.0)
-# How long the firmware drives GNSS_EN_N high before EN_3V3 (fw_board::rev_a::GNSS_GATE_SETTLE_MS):
+# How long the firmware drives GNSS_EN_N high before EN_3V3 (fw_board::rev_b::GNSS_GATE_SETTLE_MS):
 # five time constants of RG || RPU into CGD plus the FET's Ciss.
 GATE_SETTLE_MS = 5.0
 # GNSS_3V3 while the switch should be off: far below the MAX-M10S operating range (2.7 V min).

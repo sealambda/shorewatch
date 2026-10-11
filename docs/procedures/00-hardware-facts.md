@@ -32,9 +32,9 @@ Sources (also in the code):
 
 For each of H1–H9: **confirmed**, **different (what you found)** or **not checked**. For H2, include a photo of the assembled tag. For H8, include the antenna model and gain. For H9, include both current readings.
 
-## Rev A board facts (spec 21)
+## Rev B board facts (spec 21)
 
-H1–H9 apply to the WisBlock reference kit. Rev A pins are generated from the netlist into `rust/fw-board/src/tag_rev_a.rs`, and every connection is checked by `just hw-check`. These facts could not be settled before the boards exist. Each needs a procedure that is still to be written, alongside the rev A firmware (spec 21.7).
+H1–H9 apply to the WisBlock reference kit. Rev B pins are generated from the netlist into `rust/fw-board/src/tag_rev_b.rs`, and every connection is checked by `just hw-check`. These facts could not be settled before the boards exist. Each needs a procedure that is still to be written, alongside the rev B firmware (spec 21.7).
 
 | # | Fact | What the design assumes | Why it needs checking | How to check |
 | --- | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # 0102 — Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader
 
-Date: 2026-10-11 · Status: Proposed
+Date: 2026-10-11 · Status: Proposed · Amended by [0105](0105-firmware-names-rev-b.md): target `tag-rev-b` (code 2, unchanged)
 
 ## Context
 

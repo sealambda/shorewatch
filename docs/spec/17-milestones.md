@@ -57,11 +57,11 @@ Acceptance: `just twin` runs the full demo with the network disconnected.
 The bench hardware is the custom rev B board (section 21, ADR 0055), plus one WisBlock reference kit that becomes the station modem.
 
 - [x] `hw/` toolchain and the rev B netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
-- [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062); rev B laid out by hand and ordered instead (ADRs 0066, 0067), and rev A's board retired (ADR 0104)
+- [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062); rev B laid out by hand and ordered instead (ADRs 0066, 0067), rev A's board retired (ADR 0104), and the firmware's names follow (ADR 0105)
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
 - [ ] Order (Giorgio): 5 rev B boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
-- [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, `gnss-m10`, ADR 0036); builds, unverified on hardware
+- [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, `gnss-m10`, ADR 0036); builds, unverified on hardware
 - [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
 - [ ] Outdoor GNSS fix on the reference kit (procedure 04)
 - [ ] Bring-up of the rev B boards (procedure 07): rails, self-test, GNSS, charger, soft off
