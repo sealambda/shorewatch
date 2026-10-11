@@ -310,4 +310,79 @@ defmodule Station.RadioTest do
       assert Alerts.get(alert.id).notes =~ "radio restored"
     end
   end
+
+  describe "modem checks (ADR 0078)" do
+    defp status(config) do
+      {:status,
+       %{
+         fw_version: 1,
+         uptime_s: 1,
+         duty_used_ms_last_hour: 0,
+         rx_count: 0,
+         crc_error_count: 0,
+         config: config
+       }}
+    end
+
+    defp configs_sent(fake), do: Enum.count(FakeModem.received(fake), &match?({:config, _}, &1))
+
+    defp put_env(mod, kv) do
+      old = Application.get_env(:station, mod)
+      on_exit(fn -> Application.put_env(:station, mod, old) end)
+      Application.put_env(:station, mod, Keyword.merge(old || [], kv))
+    end
+
+    test "other radio settings get CONFIG again; twice in a row is radio down until STATUS matches",
+         %{fake: fake} do
+      intercept_modem(fake)
+      wrong = Map.put(Station.Config.radio(), :sf, 12)
+      before = configs_sent(fake)
+
+      modem_says(status(wrong))
+      assert configs_sent(fake) == before + 1, "CONFIG re-sent on a mismatch"
+      refute Radio.health().config_mismatch, "one mismatch may be a CONFIG still in flight"
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+
+      modem_says(status(wrong))
+      assert Radio.health().config_mismatch
+      advance(1_000)
+      assert [%{rule: "radio_down"} = alert] = Alerts.open_for(station_id())
+      assert %{reason: :link} = Rules.deaf()
+
+      modem_says(status(Station.Config.radio()))
+      refute Radio.health().config_mismatch
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+      assert Alerts.get(alert.id).notes =~ "radio restored"
+    end
+
+    test "STATUS is polled with the PINGs every status_interval_ms", %{fake: fake} do
+      polls = fn -> Enum.count(FakeModem.received(fake), &(&1 == :get_status)) end
+      put_env(Station.Radio, status_interval_ms: 60_000)
+      before = polls.()
+
+      send(Process.whereis(Station.Radio), :ping)
+      settle()
+      assert polls.() == before, "not yet due"
+
+      put_env(Station.Radio, status_interval_ms: 0)
+      send(Process.whereis(Station.Radio), :ping)
+      settle()
+      assert polls.() == before + 1
+    end
+
+    test "an open link without PONG for radio_down_after_s plus a PING interval is reopened",
+         %{fake: fake} do
+      put_env(Station.Rules, radio_down_after_s: 0.1)
+      put_env(Station.Radio, ping_interval_ms: 50)
+      intercept_modem(fake)
+      # Re-arm the PING timer with the short interval.
+      send(Process.whereis(Station.Radio), :ping)
+
+      assert eventually(fn -> Station.Events.by_kind(:modem_recycled) != [] end)
+      # Reopening attached the fake modem to the Radio again: PONGs flow.
+      assert eventually(fn -> Radio.health().pong_age_ms < 100 end)
+    end
+  end
 end
