@@ -123,11 +123,10 @@ def load_offsets() -> dict:
     return tomllib.loads(OFFSETS.read_text()) if OFFSETS.exists() else {}
 
 
-def cpl_rows(board: tag.Board, pcb: Path = layout.PCB_B) -> list[dict]:
+def cpl_rows(board: tag.Board, pcb: Path = layout.PCB) -> list[dict]:
     """JLCPCB CPL rows: centre and rotation of JLC's footprint, in KiCad position-file coordinates (y up).
 
-    Positions come from the board file. `layout.positions` checks separately
-    that they are where `tag_layout` places them.
+    Positions come from the board file, so they always match the Gerbers.
     """
     offsets = load_offsets()
     placed = layout.pcb_footprints(pcb)
@@ -171,7 +170,7 @@ def problems(board: tag.Board) -> list[str]:
     return sorted(set(out))
 
 
-def bottom_parts(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
+def bottom_parts(board: tag.Board, pcb: Path = layout.PCB) -> list[str]:
     """Assembled parts on the bottom: the CPL is top-only, as Economic PCBA is (ADR 0067)."""
     on_bottom = set()
     for node in footprints._sexp(pcb.read_text()):
@@ -187,7 +186,7 @@ def bottom_parts(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
     ]
 
 
-def release_problems(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
+def release_problems(board: tag.Board, pcb: Path = layout.PCB) -> list[str]:
     """What stops `just hw-fab`: the ordered board's DRC and parity, the JLC offsets, bottom-side parts."""
     errors, warnings = layout.drc(pcb)
     return (
@@ -199,7 +198,7 @@ def release_problems(board: tag.Board, pcb: Path = layout.PCB_B) -> list[str]:
     )
 
 
-def write_fab(board: tag.Board, pcb_path: Path = layout.PCB_B) -> Path:
+def write_fab(board: tag.Board, pcb_path: Path = layout.PCB) -> Path:
     """Gerbers and drill files zipped, the BOM and the corrected CPL, in a fresh hw/out/fab/."""
     shutil.rmtree(FAB_OUT, ignore_errors=True)
     gerbers = FAB_OUT / "gerbers"

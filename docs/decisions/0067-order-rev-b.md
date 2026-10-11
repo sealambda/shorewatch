@@ -1,6 +1,6 @@
 # 0067 — Order files come from rev B
 
-Date: 2026-10-08 · Status: Accepted
+Date: 2026-10-08 · Status: Accepted · Amended by [0104](0104-retire-rev-a-layout.md): rev A's pipeline retired, `just hw-check` checks rev B only
 
 ## Context
 

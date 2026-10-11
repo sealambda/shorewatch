@@ -12,7 +12,7 @@ from pathlib import Path
 
 from beacon_hw import env, sexp
 
-PCB_B = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
+PCB = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
 PARTS = env.HW_DIR / "parts" / "enclosure.toml"
 THICKNESS = 1.6
 
@@ -60,7 +60,7 @@ def _shape_points(item) -> list[tuple[float, float]]:
     return pts
 
 
-def read(pcb: Path = PCB_B) -> Board:
+def read(pcb: Path = PCB) -> Board:
     heights = tomllib.loads(PARTS.read_text())["heights"]
     root = sexp.parse(pcb.read_text())
     edge = [

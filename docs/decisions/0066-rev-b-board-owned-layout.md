@@ -1,6 +1,6 @@
 # 0066 — Tag rev B: a compact layout owned by the board file
 
-Date: 2026-10-08 · Status: Accepted
+Date: 2026-10-08 · Status: Accepted · Amended by [0104](0104-retire-rev-a-layout.md): rev A retired, the netlist is `hw/out/tag-rev-b.net`, Freerouting runs through `just hw-route`, the stack-up maths lives in `layout.py`
 
 ## Context
 

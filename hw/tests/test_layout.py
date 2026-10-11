@@ -1,11 +1,10 @@
-"""PCB layout and JLC outputs (spec 21.8): the committed board matches the netlist and passes DRC."""
+"""Rev B's board and JLC outputs (spec 21.8, 21.9): the board matches the netlist and passes DRC."""
 
-import json
 import shutil
 
 import pytest
 
-from beacon_hw import fab, footprints, layout, parts, tag, tag_layout
+from beacon_hw import fab, footprints, layout, parts, tag
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -16,25 +15,8 @@ def board() -> tag.Board:
 
 
 def test_rf_feed_width_is_50_ohm_on_the_jlc_stackup():
-    z0 = layout.microstrip_z0(
-        tag_layout.RF_TRACK_MM, tag_layout.PREPREG_MM, tag_layout.PREPREG_ER, tag_layout.OUTER_CU_MM
-    )
+    z0 = layout.microstrip_z0(layout.RF_TRACK_MM, layout.PREPREG_MM, layout.PREPREG_ER, layout.OUTER_CU_MM)
     assert z0 == pytest.approx(50.0, abs=1.0)
-
-
-def test_every_part_is_placed_and_every_placement_is_a_part(board):
-    inp = layout.layout_input(board)
-    assert {p["tag"] for p in inp["parts"]} == set(tag_layout.PLACEMENT)
-
-
-def test_rf_feed_runs_from_gnss_rf_in_to_the_ufl_signal_pad(board):
-    feed = layout.layout_input(board)["rf_feed"]
-    # MAX pad 11 is at (+4.75, +3.3) from the module centre; the U.FL signal pad at (-1.525, 0).
-    gx, gy, _ = tag_layout.PLACEMENT["u_gnss"]
-    ux, uy, _ = tag_layout.PLACEMENT["j_gnss_antenna"]
-    assert feed["start"] == pytest.approx((gx + 4.75, gy + 3.3))
-    assert feed["end"] == pytest.approx((ux - 1.525, uy))
-    assert abs(feed["end"][0] - feed["start"][0]) < 5.0  # electrically short at 1575 MHz
 
 
 @needs_kicad
@@ -49,25 +31,13 @@ def test_committed_board_has_no_drc_errors_or_warnings():
     assert warnings == []
 
 
-@needs_kicad
-def test_rev_b_board_matches_the_netlist(board):
-    assert layout.parity(board, layout.PCB_B) == []
-
-
-@needs_kicad
-def test_rev_b_board_has_no_drc_errors_or_warnings():
-    errors, warnings = layout.drc(layout.PCB_B)
-    assert errors == []
-    assert warnings == []
-
-
-def test_committed_board_is_where_tag_layout_places_it(board):
-    assert layout.positions(board) == []
-
-
-def test_committed_board_was_laid_out_from_the_current_input(board):
-    assert layout.board_digest() == layout.input_digest(layout.layout_input(board))
-    assert layout.freshness(board) == []
+def test_planes_become_power_layers_for_freerouting(tmp_path):
+    dsn = tmp_path / "board.dsn"
+    dsn.write_text("(layer In1.Cu\n      (type signal)\n(layer In2.Cu\n      (type signal)\n(layer F.Cu (type signal)")
+    layout._planes_as_power(dsn)
+    text = dsn.read_text()
+    assert text.count("(type power)") == 2
+    assert "(layer F.Cu (type signal)" in text
 
 
 def _ref(board, tag_name: str) -> str:
@@ -99,43 +69,19 @@ def planted_board(board, tmp_path_factory):
     return out
 
 
-@pytest.fixture(scope="module")
-def moved_board(board, tmp_path_factory):
-    """A copy of the committed board with the LDO 0.5 mm right of where tag_layout places it."""
-    out = tmp_path_factory.mktemp("moved") / "moved.kicad_pcb"
-    x, y, rot = tag_layout.PLACEMENT["u_ldo"]
-    src = layout.PCB.read_text()
-    out.write_text(_edit_footprint(src, _ref(board, "u_ldo"), f"(at {x} {y} {rot})", f"(at {x + 0.5} {y} {rot})"))
-    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
-    return out
+def _at(x: float, y: float, rot: float) -> str:
+    """A footprint's `(at ...)` as KiCad writes it: no trailing zeros, no zero angle."""
+    return f"(at {x:g} {y:g}" + (f" {rot:g})" if rot else ")")
 
 
-def test_positions_catch_a_moved_footprint(board, moved_board):
-    problems = layout.positions(board, moved_board)
-    assert len(problems) == 1
-    assert problems[0].startswith(f"{_ref(board, 'u_ldo')}: PCB at")
-
-
-def test_freshness_catches_a_placement_changed_without_a_layout(board, monkeypatch):
-    x, y, rot = tag_layout.PLACEMENT["r_led"]
-    monkeypatch.setitem(tag_layout.PLACEMENT, "r_led", (x + 1.0, y, rot))
-    assert layout.freshness(board) != []
-
-
-def test_input_digest_ignores_machine_specific_paths(board):
-    inp = layout.layout_input(board)
-    moved = json.loads(json.dumps(inp))
-    moved["footprint_root"] = "/elsewhere/footprints"
-    for part in moved["parts"]:
-        part["lib_dir"] = "/elsewhere/" + part["fp_name"]
-    assert layout.input_digest(moved) == layout.input_digest(inp)
-
-
-def test_cpl_reads_positions_from_the_board(board, moved_board):
+def test_cpl_reads_positions_from_the_board(board, tmp_path):
     ref = _ref(board, "u_ldo")
-    x, _, _ = tag_layout.PLACEMENT["u_ldo"]
-    row = next(r for r in fab.cpl_rows(board, moved_board) if r["Designator"] == ref)
-    assert float(row["Mid X"]) == pytest.approx(x + 0.5, abs=0.01)
+    x, y, rot = layout.pcb_footprints()[ref]
+    moved = tmp_path / "moved.kicad_pcb"
+    moved.write_text(_edit_footprint(layout.PCB.read_text(), ref, _at(x, y, rot), _at(x + 0.5, y, rot)))
+    row = next(r for r in fab.cpl_rows(board, moved) if r["Designator"] == ref)
+    before = next(r for r in fab.cpl_rows(board) if r["Designator"] == ref)
+    assert float(row["Mid X"]) == pytest.approx(float(before["Mid X"]) + 0.5, abs=0.01)
 
 
 def test_parity_catches_a_pad_on_the_wrong_net(board, planted_board):
@@ -156,7 +102,7 @@ def test_drc_catches_a_pad_on_the_wrong_net(planted_board):
 @needs_kicad
 def test_drc_catches_a_track_thinner_than_the_signal_class(tmp_path):
     src = layout.PCB.read_text()
-    signal = f"(width {tag_layout.RULES['track_mm']})"
+    signal = "(width 0.127)"  # the signal class (spec 21.8)
     assert signal in src
     thin = tmp_path / "thin.kicad_pcb"
     thin.write_text(src.replace(signal, "(width 0.095)", 1))
@@ -208,14 +154,14 @@ def test_cpl_leaves_out_parts_not_fitted(board):
             assert p.ref not in refs
 
 
-def test_rev_b_cpl_places_every_assembled_part_on_the_top(board):
+def test_cpl_places_every_assembled_part_on_the_top(board):
     fitted = {p.ref for p in board.circuit.parts if parts.bom_state(p) == "fit"}
-    assert {r["Designator"] for r in fab.cpl_rows(board, layout.PCB_B)} == fitted
-    assert fab.bottom_parts(board, layout.PCB_B) == []
+    assert {r["Designator"] for r in fab.cpl_rows(board)} == fitted
+    assert fab.bottom_parts(board) == []
 
 
 def test_bottom_parts_catches_an_assembled_part_flipped(board, tmp_path):
     ref = _ref(board, "u_ldo")
     flipped = tmp_path / "flipped.kicad_pcb"
-    flipped.write_text(_edit_footprint(layout.PCB_B.read_text(), ref, '(layer "F.Cu")', '(layer "B.Cu")'))
+    flipped.write_text(_edit_footprint(layout.PCB.read_text(), ref, '(layer "F.Cu")', '(layer "B.Cu")'))
     assert fab.bottom_parts(board, flipped) == [f"{ref}: assembled but on the bottom"]

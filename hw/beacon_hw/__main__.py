@@ -5,7 +5,7 @@ Commands:
     pins     regenerate rust/fw-board/src/tag_rev_a.rs
     review   regenerate hw/tag/review.md
     tools    fail unless the pinned KiCad version is installed
-    layout   build, autoroute and finish hw/tag/tag-rev-a.kicad_pcb (Java, Freerouting)
+    route    DSN SES: route a Specctra DSN exported from rev B's board with the pinned Freerouting (Java)
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
@@ -15,14 +15,15 @@ Commands:
 import argparse
 import shutil
 import sys
+from pathlib import Path
 
 from beacon_hw import checks, env, export, fab, footprints, layout, schematic, symbols, tag
 
 
 def _write_outputs(board: tag.Board) -> None:
     env.OUT_DIR.mkdir(exist_ok=True)
-    (env.OUT_DIR / "tag-rev-a.net").write_text(export.netlist(board))
-    (env.OUT_DIR / "tag-rev-a-bom.csv").write_text(export.bom_csv(board))
+    (env.OUT_DIR / "tag-rev-b.net").write_text(export.netlist(board))
+    (env.OUT_DIR / "tag-rev-b-bom.csv").write_text(export.bom_csv(board))
 
 
 def _stale(path, text: str) -> bool:
@@ -50,7 +51,7 @@ def cmd_check() -> int:
     _write_outputs(board)
     fitted = [r for r in export.bom_rows(board)]
     print(
-        f"tag rev A: {len(board.circuit.parts)} footprints, {sum(r['Qty'] for r in fitted)} placed parts, "
+        f"tag rev B: {len(board.circuit.parts)} footprints, {sum(r['Qty'] for r in fitted)} placed parts, "
         f"{len(fitted)} BOM lines, {export.extended_count(board)} extended; "
         f"{len(findings)} findings, {len(stale)} stale files, {len(pcb)} PCB problems, "
         f"{len(sch)} schematic problems; outputs in {env.OUT_DIR}"
@@ -72,15 +73,9 @@ def cmd_review() -> int:
     return 0
 
 
-def cmd_layout() -> int:
-    board = tag.build()
-    pcb = layout.run_layout(board)
-    print(f"wrote {pcb}")
-    problems = layout.board_checks(board)
-    for p in problems:
-        print(p)
-    print(f"{len(problems)} DRC errors and parity problems")
-    return 1 if problems else 0
+def cmd_route(dsn: str, ses: str) -> int:
+    print(f"wrote {layout.route(Path(dsn), Path(ses))}; import it in KiCad (spec 21.9)")
+    return 0
 
 
 def cmd_schematic() -> int:
@@ -166,15 +161,19 @@ def cmd_tools() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
     parser.add_argument(
-        "command", choices=["check", "pins", "review", "tools", "layout", "jlc", "fab", "schematic", "enclosure"]
+        "command", choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure"]
     )
+    parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
     args = parser.parse_args()
+    if args.command == "route":
+        if len(args.paths) != 2:
+            parser.error("route takes a DSN and an SES path")
+        return cmd_route(*args.paths)
     commands = {
         "check": cmd_check,
         "pins": cmd_pins,
         "review": cmd_review,
         "tools": cmd_tools,
-        "layout": cmd_layout,
         "jlc": cmd_jlc,
         "fab": cmd_fab,
         "schematic": cmd_schematic,

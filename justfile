@@ -223,14 +223,14 @@ fw-flash-tag-rev-a:
 hw-tools:
     cd hw && uv run python -m beacon_hw tools
 
-# Tag rev A: design rules, generated files current, ngspice soft start, PCB DRC and netlist parity, schematic parity and ERC, JLC CPL offsets.
+# Tag rev B: design rules, generated files current, ngspice soft start, PCB DRC and netlist parity, schematic parity and ERC, JLC CPL offsets.
 hw-check: hw-tools
     cd hw && uv run python -m beacon_hw check
     cd hw && uv run pytest -q
 
-# Build, autoroute (pinned Freerouting, fetched once online) and finish hw/tag/tag-rev-a.kicad_pcb; review before keeping.
-hw-layout: hw-tools
-    cd hw && uv run python -m beacon_hw layout
+# Route a Specctra DSN exported from rev B's board with the pinned, offline Freerouting (fetched once online); import the SES in KiCad.
+hw-route dsn ses:
+    cd hw && uv run python -m beacon_hw route "{{absolute_path(dsn)}}" "{{absolute_path(ses)}}"
 
 # Online: recompute the JLCPCB CPL rotation and centroid offsets from EasyEDA footprints (hw/parts/jlc_cpl.toml).
 hw-jlc:

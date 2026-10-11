@@ -1,6 +1,6 @@
 # 0062 — PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI
 
-Date: 2026-10-06 · Status: Accepted
+Date: 2026-10-06 · Status: Superseded by [0104](0104-retire-rev-a-layout.md): rev A's board and pipeline are retired; the Freerouting pin and stack-up maths remain for rev B
 
 ## Context
 

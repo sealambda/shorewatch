@@ -1,14 +1,14 @@
 ## 18. Hardware bill of materials
 
-The M6 bench is about €650–750: five assembled tags with their off-board parts, a WisBlock reference kit and tools. The enclosure prototypes and a NanoVNA add about €150 (section 23). Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev A board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
+The M6 bench is about €650–750: five assembled tags with their off-board parts, a WisBlock reference kit and tools. The enclosure prototypes and a NanoVNA add about €150 (section 23). Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev B board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
 
 **Tag build (section 21, ADR 0055).** One custom board carries the module, GNSS, charger, accelerometer, IMU, barometer, log flash, buzzer and the motor driver. The parts below attach by connector or wire.
 
-**Bench (M6): five rev A tags, one reference kit**
+**Bench (M6): five rev B tags, one reference kit**
 
 | Item | Qty | Purpose | ≈ Unit price |
 | --- | --- | --- | --- |
-| Rev A board, assembled by JLCPCB (Economic PCBA, `hw/out/tag-rev-a-bom.csv`) | 5 | Tags; the reference kit is the modem | $55–65 landed in CH |
+| Rev B board, assembled by JLCPCB (Economic PCBA, `hw/out/fab/tag-rev-b-bom.csv`) | 5 | Tags; the reference kit is the modem | $55–65 landed in CH |
 | RAK4631 WisBlock Core + RAK19007 base board | 1 + 1 | Reference kit: firmware bring-up on known-good hardware, then the station modem (21.1) | €25 + €10 |
 | 868 MHz flexible dipole: Molex 206764-0100 (alternative Taoglas FXP280 for the M8 comparison) | 5 + 2–3 | Tags, inside the lid (spec 23.4, ADR 0082). Check gain against the ERP limit (spec 5, H8) | CHF 4.40 (FXP280 CHF 7.50) |
 | 868 MHz antenna with IPEX-to-SMA pigtail | 1 | The modem (reference kit) | €8 |
@@ -24,7 +24,7 @@ The M6 bench is about €650–750: five assembled tags with their off-board par
 | USB-C: GCT USB4730-GF-A-KIT (receptacle and gasket) on a 1.2 mm port board carrying the CC1/CC2 5.1 kΩ (design pending) | 5 | Charge, provision, update and upload without opening the tag (ADR 0080, spec 23.6) | about €2 + board |
 | NanoVNA | 1 | LoRa antenna tuning inside the enclosure and worn (spec 23.9) | €60 |
 | Raspberry Pi Debug Probe (CMSIS-DAP) | 1 | SWD flashing with probe-rs | €15 |
-| Tag-Connect TC2030-IDC-NL cable, or pogo pins / soldered wires | 1 | SWD to rev A's TC2030 pads | €40 |
+| Tag-Connect TC2030-IDC-NL cable, or pogo pins / soldered wires | 1 | SWD to rev B's TC2030 pads | €40 |
 
 **Field additions (M8): station hardware**
 

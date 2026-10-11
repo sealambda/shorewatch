@@ -1,6 +1,6 @@
 # 0064 — Layout freshness: position parity, a layout-input digest, the CPL from the board
 
-Date: 2026-10-06 · Status: Accepted
+Date: 2026-10-06 · Status: Superseded by [0104](0104-retire-rev-a-layout.md): position parity and the digest are retired with rev A; the CPL still comes from the board
 
 ## Context
 
