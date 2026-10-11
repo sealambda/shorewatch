@@ -273,3 +273,29 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
   - Four are the documented survivors.
   - The fifth, first seen in this run, was equivalent: `2 + 2` against `2 * 2` in `MAX_RAW`, where `*` binds first and the sum stays 271. The constant now reads `1 + 8 + 4 + 1 + …`, and its ten mutants are all caught or do not compile.
 - The run took 2 h 13 min against 13 min before: about 4 s to build and 3 s to test each mutant. The unmutated baseline was as slow (4 s and 2 s), so the mutants are not the cause. A macOS first-run scan of each fresh test binary explained part of an earlier slowdown; the rest is not yet explained.
+
+## Amendment (2026-10-11): mutants on the diff, in CI
+
+### Where the time goes
+
+A full `just mutants` run builds and tests each mutant one after the other. The run after ADR 0039's arithmetic batch tested 837 mutants in 52 min, about 3.7 s each:
+
+- About 1 s to rebuild `beacon-core` and relink its seven test binaries.
+- About 2.4 s for `tests/props.rs`: proptest in a debug build. Every other test binary finishes in under 0.05 s.
+- The 2 h runs of the previous amendment were the macOS first-run scan. With the terminal listed under Developer Tools, per-mutant test time is back to the baseline's.
+
+### Decision
+
+- **`just mutants-diff [base] [args]`** mutates only the `beacon-core` lines changed since `base` (default `origin/main`), through `cargo mutants --in-diff`, with 4 jobs by default. On ADR 0039's arithmetic commits that is 66 mutants in 60 s, against 52 min for a full run of the same files.
+- **CI runs it on every pull request**, against the pull request's base, with 2 jobs on the 4-vCPU runner.
+  - A missed or timed-out mutant fails the job. Kill it with a test, or add it to `rust/.cargo/mutants.toml` with the reason it is equivalent.
+  - A pull request that touches no `core` lines tests nothing and passes.
+- **No nightly full run.** ADR 0068 removed the schedule because a run on unchanged code repeats the last result. Every change to `core` now reaches `main` through a pull request whose diff was mutated.
+- **The full run stays local:** `just mutants -j 4`, before a release or a hardware milestone, and after changing tests in a way that a diff cannot see.
+- `PROPTEST_CASES` stays at its default under mutants. Fewer cases would roughly halve the time per mutant, but `props.rs` kills mutants that no other test catches.
+
+### Consequences
+
+- A direct push to `main`, with no pull request, gets no mutants job. Branch protection, or a `just mutants-diff` before pushing, covers that.
+- The documented survivors stay out of `exclude_re`, so a pull request that edits one of their lines fails until someone looks at it again. That is the intent: the `PROTOCOL_VERSION` pair stops being equivalent as soon as the version changes.
+- The `cut /= 1` timeout recorded above is gone: since ADR 0039's arithmetic batch the loop uses `saturating_sub`, which cargo-mutants does not rewrite into an endless loop.

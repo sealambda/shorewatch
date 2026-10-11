@@ -112,6 +112,20 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix develop -c just regression
 
+  # Mutants on the core lines a pull request changes; the full run stays local (ADR 0060).
+  mutants-diff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the diff needs the merge base
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just mutants-diff "origin/$BASE_REF" -j 2
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   # ADR 0060: Rust and station coverage with floors; HTML reports as artifacts.
   coverage:
     runs-on: ubuntu-24.04

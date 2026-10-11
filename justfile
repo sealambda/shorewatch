@@ -97,9 +97,14 @@ test-cov: _mix-bootstrap
     cd analysis && uv run pytest -q --cov --cov-report=term --cov-report=html
 
 # Reports land in rust/mutants.out/; other crates: `just mutants -p beacon-sim -f world.rs`.
-# Mutation testing (slow). A clean beacon-core run exits non-zero: 4 documented survivors, 1 expected timeout (ADR 0060).
+# Mutation testing (about an hour; add -j 4). A clean beacon-core run exits non-zero: 4 documented survivors (ADR 0060).
 mutants *args="-p beacon-core":
     cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants {{args}}
+
+# Mutants on the beacon-core lines changed since `base` only, in minutes. CI runs it on pull requests (ADR 0060).
+mutants-diff base="origin/main" *args="-j 4":
+    mkdir -p rust/target && git diff --relative=rust {{base}}... -- rust/core > rust/target/mutants.diff
+    cd rust && BEACON_REPO_ROOT="{{justfile_directory()}}" cargo mutants -p beacon-core --in-diff target/mutants.diff {{args}}
 
 # Local only, as a time box has no pass or fail for CI. A crash lands in
 # rust/fuzz/artifacts/<target>/: turn it into a regression test in core.
