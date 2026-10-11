@@ -22,9 +22,15 @@ defmodule StationWeb.Present do
     |> Map.new(fn {id, [top | _]} -> {id, top} end)
   end
 
-  @doc "Devices with an open drifting alert, which get a drift arrow on the map."
-  def drifting_ids(open_alerts),
-    do: for(a <- open_alerts, a.rule == "drifting", into: MapSet.new(), do: a.device_id)
+  @doc """
+  Open alert rules per device, `%{device_id => MapSet of rule}`: a drifting
+  alert gets the drift arrow, a lost-contact alert the search hypotheses.
+  """
+  def rules_by_device(open_alerts) do
+    open_alerts
+    |> Enum.group_by(& &1.device_id, & &1.rule)
+    |> Map.new(fn {id, rules} -> {id, MapSet.new(rules)} end)
+  end
 
   @doc "Marker level: open alert level, else `:idle` / `:ok`."
   def tag_level(%Tag{} = tag, levels) do
@@ -34,14 +40,18 @@ defmodule StationWeb.Present do
   @doc """
   Map payload for one tag (spec 14.4, ADR 0074): level, the open alert's
   glyph, a heading above `heading_min_mps`, whether it pulses (unacknowledged
-  ALERT or SOS), the rescue badge, only the last `tail_s` of track, and for a
-  drifting tag where the last drift window's drift would take it next.
+  ALERT or SOS), the rescue badge, only the last `tail_s` of track, for a
+  drifting tag where the last drift window's drift would take it next, and
+  for a silent tag its age and where to look (ADR 0091).
   """
-  def tag_vm(%Tag{} = tag, levels, tops \\ %{}, drifting \\ MapSet.new()) do
+  def tag_vm(%Tag{} = tag, levels, tops \\ %{}, rules \\ %{}, now \\ Clock.utc_now()) do
     {lat, lon} = Tag.position(tag) || {nil, nil}
     level = tag_level(tag, levels)
     top = Map.get(tops, tag.id)
     tail = tail(tag.track, cfg(:tail_s) * 1000)
+    open = Map.get(rules, tag.id, MapSet.new())
+    age_s = seen_age_s(tag.last_seen_at, now)
+    stale = stale?(tag, age_s)
 
     %{
       id: tag.id,
@@ -54,30 +64,175 @@ defmodule StationWeb.Present do
       pulse: top != nil and level in [:alert, :sos] and is_nil(top.acked_at),
       rescue: rescue?(tag, top, level),
       tail: Enum.map(tail, &[&1.lon, &1.lat]),
-      drift: MapSet.member?(drifting, tag.id) && drift(tag.track)
+      drift: MapSet.member?(open, "drifting") && drift(tag.track),
+      stale: stale,
+      ago: stale && fmt_age_short(age_s),
+      search:
+        (MapSet.member?(open, "lost_contact") or (stale and level in [:alert, :sos])) &&
+          search(tag, age_s, MapSet.member?(open, "drifting"))
     }
   end
+
+  @doc """
+  Stale (ADR 0091): not IDLE, and silent for `stale_after_missed` of the
+  beacon intervals its last frame announced, in real time (ADR 0073).
+  """
+  def stale?(%Tag{frame: %{state: state} = f}, age_s) when state != :idle and is_number(age_s),
+    do: age_s >= cfg(:stale_after_missed) * Engine.expected_interval_s(f, Station.Rules.config())
+
+  def stale?(_tag, _age_s), do: false
+
+  # Where to look for a silent tag (ADR 0091), grown with its real silence
+  # time up to `search_max_s`: the line it would have ridden if still riding,
+  # and the circle it could have drifted to.
+  defp search(%Tag{track: track} = tag, age_s, drifting) do
+    fixes = Enum.filter(track, &Map.get(&1, :fix_valid, true))
+
+    case fixes do
+      [last | _] ->
+        t = min(age_s || 0, cfg(:search_max_s))
+        rules = Station.Rules.config()
+
+        %{
+          riding: riding(tag.frame, fixes, t),
+          drift: drift_circle(last, drifting && track, t, rules)
+        }
+
+      [] ->
+        nil
+    end
+  end
+
+  defp riding(%{state: :riding}, [last | _] = fixes, t) do
+    heading = Enum.take_while(fixes, &(last.t_ms - &1.t_ms <= cfg(:search_heading_s) * 1000))
+    first = List.last(heading)
+    from = {last.lat, last.lon}
+
+    speeds =
+      fixes
+      |> Enum.take_while(&(last.t_ms - &1.t_ms <= cfg(:search_speed_s) * 1000))
+      |> Enum.map(&Map.get(&1, :speed_mps))
+      |> Enum.filter(&is_number/1)
+
+    if Geo.distance_m({first.lat, first.lon}, from) > 3 and speeds != [] do
+      bearing = Geo.bearing_deg({first.lat, first.lon}, from)
+      dist = water_reach_m(from, bearing, median(speeds) * t, Config.spot().water)
+      {lat, lon} = Geo.destination(from, bearing, dist)
+      %{to: [lon, lat], m: round(dist)}
+    end
+  end
+
+  defp riding(_frame, _fixes, _t), do: nil
+
+  # The drift arrow's measure, scaled to the silence: the centre moves by the
+  # tag's own drift while its drifting alert is open; the radius allows the
+  # fastest drift.
+  defp drift_circle(last, track, t, rules) do
+    {lat, lon} =
+      case drift_vector(track) do
+        {dist, bearing} ->
+          Geo.destination({last.lat, last.lon}, bearing, dist * t / rules.drift_window_s)
+
+        nil ->
+          {last.lat, last.lon}
+      end
+
+    %{at: [lon, lat], r: round(rules.drift_max_mps * t)}
+  end
+
+  @doc """
+  How far along `bearing` from `from` stays on the water, up to `dist`, in
+  100 m steps; all of it without a water polygon.
+  """
+  # ponytail: 100 m steps over the water polygon; bisect if spots get large.
+  def water_reach_m(_from, _bearing, dist, nil), do: dist
+
+  def water_reach_m(from, bearing, dist, water) do
+    0
+    |> Stream.iterate(&(&1 + 100))
+    |> Stream.take_while(&(&1 < dist))
+    |> Enum.find(fn d -> not Geo.in_geometry?(Geo.destination(from, bearing, d + 100), water) end)
+    |> case do
+      nil -> dist
+      d -> d
+    end
+  end
+
+  defp median(xs) do
+    sorted = Enum.sort(xs)
+    Enum.at(sorted, div(length(sorted), 2))
+  end
+
+  @doc """
+  What the station knew when it last heard a silent tag (ADR 0091), as
+  facts, not a verdict: battery, link margin and its trend, last state.
+  """
+  def evidence(%Tag{frame: f} = tag) do
+    [
+      case tag.last_battery do
+        {pct, _} -> "Battery #{pct}%"
+        nil -> "Battery unknown"
+      end,
+      link_evidence(tag.link),
+      f &&
+        "Last #{String.downcase(fmt_state(f.state))}" <>
+          if(is_number(f.speed_mps), do: ", #{Float.round(f.speed_mps * 1.0, 1)} m/s", else: "") <>
+          if(f.flags.impact_detected, do: ", impact", else: "")
+    ]
+    |> Enum.filter(& &1)
+  end
+
+  defp link_evidence([newest | _] = link) do
+    sf = Config.radio().sf
+    now_db = Engine.margin_db(newest.snr, sf)
+    trend_ms = cfg(:evidence_trend_s) * 1000
+    oldest = link |> Enum.take_while(&(newest.t_ms - &1.t_ms <= trend_ms)) |> List.last()
+    drop = Engine.margin_db(oldest.snr, sf) - now_db
+
+    # A drop far above the floor is not a fade: strong is checked first.
+    cond do
+      now_db >= cfg(:evidence_strong_db) ->
+        "Link strong until silent: #{fmt_db(now_db)} dB margin"
+
+      drop >= cfg(:evidence_fade_db) ->
+        "Link fading: #{fmt_db(now_db)} dB margin, down #{fmt_db(drop)} dB"
+
+      true ->
+        "Link margin #{fmt_db(now_db)} dB"
+    end
+  end
+
+  defp link_evidence(_), do: nil
 
   # The drifting rule's own measure (ADR 0027): net displacement over the
   # drift window, drawn forward by the same time, so the arrow shows where
   # the rider will be if nothing changes.
   defp drift([newest | _] = track) do
-    window_ms = Application.fetch_env!(:station, Station.Rules)[:drift_window_s] * 1000
+    with {dist, bearing} <- drift_vector(track) do
+      {tlat, tlon} = Geo.destination({newest.lat, newest.lon}, bearing, dist)
+      %{to: [tlon, tlat], bearing: round(bearing)}
+    end
+  end
+
+  defp drift(_track), do: nil
+
+  # Net displacement over the drift window, `{metres, bearing}`, or nil
+  # below 5 m.
+  defp drift_vector([newest | _] = track) do
+    window_ms = Station.Rules.config().drift_window_s * 1000
 
     case Enum.take_while(track, &(newest.t_ms - &1.t_ms <= window_ms)) |> List.last() do
       %{lat: lat, lon: lon} = oldest when oldest != newest ->
         from = {newest.lat, newest.lon}
         dist = Geo.distance_m({lat, lon}, from)
-        bearing = Geo.bearing_deg({lat, lon}, from)
-        {tlat, tlon} = Geo.destination(from, bearing, dist)
-        if dist > 5, do: %{to: [tlon, tlat], bearing: round(bearing)}
+        if dist > 5, do: {dist, Geo.bearing_deg({lat, lon}, from)}
 
       _ ->
         nil
     end
   end
 
-  defp drift(_track), do: nil
+  defp drift_vector(_track), do: nil
 
   @doc "The whole track window of one tag, newest first, for the selected tag."
   def track_coords(%Tag{track: track}), do: Enum.map(track, &[&1.lon, &1.lat])
@@ -118,6 +273,8 @@ defmodule StationWeb.Present do
   def tag_row(%Tag{} = tag, levels, now \\ Clock.utc_now()) do
     f = tag.frame
     pos = Tag.position(tag)
+    age_s = seen_age_s(tag.last_seen_at, now)
+    stale = stale?(tag, age_s)
     station = Config.station_position()
 
     {dist, bearing} =
@@ -148,7 +305,7 @@ defmodule StationWeb.Present do
       responder_coming: f && f.flags.responder_coming,
       impact: f && f.flags.impact_detected,
       test_mode: f && f.flags.test_mode,
-      last_seen_s: seen_age_s(tag.last_seen_at, now),
+      last_seen_s: age_s,
       rssi: tag.rssi,
       snr: tag.snr,
       delivery: Tag.delivery_ratio(tag),
@@ -157,18 +314,26 @@ defmodule StationWeb.Present do
       lat: pos && elem(pos, 0),
       lon: pos && elem(pos, 1),
       seen_by: tag.seen_by,
-      seen_sent: tag.seen_sent
+      seen_sent: tag.seen_sent,
+      stale: stale,
+      evidence: stale && evidence(tag)
     }
   end
 
-  # Real time since the station last heard the tag, in rule-clock seconds (the
-  # twin's simulated seconds). Not `last_seen_ms`: deaf time and restarts move
-  # that forward so they do not count as silence (ADR 0024, 0025), which is
-  # right for lost contact but would tell an operator a tag was heard more
-  # recently than it was.
-  defp seen_age_s(nil, _now), do: nil
+  @doc "Link margin in dB above the decode threshold of the station's SF (ADR 0091)."
+  def link_margin(nil), do: nil
+  def link_margin(snr), do: Engine.margin_db(snr, Config.radio().sf)
 
-  defp seen_age_s(%DateTime{} = at, now) do
+  @doc """
+  Real time since the station last heard the tag, in rule-clock seconds (the
+  twin's simulated seconds). Not `last_seen_ms`: deaf time and restarts move
+  that forward so they do not count as silence (ADR 0024, 0025), which is
+  right for lost contact but would tell an operator a tag was heard more
+  recently than it was.
+  """
+  def seen_age_s(nil, _now), do: nil
+
+  def seen_age_s(%DateTime{} = at, now) do
     max(0, trunc(DateTime.diff(now, at, :millisecond) * Clock.time_scale() / 1000))
   end
 

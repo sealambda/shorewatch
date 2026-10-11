@@ -14,9 +14,10 @@ Before this ADR:
 
 ## Decision
 
-- **Stale mark.** A tag that has missed `stale_after_missed` (2, initial guess) expected beacons (ADR 0090) is drawn hollow, with its real last-seen age (ADR 0073).
-  - It is not an alert, so it does not use the level colours.
-- **Evidence, not a verdict.** The lost-contact card and the drawer show:
+- **Stale mark.** A tag that is not IDLE and has missed `stale_after_missed` (2, initial guess) expected beacons (ADR 0090) shows its real last-seen age (ADR 0073).
+  - Without an open alert, its chevron or dot is drawn hollow. Stale is not an alert, so it adds no level colour.
+  - With an open alert, the level mark stays: a silent SOS must still read as SOS.
+- **Evidence, not a verdict.** The alert card and the drawer of a stale tag show:
   - the last known battery;
   - the link margin and its change over the 2 minutes before the silence. "Fading" points to range. "Strong until silent" points to the antenna being submerged or blocked;
   - the last state, speed and impact flag;
@@ -32,6 +33,7 @@ Before this ADR:
 
 ## Consequences
 
+- The evidence needs the tracker's link history, so it is built here rather than with the weak-link rule (ADR 0092).
 - The hypotheses are computed in `StationWeb.Present`, beside the drift arrow, and drawn by the map hook from the same view model. They are recomputed on the 1 s tick while the tag is silent.
 - Kept riding at 10 m/s for 10 minutes is 6 km, which is more than the width of upper Lake Como. Cutting the line at the water keeps it honest.
 - Tuning `stale_after_missed` and `search_max_s` is a field question (M8).

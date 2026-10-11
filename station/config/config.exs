@@ -78,7 +78,7 @@ config :station, Station.Responder,
   slot_jitter_ms: 50,
   seq_reserve_step: 1024
 
-config :station, Station.Tracker, track_window_s: 1800
+config :station, Station.Tracker, track_window_s: 1800, link_window_s: 300
 
 # Live map (spec 14.4, ADR 0074; initial guesses). Tails and the heading cue
 # are in rule-clock seconds, like the track they are cut from.
@@ -91,6 +91,20 @@ config :station, StationWeb.Present,
   tail_s: 60,
   # below this speed a tag is a dot, not a chevron (GNSS course scatters)
   heading_min_mps: 1.5,
+  # Silent tags (ADR 0091, initial guesses). Stale after this many expected
+  # beacons; search hypotheses grow for at most search_max_s, ridden along the
+  # bearing of the last search_heading_s of fixes at the median speed of the
+  # last search_speed_s.
+  stale_after_missed: 2,
+  search_max_s: 600,
+  search_heading_s: 30,
+  search_speed_s: 60,
+  # Lost-contact evidence: the link trend over evidence_trend_s before the
+  # silence is "fading" after a drop of evidence_fade_db, "strong until
+  # silent" at evidence_strong_db or more.
+  evidence_trend_s: 120,
+  evidence_fade_db: 6,
+  evidence_strong_db: 10,
   range_rings_m: [250, 500, 1000]
 
 config :station, Station.Radio, ping_interval_ms: 10_000

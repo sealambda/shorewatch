@@ -36,6 +36,9 @@ defmodule Station.Tracker do
               # `{percent, low_battery}` of the newest frame whose battery was
               # known (ADR 0090): an unknown reading (255) never replaces it.
               last_battery: nil,
+              # The last `link_window_s` of `%{t_ms, snr, rssi}`, newest first,
+              # from every accepted frame, with or without a position (ADR 0091).
+              link: [],
               # Emergency episode counter (ADR 0071): see `next_episode/3`.
               episode: 0
 
@@ -195,6 +198,13 @@ defmodule Station.Tracker do
                rssi: row.rssi,
                snr: row.snr,
                track: track,
+               link:
+                 for(
+                   {_f, r, t} <- Enum.reverse(frames),
+                   r.snr != nil,
+                   do: link_sample(t, r.snr, r.rssi)
+                 )
+                 |> Enum.take_while(&(t_ms - &1.t_ms <= link_window_s() * 1000)),
                last_battery:
                  Enum.reduce(frames, tag.last_battery, fn {f, _, _}, acc ->
                    known_battery(f, acc)
@@ -280,7 +290,13 @@ defmodule Station.Tracker do
 
       {:duplicate, _} ->
         # Drop, but keep the better RSSI (spec 6.5).
-        tag = %{tag | duplicates: tag.duplicates + 1, rssi: max_rssi(tag.rssi, meta[:rssi])}
+        tag = %{
+          tag
+          | duplicates: tag.duplicates + 1,
+            rssi: max_rssi(tag.rssi, meta[:rssi]),
+            link: best_link(tag.link, meta)
+        }
+
         :ets.insert(@table, {id, tag})
         {:reply, {:duplicate, tag}, state}
 
@@ -393,6 +409,11 @@ defmodule Station.Tracker do
         rssi: meta[:rssi],
         snr: meta[:snr],
         track: track,
+        link:
+          if(meta[:snr],
+            do: [link_sample(now_ms, meta[:snr], meta[:rssi]) | recent_link(tag.link, now_ms)],
+            else: recent_link(tag.link, now_ms)
+          ),
         window: window,
         first_seq: tag.first_seq || frame.seq,
         last_battery:
@@ -424,6 +445,23 @@ defmodule Station.Tracker do
       true -> n
     end
   end
+
+  defp link_window_s, do: Application.get_env(:station, __MODULE__, [])[:link_window_s] || 300
+  defp link_sample(t_ms, snr, rssi), do: %{t_ms: t_ms, snr: snr, rssi: rssi}
+
+  defp recent_link(link, now_ms),
+    do: Enum.take_while(link, &(now_ms - &1.t_ms <= link_window_s() * 1000))
+
+  # Another receiver heard the same frame: keep the best receiver's values.
+  # ponytail: assumes the duplicate is of the newest frame; a late duplicate of
+  # an older one can lift the newest sample, harmless for a trend.
+  defp best_link([%{snr: snr} = head | rest], meta) when is_number(snr) do
+    if is_number(meta[:snr]) and meta[:snr] > snr,
+      do: [%{head | snr: meta[:snr], rssi: max_rssi(head.rssi, meta[:rssi])} | rest],
+      else: [head | rest]
+  end
+
+  defp best_link(link, _meta), do: link
 
   defp known_battery(%Frame{battery: nil}, last), do: last
   defp known_battery(%Frame{battery: b, flags: flags}, _last), do: {b, flags.low_battery}

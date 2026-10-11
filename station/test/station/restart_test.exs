@@ -153,18 +153,22 @@ defmodule Station.RestartTest do
     fake: fake
   } do
     low = [state: :riding, battery: 3, flags: [fix_valid: true, low_battery: true]] ++ @on_water
-    receive_frame(fake, position_frame(@a, 1, low), 1_000_000)
+    receive_frame(fake, position_frame(@a, 1, low), 1_000_000, snr_x10: 40)
 
     receive_frame(
       fake,
       position_frame(@a, 2, [state: :riding, battery: 255] ++ @on_water),
-      2_000_000
+      2_000_000,
+      snr_x10: -60
     )
 
     assert Tracker.get(@a).last_battery == {3, true}
+    # The link history keeps every frame, newest first (ADR 0091).
+    assert Enum.map(Tracker.get(@a).link, & &1.snr) == [-6.0, 4.0]
 
     restart_pipeline(fake)
     assert Tracker.get(@a).last_battery == {3, true}
+    assert Enum.map(Tracker.get(@a).link, & &1.snr) == [-6.0, 4.0]
   end
 
   test "a tag with no restored frame keeps its alerts", %{fake: fake} do
