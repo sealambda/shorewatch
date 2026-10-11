@@ -141,9 +141,13 @@ async fn main(spawner: Spawner) {
     // (Run) a breakpoint or a probe-rs re-flash over a running image resets
     // the board mid-session.
     wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
-    let wdt_handle = match Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
-        Ok((_wdt, [h])) => Some(h),
-        Err(_) => None,
+    let wdt_handle = if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
+        Some(h)
+    } else {
+        // Something else (a bootloader, an older image) started it with
+        // another config: it cannot be fed, so expect a reset (ADR 0039 #7).
+        defmt::error!("watchdog already running with another config");
+        None
     };
 
     // Seed for TagApp's jitter from the hardware RNG.
