@@ -9,6 +9,7 @@ use core::fmt::{self, Write};
 
 use beacon_core::crypto::{Keys, parse_hex_key};
 use beacon_core::frame::IdKind;
+use beacon_core::geo::parse_deg_e7;
 use beacon_core::params::{MAX_ZONES, SportProfile};
 
 use crate::config::{Provisioned, Zone};
@@ -82,18 +83,6 @@ fn parse_id(s: &str) -> Result<u32, ParseError> {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "range-checked above, so v × 1e7 fits an i32"
-)]
-fn parse_e7(s: &str, limit: f64, err: ParseError) -> Result<i32, ParseError> {
-    let v: f64 = s.parse().map_err(|_| err)?;
-    if !v.is_finite() || v < -limit || v > limit {
-        return Err(err);
-    }
-    Ok(libm::round(v * 1e7) as i32)
-}
-
 /// Parses one line (surrounding whitespace ignored, words separated by spaces).
 ///
 /// # Errors
@@ -114,8 +103,8 @@ pub fn parse_line(line: &str) -> Result<Command, ParseError> {
         }),
         "zone" => match arg()? {
             "add" => {
-                let lat_e7 = parse_e7(arg()?, 90.0, ParseError::BadLatitude)?;
-                let lon_e7 = parse_e7(arg()?, 180.0, ParseError::BadLongitude)?;
+                let lat_e7 = parse_deg_e7(arg()?, 90).ok_or(ParseError::BadLatitude)?;
+                let lon_e7 = parse_deg_e7(arg()?, 180).ok_or(ParseError::BadLongitude)?;
                 let radius_m: u16 = arg()?.parse().map_err(|_| ParseError::BadRadius)?;
                 if !(1..=5000).contains(&radius_m) {
                     return Err(ParseError::BadRadius);
@@ -362,6 +351,15 @@ mod tests {
         assert_eq!(
             parse_line("zone add nan 9 10"),
             Err(ParseError::BadLatitude)
+        );
+        // Integer parsing (ADR 0100): no exponents and no infinities.
+        assert_eq!(
+            parse_line("zone add 4.6e1 9 10"),
+            Err(ParseError::BadLatitude)
+        );
+        assert_eq!(
+            parse_line("zone add 46 inf 10"),
+            Err(ParseError::BadLongitude)
         );
         assert_eq!(parse_line("test maybe"), Err(ParseError::BadOnOff));
         assert_eq!(parse_line("show me"), Err(ParseError::TooManyArguments));

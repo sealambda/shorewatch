@@ -17,7 +17,6 @@ beacon-core = { path = "../core" }
 defmt = { version = "1", optional = true }
 embedded-hal = "1.0"
 embedded-hal-async = "1.0"
-libm = "0.2"
 lora-phy = { version = "3.0.1", optional = true }
 rand_core = { version = "0.10", default-features = false }
 

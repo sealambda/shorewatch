@@ -9,6 +9,7 @@
 //! 2.1 (sentence structure and checksum), 2.2.1 (RMC), 2.2.2 (GGA) and 2.3
 //! (PCAS sentences).
 
+use crate::geo::fixed;
 use crate::params::NmeaAccuracy;
 use crate::tag::Fix;
 
@@ -337,38 +338,6 @@ fn optional<T>(s: &[u8], parse: impl FnOnce(&[u8]) -> Option<T>) -> Field<T> {
     } else {
         parse(s).map(Some)
     }
-}
-
-/// An unsigned decimal (`123`, `123.45`, `.5`) scaled by 10^`frac`; extra
-/// fractional digits are truncated. `None` for anything else or on overflow.
-fn fixed(s: &[u8], frac: u32) -> Option<u64> {
-    let (int, dec) = match s.iter().position(|&b| b == b'.') {
-        Some(i) => {
-            let (int, dot_dec) = s.split_at_checked(i)?;
-            (int, dot_dec.get(1..)?)
-        }
-        None => (s, &[][..]),
-    };
-    if int.is_empty() && dec.is_empty() {
-        return None;
-    }
-    let mut v: u64 = 0;
-    for &d in int {
-        v = v.checked_mul(10)?.checked_add(digit(d)?)?;
-    }
-    let mut taken = 0;
-    for &d in dec {
-        let d = digit(d)?;
-        if taken < frac {
-            v = v.checked_mul(10)?.checked_add(d)?;
-            taken = taken.saturating_add(1);
-        }
-    }
-    v.checked_mul(10u64.checked_pow(frac.checked_sub(taken)?)?)
-}
-
-fn digit(b: u8) -> Option<u64> {
-    char::from(b).to_digit(10).map(u64::from)
 }
 
 /// `hhmmss.sss` → ms of the UTC day.

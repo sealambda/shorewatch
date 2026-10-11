@@ -145,6 +145,59 @@ fn normalize_lon(d: f64) -> f64 {
     if r == -180.0 { 180.0 } else { r }
 }
 
+/// Decimal degrees, `[+-]digits[.digits]` with no exponent, as 1e-7 degrees
+/// rounded half away from zero. `None` beyond ±`max_deg` or for anything else,
+/// `inf` and `NaN` included. Integer-only, so the firmware links no float
+/// parsing (ADR 0100).
+#[must_use]
+pub fn parse_deg_e7(s: &str, max_deg: u32) -> Option<i32> {
+    let (neg, digits) = match s.as_bytes().split_first() {
+        Some((b'-', rest)) => (true, rest),
+        Some((b'+', rest)) => (false, rest),
+        _ => (false, s.as_bytes()),
+    };
+    let e8 = fixed(digits, 8)?;
+    if e8 > u64::from(max_deg).checked_mul(100_000_000)? {
+        return None;
+    }
+    let e7 = i32::try_from(e8.checked_add(5)?.checked_div(10)?).ok()?;
+    if neg { e7.checked_neg() } else { Some(e7) }
+}
+
+/// An unsigned decimal (`123`, `123.45`, `.5`) scaled by 10^`frac`; extra
+/// fractional digits are truncated. `None` for anything else or on overflow.
+/// Shared by the NMEA fields and [`parse_deg_e7`]; it lives here so the M10
+/// build, which parses console coordinates, links nothing of `nmea` (ADR 0038).
+pub(crate) fn fixed(s: &[u8], frac: u32) -> Option<u64> {
+    let (int, dec) = match s.iter().position(|&b| b == b'.') {
+        Some(i) => {
+            let (int, dot_dec) = s.split_at_checked(i)?;
+            (int, dot_dec.get(1..)?)
+        }
+        None => (s, &[][..]),
+    };
+    if int.is_empty() && dec.is_empty() {
+        return None;
+    }
+    let mut v: u64 = 0;
+    for &d in int {
+        v = v.checked_mul(10)?.checked_add(digit(d)?)?;
+    }
+    let mut taken = 0;
+    for &d in dec {
+        let d = digit(d)?;
+        if taken < frac {
+            v = v.checked_mul(10)?.checked_add(d)?;
+            taken = taken.saturating_add(1);
+        }
+    }
+    v.checked_mul(10u64.checked_pow(frac.checked_sub(taken)?)?)
+}
+
+fn digit(b: u8) -> Option<u64> {
+    char::from(b).to_digit(10).map(u64::from)
+}
+
 /// A launch zone: a circle provisioned per deployment (7.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -171,6 +224,49 @@ impl Circle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decimal_degrees_parse_exactly() {
+        assert_eq!(parse_deg_e7("46.152", 90), Some(461_520_000));
+        assert_eq!(parse_deg_e7("-9.33", 180), Some(-93_300_000));
+        assert_eq!(parse_deg_e7("+0.5", 90), Some(5_000_000));
+        assert_eq!(parse_deg_e7(".5", 90), Some(5_000_000));
+        assert_eq!(parse_deg_e7("5.", 90), Some(50_000_000));
+        assert_eq!(parse_deg_e7("-180", 180), Some(-1_800_000_000));
+        assert_eq!(parse_deg_e7("90.0000000", 90), Some(900_000_000));
+        // Half away from zero at the eighth decimal.
+        assert_eq!(parse_deg_e7("1.00000005", 90), Some(10_000_001));
+        assert_eq!(parse_deg_e7("1.000000049", 90), Some(10_000_000));
+        assert_eq!(parse_deg_e7("-1.00000005", 90), Some(-10_000_001));
+        assert_eq!(parse_deg_e7("-0", 90), Some(0));
+    }
+
+    #[test]
+    fn decimal_degrees_refuse_everything_else() {
+        for bad in [
+            "",
+            "-",
+            "+",
+            ".",
+            "90.00000001",
+            "-90.1",
+            "181",
+            "1e1",
+            "inf",
+            "NaN",
+            "nan",
+            "--1",
+            "+-1",
+            "1.2.3",
+            " 1",
+            "1 ",
+            "0x10",
+            "99999999999999999999",
+        ] {
+            assert_eq!(parse_deg_e7(bad, 90), None, "{bad:?}");
+        }
+        assert_eq!(parse_deg_e7("180.00000001", 180), None);
+    }
 
     #[test]
     fn i24_extremes_clamp() {
