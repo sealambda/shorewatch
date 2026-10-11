@@ -29,11 +29,12 @@ RIDING, STOPPED and PRE\_ALERT were 10 s in the first draft; the M2 capacity swe
 | PRE\_ALERT | Speed ≥ v\_ride for t\_ride\_confirm | RIDING |  |
 | PRE\_ALERT | Time in state ≥ T\_cancel | ALERT | Transmit immediately; open RX windows |
 | RIDING, STOPPED | Impact ≥ G\_impact, then speed < v\_stop within t\_impact\_window | PRE\_ALERT with T\_cancel\_impact | Set impact\_detected until next RIDING |
-| ALERT | Short press | STOPPED | Rider reports OK; transmit immediately |
-| ALERT | Speed ≥ v\_ride for 60 s | RIDING | Auto-cleared; station logs "cleared by motion" |
+| ALERT | Button held 1–3 s, then released | STOPPED | Rider reports OK; transmit immediately |
 | STOPPED, PRE\_ALERT | Inside a launch zone with speed < v\_stop | IDLE | Session ends quietly on the beach |
 
 IDLE never escalates on its own. Hard landings at speed do not trigger: speed stays above v\_stop, so no transition follows the impact.
+
+ALERT ends only by the rider's OK, a 3 s hold (SOS), or SEEN level 3. Motion never clears it: a dragging kite moves an unconscious rider, and a false ALERT costs an operator a look while a cleared real one can cost a life (ADR 0039, owner decisions).
 
 ### 7.3 Parameters per sport profile (initial guesses, tuned in M4)
 
@@ -58,7 +59,7 @@ IDLE never escalates on its own. Hard landings at speed do not trigger: speed st
 
 ### 7.5 Button and buzzer
 
-- **Button:** short press < 1 s = cancel or OK; hold 3 s = SOS; hold 10 s while in SOS = cancel SOS.
+- **Button:** short press < 1 s = cancel a pre-alert; hold 1–3 s and release = OK in ALERT; hold 3 s = SOS; hold 10 s while in SOS = cancel SOS.
 - **Buzzer patterns** (initial, to be validated for audibility in wind):
   - Pre-alert: 3 short beeps every 5 s.
   - SOS sent: 1 long beep.
@@ -66,6 +67,7 @@ IDLE never escalates on its own. Hard landings at speed do not trigger: speed st
   - SEEN level 2: 4 short beeps.
   - Cancel or resolved: 1 short chirp.
   - Low battery: 1 short beep every 60 s.
+  - Not ready: 3 long beeps every 10 s while the tag cannot beacon (not provisioned, or its storage, config or seq record is unreadable; ADR 0039 #5). An unprovisioned tag on the bench beeps too, until it is provisioned.
 
 ### 7.6 Transmit scheduling and RX windows
 
@@ -83,17 +85,22 @@ The 7.2 table leaves some behaviour open. These rules are normative for v0 and a
 
 - **"RIDING or STOPPED by current speed"** means RIDING when the filtered speed is ≥ v\_ride, otherwise STOPPED. A rider between v\_stop and v\_ride lands in STOPPED, the safer side: the stop timer runs, and RIDING follows after t\_ride\_confirm if they really ride.
 - **SOS cancel hold.** The button task emits `Hold3s` after 3 s and `Hold10s` after 10 s of one continuous hold. `Hold10s` cancels SOS only if SOS was entered at least 10 s before it, i.e. the hold began while already in SOS. One long press therefore cannot raise and immediately cancel SOS. `Hold3s` while in SOS does nothing.
-- **Short press** acts only in PRE\_ALERT (cancel) and ALERT (rider OK). Elsewhere it is ignored.
+- **Short press** acts only in PRE\_ALERT (cancel). Elsewhere it is ignored.
+- **Rider OK in ALERT** takes a hold of 1–3 s, released before 3 s (`Hold1s`). A knock on the button or a wave of an unconscious rider's arm is short, and a hold past 3 s raises SOS instead. The button task emits `Hold1s` only on a release between 1 s and 3 s, so one continuous press emits exactly one of `Short`, `Hold1s` or `Hold3s` (then possibly `Hold10s`). `Hold1s` outside ALERT is ignored.
 - **SEEN handling.** The tag accepts a SEEN only if it decodes under the community key, is addressed to the tag's own ID, comes from a shore-station or mobile-responder ID, acknowledges one of the tag's last 64 transmitted seqs, and passes a per-sender replay window. Levels 1 and 2 count only in SOS or ALERT; level 3 resolves only SOS or ALERT. SEEN in other states is ignored.
 - **SEEN buzz.** The level-1 or level-2 buzz plays only when the acknowledged level rises within the current emergency. Responders repeat a level until the tag's frames acknowledge it (14.3), so repeating the buzz each time would be noise.
 - **`seen_received` / `responder_coming` lifetime.** Set on SEEN level ≥ 1 / level 2 while in SOS or ALERT. They survive ALERT → SOS, and are cleared on entering IDLE, RIDING or STOPPED. Level 2 implies `seen_received`.
 - **Resolved** (SEEN level 3) plays the chirp but does not force an immediate transmission; the next scheduled beacon reports the new state.
 - **Impact.** An `Impact` with g ≥ G\_impact arms a t\_impact\_window window only in RIDING or STOPPED. If, at any step inside the window, the filtered speed is < v\_stop **or no usable speed sample has arrived for more than `speed_stale_after` (3 s, initial guess)**, the tag enters PRE\_ALERT with T\_cancel\_impact and sets `impact_detected` until it next enters RIDING. A tag already STOPPED therefore goes to PRE\_ALERT at once. Losing the fix right after an impact usually means the rider went under, so it counts as stillness (ADR 0008): without this, a submerged crash only alarmed through the stop timer after about 6 minutes.
-- **Stale speed never confirms riding.** The median filter keeps reporting the last speed for up to 30 s without a fix (7.4). A speed sample older than `speed_stale_after` (3 s) does not count towards "speed ≥ v\_ride for t\_ride\_confirm" (or the 60 s ALERT auto-clear), so a submerged rider cannot be confirmed as riding by their last known speed (ADR 0008).
+- **Stale speed never confirms riding.** The median filter keeps reporting the last speed for up to 30 s without a fix (7.4). A speed sample older than `speed_stale_after` (3 s) does not count towards "speed ≥ v\_ride for t\_ride\_confirm", so a submerged rider cannot be confirmed as riding by their last known speed (ADR 0008).
 - **Launch zones** use the last fix only while it is fresher than the 30 s fix timeout. Without a fresh fix the zone rule does not apply. In STOPPED and PRE\_ALERT the zone rule takes precedence over the stop timer and impact rules.
-- **`low_battery` flag** is set at or below 15% (`low_battery_pct`, initial guess), separate from the 5% interval-stretch rule (`critical_battery_pct`). The low-battery beep plays every 60 s while the flag is set. Battery 255 (unknown) never sets the flag or stretches intervals.
+- **`low_battery` flag** is set at or below 15% (`low_battery_pct`, initial guess), separate from the 5% interval-stretch rule (`critical_battery_pct`). The low-battery beep plays every 60 s while the flag is set. Battery 255 (unknown) never sets the flag or stretches intervals. A reading below `BATTERY_FLOOR_MV` (2500 mV, initial guess) is sent as 255: the board cannot run there, so it is a fault in the measurement, not an empty battery (ADR 0039).
 - **Test mode** overrides the interval to 2 s in every state; the critical-battery floor still applies.
 - **`fix_valid`** is 1 while the last fix is at most 3 s old (`fix_valid_max_age`). Before the first fix, the tag sends lat = lon = 0, `fix_age` = 255 and `h_acc` = 255.
 - **Transmitted speed** is the same median-filtered speed the state machine uses; `h_acc` rounds up to whole metres.
 - **First transmission** after boot happens at a uniformly random time within the first interval, so tags powered on together do not stay synchronised.
 - **Duty cycle.** When the ledger refuses a transmission, including an immediate one, it is deferred to the earliest time it fits. The tag never exceeds the budget, even in SOS.
+- **Resume after a reset (ADR 0039 #1).** The tag keeps a retained state in flash (10.6): ALERT and SOS as they are, RIDING, STOPPED and PRE\_ALERT as STOPPED, and the SEEN level and `impact_detected` with them. It is written whenever it changes, before the transmission that follows. At boot:
+  - ALERT and SOS resume after any start except a wake by docking (VBUS), with the SEEN level and `impact_detected`, and transmit at once. A tag whose battery died in SOS therefore comes back in SOS at the next power-on; the rider or the operator cancels it.
+  - STOPPED resumes only after a fault reset (watchdog, lockup, or a soft reset from the panic handler): the stop timer restarts, so a pre-alert comes at most `T_prealert` later than it would have. After a power-on the tag cannot tell a brownout from a fresh battery, and starts in IDLE.
+  - The resumed state starts its clock at boot: `state_age` restarts, and the 10 s SOS cancel hold counts from the boot.
