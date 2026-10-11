@@ -15,7 +15,7 @@ The spec lives in `docs/spec/` and is the source of truth. `rescue-beacon-implem
 
 ## Layout
 
-- `rust/`: host workspace with `core/` (package `beacon-core`, no_std), `sim/` (`beacon-sim`) and `tools/` (`beacon-tools`: vecgen, provisioning, rib-cli). `fw-tag/` and `fw-modem/` build separately for `thumbv7em-none-eabihf`.
+- `rust/`: host workspace with `core/` (package `beacon-core`, no_std), `sim/` (`beacon-sim`) and `tools/` (`beacon-tools`: vecgen, provisioning, image signer, rib-cli). `fw-boot/` (bootloader), `fw-tag/` and `fw-modem/` build separately for `thumbv7em-none-eabihf`.
 - `station/`: Phoenix LiveView app. `native/beacon_nif` is a Rustler wrapper around `beacon-core`.
 - `spec/test-vectors/`: JSON vectors shared by Rust, Elixir and the independent Python checker.
 - `analysis/`: Python tools, run with `uv`.

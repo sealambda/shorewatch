@@ -32,9 +32,11 @@ The product has two radios:
 
 BLE never carries safety traffic. v0 firmware has no BLE, but every unit that leaves the lab has BLE in its RED assessment scope.
 
-### 20.4 Field updates (ADR 0053)
+### 20.4 Field updates (ADR 0053, 0102)
 
-Every unit that leaves the lab, tag or modem, carries a bootloader. It installs signed images, keeps the previous image, and rolls back an image that does not confirm itself. Updates arrive over USB (the dock) first and BLE later, never over LoRa. The tag's storage region (10.6) never moves.
+Every unit, tag or modem, carries a bootloader (10.7). It installs only images signed by the manufacturer and not older than the installed one, keeps the previous image, and rolls back an image that does not confirm itself. Updates arrive over USB (the dock, USB DFU) first and BLE later, never over LoRa. A unit whose application is broken still enters DFU mode without it. The tag's storage region (10.6) never moves.
+
+A BLE update will be received by the application into DFU. It then needs the bootloader to check the image before the swap, which embassy-boot's `verify_update` provides once released (ADR 0102).
 
 ### 20.5 Growth hardware (ADR 0054)
 
@@ -109,12 +111,12 @@ Before the first tag is sold, rented or lent (section 22):
 - [ ] Airtime capped at 10 % over any 6 minutes, for the RF-exposure exclusion (22.2)
 - [ ] Vulnerability handling: security contact, SBOM, CRA Art. 14 reporting (22.4)
 - [ ] Producer registrations (WEEE, batteries) and, if the manufacturer is Swiss, an EU economic operator for Italy (22.6)
-- [ ] Field-update bootloader on tags and modems (ADR 0053)
-- [ ] BLE stack chosen and flash layout fixed (ADR 0052, 0053)
+- [ ] Field-update bootloader on tags and modems (ADR 0053): built (ADR 0102), awaiting procedure 11 on hardware and the production key's custody
+- [ ] BLE stack chosen and flash layout fixed (ADR 0052, 0053). The layout in 10.7 assumes a controller linked into the application (`nrf-sdc`); the S140 SoftDevice would move it (ADR 0102)
 - [ ] BLE in the RED assessment scope (ADR 0052, section 19)
 - [ ] Global ID registry split from per-deployment data (ADR 0051)
 - [ ] Registered USB VID:PID (ADR 0030)
-- [ ] nRF52840 access-port protection, so a lost tag does not give up its key (section 19)
+- [ ] nRF52840 access-port protection, so a lost tag does not give up its key (section 19): the `debug-lock` bootloader (ADR 0102), on build code F or later silicon, checked in procedure 11
 - [ ] Rider-data consent and retention decided (section 19)
 - [ ] Per-device keys, before any tag is used outside its home deployment (ADR 0051)
 - [ ] Battery Regulation Art. 11 (from 18 February 2027): end-user instructions for removing and replacing the cell, and spare cells available for the period the Regulation sets, checked in its text (ADR 0081, spec 23.5)

@@ -65,6 +65,8 @@ The bench hardware is the custom rev A board (section 21, ADR 0055), plus one Wi
 - [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
 - [ ] Outdoor GNSS fix on the reference kit (procedure 04)
 - [ ] Rev A bring-up (procedure 07): rails, self-test, GNSS, charger, soft off
+- [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target, unverified on hardware
+- [ ] Bootloader and field updates on hardware (procedure 11): refusals, rollback, power loss mid-swap, swap time
 - [ ] Procedures:
   - rev A bring-up: rails, REGOUT0 and soft off;
   - bench radio link;

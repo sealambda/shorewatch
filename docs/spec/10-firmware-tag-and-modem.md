@@ -1,6 +1,6 @@
 ## 10. Firmware (tag and modem)
 
-Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for the radio, defmt logging, and probe-rs flashing over SWD. The factory UF2 bootloader is overwritten; document how to restore it. No SoftDevice and no BLE in v0. BLE is part of the product from the first unit that leaves the lab (ADR 0052). Such units carry a field-update bootloader rather than relying on SWD (ADR 0053).
+Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for the radio, defmt logging, and probe-rs flashing over SWD. Every unit, lab units included, runs our bootloader `fw-boot` (10.7) in front of them: SWD writes the bootloader once and overwrites the factory UF2 bootloader (procedure 01 restores it), then an application arrives over SWD during development or as a signed image over USB. No SoftDevice and no BLE in v0. BLE is part of the product from the first unit that leaves the lab (ADR 0052).
 
 **Board facts to verify** (from RAK documentation and the Meshtastic RAK4631 variant; cite sources in comments): SX1262 SPI pins, NSS, BUSY, DIO1, NRESET; RF switch control (DIO2) and antenna-switch power enable; TCXO voltage on DIO3; I2C pins per WisBlock slot; the switched 3V3\_S peripheral rail enable; RAK12501 interface, reset and enable pins; RAK1904 interrupt pin; RAK18001 buzzer pin; battery voltage divider ratio.
 
@@ -16,7 +16,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | `buzzer` | Play patterns |
 | `battery` | SAADC battery reading every 60 s; percent via a LiPo discharge curve |
 | `storage` | `seq_reserved`, config and the retained state in internal flash (`sequential-storage` crate) |
-| `usb` | Provisioning console (below), active only when USB is connected |
+| `usb` | Provisioning console (below) and the DFU runtime interface (10.7), active only when USB is connected |
 
 **Provisioning console** over USB CDC, line-based: `id <hex>`, `key <32 hex>`, `profile wing|kite`, `zone add <lat> <lon> <radius_m>`, `zone clear`, `test on|off`, `show`. `tools/beacon-provision` wraps it and allocates IDs from the registry (6.1). The key sits in plain internal flash in v0 (noted in section 19).
 
@@ -122,11 +122,11 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 
 ### 10.6 Tag implementation notes (ADR 0033)
 
-- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds three `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). Key 3 is the retained state (7.8): state, SEEN level and `impact_detected` (3 bytes + CRC-16). The application area in `memory.x` stops at 0xF8000. The region never moves, including across firmware updates (ADR 0053).
+- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds three `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). Key 3 is the retained state (7.8): state, SEEN level and `impact_detected` (3 bytes + CRC-16). No application or bootloader region reaches it (10.7). The region never moves, including across firmware updates (ADR 0053).
 - **Persist before transmit.** `Persist` and `Retain` actions are written before the next Transmit, one attempt each. A failed write of either is asked for again before every later transmission until one succeeds (6.5), and each failed `seq_reserved` write plays the low-battery beep. If the flash keeps failing, the tag keeps transmitting: in an emergency, silence is worse than a possible seq reuse after the next reboot.
   - A `seq_reserved` record that exists but fails its CRC keeps the tag silent until re-provisioned, beeping "not ready" (7.5).
   - A retained-state record that is missing or fails its CRC reads as IDLE: it can only ever resume an emergency, never block a boot.
-- **Resume (ADR 0039 #1).** At boot the tag reads POWER.RESETREAS and the retained state, and applies the rules of 7.8: a VBUS wake resumes nothing, a power-on or a wake by the button resumes only ALERT and SOS, and a watchdog, lockup or soft reset also resumes STOPPED. Soft off writes IDLE first.
+- **Resume (ADR 0039 #1).** At boot the tag reads POWER.RESETREAS and the retained state, and applies the rules of 7.8: a VBUS wake resumes nothing, a power-on or a wake by the button resumes only ALERT and SOS, and a watchdog, lockup or soft reset also resumes STOPPED. A trial boot after an update (10.7) resumes nothing, like a VBUS wake. Soft off writes IDLE first.
 - **Panic.** The panic handler logs the message and resets at once (a soft reset), instead of waiting for the watchdog. The retained state is already in flash. `flip-link` puts the stack below `.bss`, so a stack overflow faults instead of corrupting statics, and the fault ends in a reset.
 - **RX windows.** The radio sleeps between operations. RX windows are opened only on `OpenRx` actions, which follow TX in ALERT and SOS.
 - **Watchdog.** A wedged tag resets within 10 s. The hardware watchdog times out after 5 s and is fed once a second, only while both hold:
@@ -135,4 +135,82 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 - **Radio recovery (ADR 0039 #2).** Every radio operation has a time limit: a TX gets twice its airtime plus 500 ms, and preparing a TX or an RX gets 500 ms (`FirmwareParams`, initial guesses). A timeout counts as an error. After 3 consecutive errors the radio task resets and re-initialises the SX1262. A failed re-initialisation leaves the task busy, so the watchdog resets the tag and the boot resumes the emergency.
 - **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev A keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
 - **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).
-- **VDD (ADR 0035).** The nRF52840 runs in high-voltage mode: the battery feeds VDDH and REG0 makes VDD. Both firmwares set UICR.REGOUT0 to 3.3 V on first boot, so VDD matches the SX1262 I/O and the sensor rail. An erased UICR gives 1.8 V.
+- **VDD (ADR 0035).** The nRF52840 runs in high-voltage mode: the battery feeds VDDH and REG0 makes VDD. The bootloader sets UICR.REGOUT0 to 3.3 V on first boot (10.7), and both firmwares ask for the same value, so VDD matches the SX1262 I/O and the sensor rail. An erased UICR gives 1.8 V.
+
+### 10.7 Bootloader and field updates (ADR 0053, 0102)
+
+`fw-boot` runs before both firmwares. It is built per target (the tag on the reference kit, the tag on rev A, the modem) and flashed once over SWD (procedure 11). It is never updated in the field, so the layout, the image format and the hand-off below are frozen once units leave the lab.
+
+**Flash layout** (nRF52840, 4 KiB pages). The constants are `beacon_core::fwimage::layout`; each `build.rs` generates its `memory.x` from them.
+
+| Region | Range | Size | Written by |
+| --- | --- | --- | --- |
+| BOOT | 0x00000–0x15000 | 84 KiB | SWD only |
+| STATE | 0x15000–0x16000 | 4 KiB | the bootloader (embassy-boot's swap state) |
+| ACTIVE | 0x16000–0x86000 | 448 KiB | the bootloader (swap and revert) |
+| DFU | 0x86000–0xF7000 | 452 KiB | the bootloader (download, swap and revert) |
+| CONFIRM | 0xF7000–0xF8000 | 4 KiB | the application (the confirm token); erased by the bootloader |
+| STORAGE | 0xF8000–0x100000 | 32 KiB | the tag (10.6); never moves |
+
+Before it jumps to the application, the bootloader blocks writes to 0x00000–0x86000 (BOOT, STATE and ACTIVE) with the ACL peripheral until the next reset. An application can write only DFU, CONFIRM and STORAGE, so no application can install an image or change the bootloader.
+
+**Signed image, format 1** (frozen bytes; vectors in `spec/test-vectors/fwimage-v1.json`).
+- The image is the application's flash from the ACTIVE origin (`objcopy -O binary`).
+- **Image info**, 16 bytes at image offset 0x100, right after the 64-entry vector table. All integers little-endian:
+  - `RBIM` (4 bytes);
+  - format: 1;
+  - target: 1 = tag on the reference kit, 2 = tag on rev A, 3 = modem on the reference kit;
+  - 2 reserved bytes, zero;
+  - firmware version, u32, `0x00MMmmpp` (`fw_board::FW_VERSION`);
+  - 4 reserved bytes, zero.
+- **Signed file** = image ‖ trailer. The trailer is 76 bytes:
+  - `RBSG` (4 bytes);
+  - format: 1;
+  - 3 reserved bytes, zero;
+  - `image_len`, u32: the image's length, so the file is `image_len` + 76 bytes;
+  - the Ed25519 signature (64 bytes) over the SHA-512 digest of file bytes 0 … `image_len` + 12, the image and the trailer header. This is embassy-boot's scheme (digest, then the signature right after the signed bytes), so its bootloader-side check can replace ours later (ADR 0102).
+- **Checks**, in this order, each with its own error:
+  1. the file is at least 0x110 + 76 bytes and at most the ACTIVE size;
+  2. the trailer header: magic, format, reserved bytes, and `image_len` = file length − 76;
+  3. the image info: magic, format, reserved bytes;
+  4. the target is this bootloader's;
+  5. the version is not lower than the installed image's (equal reinstalls);
+  6. the vector table: the initial stack pointer lies in RAM (0x2000_0000 < SP ≤ 0x2004_0000), and the reset vector is a Thumb address inside the image;
+  7. the signature verifies (`verify_strict`) under one of the trusted keys.
+- The signer, `beacon-fwsign`, reads the target and the version from the image, never from flags, and runs checks 1–6 before it signs.
+
+**Boot sequence.**
+1. Read POWER.RESETREAS without clearing it: the application reads and clears it (10.6). Read GPREGRET, then clear it.
+2. UICR (ADR 0102). The bootloader writes every UICR word the firmwares' `init` writes, with the same values: REGOUT0 = 3.3 V (ADR 0035), PSELRESET = P0.18, and for the tag on the reference kit NFCPINS = GPIO. Otherwise `init` would reset a trial image before it can confirm, and the reset would roll it back. It also owns debug access:
+   - the dev bootloader keeps SWD open: UICR.APPROTECT = HwDisabled, and on build code F or later APPROTECT.DISABLE = SwDisabled on every boot;
+   - the `debug-lock` bootloader writes UICR.APPROTECT = Enabled and never unlocks;
+   - both firmwares leave APPROTECT alone (`Debug::NotConfigured`).
+
+   After any UICR write the bootloader resets once.
+3. Start the watchdog with the firmwares' configuration (`fw_board::rak4631::WDT_*`): 5 s, paused while a debugger halts the core, running in sleep, one reload register. If it already runs with another configuration, wait for it to reset the chip.
+4. Apply a confirmation. If STATE says a swap happened and CONFIRM holds `RBOK` followed by the installed image's version, mark STATE booted. Erase a CONFIRM page that holds anything else.
+5. Decide whether DFU mode is requested (below). The tag's button gesture is read here, before any swap.
+6. Swap or revert (embassy-boot `prepare_boot`). A swap installs a downloaded image on trial; a trial image that did not confirm is reverted. Both survive a power loss and resume, and both copy every ACTIVE page, whatever the image size, so they take seconds (measured in procedure 11).
+7. Enter DFU mode if it was requested, VBUS is present and no trial is pending. Enter it also when ACTIVE has no valid vector table and VBUS is present. With no valid image and no VBUS, go to System OFF; plugging in USB wakes the chip.
+8. Hand off in GPREGRET: 0xB5 for a trial (just installed, not confirmed), 0xB6 for a rollback (the trial was reverted), 0 otherwise. Block writes (ACL), then jump to ACTIVE (VTOR, stack pointer, reset vector). On this path the bootloader starts no clock and enables no interrupt.
+
+**Confirmation.** A trial image confirms itself by writing the token `RBOK` ‖ version (u32) to CONFIRM, once:
+- the tag's application loop has iterated and its SX1262 has initialised, or the modem's radio has beaten (10.5); and
+- if VBUS was present at boot, a USB host has configured the device. This proves the next update can arrive.
+
+The bootloader turns the token into a confirmed state at the next boot (step 4). Until then the trial runs normally, and any reset reverts to the previous image. A trial refuses DFU detach. A trial boot resumes nothing from the retained state, as a VBUS wake does (10.6): updates happen on the dock.
+
+**DFU mode** (USB DFU 1.1).
+- The device has the firmwares' VID:PID (ADR 0031), one DFU interface, `wTransferSize` 4096, download only, and will-detach.
+- Blocks are written to DFU, up to the ACTIVE size.
+- After the last block the bootloader checks the file (above) against the installed version. On success it erases CONFIRM, marks STATE for a swap and resets.
+- Errors: `errTARGET` for a wrong target, `errFILE` for any other failed check, `errADDRESS` for a file larger than ACTIVE, `errWRITE` for a flash error.
+- DFU mode ends with a reset when VBUS goes, or after `BootParams::dfu_idle_timeout` (120 s, initial guess) without a DFU request. A download that stops part-way leaves ACTIVE untouched.
+
+**Entering DFU mode.**
+- **Application request.** Both firmwares expose a DFU runtime interface next to their CDC port. On DFU_DETACH (`dfu-util -e`, or `dfu-util -D` on its own) they set GPREGRET 0xB7 and reset. A trial refuses.
+- **Tag, without the application.** Hold SOS while plugging in USB (a power-on, or a wake from soft off by VBUS), for `BootParams::recovery_hold` (5 s, initial guess). A button wake (ADR 0057) never enters DFU mode.
+- **Modem, without the application.** Press RESET twice within `BootParams::double_tap_window` (500 ms, initial guess). The bootloader marks the first press in a RAM word that only it uses.
+- **No valid image** in ACTIVE, with VBUS present. A factory unit gets the bootloader over SWD and its application over USB.
+
+**Keys.** The bootloader trusts the Ed25519 public keys listed, one per line in hex, in the file that `BEACON_FW_KEYS` names at build time; the default is `rust/fw-boot/keys/dev.pub`. The committed dev key signs lab images, and its private half is public. A `debug-lock` build fails without `BEACON_FW_KEYS`, or when the file lists the dev key.

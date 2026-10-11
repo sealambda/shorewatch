@@ -46,7 +46,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
 | [0051](0051-global-ids-and-roaming-tags.md) | Manufacturer-allocated global IDs; tags work at any spot | Accepted |
 | [0052](0052-ble-is-a-product-radio.md) | BLE is a product radio | Accepted |
-| [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Accepted |
+| [0053](0053-field-update-bootloader.md) | Field-update bootloader and a fixed storage region | Accepted; amendment (ADR 0102) proposed |
 | [0054](0054-growth-hardware.md) | Growth hardware: log flash, BLE antenna, sealed connector, evaluation tag | Superseded in part by 0055 and 0080 |
 | [0055](0055-custom-boards-from-the-bench.md) | Custom boards from the bench: rev A replaces the WisBlock tags | Accepted |
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
@@ -86,6 +86,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0093](0093-durable-seq-reservation.md) | The station's seq reservation commits with `synchronous=FULL`, so a power cut cannot roll it back (amends 0070, 0077) | Accepted |
 | [0100](0100-crates-or-our-own-code.md) | Crates or our own code: `heapless::Vec`, the RustCrypto MIC compare, integer console coordinates; the rest measured and kept | Accepted |
 | [0101](0101-ubx-rescans-a-failed-frame.md) | The UBX parser rescans a failed frame (amends 0037) | Accepted |
+| [0102](0102-bootloader-implementation.md) | Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader (amends 0053) | Proposed |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Accepted |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085, 0086 and 0090–0099 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors, 0100–0109 dependencies and upstream (crates against our own code), and the self-hosted runner (0106) once 0060–0069 were full.
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085, 0086 and 0090–0099 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors, 0100–0109 dependencies and upstream (crates against our own code), the bootloader (0102) once 0030–0039 and 0050–0059 were full, and the self-hosted runner (0106) once 0060–0069 were.
