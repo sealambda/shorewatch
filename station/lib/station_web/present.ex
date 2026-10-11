@@ -223,6 +223,7 @@ defmodule StationWeb.Present do
     "outside_boundary" => "Outside boundary",
     "low_battery" => "Low battery",
     "ashore" => "Ashore",
+    "ashore_away" => "Ashore away from launch",
     "radio_down" => "Radio down: the station cannot hear"
   }
 
@@ -308,6 +309,7 @@ defmodule StationWeb.Present do
     "outside_boundary" => "boundary",
     "low_battery" => "battery",
     "ashore" => "pin",
+    "ashore_away" => "pin",
     "radio_down" => "signal_off"
   }
 
