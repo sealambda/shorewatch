@@ -34,9 +34,19 @@ defmodule Station.Janitor do
     cutoff =
       DateTime.add(DateTime.utc_now(), -(cfg()[:frames_retention_days] || 7) * 86_400, :second)
 
-    {f, _} = Repo.delete_all(from r in FrameRow, where: r.received_at < ^cutoff)
-    {p, _} = Repo.delete_all(from r in Position, where: r.ts < ^cutoff)
+    f = delete_older(FrameRow, :received_at, cutoff)
+    p = delete_older(Position, :ts, cutoff)
     if f + p > 0, do: Logger.info("janitor purged #{f} frames, #{p} positions")
     {f, p}
+  end
+
+  # In chunks, so no one delete holds SQLite's write lock for longer than an
+  # insert waits for it (`busy_timeout`, ADR 0075 #8). Ends when a chunk
+  # comes back short: each pass deletes a full chunk or is the last.
+  defp delete_older(schema, ts, cutoff, total \\ 0) do
+    chunk = cfg()[:delete_chunk] || 1_000
+    ids = from r in schema, where: field(r, ^ts) < ^cutoff, select: r.id, limit: ^chunk
+    {n, _} = Repo.delete_all(from r in schema, where: r.id in subquery(ids))
+    if n < chunk, do: total + n, else: delete_older(schema, ts, cutoff, total + n)
   end
 end

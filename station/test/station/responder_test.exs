@@ -110,6 +110,7 @@ defmodule Station.ResponderTest do
 
       modem_says({:tx_rejected, 1})
       assert Responder.status().rejected == %{duty_cycle: 1}
+      Station.Store.flush()
 
       assert [%{payload: %{"reason" => "duty_cycle", "target_id" => 0x35, "level" => 1}}] =
                Station.Events.by_kind(:seen_rejected)
@@ -130,6 +131,7 @@ defmodule Station.ResponderTest do
       :ok = Radio.disconnect()
       settle()
       assert Responder.status().rejected == %{modem_rebooted: 1, not_connected: 1}
+      Station.Store.flush()
 
       reasons =
         Station.Events.by_kind(:seen_rejected) |> Enum.map(& &1.payload["reason"]) |> Enum.sort()

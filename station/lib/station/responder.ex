@@ -120,7 +120,8 @@ defmodule Station.Responder do
 
   def handle_info({:radio_tx, {:rejected, reason}, info}, s) do
     Logger.warning("SEEN rejected by modem: #{reason} #{inspect(info)}")
-    Events.log(:seen_rejected, Map.put(info, :reason, reason))
+    # Off the SEEN path like `seen_tx`: never wait on SQLite (ADR 0075 #8).
+    Events.log_async(:seen_rejected, Map.put(info, :reason, reason))
     {:noreply, %{s | rejected: Map.update(s.rejected, reason, 1, &(&1 + 1))}}
   end
 
