@@ -48,6 +48,7 @@ Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and
 - [ ] Station modules from section 14 on a laptop: NIF, SQLite, LiveView pages, console alarm
 - [ ] `sim twin` with pseudo-terminals and control interface; `rib-cli`
 - [ ] End-to-end tests: 30 tags; SOS → operator Responding → `responder_coming` visible in the tag's next frames; `wind_drop` → Drifting; `kill` → Lost contact; virtual RIB dispatch
+- [ ] Silent tags (ADRs 0090–0092): `battery` → low battery INFO → WATCH below 5% → lost contact with the battery in its evidence; `ride_out` → weak link → lost contact with both search hypotheses drawn; a stale mark before lost contact
 
 Acceptance: `just twin` runs the full demo with the network disconnected.
 
