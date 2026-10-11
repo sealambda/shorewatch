@@ -202,12 +202,13 @@ defmodule StationWeb.SurveyLive do
               name="from"
               type="datetime-local"
               step="1"
+              required
               value={@export_from}
               class="input-hc w-56"
             />
           </label>
           <label>
-            To (UTC, empty = now)<input
+            To (UTC, empty = 24 h after From)<input
               name="to"
               type="datetime-local"
               step="1"

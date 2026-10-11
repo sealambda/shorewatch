@@ -72,6 +72,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0076](0076-launch-zone-and-shore-rules.md) | Launch zones count as inside the boundary; ashore away from launch is a WATCH | Accepted |
 | [0077](0077-storage-down.md) | A database that cannot be written never stops alerting | Accepted |
 | [0078](0078-modem-verification.md) | The station checks the modem's settings, recycles a silent link, and needs a modem in production | Accepted |
+| [0079](0079-survey-export-range.md) | The survey export covers at most 24 hours and is streamed | Accepted |
 | [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
 | [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
 | [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Proposed |
