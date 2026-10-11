@@ -28,7 +28,8 @@ defmodule Station.Radio do
 
   Reasons: the modem's (`:duty_cycle`, `:too_late`, `:busy`, `:bad_config`),
   `:modem_rebooted`, `:not_connected` when the link is closed or the write
-  fails, or the codec's error when the request cannot be framed at all, e.g.
+  fails, `:no_reply` when the modem never answered and newer requests pushed
+  it out, or the codec's error when the request cannot be framed at all, e.g.
   `:too_long` for a frame over 255 bytes (spec 8, 14.7). Only link state feeds
   radio down (ADR 0025), never these replies.
   """
@@ -145,8 +146,8 @@ defmodule Station.Radio do
   def handle_cast({:tx, frame, tx_at_us, info, owner}, s) do
     with {:ok, wire} <- encode_tx(tx_at_us, frame),
          :ok <- write(s, wire) do
-      {:noreply,
-       %{s | pending: s.pending ++ [%{info: info, owner: owner}], tx_count: s.tx_count + 1}}
+      pending = s.pending ++ [%{info: info, owner: owner}]
+      {:noreply, cap_pending(%{s | pending: pending, tx_count: s.tx_count + 1})}
     else
       {:unframeable, reason} ->
         # Nothing was sent and the link is fine: report the frame's own fault.
@@ -278,6 +279,19 @@ defmodule Station.Radio do
     for p <- s.pending, do: send(p.owner, {:radio_tx, {:rejected, reason}, p.info})
     %{s | pending: []}
   end
+
+  # The modem holds at most 4 TX (spec 10.5, `TX_QUEUE`). More than twice
+  # that pending, replies in flight included, means some were lost: the
+  # oldest are given up on, so the list stays bounded (ADR 0075 #11).
+  @max_pending 8
+
+  defp cap_pending(%{pending: pending} = s) when length(pending) > @max_pending do
+    {lost, kept} = Enum.split(pending, length(pending) - @max_pending)
+    for p <- lost, do: send(p.owner, {:radio_tx, {:rejected, :no_reply}, p.info})
+    %{s | pending: kept}
+  end
+
+  defp cap_pending(s), do: s
 
   defp format_device({:fake, pid}), do: "fake:#{inspect(pid)}"
   defp format_device(other), do: other

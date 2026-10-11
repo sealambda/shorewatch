@@ -69,3 +69,12 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 - **#1, Responding lost after a Responder crash.** `Responder.init` seeds its episodes from the Tracker, which outlives the crash. `restart_test.exs` has a test that crashes only the Responder; it failed before the fix, with no SEEN sent at all. A full restart still starts every episode again, as ADR 0071 says.
 - **#12, simulator errors.** `world::check_handled` stops a twin or regression run on any `TagApp::handle` error other than `SeqExhausted`. `just regression` passes, so no run had been hiding one.
 - **#13, e2e race.** The RIB test waits up to 30 s (about 600 s of simulated time at 20×) for level 2 to reach the tag.
+
+**Batch 2 (2026-10-11).**
+
+- **#7, `radio_down` cleared by a Radio restart.** Rules now reads an absent Radio as it reads a hung one: configured, link down. `restart_test.exs` stops the Radio under an acknowledged `radio_down`; before the fix the next tick closed it as restored. It now stays open and acknowledged, the station is deaf meanwhile, and it clears on the restarted Radio's first PONG.
+- **#8, crashes upstream of the Radio.**
+  - The Janitor deletes in chunks of `delete_chunk` rows (1000, an initial guess) until a chunk comes back short, so no single delete holds SQLite's write lock for an hour of rows. The test checks that the loop deletes every expired row; no host test can reproduce the lock contention itself.
+  - The Responder logs `seen_rejected` with `log_async`, like `seen_tx` (ADR 0070), so a rejection never waits on SQLite.
+  - The rest of the finding is ADR 0024's design and stays.
+- **#11, unbounded `pending`.** At most 8 TX wait for a reply, twice the modem's 4-deep queue (spec 10.5). Beyond that the oldest fails with `no_reply` (spec 14.7). The cap bounds the list; replies still match first-in-first-out, so after one lost `TX_DONE` each later `TX_DONE` still answers the request before its own, until a HELLO or a closed link clears the list.
