@@ -43,8 +43,6 @@ pub struct Params {
     /// inside the impact window its absence counts as stillness because the
     /// rider has probably gone under (ADR 0008).
     pub speed_stale_after: Duration,
-    /// ALERT auto-clears after sustained riding speed for this long (7.2).
-    pub t_alert_clear: Duration,
     /// No valid fix for longer than this counts as stopped (7.4).
     pub fix_timeout: Duration,
     /// A fix older than this is sent with `fix_valid` = 0.
@@ -77,7 +75,6 @@ impl Params {
             g_impact: 6,
             t_impact_window: Duration::from_secs(10),
             speed_stale_after: Duration::from_secs(3),
-            t_alert_clear: Duration::from_secs(60),
             fix_timeout: Duration::from_secs(30),
             fix_valid_max_age: Duration::from_secs(3),
             speed_acc_max_mmps: 1000,
@@ -130,6 +127,47 @@ impl Default for NmeaAccuracy {
             uere_mm: 3000,
             speed_uere_mmps: 200,
         }
+    }
+}
+
+/// Firmware recovery limits (spec 10.6, ADR 0039 #2, #5, #8). Initial
+/// guesses, checked on hardware in procedure 05.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirmwareParams {
+    /// A TX may take this long beyond twice its airtime before it counts as
+    /// an error.
+    pub tx_timeout_margin: Duration,
+    /// Limit on preparing a TX or an RX.
+    pub radio_prepare_timeout: Duration,
+    /// Consecutive radio errors that trigger a reset and re-initialisation.
+    pub radio_reinit_after_errors: u8,
+    /// The watchdog stops being fed once one radio operation, or one
+    /// application loop iteration, has taken this long.
+    pub stall_limit: Duration,
+    /// Consecutive silent GNSS periods before the configuration is re-sent.
+    pub gnss_reconfigure_after_silences: u8,
+    /// "Not ready" beep period while the tag cannot beacon.
+    pub not_ready_beep_period: Duration,
+}
+
+impl FirmwareParams {
+    #[must_use]
+    pub const fn v0() -> Self {
+        Self {
+            tx_timeout_margin: Duration::from_millis(500),
+            radio_prepare_timeout: Duration::from_millis(500),
+            radio_reinit_after_errors: 3,
+            stall_limit: Duration::from_secs(5),
+            gnss_reconfigure_after_silences: 4,
+            not_ready_beep_period: Duration::from_secs(10),
+        }
+    }
+
+    /// The time limit for a TX of `airtime_us`: twice the airtime plus the
+    /// margin.
+    #[must_use]
+    pub fn tx_timeout(&self, airtime_us: u32) -> Duration {
+        Duration::from_millis(u64::from(airtime_us).div_ceil(500)) + self.tx_timeout_margin
     }
 }
 

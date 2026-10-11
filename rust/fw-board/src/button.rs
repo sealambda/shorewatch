@@ -1,8 +1,9 @@
 //! SOS button debouncing and press classification (spec 7.5, 7.8).
 //!
-//! Short press < 1 s = cancel/OK. While one hold continues, `Hold3s` is
-//! emitted once at 3 s and `Hold10s` once at 10 s. A release between 1 s and
-//! 3 s emits nothing.
+//! Short press < 1 s = cancel; a release from 1 s to under 3 s = `Hold1s`,
+//! the rider's OK in ALERT. While one hold continues, `Hold3s` is emitted once
+//! at 3 s and `Hold10s` once at 10 s, and its release emits nothing. One press
+//! therefore emits one of `Short`, `Hold1s` or `Hold3s` (ADR 0039).
 
 use beacon_core::state::Press;
 
@@ -81,10 +82,14 @@ impl ButtonClassifier {
                 self.emitted_cancel = false;
             } else {
                 let held = self.raw_since.saturating_sub(self.pressed_at);
-                if !self.emitted_sos && held < self.t.short_max_ms {
-                    return Some(Press::Short);
+                if self.emitted_sos {
+                    return None;
                 }
-                return None;
+                return Some(if held < self.t.short_max_ms {
+                    Press::Short
+                } else {
+                    Press::Hold1s
+                });
             }
         }
         if self.stable {
@@ -199,9 +204,25 @@ mod tests {
     }
 
     #[test]
-    fn medium_press_emits_nothing() {
-        let out = run(&[(0, true), (2000, false)], 5000);
-        assert!(out.is_empty(), "{out:?}");
+    fn a_one_to_three_second_press_is_hold1s_on_release() {
+        assert_eq!(
+            run(&[(0, true), (2000, false)], 5000),
+            vec![(2030, Press::Hold1s)]
+        );
+        // The bounds: just under 1 s is Short, exactly 1 s is Hold1s, and
+        // a release that settles before 3 s is still Hold1s.
+        assert_eq!(
+            run(&[(0, true), (999, false)], 5000),
+            vec![(1029, Press::Short)]
+        );
+        assert_eq!(
+            run(&[(0, true), (1000, false)], 5000),
+            vec![(1030, Press::Hold1s)]
+        );
+        assert_eq!(
+            run(&[(0, true), (2950, false)], 5000),
+            vec![(2980, Press::Hold1s)]
+        );
     }
 
     #[test]

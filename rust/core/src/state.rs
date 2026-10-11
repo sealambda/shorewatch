@@ -65,12 +65,15 @@ impl State {
     }
 }
 
-/// Classified button press (7.5). The button task emits `Hold3s` once the
+/// Classified button press (7.5). The button task emits `Short` and `Hold1s`
+/// on release (under 1 s, and from 1 s to under 3 s), and `Hold3s` once the
 /// button has been held 3 s and `Hold10s` once held 10 s, while still held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Press {
     Short,
+    /// Held 1–3 s, then released: the rider's OK in ALERT (ADR 0039).
+    Hold1s,
     Hold3s,
     Hold10s,
 }
@@ -91,6 +94,8 @@ pub enum Pattern {
     Chirp,
     /// 1 short beep every 60 s.
     LowBattery,
+    /// 3 long beeps, every 10 s while the tag cannot beacon (ADR 0039 #5).
+    NotReady,
 }
 
 /// Why a transition happened: one variant per row of the 7.2 table.
@@ -115,10 +120,10 @@ pub enum Cause {
     CancelTimeout,
     /// RIDING, STOPPED → `PRE_ALERT`: impact then stillness (or loss of fix, ADR 0008).
     ImpactStillness,
-    /// ALERT → STOPPED: short press, rider reports OK.
+    /// ALERT → STOPPED: a 1–3 s hold, rider reports OK (ADR 0039).
     RiderOk,
-    /// ALERT → RIDING: speed ≥ `v_ride` for 60 s.
-    ClearedByMotion,
+    /// IDLE → the retained state, at the first step after a reset (ADR 0039 #1).
+    Resumed,
     /// STOPPED, `PRE_ALERT` → IDLE: inside a launch zone and stopped.
     LaunchZone,
 }
@@ -137,8 +142,67 @@ pub enum Effect {
     TransmitNow,
 }
 
+/// Most effects one step can produce: a press or a SEEN gives a transition,
+/// a buzz and `TransmitNow`, and a `PRE_ALERT` buzz may follow.
+pub const MAX_EFFECTS_PER_STEP: usize = 4;
+
 /// Effects produced by one step.
-pub type Effects = ArrayVec<Effect, 6>;
+pub type Effects = ArrayVec<Effect, MAX_EFFECTS_PER_STEP>;
+
+/// Appends an effect. `Effects` holds `MAX_EFFECTS_PER_STEP`, the most a
+/// step produces, so a failed push is a bug that tests and the simulator
+/// catch through the `debug_assert!`.
+fn emit(fx: &mut Effects, e: Effect) {
+    let pushed = fx.push(e).is_ok();
+    debug_assert!(pushed, "more than MAX_EFFECTS_PER_STEP effects in one step");
+}
+
+/// The state that survives a reset (ADR 0039 #1, spec 7.8): written to flash
+/// whenever it changes, and handed back to [`Machine::resume`] at boot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Retained {
+    /// IDLE, STOPPED (for RIDING, STOPPED and `PRE_ALERT`), ALERT or SOS.
+    pub state: State,
+    /// SEEN level acknowledged in this emergency, 0–2.
+    pub seen_level: u8,
+    pub impact: bool,
+}
+
+/// A session resumes as STOPPED: its stop timer restarts, the safe side.
+fn retained_state(s: State) -> State {
+    match s {
+        State::Idle => State::Idle,
+        State::Riding | State::Stopped | State::PreAlert => State::Stopped,
+        s @ (State::Alert | State::Sos) => s,
+    }
+}
+
+/// How the tag started, from POWER.RESETREAS (spec 10.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// Power-on, brownout or a wake by the button: a fresh start cannot be
+    /// told from a brownout.
+    PowerOn,
+    /// Woken by docking (VBUS).
+    Docked,
+    /// Watchdog, lockup or a soft reset (the panic handler).
+    Fault,
+}
+
+impl Retained {
+    /// What to resume after `start` (spec 7.8): an emergency after any start
+    /// but docking, a session only after a fault reset.
+    #[must_use]
+    pub fn after(self, start: Start) -> Self {
+        let keep = match start {
+            Start::Docked => false,
+            Start::PowerOn => self.state.is_emergency(),
+            Start::Fault => true,
+        };
+        if keep { self } else { Self::default() }
+    }
+}
 
 /// Inputs for one step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -241,6 +305,33 @@ impl Machine {
         }
     }
 
+    /// A machine that starts at `now` in the retained state, as after a reset
+    /// (spec 7.8). The state's clock starts at `now`.
+    #[must_use]
+    pub fn resume(now: Instant, r: Retained) -> Self {
+        let state = retained_state(r.state);
+        Self {
+            state,
+            impact_flag: r.impact && state != State::Idle,
+            seen_level: if state.is_emergency() {
+                r.seen_level.min(SeenLevel::ResponderComing as u8)
+            } else {
+                0
+            },
+            ..Self::new(now)
+        }
+    }
+
+    /// The state to keep across a reset (spec 7.8).
+    #[must_use]
+    pub fn retained(&self) -> Retained {
+        Retained {
+            state: retained_state(self.state),
+            seen_level: self.seen_level,
+            impact: self.impact_flag,
+        }
+    }
+
     fn enter(&mut self, to: State, cause: Cause, now: Instant, fx: &mut Effects) {
         let from = self.state;
         self.state = to;
@@ -257,7 +348,7 @@ impl Machine {
         if !matches!(to, State::Riding | State::Stopped) {
             self.impact_armed_until = None;
         }
-        let _ = fx.push(Effect::Transition { from, to, cause });
+        emit(fx, Effect::Transition { from, to, cause });
     }
 
     fn enter_prealert(
@@ -320,7 +411,7 @@ impl Machine {
         }
 
         if self.state == State::PreAlert && now >= self.next_prealert_buzz {
-            let _ = fx.push(Effect::Buzz(Pattern::PreAlert));
+            emit(fx, Effect::Buzz(Pattern::PreAlert));
             self.next_prealert_buzz = now + p.prealert_buzz_period;
         }
     }
@@ -330,8 +421,8 @@ impl Machine {
         match (inp.press, self.state) {
             (Some(Press::Hold3s), s) if s != State::Sos => {
                 self.enter(State::Sos, Cause::SosButton, now, fx);
-                let _ = fx.push(Effect::Buzz(Pattern::SosSent));
-                let _ = fx.push(Effect::TransmitNow);
+                emit(fx, Effect::Buzz(Pattern::SosSent));
+                emit(fx, Effect::TransmitNow);
                 true
             }
             // The 10 s hold must have started after SOS was entered, so one
@@ -339,20 +430,20 @@ impl Machine {
             (Some(Press::Hold10s), State::Sos) if self.time_in_state(now) >= p.sos_cancel_hold => {
                 let to = Self::by_speed(inp.speed_mmps, p);
                 self.enter(to, Cause::SosCancelled, now, fx);
-                let _ = fx.push(Effect::Buzz(Pattern::Chirp));
-                let _ = fx.push(Effect::TransmitNow);
+                emit(fx, Effect::Buzz(Pattern::Chirp));
+                emit(fx, Effect::TransmitNow);
                 true
             }
             (Some(Press::Short), State::PreAlert) => {
                 self.enter(State::Stopped, Cause::RiderCancel, now, fx);
-                let _ = fx.push(Effect::Buzz(Pattern::Chirp));
-                let _ = fx.push(Effect::TransmitNow);
+                emit(fx, Effect::Buzz(Pattern::Chirp));
+                emit(fx, Effect::TransmitNow);
                 true
             }
-            (Some(Press::Short), State::Alert) => {
+            (Some(Press::Hold1s), State::Alert) => {
                 self.enter(State::Stopped, Cause::RiderOk, now, fx);
-                let _ = fx.push(Effect::Buzz(Pattern::Chirp));
-                let _ = fx.push(Effect::TransmitNow);
+                emit(fx, Effect::Buzz(Pattern::Chirp));
+                emit(fx, Effect::TransmitNow);
                 true
             }
             _ => false,
@@ -370,7 +461,7 @@ impl Machine {
             SeenLevel::Resolved => {
                 let to = Self::by_speed(inp.speed_mmps, p);
                 self.enter(to, Cause::Resolved, inp.now, fx);
-                let _ = fx.push(Effect::Buzz(Pattern::Chirp));
+                emit(fx, Effect::Buzz(Pattern::Chirp));
                 true
             }
             SeenLevel::Received | SeenLevel::ResponderComing => {
@@ -383,7 +474,7 @@ impl Machine {
                     } else {
                         Pattern::SeenReceived
                     };
-                    let _ = fx.push(Effect::Buzz(pattern));
+                    emit(fx, Effect::Buzz(pattern));
                 }
                 false
             }
@@ -426,15 +517,12 @@ impl Machine {
                     self.enter(State::Riding, Cause::RideConfirmed, now, fx);
                 } else if self.time_in_state(now) >= self.cancel_timeout {
                     self.enter(State::Alert, Cause::CancelTimeout, now, fx);
-                    let _ = fx.push(Effect::TransmitNow);
+                    emit(fx, Effect::TransmitNow);
                 }
             }
-            State::Alert => {
-                if Self::held_for(self.above_ride_since, now, p.t_alert_clear) {
-                    self.enter(State::Riding, Cause::ClearedByMotion, now, fx);
-                }
-            }
-            State::Sos => {}
+            // Only the rider, SOS or a SEEN level 3 ends an emergency; motion
+            // never does (ADR 0039).
+            State::Alert | State::Sos => {}
         }
     }
 }
