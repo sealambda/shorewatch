@@ -8,10 +8,10 @@ defmodule Station.Rules.Engine do
   | `:sos`            | frame type SOS (or state SOS)                               | SOS          |
   | `:tag_alert`      | state ALERT                                                 | ALERT        |
   | `:tag_pre_alert`  | state PRE_ALERT                                             | WATCH        |
-  | `:lost_contact`   | silent ≥ 120 s, last state ≠ IDLE, outside launch zones     | WATCH → ALERT at 300 s |
+  | `:lost_contact`   | silent ≥ 120 s (or 3 expected beacons), last state ≠ IDLE, outside launch zones | WATCH → ALERT at 300 s |
   | `:drifting`       | over 5 min, from positions: 0.2–1.0 m/s, heading ±30°, not RIDING | WATCH  |
   | `:outside_boundary` | outside the boundary polygon and launch zones for 60 s   | WATCH        |
-  | `:low_battery`    | `low_battery` flag while on the water                       | INFO         |
+  | `:low_battery`    | last known reading low while on the water; below critical  | INFO → WATCH |
   | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
   | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
 
@@ -59,7 +59,7 @@ defmodule Station.Rules.Engine do
         |> put_level(:lost_contact, lost_contact(tag, now_ms, in_zone, cfg))
         |> put_if(drifting?(tag, now_ms, cfg), :drifting, :watch)
         |> shore_or_boundary(tag, now_ms, cfg, spot)
-        |> put_if(f.flags.low_battery and not in_zone, :low_battery, :info)
+        |> put_level(:low_battery, if(not in_zone, do: low_battery(tag, cfg)))
       end
 
     Map.merge(auto, tag_conditions)
@@ -88,13 +88,44 @@ defmodule Station.Rules.Engine do
     heard_until = min(now_ms, Map.get(cfg, :deaf_since_ms) || now_ms)
     silent_s = (heard_until - seen) / 1000
 
+    watch_s =
+      max(cfg.lost_contact_watch_s, cfg.lost_contact_min_missed * expected_interval_s(f, cfg))
+
     cond do
       f.state == :idle or in_zone -> nil
       silent_s >= cfg.lost_contact_alert_s -> :alert
-      silent_s >= cfg.lost_contact_watch_s -> :watch
+      silent_s >= watch_s -> :watch
       true -> nil
     end
   end
+
+  @doc """
+  The beacon interval the tag announced with `frame` (spec 7.1, ADR 0090), as
+  `beacon_core::sched::base_interval` computes it: per state, test mode, and
+  the critical-battery floors. An unknown battery is never critical; an
+  unknown state takes the critical floor, as the core does.
+  """
+  def expected_interval_s(%{state: state, battery: battery, flags: flags}, cfg) do
+    base =
+      if flags.test_mode,
+        do: cfg.test_mode_interval_s,
+        else: Map.get(cfg.beacon_interval_s, state, cfg.critical_min_interval_s)
+
+    cond do
+      battery == nil or battery >= cfg.critical_battery_pct -> base
+      state == :sos -> max(base, cfg.critical_min_interval_sos_s)
+      true -> max(base, cfg.critical_min_interval_s)
+    end
+  end
+
+  # Low battery (ADR 0090): INFO from the tag's own flag, WATCH below the
+  # critical level where the tag stretches its beacons. Read from the last
+  # known reading, so an unknown one cannot clear it.
+  defp low_battery(%Tag{last_battery: {pct, _low}}, cfg) when pct < cfg.critical_battery_pct,
+    do: :watch
+
+  defp low_battery(%Tag{last_battery: {_pct, true}}, _cfg), do: :info
+  defp low_battery(_tag, _cfg), do: nil
 
   @doc "Inside a launch zone and slower than `ashore_max_mps` for `ashore_s`."
   def ashore?(%Tag{track: track}, now_ms, cfg, spot) do

@@ -58,7 +58,8 @@ defmodule Station.Rules.EngineTest do
         state: state,
         speed_mps: speed,
         course_deg: course0,
-        flags: flags
+        flags: flags,
+        battery: Keyword.get(opts, :battery, 80)
       )
 
     track =
@@ -80,7 +81,8 @@ defmodule Station.Rules.EngineTest do
       id: 9,
       frame: f,
       last_seen_ms: now - Keyword.get(opts, :silent_s, 0) * 1000,
-      track: track
+      track: track,
+      last_battery: f.battery && {f.battery, f.flags.low_battery}
     }
   end
 
@@ -176,6 +178,40 @@ defmodule Station.Rules.EngineTest do
     assert eval(tag(state: :riding, speed: 6.0, flags: [fix_valid: true, low_battery: true]))[
              :low_battery
            ] == :info
+  end
+
+  test "low battery escalates to WATCH below critical, from the last known reading (ADR 0090)" do
+    low = [fix_valid: true, low_battery: true]
+    assert eval(tag(state: :riding, speed: 6.0, battery: 5, flags: low))[:low_battery] == :info
+    assert eval(tag(state: :riding, speed: 6.0, battery: 4, flags: low))[:low_battery] == :watch
+
+    # A frame with an unknown battery (255) leaves the last known reading in force.
+    t = tag(state: :riding, speed: 6.0, battery: 255)
+    assert eval(%{t | last_battery: {3, true}})[:low_battery] == :watch
+    refute eval(t)[:low_battery]
+  end
+
+  test "expected interval mirrors the tag's scheduler (spec 7.1, ADR 0090)" do
+    iv = fn opts -> Engine.expected_interval_s(tag(opts).frame, cfg()) end
+    assert iv.(state: :riding) == 15
+    assert iv.(state: :idle) == 30
+    assert iv.(state: :sos) == 5
+    assert iv.(state: :riding, flags: [fix_valid: true, test_mode: true]) == 2
+    assert iv.(state: :riding, battery: 4) == 60
+    assert iv.(state: :alert, battery: 4) == 60
+    assert iv.(state: :sos, battery: 4) == 10
+    assert iv.(state: :riding, battery: 5) == 15
+    assert iv.(state: :riding, battery: 255) == 15
+  end
+
+  test "lost contact waits 3 expected beacons for a critical-battery tag (ADR 0090)" do
+    assert eval(tag(state: :riding, speed: 8.0, battery: 4, silent_s: 179))[:lost_contact] == nil
+
+    assert eval(tag(state: :riding, speed: 8.0, battery: 4, silent_s: 180))[:lost_contact] ==
+             :watch
+
+    assert eval(tag(state: :riding, speed: 8.0, battery: 4, silent_s: 300))[:lost_contact] ==
+             :alert
   end
 
   test "ashore: in a launch zone and slow for 2 min → INFO, suppressing the automatic rules" do

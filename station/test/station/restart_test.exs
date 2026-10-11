@@ -149,6 +149,24 @@ defmodule Station.RestartTest do
     assert [%{seen: %{level: 2, target_seq: 2}}] = Enum.drop(seen_txs(fake), n)
   end
 
+  test "the last known battery outlives an unknown reading and a restart (ADR 0090)", %{
+    fake: fake
+  } do
+    low = [state: :riding, battery: 3, flags: [fix_valid: true, low_battery: true]] ++ @on_water
+    receive_frame(fake, position_frame(@a, 1, low), 1_000_000)
+
+    receive_frame(
+      fake,
+      position_frame(@a, 2, [state: :riding, battery: 255] ++ @on_water),
+      2_000_000
+    )
+
+    assert Tracker.get(@a).last_battery == {3, true}
+
+    restart_pipeline(fake)
+    assert Tracker.get(@a).last_battery == {3, true}
+  end
+
   test "a tag with no restored frame keeps its alerts", %{fake: fake} do
     receive_frame(fake, position_frame(@a, 1, [state: :sos] ++ @on_water), 1_000_000)
     [alert] = Alerts.open_for(@a)

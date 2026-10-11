@@ -45,6 +45,15 @@ config :station, Station.Rules,
   # spec 14.2 (initial guesses)
   lost_contact_watch_s: 120,
   lost_contact_alert_s: 300,
+  # Lost contact waits at least this many expected beacons (ADR 0090).
+  lost_contact_min_missed: 3,
+  # The tag's beacon intervals (spec 7.1, beacon_core::params), so the station
+  # knows when the next frame is due (ADR 0090).
+  beacon_interval_s: %{idle: 30, riding: 15, stopped: 15, pre_alert: 15, alert: 5, sos: 5},
+  test_mode_interval_s: 2,
+  critical_battery_pct: 5,
+  critical_min_interval_s: 60,
+  critical_min_interval_sos_s: 10,
   drift_window_s: 300,
   drift_min_mps: 0.2,
   drift_max_mps: 1.0,
