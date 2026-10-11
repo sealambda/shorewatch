@@ -21,6 +21,7 @@ pub async fn button_task(mut pin: Input<'static>, woke_by_button: bool) -> ! {
         pin.wait_for_high().await;
     }
     let mut c = ButtonClassifier::new(ButtonTiming::default());
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         // Wait for the level opposite to the one last sampled: it returns at
         // once if the pin already differs, so bounce that settles between
@@ -51,6 +52,7 @@ pub async fn button_task(mut pin: Input<'static>, woke_by_button: bool) -> ! {
 pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
     adc.calibrate().await;
     let mut smooth: Smoother<4> = Smoother::default();
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         let mut buf = [0i16; 1];
         adc.sample(&mut buf).await;
@@ -72,6 +74,7 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
 #[embassy_executor::task]
 pub async fn buzzer_task(mut pwm: SimplePwm<'static>) -> ! {
     let half = pwm.max_duty() / 2;
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         let pattern = BUZZ.receive().await;
         for step in buzzer::steps(pattern) {

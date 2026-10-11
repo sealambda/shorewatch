@@ -91,6 +91,8 @@
             pkgs.temurin-jre-bin-25
             # Flashing over SWD [HW] (docs/procedures/01-flashing.md).
             pkgs.probe-rs-tools
+            # Tag link: the stack below .bss, so an overflow faults (spec 10.6).
+            pkgs.flip-link
             pkgs.nixfmt
           ];
           MIX_ESBUILD_PATH = "${pkgs.esbuild}/bin/esbuild";

@@ -18,28 +18,6 @@ use fw_board::tag_rev_a::{ACCEL_I2C_ADDR, BARO_I2C_ADDR, IMU_I2C_ADDR, SOS_BTN};
 /// Raised by the console's `off` command (only reachable while docked).
 pub static SHUTDOWN: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
-/// Why the nRF52840 started (POWER.RESETREAS, nRF52840 PS).
-#[derive(Clone, Copy, Debug, defmt::Format)]
-pub struct StartReason {
-    /// Woken from System OFF by the GPIO DETECT signal: the SOS button.
-    pub button: bool,
-    /// Woken from System OFF by VBUS rising: docked.
-    pub vbus: bool,
-    pub raw: u32,
-}
-
-/// Reads RESETREAS and clears it (a bit clears when 1 is written to it), so
-/// the next start reports its own reason.
-pub fn start_reason() -> StartReason {
-    let r = pac::POWER.resetreas().read();
-    pac::POWER.resetreas().write_value(r);
-    StartReason {
-        button: r.off(),
-        vbus: r.vbus(),
-        raw: r.0,
-    }
-}
-
 /// Whether VDD is 3.3 V, which the 3V3 domain needs before it is powered
 /// (spec 21.7, ADR 0035): its I/O reaches the nRF's pins, rated VDD + 0.3 V.
 /// In high-voltage mode VDD comes from REG0 at UICR.REGOUT0. `embassy_nrf::init`
@@ -92,6 +70,7 @@ pub fn system_off() -> ! {
     });
     embassy_nrf::power::set_system_off();
     // Under a debugger System OFF is only emulated; park here.
+    // p10: allow R2 -- System OFF: the wake is a reset
     loop {
         cortex_m::asm::wfe();
     }
@@ -141,6 +120,14 @@ pub async fn power_task(rail_3v3: Output<'static>) -> ! {
     let _rail_3v3 = rail_3v3;
     SHUTDOWN.wait().await;
     defmt::info!("soft off");
+    // Off is deliberate: nothing resumes at the next wake (spec 10.6).
+    if let Some(storage) = crate::shared::STORAGE.lock().await.as_mut()
+        && let Err(e) = storage
+            .save_retained(beacon_core::state::Retained::default())
+            .await
+    {
+        defmt::error!("clear retained state: {}", e);
+    }
     // Let the console's reply leave before USB goes down.
     Timer::after_millis(200).await;
     system_off()
@@ -149,6 +136,7 @@ pub async fn power_task(rail_3v3: Output<'static>) -> ! {
 /// Logs the charger's open-drain status lines (BQ24073 CHG and PGOOD, active low).
 #[embassy_executor::task]
 pub async fn charger_task(mut chg_n: Input<'static>, mut pgood_n: Input<'static>) -> ! {
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         defmt::info!(
             "charger input {} charging {}",

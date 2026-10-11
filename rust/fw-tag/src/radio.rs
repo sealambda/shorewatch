@@ -3,11 +3,13 @@
 
 use core::cell::Cell;
 
+use beacon_core::frame::POSITION_FRAME_LEN;
+use beacon_core::params::FirmwareParams;
 use beacon_core::params::RadioConfig;
 use embassy_futures::select::{Either3, select3};
 use embassy_nrf::gpio::{Input, Output};
 use embassy_nrf::spim::Spim;
-use embassy_time::{Delay, Instant, Timer};
+use embassy_time::{Delay, Duration, Instant, TimeoutError, Timer, with_timeout};
 use fw_board::modem::RadioSnoop;
 use fw_board::radio::{self as lora_cfg, PUBLIC_NETWORK};
 use fw_board::snoop_spi::SnoopSpi;
@@ -41,21 +43,24 @@ struct Params {
     cfg: RadioConfig,
     modulation: ModulationParams,
     rx: PacketParams,
+    fw: FirmwareParams,
+    tx_timeout: Duration,
 }
 
 #[embassy_executor::task]
-pub async fn radio_task(hw: RadioHw) {
+pub async fn radio_task(hw: RadioHw) -> ! {
     let _ant_power = hw.ant_power;
     let snoop = Cell::new(RadioSnoop::default());
     let spi = SnoopSpi::new(hw.spim, hw.nss, Delay, &snoop);
     let iv = match GenericSx126xInterfaceVariant::new(hw.reset, hw.dio1, hw.busy, None, None) {
         Ok(iv) => iv,
-        Err(e) => return fatal("radio interface", e).await,
+        Err(e) => fatal("radio interface", e).await,
     };
     let kind = Sx126x::new(spi, iv, lora_cfg::sx1262_config(false));
+    shared::radio_busy();
     let mut lora: Radio<'_> = match LoRa::new(kind, PUBLIC_NETWORK, Delay).await {
         Ok(l) => l,
-        Err(e) => return fatal("radio init", e).await,
+        Err(e) => fatal("radio init", e).await,
     };
     let cfg = RadioConfig::tag_v0();
     let p = match lora_cfg::modulation(&mut lora, &cfg)
@@ -65,64 +70,110 @@ pub async fn radio_task(hw: RadioHw) {
             cfg,
             modulation,
             rx,
+            fw: FirmwareParams::v0(),
+            tx_timeout: tx_timeout(&cfg),
         },
-        Err(e) => return fatal("radio params", e).await,
+        Err(e) => fatal("radio params", e).await,
     };
     sleep(&mut lora).await;
+    shared::radio_idle();
     defmt::info!("SX1262 ready");
 
     let mut next: Option<RadioCmd> = None;
+    let mut errors: u8 = 0;
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         let cmd = match next.take() {
             Some(c) => c,
             None => RADIO_CMD.receive().await,
         };
-        match cmd {
-            RadioCmd::Transmit { frame } => {
-                transmit(&mut lora, &p, frame.as_slice()).await;
-                sleep(&mut lora).await;
-            }
+        shared::radio_busy();
+        let ok = match cmd {
+            RadioCmd::Transmit { frame } => transmit(&mut lora, &p, frame.as_slice()).await,
             RadioCmd::OpenRx { from_ms, until_ms } => {
-                next = rx_window(&mut lora, &p, &snoop, from_ms, until_ms).await;
-                sleep(&mut lora).await;
+                let (ok, cmd) = rx_window(&mut lora, &p, &snoop, from_ms, until_ms).await;
+                next = cmd;
+                ok
             }
+        };
+        sleep(&mut lora).await;
+        errors = if ok { 0 } else { errors.saturating_add(1) };
+        if errors >= p.fw.radio_reinit_after_errors {
+            // Reset and re-initialise the SX1262 (ADR 0039 #2). If that fails
+            // too, stay busy: the watchdog resets the tag.
+            defmt::error!("radio: {} errors in a row, re-initialising", errors);
+            if let Err(e) = lora.init().await {
+                fatal("radio re-init", e).await;
+            }
+            sleep(&mut lora).await;
+            errors = 0;
         }
+        shared::radio_idle();
     }
 }
 
-async fn transmit(lora: &mut Radio<'_>, p: &Params, frame: &[u8]) {
+/// The TX limit: twice the airtime of a position frame plus the margin.
+fn tx_timeout(cfg: &RadioConfig) -> Duration {
+    let airtime = beacon_core::airtime::airtime_us(&cfg.modulation(), POSITION_FRAME_LEN);
+    let limit = FirmwareParams::v0().tx_timeout(airtime);
+    Duration::from_millis(limit.as_millis())
+}
+
+/// Transmits one frame; false on an error or a timeout.
+async fn transmit(lora: &mut Radio<'_>, p: &Params, frame: &[u8]) -> bool {
     let mut tx = match lora_cfg::tx_packet(lora, &p.cfg, &p.modulation) {
         Ok(tx) => tx,
         Err(e) => {
             defmt::error!("tx params: {}", e);
-            return;
+            return false;
         }
     };
     let power = i32::from(p.cfg.tx_power_dbm);
-    if let Err(e) = lora
-        .prepare_for_tx(&p.modulation, &mut tx, power, frame)
-        .await
+    let prepare = Duration::from_millis(p.fw.radio_prepare_timeout.as_millis());
+    match with_timeout(
+        prepare,
+        lora.prepare_for_tx(&p.modulation, &mut tx, power, frame),
+    )
+    .await
     {
-        defmt::error!("prepare_for_tx: {}", e);
-        return;
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            defmt::error!("prepare_for_tx: {}", e);
+            return false;
+        }
+        Err(TimeoutError) => {
+            defmt::error!("prepare_for_tx: timeout");
+            return false;
+        }
     }
-    match lora.tx().await {
-        Ok(()) => shared::post(AppEvent::TxDone {
-            end_ms: shared::now_ms(),
-        }),
-        Err(e) => defmt::error!("tx: {}", e),
+    match with_timeout(p.tx_timeout, lora.tx()).await {
+        Ok(Ok(())) => {
+            shared::post(AppEvent::TxDone {
+                end_ms: shared::now_ms(),
+            });
+            true
+        }
+        Ok(Err(e)) => {
+            defmt::error!("tx: {}", e);
+            false
+        }
+        Err(TimeoutError) => {
+            defmt::error!("tx: no TX_DONE within {} ms", p.tx_timeout.as_millis());
+            false
+        }
     }
 }
 
 /// Listens from `from_ms` to `until_ms`, posting every CRC-valid frame.
-/// Returns a command that arrived meanwhile (it ends the window early).
+/// Returns whether the radio worked, and a command that arrived meanwhile (it
+/// ends the window early).
 async fn rx_window(
     lora: &mut Radio<'_>,
     p: &Params,
     snoop: &Cell<RadioSnoop>,
     from_ms: u64,
     until_ms: u64,
-) -> Option<RadioCmd> {
+) -> (bool, Option<RadioCmd>) {
     Timer::at(Instant::from_millis(from_ms)).await;
     let until = Instant::from_millis(until_ms);
     let mut buf = [0u8; 255];
@@ -130,12 +181,22 @@ async fn rx_window(
     while Instant::now() < until {
         if !prepared {
             snoop.set(RadioSnoop::default());
-            if let Err(e) = lora
-                .prepare_for_rx(RxMode::Continuous, &p.modulation, &p.rx)
-                .await
+            let prepare = Duration::from_millis(p.fw.radio_prepare_timeout.as_millis());
+            match with_timeout(
+                prepare,
+                lora.prepare_for_rx(RxMode::Continuous, &p.modulation, &p.rx),
+            )
+            .await
             {
-                defmt::error!("prepare_for_rx: {}", e);
-                return None;
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    defmt::error!("prepare_for_rx: {}", e);
+                    return (false, None);
+                }
+                Err(TimeoutError) => {
+                    defmt::error!("prepare_for_rx: timeout");
+                    return (false, None);
+                }
             }
             prepared = true;
         }
@@ -168,11 +229,11 @@ async fn rx_window(
                 defmt::warn!("rx: {}", e);
                 prepared = false;
             }
-            Either3::Second(()) => return None,
-            Either3::Third(cmd) => return Some(cmd),
+            Either3::Second(()) => return (true, None),
+            Either3::Third(cmd) => return (true, Some(cmd)),
         }
     }
-    None
+    (true, None)
 }
 
 /// `SetSleep` is only valid from STDBY (SX1262 datasheet §13.1.1), and after an
@@ -187,8 +248,12 @@ async fn sleep(lora: &mut Radio<'_>) {
     }
 }
 
-async fn fatal(what: &str, e: RadioError) {
-    defmt::error!("{}: {}", what, e);
+/// Parks the radio task marked busy, so the watchdog resets the tag and the
+/// boot resumes its state (spec 10.6, ADR 0039 #2).
+async fn fatal(what: &str, e: RadioError) -> ! {
+    defmt::error!("{}: {}; waiting for the watchdog", what, e);
+    shared::radio_busy();
+    // p10: allow R2 -- parks marked busy until the watchdog resets
     loop {
         Timer::after_secs(3600).await;
     }
