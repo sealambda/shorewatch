@@ -76,4 +76,8 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 
 ### Improvement log
 
-(none yet)
+**Batch 1 (2026-10-11).**
+
+- **#9, NMEA speed overflow.** A test with a 13-digit knots field panicked with "attempt to multiply with overflow" before the fix. The speed is now `checked_mul` and `checked_add`, and an out-of-range speed is a malformed line, as one beyond `u32` already was.
+  - `nmea.rs` denies `clippy::arithmetic_side_effects`. Its 17 sites are checked or saturating; `utc` keeps plain arithmetic under an `expect`, with the bound in the reason. `digit` and `unhex` use `char::to_digit`.
+  - The other 80 hits in core follow module by module. The lint moves to `Cargo.toml` when the last module is clean.
