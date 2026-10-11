@@ -14,7 +14,7 @@ defmodule Station.Responder do
     (shore slot), independent of the rule clock.
   * The station's `src_id` comes from config (0xF00000–0xF0FFFF). Its sequence
     counter follows spec 6.5: `seq_reserved` is persisted in the `config`
-    table (+1024) at start-up, and topped up right after a transmission once
+    table (+1024, with `synchronous=FULL`, ADR 0093) at start-up, and topped up right after a transmission once
     fewer than `seq_low_water` numbers are left.
   * No SQLite write sits between a received frame and its SEEN request
     (ADR 0070): the reservation is written ahead of need and the `seen_tx`
@@ -213,9 +213,10 @@ defmodule Station.Responder do
   end
 
   # Storage down keeps the old reservation, whose numbers are still safe to
-  # use, and retries off the SEEN path (ADR 0077).
+  # use, and retries off the SEEN path (ADR 0077). Durable: a reservation a
+  # power cut rolls back would hand its numbers out again (ADR 0093).
   defp store_reserved(s, reserved) do
-    case Config.put(@seq_key, reserved) do
+    case Config.put(@seq_key, reserved, durable: true) do
       :ok -> %{s | reserved: reserved}
       {:error, _} -> retry_reserve(s)
     end

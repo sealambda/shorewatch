@@ -83,6 +83,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0090](0090-battery-escalation-and-interval-aware-lost-contact.md) | Low battery escalates to WATCH below critical; lost contact counts expected beacons | Proposed |
 | [0091](0091-stale-tags-and-where-to-look.md) | Stale tags, lost-contact evidence, and where to look (kept riding, drifting) | Proposed |
 | [0092](0092-weak-link-warning.md) | Weak-link warning (INFO), and silent-tag scenarios in the simulator | Proposed |
+| [0093](0093-durable-seq-reservation.md) | The station's seq reservation commits with `synchronous=FULL`, so a power cut cannot roll it back (amends 0070, 0077) | Accepted |
 | [0100](0100-crates-or-our-own-code.md) | Crates or our own code: `heapless::Vec`, the RustCrypto MIC compare, integer console coordinates; the rest measured and kept | Accepted |
 | [0101](0101-ubx-rescans-a-failed-frame.md) | The UBX parser rescans a failed frame (amends 0037) | Accepted |
 
