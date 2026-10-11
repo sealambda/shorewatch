@@ -70,6 +70,25 @@ Fix in batches, one rule per module, each with a failing test where a host test 
 2. **After the owner decides:** 1, then the assertion policy and the panic handler, then 2 and 10, then 4, 5 and 8.
 3. **Last:** the deviations and the R4 splits.
 
+### Owner decisions (2026-10-11)
+
+Giorgio took the proposed defaults. Two changed on contact with the code, as noted.
+
+- **#1, resume after a reset.** The state lives in a flash item (key 3), written whenever the retained state changes, before the transmission that follows (spec 7.8, 10.6).
+  - **Flash only, not GPREGRET.** GPREGRET would cover watchdog and soft resets only, and a later field-update bootloader (ADR 0053) is likely to read it for its own DFU flags. Flash covers every reset, brownout included, and a write is small and rare: it changes on entering or leaving a session or an emergency and on a new SEEN level.
+  - **What resumes.** ALERT and SOS after any start but a VBUS wake. STOPPED (for RIDING, STOPPED and PRE_ALERT) only after a fault reset, because after a power-on the tag cannot tell a brownout from tomorrow morning. Ceiling: a brownout while STOPPED comes back IDLE.
+  - **The panic handler** resets at once; flip-link turns a stack overflow into a fault.
+- **#2, radio.** TX limit 2 × airtime + 500 ms, prepare limit 500 ms, a re-init after 3 consecutive errors, all in `FirmwareParams`. The watchdog also requires the radio to be idle or within 5 s of starting its current operation.
+- **#4, seq.** The tag re-requests an unconfirmed reservation before every transmission (ADR 0033 amendment), and the step drops from 1024 to 64 (spec 6.5).
+  - **Dropped: the jump after an unconfirmed reservation.** It needs a mark that survives the reset without flash, which means GPREGRET, which the bootloader point above rules out. A flash that fails every write until a reset now costs at most 64 rejected frames, about 5 min in SOS.
+- **#5.** "Not ready": 3 long beeps every 10 s while the tag cannot beacon (spec 7.5). The resonant buzzers have one pitch, so "low" was dropped.
+- **#7.** A wedged tag resets within 10 s (spec 10.6).
+- **#8.** Rev A has V_BCKP on 3V3 (`hw/beacon_hw/tag.py`), so the risk is low. The GNSS task re-sends its configuration after 4 silent periods anyway.
+- **Behaviour.**
+  - **ALERT OK.** It now takes a 1–3 s hold, released. "A deliberate hold" could not be the 10 s cancel hold: holding passes 3 s first and raises SOS. A short press still cancels PRE_ALERT, which has not been broadcast.
+  - **Motion no longer clears ALERT;** `t_alert_clear` and `ClearedByMotion` are gone.
+  - **The battery.** A reading below 2500 mV is sent as unknown (255). No new on-air fault flag: 255 already means unknown, and a flag would bump the frame version.
+
 ## Consequences
 
 Spec 19 lists the open items and the owner questions. The improvement log below is filled in as batches land.
@@ -107,3 +126,29 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
     - The 3 missed are ADR 0060's documented `frame.rs` survivors.
     - The `cut /= 1` mutant that ADR 0060 recorded as a timeout no longer exists, because the loop now uses `saturating_sub`.
   - 30 s of fuzzing per decoder (`frame`, `modem`, `ubx`): about 18 M runs, no crash.
+
+**Owner decisions (2026-10-11).** Builds and host tests green; every firmware item is unverified on hardware until procedure 05 steps 1, 2, 5 and 6 run.
+
+- **#1, resume.** `Machine::resume` and `Machine::retained` in core; `TagApp::resume`, and `Action::Retain` emitted when the retained state changes, before the `Transmit`. `Retained::after` applies the start rule. The firmware reads POWER.RESETREAS once in `main`, keeps the record under key 3, writes back the filtered state at load, and clears it before soft off.
+  - Tests: a resumed SOS transmits at once with its SEEN and impact flags; a resumed session waits in STOPPED; RIDING and STOPPED never rewrite the record; `Retain` precedes the transmission and follows SEEN levels; the start table; the record's CRC.
+  - The panic handler resets at once instead of panic-probe's HardFault and watchdog. flip-link is in the dev shell and links fw-tag: the stack now ends at 0x20000000, below `.bss`.
+- **#2, radio.** `with_timeout` around `prepare_for_tx`, `tx` and `prepare_for_rx`; a re-init through `LoRa::init` after 3 consecutive errors; a failed re-init parks the task busy. The watchdog checks the radio's busy age. `radio_task` and `fatal` are `-> !` in both firmwares.
+- **#4, seq.** `TagApp::persisted` confirms a write. Until then each `Transmit` follows a repeated `Persist`; a test fails the flash for an SOS's first 4 transmissions and checks the request before each, and none after recovery. `SEQ_RESERVE_STEP` is 64.
+- **#5.** `Pattern::NotReady`, 3 × 600 ms.
+- **#7.** The hardware timeout is 5 s and the feed's stall limit 5 s. The application age is kept in wrapping `u32` milliseconds, since the M4 has no 64-bit atomics.
+- **#8.** The GNSS task re-sends its configuration after 4 consecutive silent periods.
+- **#10, modem.** The heartbeat now comes only from a successful RX set-up, at least every 30 s; 3 failed set-ups re-initialise the SX1262.
+- **Behaviour.**
+  - `Press::Hold1s` comes from the button classifier on a release between 1 s and 3 s; tests cover both bounds and the debounce at 3 s.
+  - The ALERT motion clear is removed, and the transition tests now check that an hour of riding leaves ALERT standing.
+  - `percent_from_mv` returns 255 below `BATTERY_FLOOR_MV`.
+- **`Effects`** holds `MAX_EFFECTS_PER_STEP` (4): a press gives at most 3 effects, an automatic transition 2, plus one pre-alert buzz. Pushes go through `emit`, whose `debug_assert!` the transition, property and simulator tests exercise. `ActionBuf` pushes already return `BufferFull`.
+- **Checks.** `just vectors-check` clean, since no frame byte changed. `just regression` passes every threshold, including with ALERTs that no longer clear on motion.
+
+**Deviations and splits (2026-10-11).**
+
+- **R2.** Every firmware `loop` carries a `p10: allow R2` comment with its reason: task loops for the firmware's life, park loops that wait for the watchdog, per-connection USB loops, `wait_ack` under its caller's timeout, and the System OFF `wfe`. The tag `radio_task` and both `fatal`s are `-> !`, and so are the modem's `radio_task`, `run` and `fatal`.
+- **R4.**
+  - The modem's `run` went from 142 to 74 lines. Bring-up, RX set-up with the re-init, frame forwarding, CONFIG and TX admission are now functions. The rest is the select loop, with a `p10: allow R4` deviation.
+  - The tag's `main` is not split. It is a linear bring-up that moves pins out of `p`, under board features, and helpers would only thread those pins through their signatures. It carries the deviation instead.
+

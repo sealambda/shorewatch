@@ -58,7 +58,9 @@ Without a current fix, the tag still transmits its last known position with `fix
 
 ### 6.5 Sequence numbers and replay
 
-- **Persistence.** Each sender stores `seq_reserved` in flash (or SQLite for the station). On boot it sets `seq = seq_reserved`, then writes `seq_reserved += 1024` before the first transmission, and again whenever `seq` reaches it.
+- **Persistence.** Each sender stores `seq_reserved` in flash (or SQLite for the station). On boot it sets `seq = seq_reserved`, then writes `seq_reserved += step` before the first transmission, and again whenever `seq` reaches it. The step is 64 for tags and 1024 for the station.
+  - **Tags confirm the write.** Until the firmware confirms a reservation as written, the tag asks for the same write again before every transmission. Transmission goes on regardless: in an emergency silence is worse than a reused seq (ADR 0033).
+  - **Why 64.** A reservation that never reached flash before a reset reuses at most one step of seqs, and the station drops those as old or duplicate: 64 frames, about 5 min in SOS, against about 85 min with 1024. A reset loop also uses one step per boot, so the 2^24 space lasts about 30 days of a reset every 10 s (10.6), against about 2 days with 1024 (ADR 0039 #4).
 - **Station.** The station writes its first reservation at start-up, and extends it by another 1024 once fewer than 64 numbers are left, right after a transmission. So no SQLite write sits between a received emergency frame and its SEEN; writing early never hands out a number that was not persisted first (ADR 0070).
 - **Wrap.** At 2^24 the sender stops transmitting and logs an error requiring re-provisioning. At one frame per 5 s that is about 2.6 years of continuous use.
 - **Receivers** keep, per `src_id`, the highest seq seen plus a 64-entry bitmap. Accept a higher seq (forward jumps up to 2^20) or an unseen seq up to 64 behind; drop duplicates but record their RSSI. Station state survives restarts via SQLite.

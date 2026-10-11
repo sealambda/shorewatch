@@ -19,3 +19,10 @@ Date: 2026-10-03 · Status: Accepted
 ## Consequences
 
 A fresh tag is silent until `id` and `key` are set. Reprovisioning the ID or key on the beach takes effect without a reboot.
+
+## Amendment (2026-10-11, ADR 0039 #4)
+
+- **Confirmed reservations.** `TagApp` keeps the last reservation the firmware confirmed as written. Until the current one is confirmed, it emits the same `Persist` again before every `Transmit`, and the firmware tries once each time. This replaces the 3 attempts at reservation time: a transient failure heals at the next transmission instead of leaving seqs unbacked until the next reservation, 1024 frames later.
+- **Step 64.** The tag reserves 64 seqs per write instead of 1024 (spec 6.5). A reservation lost to a reset then reuses at most 64 seqs, and a reset loop uses up the seq space 16 times more slowly. A write every 64 frames is one every 5 min in SOS and every 16 min while riding, well inside the wear budget of `sequential-storage` over 8 pages.
+- **Retained state, key 3.** The same region holds the retained state for a resume after a reset (ADR 0039 #1).
+

@@ -10,12 +10,12 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | --- | --- |
 | `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers (ADR 0038): the L76K (`gnss-l76k`, NMEA RMC + GGA, PCAS commands) or the MAX-M10S (`gnss-m10`, UBX NAV-PVT, CFG-VALSET) |
 | `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact` |
-| `button` | Debounce; classify short, 3 s and 10 s holds; feed `Event::Button` |
+| `button` | Debounce; classify a short press, a 1–3 s hold released, and 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
 | `radio` | Transmit frames; open RX windows; feed `Event::Rx` and `Event::TxDone` |
 | `buzzer` | Play patterns |
 | `battery` | SAADC battery reading every 60 s; percent via a LiPo discharge curve |
-| `storage` | `seq_reserved` and config in internal flash (`sequential-storage` crate) |
+| `storage` | `seq_reserved`, config and the retained state in internal flash (`sequential-storage` crate) |
 | `usb` | Provisioning console (below), active only when USB is connected |
 
 **Provisioning console** over USB CDC, line-based: `id <hex>`, `key <32 hex>`, `profile wing|kite`, `zone add <lat> <lon> <radius_m>`, `zone clear`, `test on|off`, `show`. `tools/beacon-provision` wraps it and allocates IDs from the registry (6.1). The key sits in plain internal flash in v0 (noted in section 19).
@@ -118,14 +118,21 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
   - Queued airtime counts against the 10% ledger, which rejects with reason 1.
 - **Ledger.** The modem always enforces 10% per rolling hour (`beacon_core::duty`). Protocol v0 has no message for the host to lower the cap, so the host lowers its effective use by scheduling less (spec 8 gap, noted for protocol v1).
 - **CRC.** Only frames with a valid LoRa CRC and header are forwarded. RSSI and SNR are packet values at 0.5 dB and 0.25 dB resolution, reported ×10.
-- **Watchdog.** The hardware watchdog (5 s) is fed only while the radio task shows a heartbeat at least every 45 s. RX is restarted after 30 s without radio activity, so a hung SX1262 stops the heartbeat and the modem resets.
+- **Watchdog.** The hardware watchdog (5 s) is fed only while the radio task shows a heartbeat at least every 45 s. The heartbeat is a successful RX set-up, which happens at least every 30 s because RX is restarted after 30 s without radio activity, so a hung or failing SX1262 stops it and the modem resets. After 3 consecutive failed RX set-ups the task resets and re-initialises the SX1262 first (ADR 0039 #10).
 
 ### 10.6 Tag implementation notes (ADR 0033)
 
-- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds two `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). The application area in `memory.x` stops at 0xF8000. The region never moves, including across firmware updates (ADR 0053).
-- **Persist before transmit.** Persist actions are written, with up to 3 attempts, before the next Transmit. If the flash keeps failing, the tag keeps transmitting: in an emergency, silence is worse than a possible seq reuse after the next reboot.
-  - A `seq_reserved` record that exists but fails its CRC keeps the tag silent until re-provisioned.
+- **Storage.** The last 32 KiB of internal flash (0xF8000–0x100000) holds three `sequential-storage` map items. Key 1 is the provisioned config record (versioned, CRC-16; layout in `fw_board::config`). Key 2 is `seq_reserved` (u32 + CRC-16). Key 3 is the retained state (7.8): state, SEEN level and `impact_detected` (3 bytes + CRC-16). The application area in `memory.x` stops at 0xF8000. The region never moves, including across firmware updates (ADR 0053).
+- **Persist before transmit.** `Persist` and `Retain` actions are written before the next Transmit, one attempt each. A failed `seq_reserved` write is asked for again before every later transmission until one succeeds (6.5), and each failure plays the low-battery beep. If the flash keeps failing, the tag keeps transmitting: in an emergency, silence is worse than a possible seq reuse after the next reboot.
+  - A `seq_reserved` record that exists but fails its CRC keeps the tag silent until re-provisioned, beeping "not ready" (7.5).
+  - A retained-state record that is missing or fails its CRC reads as IDLE: it can only ever resume an emergency, never block a boot.
+- **Resume (ADR 0039 #1).** At boot the tag reads POWER.RESETREAS and the retained state, and applies the rules of 7.8: a VBUS wake resumes nothing, a power-on or a wake by the button resumes only ALERT and SOS, and a watchdog, lockup or soft reset also resumes STOPPED. Soft off writes IDLE first.
+- **Panic.** The panic handler logs the message and resets at once (a soft reset), instead of waiting for the watchdog. The retained state is already in flash. `flip-link` puts the stack below `.bss`, so a stack overflow faults instead of corrupting statics, and the fault ends in a reset.
 - **RX windows.** The radio sleeps between operations. RX windows are opened only on `OpenRx` actions, which follow TX in ALERT and SOS.
-- **Watchdog.** 10 s, fed only while the application loop iterates. The loop runs at least once a second.
+- **Watchdog.** A wedged tag resets within 10 s. The hardware watchdog times out after 5 s and is fed once a second, only while both hold:
+  - the application loop iterated in the last 5 s. It runs at least once a second, and an iteration blocks only on flash writes (well under 1 s) and on space in the radio queue, which a working radio frees within one operation (at most about 1.5 s, an RX window). The queue fills only behind a stuck radio;
+  - the radio task is waiting for a command, or its current operation started less than 5 s ago. An idle radio is healthy: in IDLE it waits 30 s between commands.
+- **Radio recovery (ADR 0039 #2).** Every radio operation has a time limit: a TX gets twice its airtime plus 500 ms, and preparing a TX or an RX gets 500 ms (`FirmwareParams`, initial guesses). A timeout counts as an error. After 3 consecutive errors the radio task resets and re-initialises the SX1262. A failed re-initialisation leaves the task busy, so the watchdog resets the tag and the boot resumes the emergency.
+- **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev A keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
 - **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).
 - **VDD (ADR 0035).** The nRF52840 runs in high-voltage mode: the battery feeds VDDH and REG0 makes VDD. Both firmwares set UICR.REGOUT0 to 3.3 V on first boot, so VDD matches the SX1262 I/O and the sensor rail. An erased UICR gives 1.8 V.

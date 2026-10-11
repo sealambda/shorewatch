@@ -2,10 +2,10 @@
 
 ## Steps
 
-1. Run the tag with the RTT log attached, provisioned as in 02, and run the modem bench tool alongside (procedure 03, step 2). The boot log must not show `watchdog already running with another config` (ADR 0039 #7).
+1. Run the tag with the RTT log attached, provisioned as in 02, and run the modem bench tool alongside (procedure 03, step 2). The boot log shows `start reason …` and must not show `watchdog already running with another config` (ADR 0039 #7) or `radio stalled`. Leave it running for 5 minutes in IDLE: it must not reset (no second `fw-tag` banner). That checks the 10 s watchdog against an idle radio (spec 10.6).
 2. **Button** (H1). Each action below must give the log lines shown:
    - Short press (< 1 s) → `button Short`.
-   - A 2 s press → no button line.
+   - A 2 s press → `button Hold1s` (ADR 0039), and no state change outside ALERT.
    - A 3 s hold → `button Hold3s` at 3 s, the long beep, and `state … -> SOS (SosButton)`.
    - Keep holding to 10 s → `button Hold10s`, but the state stays SOS: one press cannot raise and cancel SOS (spec 7.8).
    - Release, then hold again for 10 s → `state SOS -> STOPPED (SosCancelled)` and a chirp.
@@ -15,11 +15,18 @@
    - Gentle handling must not trigger it.
    - One knock gives one `impact` line, not a line every 200 ms, and no `INT1 high without an interrupt` (ADR 0039 #6).
    - While the tag shows `state … RIDING`, a knock followed by holding the tag still for 5 s enters PRE_ALERT (`ImpactStillness`). Getting there needs RIDING first, so outdoors at > 3 m/s is easiest. This sub-step is optional on the bench.
-5. **Battery** (H3). With a multimeter on the battery terminals, compare the reading with the `battery … mV` log line, which appears every 60 s. Note both values at two charge levels if you can, for example full and after the current test in 06.
+5. **Resume after a reset** (ADR 0039 #1, spec 7.8). With the bench tool listening:
+   - Hold 3 s for SOS. Then press the RESET button on the RAK19007 (rev A: pull the battery for 2 s, then reconnect). The boot log must show `resuming SOS after PowerOn`, then `state IDLE -> SOS (Resumed)`, and the bench tool must receive an SOS frame within about 1 s of boot, its seq higher than any before the reset.
+   - Pull the battery while in SOS, wait 10 s, reconnect: the same lines.
+   - Hold 10 s to cancel SOS (STOPPED), then reset: the boot shows no `resuming` line, and the tag starts in IDLE. A power-on resumes only an emergency.
+   - Rev A only: in SOS, dock the tag and send `off` on the console, then wake it with a 3 s hold. It must start in IDLE: soft off clears the retained state.
+6. **Not ready** (ADR 0039 #5). On a tag with no key (before procedure 02, or after erasing the flash with `probe-rs erase --chip nRF52840_xxAA`), the buzzer gives 3 long beeps every 10 s until `id` and `key` are set.
+7. **Battery** (H3). With a multimeter on the battery terminals, compare the reading with the `battery … mV` log line, which appears every 60 s. Note both values at two charge levels if you can, for example full and after the current test in 06.
 
 ## Paste back
 
-- The RTT log of steps 2 and 4.
+- The RTT log of steps 1, 2, 4 and 5, and the bench tool's output for step 5.
+- Whether step 6 beeps as described.
 - Your notes on buzzer loudness.
 - The battery table:
 

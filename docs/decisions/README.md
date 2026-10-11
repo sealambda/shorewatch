@@ -34,13 +34,13 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0030](0030-firmware-stack.md) | Firmware stack and versions | Accepted |
 | [0031](0031-modem-firmware-behaviour.md) | Modem firmware behaviour | Accepted |
 | [0032](0032-tag-slot-plan.md) | Tag WisBlock slot plan (reference kit only since 0055; RAK12501 in A, RAK1904 in C since 0038) | Proposed |
-| [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted |
+| [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted; amendment (confirmed reservations, step 64) accepted |
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0035](0035-reg0-output-voltage.md) | The firmware sets the nRF52840 REG0 output to 3.3 V | Accepted |
 | [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART, soft off | Accepted |
 | [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
 | [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit, receivers by feature | Accepted |
-| [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Proposed |
+| [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Proposed; owner decisions taken 2026-10-11 |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 | [0041](0041-station-survey-export.md) | Station survey export and condition marks | Proposed |
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
