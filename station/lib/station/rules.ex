@@ -168,18 +168,21 @@ defmodule Station.Rules do
     end
   end
 
+  # A Radio too busy to answer, or between a crash and its restart, cannot be
+  # relied on to hear (ADR 0075 #7).
   defp health do
     if Process.whereis(Radio) do
       try do
         Radio.health()
       catch
-        # A Radio process too busy to answer cannot be relied on to hear.
-        :exit, _ -> %{configured: true, link_up: false, link_down_since_ms: nil}
+        :exit, _ -> no_radio()
       end
     else
-      %{configured: false}
+      no_radio()
     end
   end
+
+  defp no_radio, do: %{configured: true, link_up: false, link_down_since_ms: nil}
 
   # The link is closed, or open but the modem has stopped answering PINGs.
   defp link_bad?(%{configured: true, link_up: false}, _after_ms), do: true
