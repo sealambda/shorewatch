@@ -149,6 +149,19 @@ defmodule StationWeb.PresentTest do
              )
   end
 
+  test "kept riding still has a bearing when the last fixes are far apart (ADR 0091)" do
+    now = DateTime.utc_now()
+    lost = %{7 => MapSet.new(["lost_contact"])}
+    # At the edge of range only every fourth frame arrives: fixes 60 s apart.
+    sparse = %{riding() | track: Enum.take_every(riding().track, 4)}
+
+    assert %{riding: %{m: m}} =
+             Present.tag_vm(silent(sparse, 100, now), %{}, %{}, lost, now).search
+
+    # The fixture ends ashore in the placeholder spot: no shore ahead to cut at.
+    assert m == 600
+  end
+
   test "the kept-riding line stops at the shore (ADR 0091)" do
     # Water from 46.10 to 46.11 N; the start is 1001 m south of its northern shore.
     water = %{
@@ -160,6 +173,7 @@ defmodule StationWeb.PresentTest do
     assert Present.water_reach_m(from, 0.0, 600.0, water) == 600.0
     assert Present.water_reach_m(from, 0.0, 3000.0, water) == 1000
     assert Present.water_reach_m(from, 0.0, 3000.0, nil) == 3000.0
+    assert Present.water_reach_m({46.2, 9.05}, 0.0, 3000.0, water) == 3000.0, "from ashore"
   end
 
   test "a stale SOS gets where to look before lost contact (ADR 0091)" do
