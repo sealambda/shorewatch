@@ -73,6 +73,10 @@ config :station, Station.Tracker, track_window_s: 1800
 
 # Live map (spec 14.4, ADR 0074; initial guesses). Tails and the heading cue
 # are in rule-clock seconds, like the track they are cut from.
+# Until the M8 GPIO alarm, the browser repeats ALERT and SOS every
+# `chime_repeat_s` until acknowledged (ADR 0085; initial guess).
+config :station, StationWeb.Layouts, chime_repeat_s: 5
+
 config :station, StationWeb.Present,
   # last part of each tag's track drawn on the map: ~4 beacons while riding
   tail_s: 60,

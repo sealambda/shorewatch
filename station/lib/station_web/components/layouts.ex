@@ -46,6 +46,13 @@ defmodule StationWeb.Layouts do
               Setup
             </.nav_link>
           </nav>
+          <%!-- Read by assets/js/chime.ts, which repeats the alarm sound (ADR 0085). --%>
+          <span
+            id="alarm-sound"
+            hidden
+            data-level={@alarm}
+            data-repeat-ms={chime_repeat_ms()}
+          ></span>
           <span
             :if={@alarm}
             id="alarm-indicator"
@@ -110,6 +117,11 @@ defmodule StationWeb.Layouts do
       <.flash_group flash={@flash} />
     </div>
     """
+  end
+
+  defp chime_repeat_ms do
+    s = Application.get_env(:station, __MODULE__, [])[:chime_repeat_s] || 5
+    round(s * 1000)
   end
 
   attr :href, :string, required: true

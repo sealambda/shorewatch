@@ -80,3 +80,7 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 - **#11, unbounded `pending`.** At most 8 TX wait for a reply, twice the modem's 4-deep queue (spec 10.5). Beyond that the oldest fails with `no_reply` (spec 14.7). The cap bounds the list; replies still match first-in-first-out, so after one lost `TX_DONE` each later `TX_DONE` still answers the request before its own, until a HELLO or a closed link clears the list.
 
 **Lower priority (2026-10-11).** `Tracker.accept` and `restore_frames` read `track_window_s` through one helper with the 1800 s default. `String.to_integer` on browser ids stays: a bad id crashes only that tab's process, which reconnects.
+
+**Owner decisions (2026-10-11).** Giorgio took the proposed defaults for #2 to #6, #9 and #10.
+
+- **#2, one-shot chime.** Every page repeats the ALERT or SOS sound every 5 s while the server's alarm level is on, with a siren for SOS, sounds at once when the level rises or a page loads, and shows a banner while the browser blocks sound (ADR 0085). `operator_flow_live_test.exs` checks that every page carries the level and the period, follows escalation and acknowledgement, and that a page opened late starts with the alarm on.
