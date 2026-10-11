@@ -1017,7 +1017,8 @@ impl World {
             }
             // The simulated flash never fails.
             Action::Persist(r) => self.tags[i].app.persisted(r),
-            Action::Buzz(_) | Action::Retain(_) => {}
+            Action::Retain(r) => self.tags[i].app.retained_written(r),
+            Action::Buzz(_) => {}
             Action::StateChanged { from, to, cause } => {
                 let t = self.now_s();
                 let station_distance_m = self

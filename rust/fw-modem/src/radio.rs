@@ -163,6 +163,9 @@ async fn run(hw: RadioHw) -> ! {
         .await;
         match ev {
             Either3::First(Ok((len, _status))) => {
+                // A packet proves the RX path; under steady traffic RX is
+                // never set up again, so this is the usual heartbeat.
+                shared::heartbeat();
                 last_activity = Instant::now();
                 forward_rx(&snoop, len, &buf);
             }
@@ -219,8 +222,9 @@ async fn bring_up(hw: RadioHw, snoop: &Cell<RadioSnoop>) -> (Output<'static>, Ra
 }
 
 /// Sets RX up; true when it is ready. The heartbeat proves the radio answers,
-/// not only that the loop runs: RX is set up again at least every
-/// `IDLE_RESTART` (ADR 0039 #10). After `radio_reinit_after_errors` failures in
+/// not only that the loop runs (ADR 0039 #10): it comes from a successful RX
+/// set-up, a received packet or a completed TX. A quiet channel restarts RX
+/// every `IDLE_RESTART`, so one of them happens at least that often. After `radio_reinit_after_errors` failures in
 /// a row the SX1262 is reset and re-initialised; if that fails, the task parks
 /// with a stale heartbeat and the watchdog resets the modem.
 async fn setup_rx(
@@ -356,10 +360,13 @@ async fn transmit(lora: &mut Radio<'_>, p: &Params, t: &PendingTx, ledger: &mut 
     let result = lora.tx().await;
     let _ = LED.try_send(Led::TxEnd);
     match result {
-        Ok(()) => shared::send(&ModemMsg::TxDone {
-            tx_end_us: shared::now_us(),
-            airtime_us: t.airtime_us,
-        }),
+        Ok(()) => {
+            shared::heartbeat();
+            shared::send(&ModemMsg::TxDone {
+                tx_end_us: shared::now_us(),
+                airtime_us: t.airtime_us,
+            });
+        }
         Err(e) => {
             defmt::error!("tx: {}", e);
             shared::log(3, "radio tx failed");

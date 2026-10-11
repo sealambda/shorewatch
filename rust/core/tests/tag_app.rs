@@ -75,10 +75,12 @@ impl Rig {
         let v: Vec<Action> = out.iter().copied().collect();
         for a in &v {
             self.actions.push((self.now, *a));
-            if let Action::Persist(v) = a
-                && self.flash_ok
-            {
-                self.app.persisted(*v);
+            if self.flash_ok {
+                match a {
+                    Action::Persist(v) => self.app.persisted(*v),
+                    Action::Retain(r) => self.app.retained_written(*r),
+                    _ => {}
+                }
             }
             if let Action::Transmit {
                 frame, msg_type, ..
@@ -1009,4 +1011,27 @@ fn retained_after_each_start() {
     assert_eq!(r(State::Stopped).after(Start::Fault), r(State::Stopped));
     assert_eq!(r(State::Stopped).after(Start::PowerOn), idle);
     assert_eq!(r(State::Stopped).after(Start::Docked), idle);
+}
+
+#[test]
+fn an_unwritten_retained_state_is_requested_before_every_transmission() {
+    // An SOS whose record failed is written again before each TX, so a
+    // brownout after a failed write still finds it (ADR 0039 #1).
+    let mut r = Rig::new();
+    r.flash_ok = false;
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(20, Some(0));
+    let n_failing = r.tx.len();
+    assert!(n_failing >= 4, "{n_failing}");
+    r.flash_ok = true;
+    r.run(20, Some(0));
+    let want = Action::Retain(Retained {
+        state: State::Sos,
+        seen_level: 0,
+        impact: false,
+    });
+    for (k, acts) in before_each_tx(&r.actions).iter().enumerate() {
+        let n = acts.iter().filter(|a| **a == want).count();
+        assert_eq!(n, usize::from(k <= n_failing), "tx {k}: {acts:?}");
+    }
 }

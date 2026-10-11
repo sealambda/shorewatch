@@ -161,8 +161,10 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
             }
         }
         for action in out.drain() {
-            if let Some(written) = execute(action).await {
-                app.persisted(written);
+            match execute(action).await {
+                Some(Written::Seq(r)) => app.persisted(r),
+                Some(Written::Retained(r)) => app.retained_written(r),
+                None => {}
             }
         }
     }
@@ -190,11 +192,17 @@ fn to_event(e: &AppEvent) -> Event<'_> {
     }
 }
 
-/// Executes one action; returns the reservation it wrote, if any.
-async fn execute(action: Action) -> Option<SeqReserve> {
+/// A flash write that `TagApp` must hear about, or it asks again.
+enum Written {
+    Seq(SeqReserve),
+    Retained(Retained),
+}
+
+/// Executes one action; returns the flash write it completed, if any.
+async fn execute(action: Action) -> Option<Written> {
     match action {
-        Action::Persist(r) => return persist(r).await,
-        Action::Retain(r) => retain(r).await,
+        Action::Persist(r) => return persist(r).await.map(Written::Seq),
+        Action::Retain(r) => return retain(r).await.map(Written::Retained),
         Action::Transmit {
             frame,
             msg_type,
@@ -248,17 +256,21 @@ async fn persist(r: SeqReserve) -> Option<SeqReserve> {
     }
 }
 
-/// Writes the retained state (spec 10.6). A failure is logged and the tag goes
-/// on: the state only matters after a reset, and `TagApp` writes again at the
-/// next change.
-async fn retain(r: Retained) {
+/// Writes the retained state (spec 10.6), once: `TagApp` asks again before
+/// every later transmission until a write succeeds. A failure is logged and
+/// the tag goes on.
+async fn retain(r: Retained) -> Option<Retained> {
     let mut guard = STORAGE.lock().await;
     let result = match guard.as_mut() {
         Some(storage) => storage.save_retained(r).await,
         None => Err(StorageError::Flash),
     };
-    if let Err(e) = result {
-        defmt::error!("retain {}: {}", r.state.name(), e);
+    match result {
+        Ok(()) => Some(r),
+        Err(e) => {
+            defmt::error!("retain {}: {}", r.state.name(), e);
+            None
+        }
     }
 }
 
