@@ -30,7 +30,7 @@ Checks the full v0 radio path on the desk:
    - `state IDLE`, `fix_age 255`, `lat 0`;
    - seq increasing by 1 each frame;
    - RSSI somewhere around −30 to −70 dBm at 2 m, SNR positive.
-3. Switch the tag to test mode on its console (`test on`) and listen for 60 s more. Frames now arrive every 2 s with `test_mode` in the flags. Then set `test off`.
+3. Switch the tag to test mode on its console (`test on`) and listen for 5 minutes. Frames now arrive every 2 s with `test_mode` in the flags. The modem must not reset meanwhile: no second `HELLO` in the tool and no new boot banner in the modem's RTT log. Its watchdog heartbeat comes from received packets while traffic is steady (ADR 0039 #10). Then set `test off`.
 4. **SOS round trip with SEEN level 2:**
    ```sh
    uv run docs/procedures/tools/modem_bench.py listen --port /dev/tty.usbmodemMODEM \

@@ -40,7 +40,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 - **Tag, resume after a reset is unverified on hardware** (ADR 0039 #1, procedure 05 step 5). A brownout while STOPPED still comes back IDLE: a power-on cannot be told from a brownout, so only ALERT and SOS resume after one.
 - **Tag, radio recovery is unverified on hardware** (ADR 0039 #2): the time limits, the re-init after 3 errors and the radio stall check in the watchdog.
-- **Tag, a flash that fails every write until a reset** still reuses up to 64 seqs after it, which the station drops: about 5 min of SOS (ADR 0039 #4, ADR 0033 amendment).
+- **Tag, a flash that fails every write until a reset:** after the reset the station drops the tag's frames as old for as many frames as it sent while the flash failed, every write beeping meanwhile (ADR 0039 #4, ADR 0033 amendment). A transient failure heals at the next transmission. The same flash failure leaves an emergency unretained, so a reset after it starts IDLE.
 - **Station, the only sound is a one-shot browser chime,** silent on escalation, on reconnect and before the first click (ADR 0075 #2).
 - **Station, a failed database write stops alerting** and can stop the app (ADR 0075 #3).
 - **Station, the modem's radio settings are never verified,** and a missing modem raises no radio-down alarm (ADR 0075 #4, #5).

@@ -351,6 +351,10 @@ async fn watchdog(mut handle: Option<WatchdogHandle>) -> ! {
 /// before the reset.
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    defmt::error!("panic: {}", defmt::Display2Format(info));
+    // A panic while logging the first one resets without logging again.
+    static PANICKED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    if !PANICKED.swap(true, core::sync::atomic::Ordering::Relaxed) {
+        defmt::error!("panic: {}", defmt::Display2Format(info));
+    }
     cortex_m::peripheral::SCB::sys_reset()
 }

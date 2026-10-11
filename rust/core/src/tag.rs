@@ -110,7 +110,8 @@ pub enum Action {
     /// it (ADR 0033 amendment).
     Persist(SeqReserve),
     /// Write the retained state, which changed, before the next `Transmit`
-    /// (spec 7.8, ADR 0039 #1).
+    /// (spec 7.8, ADR 0039 #1). Repeated before every `Transmit` until
+    /// [`TagApp::retained_written`] confirms it.
     Retain(Retained),
     /// Informational, for logs and the simulator.
     StateChanged {
@@ -167,6 +168,8 @@ pub struct TagApp {
     seq_durable: u32,
     /// The retained state as last emitted in `Retain`.
     retained: Retained,
+    /// The firmware confirmed `retained` as written.
+    retained_durable: bool,
     /// Applied at the first event (see `handle`).
     resume: Option<Retained>,
     ledger: DutyLedger,
@@ -209,6 +212,7 @@ impl TagApp {
             seq_reserved,
             seq_durable: seq_reserved,
             retained: Retained::default(),
+            retained_durable: true,
             resume: None,
             ledger,
             next_tx_at: None,
@@ -265,6 +269,13 @@ impl TagApp {
     /// already filtered by [`Retained::after`].
     pub fn resume(&mut self, r: Retained) {
         self.resume = Some(r);
+    }
+
+    /// The firmware wrote the retained state `r` to flash (spec 10.6).
+    pub fn retained_written(&mut self, r: Retained) {
+        if r == self.retained {
+            self.retained_durable = true;
+        }
     }
 
     /// The firmware wrote `r` to flash (ADR 0033 amendment).
@@ -412,6 +423,7 @@ impl TagApp {
         if now != self.retained {
             push(out, Action::Retain(now))?;
             self.retained = now;
+            self.retained_durable = false;
         }
         Ok(())
     }
@@ -514,6 +526,12 @@ impl TagApp {
         } else if self.seq_durable < self.seq_reserved {
             // The last write failed: ask again, then transmit regardless.
             push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
+        }
+        // Likewise an unwritten retained state, unless this step asked already:
+        // an SOS whose record failed must not be lost to the next brownout.
+        let retain = Action::Retain(self.retained);
+        if !self.retained_durable && !out.iter().any(|a| *a == retain) {
+            push(out, retain)?;
         }
         let state = self.state();
         let msg_type = if state == State::Sos {

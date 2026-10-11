@@ -80,7 +80,7 @@ Giorgio took the proposed defaults. Two changed on contact with the code, as not
   - **The panic handler** resets at once; flip-link turns a stack overflow into a fault.
 - **#2, radio.** TX limit 2 × airtime + 500 ms, prepare limit 500 ms, a re-init after 3 consecutive errors, all in `FirmwareParams`. The watchdog also requires the radio to be idle or within 5 s of starting its current operation.
 - **#4, seq.** The tag re-requests an unconfirmed reservation before every transmission (ADR 0033 amendment), and the step drops from 1024 to 64 (spec 6.5).
-  - **Dropped: the jump after an unconfirmed reservation.** It needs a mark that survives the reset without flash, which means GPREGRET, which the bootloader point above rules out. A flash that fails every write until a reset now costs at most 64 rejected frames, about 5 min in SOS.
+  - **Dropped: the jump after an unconfirmed reservation.** It needs a mark that survives the reset without flash, which means GPREGRET, which the bootloader point above rules out. A transient failure now heals at the next transmission. A flash that fails every write until a reset still costs, after it, as many rejected frames as the tag sent while it failed.
 - **#5.** "Not ready": 3 long beeps every 10 s while the tag cannot beacon (spec 7.5). The resonant buzzers have one pitch, so "low" was dropped.
 - **#7.** A wedged tag resets within 10 s (spec 10.6).
 - **#8.** Rev A has V_BCKP on 3V3 (`hw/beacon_hw/tag.py`), so the risk is low. The GNSS task re-sends its configuration after 4 silent periods anyway.
@@ -129,15 +129,15 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 
 **Owner decisions (2026-10-11).** Builds and host tests green; every firmware item is unverified on hardware until procedure 05 steps 1, 2, 5 and 6 run.
 
-- **#1, resume.** `Machine::resume` and `Machine::retained` in core; `TagApp::resume`, and `Action::Retain` emitted when the retained state changes, before the `Transmit`. `Retained::after` applies the start rule. The firmware reads POWER.RESETREAS once in `main`, keeps the record under key 3, writes back the filtered state at load, and clears it before soft off.
-  - Tests: a resumed SOS transmits at once with its SEEN and impact flags; a resumed session waits in STOPPED; RIDING and STOPPED never rewrite the record; `Retain` precedes the transmission and follows SEEN levels; the start table; the record's CRC.
-  - The panic handler resets at once instead of panic-probe's HardFault and watchdog. flip-link is in the dev shell and links fw-tag: the stack now ends at 0x20000000, below `.bss`.
+- **#1, resume.** `Machine::resume` and `Machine::retained` in core; `TagApp::resume`, and `Action::Retain` emitted when the retained state changes and again before every `Transmit` until `TagApp::retained_written` confirms it, as for the seq (a failed SOS-entry write must not leave the next brownout to lose the SOS). `Retained::after` applies the start rule. The firmware reads POWER.RESETREAS once in `main`, keeps the record under key 3, writes back the filtered state at load, and clears it before soft off.
+  - Tests: a resumed SOS transmits at once with its SEEN and impact flags; a resumed session waits in STOPPED; RIDING and STOPPED never rewrite the record; `Retain` precedes the transmission and follows SEEN levels; an unwritten record is requested before every transmission until the flash recovers; the start table; the record's CRC.
+  - The panic handler resets at once instead of panic-probe's HardFault and watchdog; a nested panic skips the log. flip-link is in the dev shell and links fw-tag: the stack now ends at 0x20000000, below `.bss`.
 - **#2, radio.** `with_timeout` around `prepare_for_tx`, `tx` and `prepare_for_rx`; a re-init through `LoRa::init` after 3 consecutive errors; a failed re-init parks the task busy. The watchdog checks the radio's busy age. `radio_task` and `fatal` are `-> !` in both firmwares.
 - **#4, seq.** `TagApp::persisted` confirms a write. Until then each `Transmit` follows a repeated `Persist`; a test fails the flash for an SOS's first 4 transmissions and checks the request before each, and none after recovery. `SEQ_RESERVE_STEP` is 64.
 - **#5.** `Pattern::NotReady`, 3 × 600 ms.
 - **#7.** The hardware timeout is 5 s and the feed's stall limit 5 s. The application age is kept in wrapping `u32` milliseconds, since the M4 has no 64-bit atomics.
 - **#8.** The GNSS task re-sends its configuration after 4 consecutive silent periods.
-- **#10, modem.** The heartbeat now comes only from a successful RX set-up, at least every 30 s; 3 failed set-ups re-initialise the SX1262.
+- **#10, modem.** The heartbeat now comes only from radio progress: a successful RX set-up, a received packet or a completed TX. Under steady traffic RX is never set up again, so a set-up alone would starve it. 3 failed set-ups re-initialise the SX1262.
 - **Behaviour.**
   - `Press::Hold1s` comes from the button classifier on a release between 1 s and 3 s; tests cover both bounds and the debounce at 3 s.
   - The ALERT motion clear is removed, and the transition tests now check that an hour of riding leaves ALERT standing.
