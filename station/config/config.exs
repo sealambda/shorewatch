@@ -97,7 +97,9 @@ config :station, Station.Survey,
   # reboot; rows whose fix is older than max_fix_age_s are dropped (the tag
   # itself trusts a fix for 30 s, spec 7.8).
   test_mode_interval_s: 2.0,
-  max_fix_age_s: 30
+  max_fix_age_s: 30,
+  # One download covers at most this much (ADR 0079; initial guess).
+  max_range_h: 24
 
 # Configure the endpoint
 config :station, StationWeb.Endpoint,

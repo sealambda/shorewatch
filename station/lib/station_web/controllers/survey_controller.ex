@@ -19,19 +19,18 @@ defmodule StationWeb.SurveyController do
     end
   end
 
+  # Streamed (ADR 0079): the headers go out with the first chunk, once the
+  # spot's station point is known to exist.
   defp send_export(conn, params) do
     with {:ok, opts} <- export_opts(params),
-         {:ok, rows} <- Survey.rows(opts) do
+         {:ok, {conn, rows}} <- Survey.reduce_csv(opts, conn, &send_chunk(&2, &1, opts)) do
       Station.Events.log(:survey_export, %{
         actor: get_session(conn, :operator_name) || "operator",
-        rows: length(rows),
+        rows: rows,
         options: Map.new(opts, fn {k, v} -> {k, to_string(v)} end)
       })
 
-      send_download(conn, {:binary, Survey.to_csv(rows)},
-        filename: filename(opts),
-        content_type: "text/csv"
-      )
+      conn
     else
       {:error, :no_station_position} ->
         conn
@@ -43,9 +42,24 @@ defmodule StationWeb.SurveyController do
     end
   end
 
+  defp send_chunk(%{state: :chunked} = conn, data, _opts) do
+    # A client that went away ends the request here.
+    {:ok, conn} = chunk(conn, data)
+    conn
+  end
+
+  defp send_chunk(conn, data, opts) do
+    conn
+    |> put_resp_content_type("text/csv")
+    |> put_resp_header("content-disposition", ~s(attachment; filename="#{filename(opts)}"))
+    |> send_chunked(200)
+    |> send_chunk(data, opts)
+  end
+
   defp export_opts(params) do
     with {:ok, from} <- Survey.parse_time(params["from"]),
          {:ok, to} <- Survey.parse_time(params["to"]),
+         {:ok, from, to} <- Survey.range(from, to),
          {:ok, tag} <- optional(params["tag"], &Survey.parse_tag/1),
          {:ok, max_age} <- optional(params["max_fix_age_s"], &parse_age/1) do
       opts =

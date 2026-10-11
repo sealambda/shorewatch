@@ -27,6 +27,9 @@ defmodule Station.Survey do
   # A mark may be up to a minute ahead of the station clock (a phone's clock).
   @future_slack_s 60
   @label_max 40
+  # Streamed export (ADR 0079): lines per chunk, and the read transaction's bound.
+  @chunk_lines 500
+  @export_timeout_ms 300_000
 
   # calibrate.py's columns first (`load_surveys`); the rest are ignored by it.
   @header ~w(time_iso tag_id lat lon distance_m rssi_dbm snr_db seq_gap condition
@@ -189,24 +192,75 @@ defmodule Station.Survey do
   Returns `{:ok, rows}` or `{:error, :no_station_position}`.
   """
   def rows(opts \\ []) do
-    case Config.station_position() do
-      nil ->
-        {:error, :no_station_position}
-
-      station ->
-        marks = Enum.group_by(marks(), & &1.tag_id)
-
-        {:ok,
-         for(
-           tag <- tags(opts),
-           row <- tag_rows(tag, station, Map.get(marks, tag, []), opts),
-           do: row
-         )}
+    with {:ok, station} <- station_point() do
+      Repo.transaction(fn -> opts |> row_stream(station) |> Enum.to_list() end,
+        timeout: @export_timeout_ms
+      )
     end
   end
 
   @doc "The CSV for `rows/1`: header line, then one line per row."
   def to_csv(rows), do: IO.iodata_to_binary([csv_line(@header) | Enum.map(rows, &row_line/1)])
+
+  @doc """
+  Streams the CSV for `rows/1` (ADR 0079): `fun.(iodata, acc)` gets the header
+  line, then chunks of up to #{@chunk_lines} lines, inside one read transaction,
+  so memory stays bounded whatever the range. Returns `{:ok, {acc, row_count}}`,
+  or `{:error, :no_station_position}` before any call to `fun`.
+  """
+  def reduce_csv(opts, acc, fun) do
+    with {:ok, station} <- station_point() do
+      Repo.transaction(fn -> stream_csv(opts, station, acc, fun) end,
+        timeout: @export_timeout_ms
+      )
+    end
+  end
+
+  defp stream_csv(opts, station, acc, fun) do
+    acc = fun.(csv_line(@header), acc)
+
+    opts
+    |> row_stream(station)
+    |> Stream.chunk_every(@chunk_lines)
+    |> Enum.reduce({acc, 0}, fn rows, {acc, n} ->
+      {fun.(Enum.map(rows, &row_line/1), acc), n + length(rows)}
+    end)
+  end
+
+  @doc """
+  The export range (ADR 0079): `from` is required, an empty `to` is `from`
+  plus `max_range_h`, and the range is at most that long.
+  """
+  def range(nil, _to), do: {:error, "From is required"}
+
+  def range(from, nil), do: {:ok, from, DateTime.add(from, max_range_s())}
+
+  def range(from, to) do
+    span = DateTime.diff(to, from)
+
+    cond do
+      span <= 0 -> {:error, "To must be after From"}
+      span > max_range_s() -> {:error, "a download covers at most #{max_range_h()} h"}
+      true -> {:ok, from, to}
+    end
+  end
+
+  defp max_range_h, do: cfg()[:max_range_h] || 24
+  defp max_range_s, do: round(max_range_h() * 3600)
+
+  defp station_point do
+    case Config.station_position() do
+      nil -> {:error, :no_station_position}
+      station -> {:ok, station}
+    end
+  end
+
+  # Lazy: each tag's frames come from `Repo.stream`, so the caller runs it
+  # inside a transaction.
+  defp row_stream(opts, station) do
+    marks = Enum.group_by(marks(), & &1.tag_id)
+    Stream.flat_map(tags(opts), &tag_rows(&1, station, Map.get(marks, &1, []), opts))
+  end
 
   # Frames the station's own receiver accepted (the modem stores nothing
   # else, and SEENs never reach `frames`).
@@ -228,7 +282,7 @@ defmodule Station.Survey do
 
   defp tag_rows(tag, station, marks, opts) do
     frames =
-      Repo.all(
+      Repo.stream(
         from f in frames_query(opts),
           where: f.device_id == ^tag,
           order_by: [asc: f.received_at, asc: f.id],
@@ -253,10 +307,10 @@ defmodule Station.Survey do
     all? = opts[:all_frames] || false
 
     frames
-    |> with_gaps(last_before(tag, opts), interval, scale)
+    |> gap_stream(last_before(tag, opts), interval, scale)
     |> with_marks(marks)
-    |> Enum.filter(&(usable?(&1, max_age) and (all? or flag?(&1, @test_mode))))
-    |> Enum.map(&to_row(&1, tag, station))
+    |> Stream.filter(&(usable?(&1, max_age) and (all? or flag?(&1, @test_mode))))
+    |> Stream.map(&to_row(&1, tag, station))
   end
 
   # The frame just before the window, so the first row's gap is counted too.
@@ -279,13 +333,13 @@ defmodule Station.Survey do
   gap larger than the elapsed time allows, as after a reboot to the next
   reserved block (spec 6.5), is capped at round(elapsed / interval) − 1.
   """
-  def with_gaps(frames, prev, interval_s, time_scale \\ 1.0) do
-    {rows, _} =
-      Enum.map_reduce(frames, prev, fn f, p ->
-        {Map.put(f, :seq_gap, gap(p, f, interval_s, time_scale)), f}
-      end)
+  def with_gaps(frames, prev, interval_s, time_scale \\ 1.0),
+    do: frames |> gap_stream(prev, interval_s, time_scale) |> Enum.to_list()
 
-    rows
+  defp gap_stream(frames, prev, interval_s, time_scale) do
+    Stream.transform(frames, prev, fn f, p ->
+      {[Map.put(f, :seq_gap, gap(p, f, interval_s, time_scale))], f}
+    end)
   end
 
   defp gap(nil, _f, _interval_s, _scale), do: 0
@@ -303,17 +357,16 @@ defmodule Station.Survey do
 
   # The latest mark at or before each frame (marks are sorted by time).
   defp with_marks(frames, marks) do
-    {rows, _} =
-      Enum.map_reduce(frames, {nil, marks}, fn f, {current, pending} ->
-        {current, pending} = advance(current, pending, f.t)
+    Stream.transform(frames, {nil, marks}, fn f, {current, pending} ->
+      {current, pending} = advance(current, pending, f.t)
 
-        {Map.merge(f, %{
+      {[
+         Map.merge(f, %{
            condition: (current && current.condition) || @default_condition,
            label: (current && current.label) || ""
-         }), {current, pending}}
-      end)
-
-    rows
+         })
+       ], {current, pending}}
+    end)
   end
 
   defp advance(current, [m | rest] = pending, t) do

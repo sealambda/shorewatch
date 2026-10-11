@@ -80,6 +80,6 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] The station's interim alarm: every page repeats ALERT and SOS every 5 s until acknowledged, a siren for SOS, with a banner while the browser blocks sound (Giorgio took the defaults, 2026-10-11; ADR 0085)
 - [x] What the station does when its database cannot be written: alerts and the alarm live in memory, writes are best-effort, a `storage_down` ALERT sounds until a write succeeds, and the Responder answers within its stored reservation (Giorgio took the defaults, 2026-10-11; ADR 0077)
 - [x] In production, a missing `BEACON_MODEM` refuses to boot. The station polls STATUS every 30 s, re-sends CONFIG on a mismatch and raises `radio_down` after two in a row, and reopens a link silent past `radio_down_after_s` (Giorgio took the defaults, 2026-10-11; ADR 0078)
-- [ ] The survey export's maximum time range (ADR 0075 #10)
+- [x] The survey export's maximum time range: 24 h, `from` required, streamed in a WAL read transaction (Giorgio took the defaults, 2026-10-11; ADR 0079)
 - [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
 - [ ] The HIL modem reader thread is detached and keeps the serial port open after the twin stops: fix now or with M7? (ADR 0060 amendment)

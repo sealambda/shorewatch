@@ -12,6 +12,10 @@ defmodule StationWeb.SurveyLiveTest do
   @endpoint StationWeb.Endpoint
   @test_mode [fix_valid: true, test_mode: true]
 
+  # An hour before the station clock, as the export form would send it (UTC).
+  defp hour_ago,
+    do: Station.Clock.utc_now() |> DateTime.add(-3600) |> Calendar.strftime("%Y-%m-%dT%H:%M")
+
   setup do
     {:ok, _} =
       Station.Config.put_spot(~s({"type":"FeatureCollection","features":[
@@ -73,16 +77,19 @@ defmodule StationWeb.SurveyLiveTest do
     receive_frame(fake, position_frame(0x07, 1, lat: 46.16, lon: 9.30, flags: @test_mode), 1_000)
     Station.Store.flush()
 
+    from = hour_ago()
+
     conn =
       conn
       |> post(~p"/operator", operator: %{name: "Marco"})
       |> recycle()
-      |> get(~p"/survey/export.csv?#{[from: "2026-01-01T00:00", tag: "000007"]}")
+      |> get(~p"/survey/export.csv?#{[from: from, tag: "000007"]}")
 
+    assert conn.state == :chunked, "streamed, never built in memory (ADR 0079)"
     assert response_content_type(conn, :csv) =~ "text/csv"
 
     assert get_resp_header(conn, "content-disposition") |> hd() =~
-             "survey-000007-20260101T0000.csv"
+             "survey-000007-#{String.replace(from, ~r/[-:]/, "")}.csv"
 
     [header, row] = conn |> response(200) |> String.split("\n", trim: true)
     assert header |> String.split(",") |> Enum.take(3) == ~w(time_iso tag_id lat)
@@ -101,17 +108,37 @@ defmodule StationWeb.SurveyLiveTest do
       conn
       |> post(~p"/operator", operator: %{name: "Marco", pin: "2468"})
       |> recycle()
-      |> get(~p"/survey/export.csv")
+      |> get(~p"/survey/export.csv?#{[from: hour_ago()]}")
 
     assert response(conn, 200) =~ "time_iso,tag_id"
   end
 
   test "bad parameters and a spot without a station are refused", %{conn: conn} do
+    from = hour_ago()
     assert response(get(conn, ~p"/survey/export.csv?from=yesterday"), 400) =~ "UTC"
-    assert response(get(conn, ~p"/survey/export.csv?tag=zz"), 400) =~ "hex"
-    assert response(get(conn, ~p"/survey/export.csv?max_fix_age_s=999"), 400) =~ "0–255"
+    assert response(get(conn, ~p"/survey/export.csv?#{[from: from, tag: "zz"]}"), 400) =~ "hex"
+
+    assert response(get(conn, ~p"/survey/export.csv?#{[from: from, max_fix_age_s: 999]}"), 400) =~
+             "0–255"
 
     {:ok, _} = Station.Config.put_spot(~s({"type":"FeatureCollection","features":[]}))
-    assert response(get(conn, ~p"/survey/export.csv"), 422) =~ "station"
+    assert response(get(conn, ~p"/survey/export.csv?#{[from: from]}"), 422) =~ "station"
+  end
+
+  test "the range is required and at most 24 h (ADR 0079)", %{conn: conn} do
+    assert response(get(conn, ~p"/survey/export.csv"), 400) =~ "From is required"
+
+    too_long = [from: "2026-01-01T00:00", to: "2026-01-02T00:01"]
+    assert response(get(conn, ~p"/survey/export.csv?#{too_long}"), 400) =~ "24 h"
+
+    reversed = [from: "2026-01-02T00:00", to: "2026-01-01T00:00"]
+    assert response(get(conn, ~p"/survey/export.csv?#{reversed}"), 400) =~ "after"
+
+    day = [from: "2026-01-01T00:00", to: "2026-01-02T00:00"]
+    assert response(get(conn, ~p"/survey/export.csv?#{day}"), 200) =~ "time_iso"
+  end
+
+  test "SQLite runs in WAL mode, so the export's read never blocks a write (ADR 0079)" do
+    assert %{rows: [["wal"]]} = Station.Repo.query!("PRAGMA journal_mode")
   end
 end
