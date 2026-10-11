@@ -30,6 +30,30 @@ defmodule Station.ConfigSpotTest do
     assert [%{radius_m: 120.0}] = spot.launch_zones
   end
 
+  test "shore places parse as points; a shore place that is not a point is rejected" do
+    assert {:ok, spot} =
+             Config.parse_spot(
+               fc([
+                 feature("marina", %{"type" => "Point", "coordinates" => [9.33, 46.15]}, %{
+                   "name" => "Porto"
+                 }),
+                 feature("slipway", %{"type" => "Point", "coordinates" => [9.34, 46.16]})
+               ])
+             )
+
+    assert [
+             %{role: "marina", name: "Porto", lon: 9.33, lat: 46.15},
+             %{role: "slipway", name: nil}
+           ] = spot.places
+
+    assert {:error, msg} =
+             Config.parse_spot(
+               fc([feature("ferry_pier", %{"type" => "Polygon", "coordinates" => [@ring]})])
+             )
+
+    assert msg =~ "ferry_pier"
+  end
+
   test "a polygon missing one nesting level is rejected on upload" do
     bad = feature("boundary", %{"type" => "Polygon", "coordinates" => @ring})
     assert {:error, msg} = Config.parse_spot(fc([bad]))

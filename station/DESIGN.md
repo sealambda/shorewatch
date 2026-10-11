@@ -12,6 +12,7 @@ colors:
   water: "#cfe7ec"
   land: "#ede8dc"
   help: "#0b7a5c"
+  route: "#9b2c8a"
   lvl-info: "#1f6fb2"
   lvl-watch: "#f2c200"
   lvl-alert: "#f76707"
@@ -172,6 +173,7 @@ Four flag-cloth colours, one per level.
 
 ### Tertiary
 - **Rescue Green** (`help`): the lifebuoy badge on the map, "help coming" lines in the drawer, and the legend entry. Nothing else.
+- **Chart Magenta** (`route`): ferry routes, their names, ferry-pier marks and their legend entry (ADR 0086). Nothing else. It leans purple so it never reads as SOS red.
 
 ### Neutral
 - **Enamel** (`paper`): cards, panels, the tally, the drawer, the notice line, the active nav tab, inputs and plate buttons.
@@ -182,7 +184,7 @@ Four flag-cloth colours, one per level.
 - **Sea Glass** (`water`) and **Pale Sand** (`land`): the map's water and land. The basemap's other land-use shades are retinted near `land` in `flavor()` in `map_hook.ts`. They are not tokens.
 
 ### Named Rules
-**The Reserved Flag Rule.** Yellow, orange, red and blue mean levels and nothing else. Green means help is coming and nothing else. "All clear" stays ink (`.ok-text`).
+**The Reserved Flag Rule.** Yellow, orange, red and blue mean levels and nothing else. Green means help is coming and nothing else. Magenta means ferry traffic and nothing else. "All clear" stays ink (`.ok-text`).
 
 **Notices are not levels.** `.warn` marks low battery and non-level notices (dev key, replay rejections, survey "no tag") in bold ink with a dotted ink underline. It never uses a level colour.
 
@@ -241,7 +243,7 @@ The system is flat. The rail and the pages separate surfaces with 1 px `line` bo
 
 Corners are rounded gently: 0.375rem on controls (buttons, inputs, nav tabs, the alarm pill, the focus ring) and 0.5rem on containers (cards, panels, the plate, the legend, map controls). Mark discs are full circles.
 
-The level shapes are the system's signature and are defined once in `Present.marks/0`, on a 32-unit grid, for both HTML and the map canvas: OK is a chevron (moving) or a dot (stopped), IDLE a hollow ring, INFO a square, WATCH a triangle, ALERT a diamond and SOS a circle. Level shapes take a 2 px ink stroke; OK shapes take a paper stroke. Rule glyphs are stroked on a 24-unit grid (2 to 2.75 stroke, round caps) and centred inside the shape. Map-only marks: the station is an ink rounded square with the tower glyph, a drift arrow is a dashed ink line ending in an ink arrowhead, and rescue is a lifebuoy on a white disc.
+The level shapes are the system's signature and are defined once in `Present.marks/0`, on a 32-unit grid, for both HTML and the map canvas: OK is a chevron (moving) or a dot (stopped), IDLE a hollow ring, INFO a square, WATCH a triangle, ALERT a diamond and SOS a circle. Level shapes take a 2 px ink stroke; OK shapes take a paper stroke. Rule glyphs are stroked on a 24-unit grid (2 to 2.75 stroke, round caps) and centred inside the shape. Map-only marks: the station is an ink rounded square with the tower glyph, a drift arrow is a dashed ink line ending in an ink arrowhead, and rescue is a lifebuoy on a white disc. Shore places are 20 px white discs with a 1.5 px rim and a glyph: an `ink-2` anchor (marina) or ramp (slipway), or a magenta ship (ferry pier).
 
 ### Named Rules
 **The Three Signals Rule.** Every level shows its colour, its shape and its glyph together, on the map and in HTML alike. Never use colour alone.
@@ -276,7 +278,7 @@ The level shapes are the system's signature and are defined once in `Present.mar
 - `level_mark` is the HTML twin of the map marker: the same paths, the same glyph placement, and the SOS letters set at 800 weight. `level_badge` pairs the mark with the level word. IDLE and OK words are `muted`.
 
 ### Map
-- **Layer order, bottom to top:** basemap; spot zones (ink at 6%, with a dashed 1.5 px outline); range rings (1 px dashed ink at 30%); `tail_s` tails (60 s, initial guess; 3 px, fading from 90% to 8% opacity); drift line; the selected track (3.5 px with a paper casing); pulse; station; labels; markers (calm, then levels, then SOS on top); rescue badge.
+- **Layer order, bottom to top:** basemap without its boundaries; spot zones (ink at 6%, with a dashed 1.5 px outline); range rings (1 px dashed ink at 30%); ferry routes (1–2 px dashed magenta at 65%, names along the line from zoom 14); shore places (names from zoom 14, giving way to riders); `tail_s` tails (60 s, initial guess; 3 px, fading from 90% to 8% opacity); drift line; the selected track (3.5 px with a paper casing); pulse; station; labels; markers (calm, then levels, then SOS on top); rescue badge.
 - **Marker sizes:** IDLE 16, OK 22, INFO 24, WATCH and ALERT 32, SOS 36. Names have a paper halo: 12 px, or 14 px from WATCH up.
 - **Selection** dims riders at INFO and below to 30% (spec 14.4 says riders without an open alert; the build also dims INFO) and draws the selected rider's full track. An unacknowledged ALERT or SOS pulses in its level colour (a 1.6 s ring); reduced motion shows a static ring instead.
 

@@ -289,7 +289,12 @@ defmodule StationWeb.Present do
     "lifebuoy" =>
       "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5zM6 6l3.35 3.35M14.65 14.65 18 18M18 6l-3.35 3.35M9.35 14.65 6 18",
     "tower" => "M4.5 8.5 12 4l7.5 4.5M6.5 8.5v4.5h11V8.5M8 13l-2.5 7.5M16 13l2.5 7.5M7 17.5h10",
-    "check" => "M5 12.5l4.5 4.5L19 7.5"
+    "check" => "M5 12.5l4.5 4.5L19 7.5",
+    # Shore places (ADR 0086).
+    "anchor" =>
+      "M12 3.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 7.5v13M8.5 10.5h7M5 14a7 6.5 0 0 0 14 0M3.5 15.5 5 14l1.5 1.5M17.5 15.5 19 14l1.5 1.5",
+    "slipway" => "M3 7.5h3.5l10 8.5M12 19.5c1.5-1 3-1 4.5 0s3 1 4.5 0M3 19.5c1.5-1 3-1 4.5 0",
+    "ferry" => "M3.5 14h17l-2.5 5h-12zM7 14v-4h10v4M12 10V6.5"
   }
 
   @level_shapes %{
@@ -328,7 +333,7 @@ defmodule StationWeb.Present do
 
   @doc """
   Spot features for the map: water (drawn only without a basemap), launch
-  zones as polygons, station.
+  zones as polygons, station, shore places.
   """
   def spot_for_map(spot) do
     zones =
@@ -354,9 +359,13 @@ defmodule StationWeb.Present do
         []
       end
 
+    places =
+      for pl <- Map.get(spot, :places, []),
+          do: feature(%{"type" => "Point", "coordinates" => [pl.lon, pl.lat]}, pl.role, pl.name)
+
     features =
       if(spot.water, do: [feature(spot.water, "water", "water")], else: []) ++
-        zones ++ rings ++ station
+        zones ++ rings ++ places ++ station
 
     center =
       cond do

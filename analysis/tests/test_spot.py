@@ -3,7 +3,7 @@
 import gzip
 
 import mapbox_vector_tile
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, shape
 
 import spot
 
@@ -150,3 +150,42 @@ def test_refuses_a_missing_or_too_small_basemap(spot_files, tmp_path):
 def test_no_lake_in_the_box_is_an_error():
     with pytest.raises(SystemExit, match="no lake polygons"):
         spot.water_from_lakes([], [9.35, 46.14, 9.36, 46.15], simplify_m=1)
+
+
+def test_shore_places_merge_per_kind_and_keep_the_name(spot_files):
+    toml, pm, out = spot_files
+    ((x, y),) = spot.tile_range([9.3555, 46.1405, 9.3556, 46.1406], Z)
+    poi = lambda px, kind, name=None: {  # noqa: E731
+        "geometry": Point(px).wkt,
+        "properties": {"kind": kind} | ({"name": name} if name else {}),
+    }
+    pois = {
+        "name": "pois",
+        "features": [
+            poi((300, 300), "marina"),
+            poi((310, 300), "marina", "Porto"),  # same harbour, about 1 m away
+            poi((300, 3000), "marina", "Darsena"),  # another harbour
+            poi((305, 300), "slipway"),  # a different kind is never merged
+            poi((320, 320), "ferry_terminal", "Pier"),
+            poi((2000, 2000), "bench"),
+        ],
+    }
+    tile = gzip.decompress(lake_with_island())
+    water = mapbox_vector_tile.decode(tile, default_options={"y_coord_down": True})["water"]
+    layers = [
+        {"name": "water", "features": [{"geometry": shape(f["geometry"]).wkt, "properties": f["properties"]}]}
+        for f in water["features"][:1]
+    ] + [pois]
+    to_ll = spot.tile_to_lonlat(Z, x, y, 4096)
+    w, s = to_ll(0, 4096)
+    e, n = to_ll(4096, 0)
+    data = gzip.compress(mapbox_vector_tile.encode(layers, default_options={"y_coord_down": True}))
+    basemap(pm, {(x, y): data}, [w, s, e, n])
+
+    spot.main([str(toml), "--basemap", str(pm)])
+    station = json.loads((out / "station.geojson").read_text())
+    places = [(f["properties"]["role"], f["properties"].get("name")) for f in station["features"][3:]]
+    assert sorted(places, key=str) == sorted(
+        [("ferry_pier", "Pier"), ("marina", "Porto"), ("marina", "Darsena"), ("slipway", None)], key=str
+    )
+    assert all("OpenStreetMap" in f["properties"]["attribution"] for f in station["features"][3:])

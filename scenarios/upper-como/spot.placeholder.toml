@@ -9,6 +9,9 @@ origin = { lat = 46.15, lon = 9.35 }
 # max_lat), the same box `just basemap` extracts.
 bbox = [9.25, 46.08, 9.42, 46.19]
 simplify_m = 10
+# Shore places of one kind closer than this are one mark: a harbour is often
+# mapped as several points (ADR 0086). Initial guess.
+shore_merge_m = 300
 water_polygon = "scenarios/upper-como/water.geojson"
 station_spot = "station/priv/spot/upper-como.placeholder.geojson"
 # The beach south of Domaso (OpenStreetMap way 228729834): centre and radius of

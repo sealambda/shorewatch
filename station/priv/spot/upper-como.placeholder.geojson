@@ -1799,6 +1799,301 @@
      46.148633
     ]
    }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Musso",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.277361,
+     46.113882
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Pianello del Lario",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.278287,
+     46.100664
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Dongo",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.28216,
+     46.122532
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Gravedona",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.305578,
+     46.145958
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Domaso",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.323401,
+     46.149513
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Piona",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.328511,
+     46.123422
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "ferry_pier",
+    "name": "Colico",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.368267,
+     46.137577
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Port Of Cremia",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.278131,
+     46.087823
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Porto di Dongo",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.279891,
+     46.122069
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Corenno Plinio",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.309939,
+     46.089117
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Domaso",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.325266,
+     46.150467
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Domaso",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.339095,
+     46.155286
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Marina di Domaso",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.340404,
+     46.158384
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Gera Lario",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.370804,
+     46.167759
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "name": "Alto Lario Marine Center",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.371459,
+     46.138389
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.305063,
+     46.144082
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "marina",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.345063,
+     46.124995
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "slipway",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.278362,
+     46.087811
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "slipway",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.30568,
+     46.139848
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "slipway",
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.364718,
+     46.136488
+    ]
+   }
   }
  ]
 }

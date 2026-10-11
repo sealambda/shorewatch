@@ -5,7 +5,8 @@ defmodule Station.Config do
 
   The spot is one GeoJSON FeatureCollection whose features carry
   `properties.role`: `"water"`, `"boundary"` (Polygon/MultiPolygon),
-  `"launch_zone"` (Point + `radius_m`) and `"station"` (Point). It is stored in
+  `"launch_zone"` (Point + `radius_m`), `"station"` (Point) and the shore places
+  `"marina"`, `"slipway"` and `"ferry_pier"` (Point, map only). It is stored in
   the `config` table and cached in `:persistent_term` for the hot paths.
   """
   use GenServer
@@ -46,7 +47,10 @@ defmodule Station.Config do
 
   # ------------------------------------------------------------------ spot
 
-  @doc "Parsed spot: `%{water, boundary, launch_zones, station, geojson, name}`."
+  # Shore places: drawn on the map, read by no rule (spec 14.7, ADR 0086).
+  @shore_roles ~w(marina slipway ferry_pier)
+
+  @doc "Parsed spot: `%{water, boundary, launch_zones, station, places, geojson, name}`."
   def spot do
     case :persistent_term.get(@spot_key, nil) do
       nil -> parse_spot!(default_spot_geojson())
@@ -108,14 +112,14 @@ defmodule Station.Config do
        do: valid_area?(g)
 
   defp valid_feature?(%{"properties" => %{"role" => role} = props, "geometry" => g})
-       when role in ["launch_zone", "station"] do
+       when role in ["launch_zone", "station" | @shore_roles] do
     match?(%{"type" => "Point", "coordinates" => c} when is_list(c), g) and
       position?(g["coordinates"]) and
       (role != "launch_zone" or radius?(Map.get(props, "radius_m")))
   end
 
   defp valid_feature?(%{"properties" => %{"role" => role}})
-       when role in ~w(water boundary launch_zone station),
+       when role in ["water", "boundary", "launch_zone", "station" | @shore_roles],
        do: false
 
   defp valid_feature?(_), do: true
@@ -172,6 +176,12 @@ defmodule Station.Config do
           nil
       end
 
+    places =
+      for %{"geometry" => %{"type" => "Point", "coordinates" => [lon, lat | _]}} = f <- features,
+          (role = get_in(f, ["properties", "role"])) in @shore_roles do
+        %{role: role, lat: lat * 1.0, lon: lon * 1.0, name: get_in(f, ["properties", "name"])}
+      end
+
     geom = fn role ->
       case Map.get(by_role, role, []) do
         [%{"geometry" => %{"type" => t} = g} | _] when t in ["Polygon", "MultiPolygon"] -> g
@@ -186,6 +196,7 @@ defmodule Station.Config do
        boundary: geom.("boundary") || geom.("water"),
        launch_zones: zones,
        station: station,
+       places: places,
        placeholder: Enum.any?(features, &get_in(&1, ["properties", "placeholder"])),
        geojson: fc
      }}
