@@ -5,12 +5,12 @@ use beacon_core::crypto::Keys;
 use beacon_core::state::Pattern;
 use beacon_core::tag::{Action, ActionBuf, Event, RxFrame, SeqReserve, TagApp};
 use beacon_core::{CoreError, Instant as CoreInstant};
-use embassy_futures::select::{Either3, select3};
+use embassy_futures::select::{Either4, select4};
 use embassy_time::{Instant, Timer};
 use fw_board::rng::SplitMix64;
 
 use crate::shared::{
-    self, APP_EVENTS, AppEvent, BUZZ, IMU_THRESHOLD, RADIO_CMD, RELOAD, RadioCmd, STORAGE,
+    self, APP_EVENTS, AppEvent, BUTTON, BUZZ, IMU_THRESHOLD, RADIO_CMD, RELOAD, RadioCmd, STORAGE,
 };
 
 /// How often `handle` runs without other events (ADR 0005: at least 1 Hz).
@@ -80,8 +80,8 @@ pub async fn app_task(seed: u64) -> ! {
                 loop {
                     shared::app_alive();
                     let tick = Timer::after_millis(TICK_MS);
-                    if let Either3::Third(()) =
-                        select3(APP_EVENTS.receive(), tick, RELOAD.wait()).await
+                    if let Either4::Fourth(()) =
+                        select4(BUTTON.receive(), APP_EVENTS.receive(), tick, RELOAD.wait()).await
                     {
                         break;
                     }
@@ -101,7 +101,9 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
         let next = app
             .next_tx_at()
             .map_or(now + TICK_MS, |t| t.as_millis().min(now + TICK_MS));
-        let ev = select3(
+        // `select4` polls in order: a press goes before queued sensor events.
+        let ev = select4(
+            BUTTON.receive(),
             APP_EVENTS.receive(),
             Timer::at(Instant::from_millis(next)),
             RELOAD.wait(),
@@ -110,9 +112,10 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
         let now = CoreInstant::from_millis(shared::now_ms());
         out.clear();
         let result = match &ev {
-            Either3::First(e) => app.handle(now, to_event(e), rng, &mut out),
-            Either3::Second(()) => app.handle(now, Event::Tick, rng, &mut out),
-            Either3::Third(()) => {
+            Either4::First(p) => app.handle(now, Event::Button(*p), rng, &mut out),
+            Either4::Second(e) => app.handle(now, to_event(e), rng, &mut out),
+            Either4::Third(()) => app.handle(now, Event::Tick, rng, &mut out),
+            Either4::Fourth(()) => {
                 defmt::info!("reloading configuration");
                 return;
             }
@@ -136,7 +139,6 @@ fn to_event(e: &AppEvent) -> Event<'_> {
         AppEvent::Fix(f) => Event::Fix(*f),
         AppEvent::NoFix => Event::NoFix,
         AppEvent::Impact { g } => Event::Impact { g: *g },
-        AppEvent::Button(p) => Event::Button(*p),
         AppEvent::Battery { percent } => Event::Battery { percent: *percent },
         AppEvent::Rx {
             len,

@@ -22,7 +22,6 @@ pub enum AppEvent {
     Impact {
         g: u8,
     },
-    Button(Press),
     Battery {
         percent: u8,
     },
@@ -38,6 +37,12 @@ pub enum AppEvent {
 }
 
 pub static APP_EVENTS: Channel<CriticalSectionRawMutex, AppEvent, 16> = Channel::new();
+
+/// SOS button presses, kept apart from `APP_EVENTS`: a press is emitted once
+/// (`Hold3s` raises SOS), so it must not be dropped behind GNSS or IMU traffic,
+/// and the app reads this queue first. The button task never blocks on it, so a
+/// late sample cannot merge two presses into one long hold (ADR 0039 #3).
+pub static BUTTON: Channel<CriticalSectionRawMutex, Press, 4> = Channel::new();
 
 /// Commands for the radio task.
 pub enum RadioCmd {
@@ -62,6 +67,13 @@ pub static STORAGE: Mutex<CriticalSectionRawMutex, Option<Storage>> = Mutex::new
 pub fn post(ev: AppEvent) {
     if APP_EVENTS.try_send(ev).is_err() {
         defmt::warn!("app event queue full, event dropped");
+    }
+}
+
+/// Posts a button press. Four presses queue while the application is behind.
+pub fn post_press(p: Press) {
+    if BUTTON.try_send(p).is_err() {
+        defmt::error!("button queue full, press dropped");
     }
 }
 
