@@ -22,6 +22,33 @@ defmodule StationWeb.LiveTest do
     %{conn: build_conn(), basemap_dir: dir}
   end
 
+  test "low battery escalating from INFO to WATCH chimes (ADR 0090)", %{conn: conn, fake: fake} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    low = fn battery ->
+      [
+        state: :riding,
+        battery: battery,
+        flags: [fix_valid: true, low_battery: true],
+        lat: 46.14,
+        lon: 9.34
+      ]
+    end
+
+    receive_frame(fake, position_frame(0x08, 1, low.(12)), 1_000_000)
+    assert [%{rule: "low_battery", level: "info"}] = Alerts.list_open()
+    refute_push_event(view, "chime", %{})
+
+    receive_frame(fake, position_frame(0x08, 2, low.(4)), 2_000_000)
+    assert [%{rule: "low_battery", level: "watch"}] = Alerts.list_open()
+    assert_push_event(view, "chime", %{level: "watch"})
+
+    # A reading back at the critical line does not lower it or chime again.
+    receive_frame(fake, position_frame(0x08, 3, low.(5)), 3_000_000)
+    assert [%{rule: "low_battery", level: "watch"}] = Alerts.list_open()
+    refute_push_event(view, "chime", %{})
+  end
+
   test "map shows open alerts and the operator flow works from the UI", %{conn: conn, fake: fake} do
     {:ok, view, html} = live(conn, ~p"/")
     assert html =~ "No open alerts"

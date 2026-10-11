@@ -33,6 +33,9 @@ defmodule Station.Tracker do
               seen_by: %{},
               seen_sent: nil,
               replay_rejected: 0,
+              # `{percent, low_battery}` of the newest frame whose battery was
+              # known (ADR 0090): an unknown reading (255) never replaces it.
+              last_battery: nil,
               # Emergency episode counter (ADR 0071): see `next_episode/3`.
               episode: 0
 
@@ -191,7 +194,11 @@ defmodule Station.Tracker do
                last_seen_at: row.received_at,
                rssi: row.rssi,
                snr: row.snr,
-               track: track
+               track: track,
+               last_battery:
+                 Enum.reduce(frames, tag.last_battery, fn {f, _, _}, acc ->
+                   known_battery(f, acc)
+                 end)
            }}
         )
     end
@@ -388,6 +395,8 @@ defmodule Station.Tracker do
         track: track,
         window: window,
         first_seq: tag.first_seq || frame.seq,
+        last_battery:
+          if(newest?, do: known_battery(frame, tag.last_battery), else: tag.last_battery),
         received: tag.received + 1,
         gaps: tag.gaps + gap,
         # A new emergency starts with a clean slate of third-party SEENs.
@@ -415,6 +424,9 @@ defmodule Station.Tracker do
       true -> n
     end
   end
+
+  defp known_battery(%Frame{battery: nil}, last), do: last
+  defp known_battery(%Frame{battery: b, flags: flags}, _last), do: {b, flags.low_battery}
 
   defp track_point(frame, t_ms) do
     %{

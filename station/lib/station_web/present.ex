@@ -136,8 +136,9 @@ defmodule StationWeb.Present do
       level: tag_level(tag, levels),
       state: f && f.state,
       time_in_state_s: f && f.state_age_s,
-      battery: f && f.battery,
-      low_battery: f && f.flags.low_battery,
+      # The last known reading (ADR 0090): a frame's unknown 255 does not hide it.
+      battery: tag.last_battery && elem(tag.last_battery, 0),
+      low_battery: tag.last_battery && elem(tag.last_battery, 1),
       fix_valid: f && f.flags.fix_valid,
       has_position: f != nil and Station.Frame.position?(f),
       replay_rejected: tag.replay_rejected,

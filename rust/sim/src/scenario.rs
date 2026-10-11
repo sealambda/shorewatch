@@ -574,6 +574,8 @@ impl Default for Gnss {
 pub struct StationRules {
     pub lost_contact_watch_s: f64,
     pub lost_contact_alert_s: f64,
+    /// Lost contact waits at least this many expected beacons (ADR 0090).
+    pub lost_contact_min_missed: u32,
     /// Answer SOS/ALERT frames with SEEN level 1 (spec 14.3).
     pub auto_seen: bool,
     /// Simulated operator presses "Responding" this long after an alert.
@@ -589,6 +591,7 @@ impl Default for StationRules {
         Self {
             lost_contact_watch_s: 120.0,
             lost_contact_alert_s: 300.0,
+            lost_contact_min_missed: 3,
             auto_seen: true,
             operator_responding_after_s: None,
             seen_until_acknowledged: true,

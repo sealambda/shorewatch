@@ -13,7 +13,7 @@ use beacon_core::Instant;
 use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen};
 use beacon_core::geo::{Circle, LatLon};
-use beacon_core::params::SchedParams;
+use beacon_core::params::{Params, SchedParams};
 use beacon_core::replay::ReplayWindow;
 use beacon_core::sched;
 use beacon_core::state::State;
@@ -68,6 +68,8 @@ pub enum StationOut {
 struct Tracked {
     window: ReplayWindow,
     last_seen_ms: u64,
+    /// The beacon interval the newest frame announced (ADR 0090).
+    interval_ms: u64,
     state: u8,
     pos: LatLon,
     sos: bool,
@@ -132,6 +134,17 @@ impl StationModel {
         }
         t.last_seen_ms = rx_done_ms;
         t.state = pos.state;
+        t.interval_ms = State::from_u8(pos.state)
+            .map_or(self.sched.critical_min_interval, |s| {
+                sched::base_interval(
+                    s,
+                    pos.battery,
+                    Params::wing().critical_battery_pct,
+                    pos.flags.test_mode(),
+                    &self.sched,
+                )
+            })
+            .as_millis();
         if pos.has_position() && (pos.flags.fix_valid() || t.pos == LatLon::default()) {
             t.pos = pos.latlon();
         }
@@ -219,7 +232,9 @@ impl StationModel {
         out
     }
 
-    /// The 1 s rules tick: lost contact (14.2).
+    /// The 1 s rules tick: lost contact (14.2), WATCH after the longer of
+    /// `lost_contact_watch_s` and `lost_contact_min_missed` expected beacons
+    /// (ADR 0090).
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -235,6 +250,10 @@ impl StationModel {
                 continue;
             }
             let silent = now_ms.saturating_sub(t.last_seen_ms);
+            let watch = watch.max(
+                t.interval_ms
+                    .saturating_mul(u64::from(self.rules.lost_contact_min_missed)),
+            );
             if silent >= watch && !t.lost_watch {
                 t.lost_watch = true;
                 out.push(StationOut::Alert {
@@ -253,5 +272,52 @@ impl StationModel {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use beacon_core::frame::{Flags, Position};
+
+    use super::*;
+
+    fn lost_watch_after_s(battery: u8) -> u64 {
+        let keys = Keys::derive(&[7; 16]);
+        let mut st = StationModel::new(
+            0xF0_0001,
+            keys.clone(),
+            Vec::new(),
+            StationRules::default(),
+            crate::rng::stream(1, 0),
+        );
+        let pos = Position {
+            state: State::Riding as u8,
+            flags: Flags(Flags::FIX_VALID),
+            battery,
+            ..Position::default()
+        };
+        let bytes = frame::encode(&keys, &Frame::beacon(0x00_0042, 1, pos)).unwrap();
+        st.on_frame(0, bytes.as_slice());
+        (1..=600)
+            .find(|s| {
+                st.tick(s * 1000).iter().any(|o| {
+                    matches!(
+                        o,
+                        StationOut::Alert {
+                            rule: "lost_contact",
+                            ..
+                        }
+                    )
+                })
+            })
+            .unwrap()
+    }
+
+    /// Lost contact waits 3 expected beacons: a critical-battery tag beacons
+    /// every 60 s, so 120 s would be only 2 (ADR 0090).
+    #[test]
+    fn lost_contact_counts_expected_beacons() {
+        assert_eq!(lost_watch_after_s(80), 120);
+        assert_eq!(lost_watch_after_s(4), 180);
     }
 }

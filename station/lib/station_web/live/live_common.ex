@@ -29,21 +29,25 @@ defmodule StationWeb.LiveCommon do
 
   @doc """
   Re-assigns the open alerts after an `{:alert, alert}` broadcast and, when it
-  is a newly raised WATCH, ALERT or SOS, pushes the browser chime (spec 14.2).
-  Every page does this, so a WATCH, which has no physical alarm, is heard
-  whichever page the operator has open.
+  is a newly raised WATCH, ALERT or SOS, or an open alert escalated to one,
+  pushes the browser chime (spec 14.2). Every page does this, so a WATCH,
+  which has no physical alarm, is heard whichever page the operator has open.
+  Low battery escalating from INFO to WATCH must be heard (ADR 0090).
   """
   def on_alert(socket, alert) do
-    before = MapSet.new(socket.assigns[:open_alerts] || [], & &1.id)
+    before = Map.new(socket.assigns[:open_alerts] || [], &{&1.id, &1.level})
     socket = assign_alerts(socket)
+    was = Map.get(before, alert.id)
 
     if is_nil(alert.resolved_at) and alert.level != "info" and
-         not MapSet.member?(before, alert.id) do
+         (was == nil or rank(alert.level) > rank(was)) do
       Phoenix.LiveView.push_event(socket, "chime", %{level: alert.level})
     else
       socket
     end
   end
+
+  defp rank(level), do: Station.Rules.Engine.level_rank(String.to_existing_atom(level))
 
   @doc "Handles ack / responding / resolve events (PIN-gated)."
   def handle_alert_event(event, %{"id" => id} = params, socket) do
