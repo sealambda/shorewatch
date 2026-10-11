@@ -6,10 +6,11 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-beacon-core = { workspace = true, features = ["std"] }
+beacon-core = { workspace = true, features = ["std", "fw-verify"] }
 beacon-sim = { path = "../sim" }
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
+ed25519-dalek = { version = "3.0.0", default-features = false }
 hex = "0.4"
 rand_chacha = "0.10"
 rand_core = "0.10"
@@ -33,6 +34,10 @@ path = "src/bin/rib-cli.rs"
 [[bin]]
 name = "beacon-provision"
 path = "src/bin/beacon-provision.rs"
+
+[[bin]]
+name = "beacon-fwsign"
+path = "src/bin/beacon-fwsign.rs"
 
 [dev-dependencies]
 tempfile = "3"

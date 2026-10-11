@@ -11,8 +11,15 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-beacon-core = { path = "../core" }
+beacon-core = { path = "../core", features = ["fw-verify"] }
 libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "fwimage"
+path = "fuzz_targets/fwimage.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "frame"

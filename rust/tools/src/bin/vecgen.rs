@@ -1,8 +1,10 @@
 //! Test-vector generator (spec 6.6).
 //!
-//! Writes `spec/test-vectors/v0.json` (over-the-air frames) and
-//! `spec/test-vectors/modem-v0.json` (modem serial protocol). Both `core`
-//! and the station codec must pass every case in CI.
+//! Writes `spec/test-vectors/v0.json` (over-the-air frames),
+//! `spec/test-vectors/modem-v0.json` (modem serial protocol) and
+//! `spec/test-vectors/fwimage-v1.json` (signed firmware images, spec 10.7).
+//! `core`, the station codec (frames and modem) and the Python checker must
+//! pass every case in CI.
 //!
 //! Usage: `vecgen [--out-dir spec/test-vectors] [--check]`
 //! `--check` regenerates in memory and fails if the committed files differ.
@@ -12,9 +14,11 @@ use std::process::ExitCode;
 
 use beacon_core::crypto::{Keys, parse_hex_key};
 use beacon_core::frame::{self, Flags, Frame, Header, MsgType, Position, Seen, units};
+use beacon_core::fwimage::{self, Expect, ImageInfo, Target, layout};
 use beacon_core::geo;
 use beacon_core::modem_proto::{self, HostMsg, ModemMsg, RejectReason, Status};
 use beacon_core::params::RadioConfig;
+use beacon_tools::fwsign;
 use serde_json::{Value, json};
 
 const KEY_HEX: &str = "000102030405060708090a0b0c0d0e0f";
@@ -662,6 +666,150 @@ fn modem_vectors() -> Value {
     })
 }
 
+/// Signing seed of the image vectors (not the dev key: the vectors stand alone).
+const FW_SEED: [u8; 32] = [0x42; 32];
+const FW_OTHER_SEED: [u8; 32] = [0x43; 32];
+
+/// A 0x180-byte image: vector table, image info, then a counting pattern.
+fn fw_image(target: Target, version: u32) -> Vec<u8> {
+    let mut b: Vec<u8> = (0..0x180u32).map(|i| (i % 251) as u8).collect();
+    b[..4].copy_from_slice(&layout::RAM_END.to_le_bytes());
+    b[4..8].copy_from_slice(&(layout::ACTIVE_START + 0x121).to_le_bytes());
+    b[0x100..0x110].copy_from_slice(&ImageInfo { target, version }.to_bytes());
+    b
+}
+
+fn fw_signed(image: &[u8], seed: &[u8; 32]) -> Vec<u8> {
+    fwsign::sign(image, seed).expect("vector image signs").0
+}
+
+/// Signs without the signer's checks, for an image the signer would refuse.
+fn fw_sign_unchecked(image: &[u8], seed: &[u8; 32]) -> Vec<u8> {
+    use ed25519_dalek::Signer;
+    let mut f = image.to_vec();
+    f.extend_from_slice(&fwimage::header_bytes(
+        u32::try_from(image.len()).expect("small"),
+    ));
+    let mut src = f.as_slice();
+    let digest = fwimage::digest(&mut src, u32::try_from(f.len()).expect("small")).expect("digest");
+    let sig = ed25519_dalek::SigningKey::from_bytes(seed).sign(&digest);
+    f.extend_from_slice(&sig.to_bytes());
+    f
+}
+
+fn fw_case(name: &str, desc: &str, expect: Expect, file: &[u8]) -> Value {
+    let keys = [fwsign::public_key(&FW_SEED)];
+    let result = match fwsign::verify(file, &keys, Some(expect)) {
+        Ok(info) => json!({ "ok": { "target": info.target as u8, "version": info.version } }),
+        Err(e) => json!({ "error": e.as_str() }),
+    };
+    json!({
+        "name": name,
+        "description": desc,
+        "expect": { "target": expect.target as u8, "min_version": expect.min_version },
+        "file_hex": hex::encode(file),
+        "result": result,
+    })
+}
+
+fn fwimage_vectors() -> Value {
+    let modem = Expect {
+        target: Target::Modem,
+        min_version: 0x0000_0100,
+    };
+    let good = fw_signed(&fw_image(Target::Modem, 0x0000_0100), &FW_SEED);
+    let mut tampered = good.clone();
+    tampered[0x150] ^= 0x01;
+    let mut bad_sig = good.clone();
+    let last = bad_sig.len() - 1;
+    bad_sig[last] ^= 0x80;
+    let mut bad_vectors = fw_image(Target::Modem, 0x0000_0100);
+    bad_vectors[4..8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    let mut bad_info = good.clone();
+    bad_info[0x104] = 2;
+    let mut bad_header = good.clone();
+    bad_header[0x180 + 8] ^= 0x01;
+    let cases = vec![
+        fw_case(
+            "modem_ok",
+            "A modem image, the installed version again",
+            modem,
+            &good,
+        ),
+        fw_case(
+            "rev_a_upgrade_ok",
+            "A rev A tag image newer than the installed one",
+            Expect {
+                target: Target::TagRevA,
+                min_version: 0x0000_0100,
+            },
+            &fw_signed(&fw_image(Target::TagRevA, 0x0000_0201), &FW_SEED),
+        ),
+        fw_case(
+            "payload_tampered",
+            "One image byte flipped after signing",
+            modem,
+            &tampered,
+        ),
+        fw_case(
+            "signature_tampered",
+            "One signature bit flipped",
+            modem,
+            &bad_sig,
+        ),
+        fw_case(
+            "untrusted_key",
+            "Signed with a key the bootloader does not trust",
+            modem,
+            &fw_signed(&fw_image(Target::Modem, 0x0000_0100), &FW_OTHER_SEED),
+        ),
+        fw_case(
+            "wrong_target",
+            "A tag image sent to a modem bootloader",
+            modem,
+            &fw_signed(&fw_image(Target::TagWisblock, 0x0000_0100), &FW_SEED),
+        ),
+        fw_case(
+            "downgrade",
+            "Older than the installed image",
+            modem,
+            &fw_signed(&fw_image(Target::Modem, 0x0000_00FF), &FW_SEED),
+        ),
+        fw_case(
+            "bad_vectors",
+            "Signed, but the reset vector is erased flash",
+            modem,
+            &fw_sign_unchecked(&bad_vectors, &FW_SEED),
+        ),
+        fw_case("bad_info_format", "Image info format 2", modem, &bad_info),
+        fw_case(
+            "bad_header_length",
+            "Trailer image_len off by one",
+            modem,
+            &bad_header,
+        ),
+        fw_case(
+            "too_short",
+            "Shorter than an image info plus a trailer",
+            modem,
+            &good[..0x110],
+        ),
+    ];
+    json!({
+        "description": "Signed firmware images, format 1 (spec 10.7). Each case is checked by a bootloader with `expect` that trusts `public_key_hex` only; `result` is the image info or the first failed check.",
+        "format": fwimage::FORMAT,
+        "signing_seed_hex": hex::encode(FW_SEED),
+        "public_key_hex": hex::encode(fwsign::public_key(&FW_SEED)),
+        "layout": {
+            "active_start": layout::ACTIVE_START,
+            "active_len": layout::ACTIVE_LEN,
+            "ram_start": layout::RAM_START,
+            "ram_end": layout::RAM_END,
+        },
+        "cases": cases,
+    })
+}
+
 fn main() -> ExitCode {
     let mut out_dir = PathBuf::from("spec/test-vectors");
     let mut check = false;
@@ -679,6 +827,7 @@ fn main() -> ExitCode {
     let files = [
         ("v0.json", ota_vectors()),
         ("modem-v0.json", modem_vectors()),
+        ("fwimage-v1.json", fwimage_vectors()),
     ];
     let mut ok = true;
     for (name, v) in files {
