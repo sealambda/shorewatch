@@ -1,6 +1,8 @@
 //! Transmit scheduling (7.1, 7.6): interval per state, jitter from an
 //! injected RNG, RX window timing and responder slots.
 
+use core::num::NonZeroU64;
+
 use rand_core::Rng;
 
 use crate::frame::ResponderKind;
@@ -47,14 +49,14 @@ pub fn jittered(interval: Duration, permille: u16, rng: &mut impl Rng) -> Durati
     if spread == 0 {
         return interval;
     }
-    let span = spread.saturating_mul(2).saturating_add(1);
+    let span = NonZeroU64::MIN.saturating_add(spread.saturating_mul(2));
     let offset = rng.next_u64() % span;
     Duration::from_millis(ms.saturating_sub(spread).saturating_add(offset))
 }
 
 /// Uniform random duration in `[0, max]`.
 pub fn uniform(max: Duration, rng: &mut impl Rng) -> Duration {
-    let span = max.as_millis().saturating_add(1);
+    let span = NonZeroU64::MIN.saturating_add(max.as_millis());
     Duration::from_millis(rng.next_u64() % span)
 }
 
@@ -82,7 +84,8 @@ pub fn responder_tx_at(
 ) -> Instant {
     let base = slot_delay(kind, p);
     let j = p.slot_jitter.as_millis();
-    let offset = rng.next_u64() % (2 * j + 1);
+    let span = NonZeroU64::MIN.saturating_add(j.saturating_mul(2));
+    let offset = rng.next_u64() % span;
     rx_done + Duration::from_millis(base.as_millis().saturating_sub(j).saturating_add(offset))
 }
 
@@ -183,6 +186,20 @@ mod tests {
                 responder_tx_at(rx_done, ResponderKind::Shore, &still, &mut rng),
                 rx_done + Duration::from_millis(400)
             );
+        }
+    }
+
+    #[test]
+    fn an_absurd_slot_jitter_saturates_instead_of_overflowing() {
+        // ADR 0039 #9: `slot_jitter` comes from config; `2 * j + 1` overflowed.
+        let p = SchedParams {
+            slot_jitter: Duration::from_millis(u64::MAX / 2 + 1),
+            ..SchedParams::v0()
+        };
+        let mut rng = ChaCha8Rng::seed_from_u64(5);
+        let rx_done = Instant::from_millis(1_000);
+        for _ in 0..10 {
+            assert!(responder_tx_at(rx_done, ResponderKind::Shore, &p, &mut rng) >= rx_done);
         }
     }
 
