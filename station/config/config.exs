@@ -55,6 +55,8 @@ config :station, Station.Rules,
   outside_boundary_s: 60,
   ashore_max_mps: 1.0,
   ashore_s: 120,
+  # ashore away from launch: on land or this close to the water's edge (ADR 0076)
+  shore_margin_m: 20,
   # radio down (spec 14.2, ADR 0025; initial guesses)
   radio_down_after_s: 30,
   radio_silent_after_s: 60,

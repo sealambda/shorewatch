@@ -34,9 +34,10 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Tag pre-alert | State = PRE\_ALERT | WATCH |
 | Lost contact | No frame for 120 s from a tag whose last state ≠ IDLE and whose last position is outside launch zones | WATCH at 120 s, ALERT at 300 s |
 | Drifting | Over 5 min: mean speed 0.2–1.0 m/s, heading within ±30°, state ≠ RIDING | WATCH |
-| Outside boundary | Outside the boundary polygon for 60 s | WATCH |
+| Outside boundary | Outside the boundary polygon for 60 s; a point inside a launch zone is never outside (ADR 0076) | WATCH |
 | Low battery | `low_battery` flag while on the water | INFO |
 | Ashore | Inside a launch zone, speed < 1 m/s for 2 min | INFO; suppresses the rules above |
+| Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
 | Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025) |
 
 Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser.
