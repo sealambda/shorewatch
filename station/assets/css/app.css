@@ -125,6 +125,8 @@
   --color-water: #cfe7ec;
   --color-land: #ede8dc;
   --color-help: #0b7a5c;
+  /* Ferry routes and piers: chart magenta, kept clear of SOS red (ADR 0086). */
+  --color-route: #9b2c8a;
   --color-lvl-info: #1f6fb2;
   --color-lvl-watch: #f2c200;
   --color-lvl-alert: #f76707;
@@ -198,4 +200,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .alarm-ring { animation: none; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.8); }
+}
+
+/* The sound banner never covers the last rows: room below the page and, on a
+   wide screen, below the map page's scrolling rail. */
+body:has(#sound-banner:not([hidden])) { padding-bottom: 5rem; }
+@media (min-width: 64rem) {
+  body:has(#sound-banner:not([hidden])) aside { padding-bottom: 5rem; }
 }

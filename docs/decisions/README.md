@@ -79,5 +79,6 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0083](0083-enclosure-and-mount.md) | Enclosure: a screwed shell with an O-ring, three standard openings, the GoPro-style mount, CAD as code | Accepted in part |
 | [0084](0084-enclosure-cad-as-code.md) | Enclosure CAD as code: build123d, a board read from the KiCad file, and a float check | Accepted |
 | [0085](0085-repeating-browser-alarm.md) | The browser repeats the alarm until it is acknowledged | Accepted |
+| [0086](0086-shore-and-traffic-on-the-map.md) | Shore and traffic on the map: ferry routes, marinas, slipways, ferry piers | Proposed |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079 and 0085 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors.
+ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085 and 0086 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors.

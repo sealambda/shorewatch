@@ -305,7 +305,9 @@ defmodule StationWeb.SetupLive do
           water {if @spot.water, do: "set", else: "missing"}, boundary {if @spot.boundary,
             do: "set",
             else: "missing"},
-          station {if @spot.station, do: "#{@spot.station.lat}, #{@spot.station.lon}", else: "missing"}.
+          station {if @spot.station, do: "#{@spot.station.lat}, #{@spot.station.lon}", else: "missing"}, {length(
+            @spot.places
+          )} shore place(s).
         </p>
         <p :if={@spot.placeholder} class="warn text-sm mb-1 inline-block">
           Placeholder spot data: replace with the real water polygon, launch zones and station position.
@@ -321,6 +323,8 @@ defmodule StationWeb.SetupLive do
           <p class="text-sm">
             Upload a GeoJSON FeatureCollection whose features have <code>properties.role</code>
             "water", "boundary", "launch_zone" (Point + radius_m) or "station" (Point).
+            Shore places for the map are Points with role "marina", "slipway" or "ferry_pier"
+            and an optional name.
           </p>
           <.live_file_input upload={@uploads.spot} class="block" />
           <textarea

@@ -19,6 +19,8 @@ defmodule StationWeb.MapLive do
       |> assign(:page_title, "Map")
       |> assign(:spot_json, Jason.encode!(Present.spot_for_map(Config.spot())))
       |> assign(:map_assets, BasemapController.assets())
+      # Shore marks need the basemap's ferry routes or the spot's shore places.
+      |> assign(:shore, BasemapController.available?() or Config.spot().places != [])
       |> assign(:marks_json, Jason.encode!(Present.marks()))
       |> assign(:selected, nil)
       |> assign(:dirty, MapSet.new())
@@ -188,7 +190,10 @@ defmodule StationWeb.MapLive do
             class="h-full w-full"
           >
           </div>
-          <.legend class="hidden sm:flex absolute left-3 top-3 z-10 flex-col gap-1 px-3 py-2 rounded-lg bg-paper shadow-[0_1px_2px_rgb(15_34_51/0.18),0_6px_16px_rgb(15_34_51/0.12)]" />
+          <.legend
+            shore={@shore}
+            class="hidden sm:flex absolute left-3 top-3 z-10 flex-col gap-1 px-3 py-2 rounded-lg bg-paper shadow-[0_1px_2px_rgb(15_34_51/0.18),0_6px_16px_rgb(15_34_51/0.12)]"
+          />
         </div>
         <aside class="lg:w-[26rem] lg:shrink-0 lg:overflow-y-auto bg-shell lg:border-l border-line">
           <section id="tally" class="px-4 py-3 bg-paper border-b border-line">
@@ -286,7 +291,10 @@ defmodule StationWeb.MapLive do
             />
           </section>
 
-          <.legend class="sm:hidden flex flex-wrap gap-x-4 gap-y-1.5 mx-3 mt-3 px-3 py-2.5 rounded-lg bg-paper border border-line" />
+          <.legend
+            shore={@shore}
+            class="sm:hidden flex flex-wrap gap-x-4 gap-y-1.5 mx-3 mt-3 px-3 py-2.5 rounded-lg bg-paper border border-line"
+          />
 
           <section id="tag-list" class="px-2 pb-3">
             <div class="flex items-baseline justify-between px-2 pt-4 pb-2">
@@ -357,6 +365,7 @@ defmodule StationWeb.MapLive do
   end
 
   attr :class, :any, required: true
+  attr :shore, :boolean, required: true
 
   # What the marks mean (spec 14.4: never colour alone): over the map on a
   # large screen, under it on a phone.
@@ -390,6 +399,19 @@ defmodule StationWeb.MapLive do
           <path d="M14 2 12.5 8.5 7.5 3.5z" class="fill-ink" />
         </svg>
         Drift, next 5 min
+      </li>
+      <li :if={@shore} class="w-full h-px bg-line my-0.5" aria-hidden="true"></li>
+      <li :if={@shore} class="flex items-center gap-2">
+        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+          <path d="M1 12 15 4" class="stroke-route" stroke-width="2" stroke-dasharray="3 1.5" />
+        </svg>
+        <LiveCommon.glyph name="ferry" class="size-4 text-route -ml-1" /> Ferry route, pier
+      </li>
+      <li :if={@shore} class="flex items-center gap-2">
+        <LiveCommon.glyph name="anchor" class="size-4 text-ink-2" /> Marina
+      </li>
+      <li :if={@shore} class="flex items-center gap-2">
+        <LiveCommon.glyph name="slipway" class="size-4 text-ink-2" /> Slipway
       </li>
     </ul>
     """

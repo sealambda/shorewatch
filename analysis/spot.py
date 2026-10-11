@@ -6,7 +6,8 @@ Protomaps extract from `just basemap`. Writes:
 - the simulator's water polygon (`water_polygon` in the TOML): the largest
   lake in the box, holes dropped, simplified to `simplify_m`;
 - the station's default spot GeoJSON (`station_spot`): that water polygon,
-  the launch zones and the station site.
+  the launch zones, the station site and the shore places (marinas, slipways,
+  ferry piers) from the basemap's points of interest (ADR 0086).
 
 The extract is the map the dashboard draws, so the simulated water matches
 what the operator sees. Both outputs are committed; only regeneration needs
@@ -70,6 +71,39 @@ def lake_polygons(tile_bytes, z, x, y):
         g = shape(f["geometry"]).buffer(0)
         out.append(transform(lambda xs, ys: tuple(zip(*(to_ll(a, b) for a, b in zip(xs, ys)))), g))
     return out
+
+
+# Basemap point-of-interest kinds drawn as shore places, and their spot role (ADR 0086).
+SHORE_KINDS = {"marina": "marina", "slipway": "slipway", "ferry_terminal": "ferry_pier"}
+
+
+def shore_places(tile_bytes, z, x, y):
+    """(role, lon, lat, name) for the shore points of interest in one gzip MVT tile."""
+    layer = mapbox_vector_tile.decode(gzip.decompress(tile_bytes), default_options={"y_coord_down": True}).get("pois")
+    if not layer:
+        return []
+    to_ll = tile_to_lonlat(z, x, y, layer["extent"])
+    out = []
+    for f in layer["features"]:
+        role = SHORE_KINDS.get(f["properties"].get("kind"))
+        if role and f["geometry"]["type"] == "Point":
+            lon, lat = to_ll(*f["geometry"]["coordinates"])
+            out.append((role, lon, lat, f["properties"].get("name")))
+    return out
+
+
+def merge_places(places, bbox, within_m):
+    """Places inside bbox, one per role within `within_m`: a harbour is often mapped as
+    several points, and tile buffers repeat points. Named points win."""
+    fwd, _ = local_metres((bbox[1] + bbox[3]) / 2)
+    inside = [p for p in places if box(*bbox).contains(Point(p[1], p[2]))]
+    kept = []
+    # ponytail: O(n²) over tens of places per spot.
+    for p in sorted(inside, key=lambda p: (p[0], p[3] is None, p[1], p[2])):
+        here = fwd(Point(p[1], p[2]))
+        if not any(k[0] == p[0] and fwd(Point(k[1], k[2])).distance(here) < within_m for k in kept):
+            kept.append(p)
+    return kept
 
 
 def local_metres(lat0):
@@ -155,11 +189,12 @@ def main(argv=None):
         have = (h["min_lon_e7"] / 1e7, h["min_lat_e7"] / 1e7, h["max_lon_e7"] / 1e7, h["max_lat_e7"] / 1e7)
         if not (have[0] <= bbox[0] and have[1] <= bbox[1] and have[2] >= bbox[2] and have[3] >= bbox[3]):
             sys.exit(f"basemap covers {have}, spot bbox is {bbox}: re-run `just basemap` with the spot bbox")
-        lakes = []
+        lakes, places = [], []
         for x, y in tile_range(bbox, a.zoom):
             data = r.get(a.zoom, x, y)
             if data:
                 lakes += lake_polygons(data, a.zoom, x, y)
+                places += shore_places(data, a.zoom, x, y)
 
     water, notes = water_from_lakes(lakes, bbox, simplify_m)
     source = {
@@ -208,6 +243,16 @@ def main(argv=None):
                 "geometry": {"type": "Point", "coordinates": [s["lon"], s["lat"]]},
             }
         )
+    places = merge_places(places, bbox, spot.get("shore_merge_m", 300))
+    for role, lon, lat, place_name in places:
+        props = {"role": role} | ({"name": place_name} if place_name else {})
+        station_features.append(
+            {
+                "type": "Feature",
+                "properties": props | {"attribution": source["attribution"]},
+                "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            }
+        )
     station_path = REPO / spot["station_spot"]
     name = spot["name"] + (" (PLACEHOLDER)" if placeholder else "")
     station_path.write_text(
@@ -215,6 +260,8 @@ def main(argv=None):
     )
 
     print(f"wrote {water_path.relative_to(REPO)} and {station_path.relative_to(REPO)}")
+    counts = {r: sum(p[0] == r for p in places) for r in SHORE_KINDS.values()}
+    notes.append("shore places: " + ", ".join(f"{n} {r}" for r, n in counts.items()))
     for line in notes + report(water, spot):
         print("  " + line)
 

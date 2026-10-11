@@ -83,6 +83,7 @@ interface Palette {
   water: string
   land: string
   help: string
+  route: string
   fill: Record<Level, string>
   on: Record<Level, string>
   line: Record<Level, string>
@@ -111,6 +112,7 @@ function palette(): Palette {
     water: c("water"),
     land: c("land"),
     help: c("help"),
+    route: c("route"),
     fill,
     // What reads on each fill: glyphs, the SOS letters.
     on: { idle: muted, ok: paper, info: paper, watch: ink, alert: ink, sos: paper },
@@ -179,7 +181,9 @@ function style({ basemap, glyphs }: Assets, p: Palette): maplibregl.StyleSpecifi
     }
     // Only riders should catch the eye: no points of interest, shields or
     // one-way arrows (they also need sprites). Town names keep their text.
+    // No boundaries: across the water they read as routes (ADR 0086).
     s.layers = protomapsLayers("basemap", flavor(p), { lang: "it" })
+      .filter((l) => !l.id.startsWith("boundaries"))
       .filter((l) => glyphs || l.type !== "symbol")
       .filter((l) => l.id === "places_locality" || !(l.type === "symbol" && l.layout?.["icon-image"]))
       .map((l) => {
@@ -202,6 +206,7 @@ function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ra
   else if (kind === "rescue") size = 18
   else if (kind === "station") size = 28
   else if (kind === "arrow") size = 16
+  else if (kind === "place") size = 20
   if (!size) return null
 
   const pad = 4
@@ -263,6 +268,18 @@ function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ra
     ctx.translate(1.5, 1.5)
     ctx.scale(15 / 24, 15 / 24)
     stroked(marks.glyphs.lifebuoy, p.help, 2.6)
+  } else if (kind === "place") {
+    // A shore place: its glyph on a white disc; ferry piers in route magenta.
+    const color = level === "ferry_pier" ? p.route : p.ink2
+    const g = marks.glyphs[level === "marina" ? "anchor" : level === "slipway" ? "slipway" : "ferry"]
+    ctx.beginPath()
+    ctx.arc(10, 10, 9.5, 0, 2 * Math.PI)
+    ctx.fillStyle = p.paper
+    ctx.fill()
+    stroked("M10 .75a9.25 9.25 0 1 0 0 18.5a9.25 9.25 0 1 0 0-18.5z", color, 1.5)
+    ctx.translate(3, 3)
+    ctx.scale(14 / 24, 14 / 24)
+    stroked(g, color, 2.6)
   } else if (kind === "arrow") {
     // Drift arrowhead, pointing up; the layer turns it to the drift bearing.
     const d = "M8 1 15 15 8 11.5 1 15z"
@@ -337,6 +354,73 @@ function addSpotLayers(map: maplibregl.Map, spot: Spot, assets: Assets, p: Palet
     source: "spot",
     filter: ["==", ["get", "role"], "ring"],
     paint: { "line-color": p.ink, "line-width": 1, "line-opacity": 0.3, "line-dasharray": [4, 3] },
+  })
+}
+
+const SHORE_ROLES = ["marina", "slipway", "ferry_pier"]
+
+// What a RIB crew or the beach acts on (ADR 0086): ferry routes from the
+// basemap, and the spot's marinas, slipways and ferry piers. All of it sits
+// under the riders, and its names give way to theirs.
+function addShoreLayers(map: maplibregl.Map, assets: Assets, p: Palette): void {
+  const labels = map.getStyle().layers.find((l) => l.type === "symbol")
+  if (assets.basemap) {
+    map.addLayer(
+      {
+        id: "ferry",
+        type: "line",
+        source: "basemap",
+        "source-layer": "roads",
+        filter: ["==", ["get", "kind"], "ferry"],
+        layout: { "line-cap": "round" },
+        paint: {
+          "line-color": p.route,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 15, 2],
+          "line-dasharray": [4, 2],
+          "line-opacity": 0.65,
+        },
+      },
+      labels?.id,
+    )
+    if (assets.glyphs)
+      map.addLayer({
+        id: "ferry-labels",
+        type: "symbol",
+        source: "basemap",
+        "source-layer": "roads",
+        filter: ["==", ["get", "kind"], "ferry"],
+        minzoom: 14,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Italic"],
+          "text-size": 11,
+          "symbol-placement": "line",
+          "symbol-spacing": 700,
+        },
+        paint: { "text-color": p.route, ...halo(p) },
+      })
+  }
+  map.addLayer({
+    id: "places",
+    type: "symbol",
+    source: "spot",
+    filter: ["in", ["get", "role"], ["literal", SHORE_ROLES]],
+    layout: {
+      "icon-image": ["concat", "place:", ["get", "role"]],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      ...(assets.glyphs
+        ? {
+            "text-field": ["step", ["zoom"], "", 14, ["coalesce", ["get", "name"], ""]],
+            "text-font": ["Noto Sans Italic"],
+            "text-size": 11,
+            "text-optional": true,
+            "text-variable-anchor": ["left", "right", "top", "bottom"],
+            "text-radial-offset": 1.1,
+          }
+        : {}),
+    },
+    paint: assets.glyphs ? { "text-color": p.ink2, ...halo(p) } : {},
   })
 }
 
@@ -523,6 +607,21 @@ function addTagLayers(map: maplibregl.Map, p: Palette, text: boolean): void {
   })
 }
 
+// Frame riders (spec 14.4): back to everyone after panning away.
+function frameControl(onClick: () => void): maplibregl.IControl {
+  const div = document.createElement("div")
+  div.className = "maplibregl-ctrl maplibregl-ctrl-group"
+  const b = document.createElement("button")
+  b.type = "button"
+  b.title = "Frame all riders"
+  b.setAttribute("aria-label", "Frame all riders")
+  b.innerHTML =
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 10.5v3M10.5 12h3"/></svg>'
+  b.addEventListener("click", onClick)
+  div.append(b)
+  return { onAdd: () => div, onRemove: () => div.remove() }
+}
+
 export class MapHook extends ViewHook {
   private map: maplibregl.Map | null = null
   private marks: Marks | null = null
@@ -581,6 +680,10 @@ export class MapHook extends ViewHook {
     })
     this.map = map
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right")
+    map.addControl(
+      frameControl(() => this.frame(400)),
+      "top-right",
+    )
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left")
     map.setMissingStyleImageResolver((id) => {
       const img = drawImage(id, marks, p)
@@ -590,6 +693,7 @@ export class MapHook extends ViewHook {
     map.on("load", () => {
       const text = !!assets.glyphs
       addSpotLayers(map, spot, assets, p)
+      addShoreLayers(map, assets, p)
       addTrackLayers(map, p)
       addMarkerUnderlays(map)
       if (text) addLabelLayers(map, p)
@@ -653,7 +757,6 @@ export class MapHook extends ViewHook {
     if (!this.ready || !map || !p) return
     const points = emptyFC<Point>()
     const tails = emptyFC<LineString>()
-    const bounds = new maplibregl.LngLatBounds()
     let pulsing = false
     for (const t of this.tags.values()) {
       if (t.lat == null) continue
@@ -665,7 +768,6 @@ export class MapHook extends ViewHook {
         t.level === "ok" ? `m:ok:${t.heading == null ? "still" : "moving"}` : `m:${t.level}:${t.glyph || "none"}`
       pulsing ||= t.pulse
       const ahead = t.heading == null ? "e" : "nesw".charAt(Math.round((((t.heading % 360) + 360) % 360) / 90) % 4)
-      bounds.extend([t.lon, t.lat])
       points.features.push({
         type: "Feature",
         geometry: { type: "Point", coordinates: [t.lon, t.lat] },
@@ -731,8 +833,15 @@ export class MapHook extends ViewHook {
     // Frame the riders once, on the first data, unless a tag was asked for.
     if (!this.framed && points.features.length > 1 && this.selected == null) {
       this.framed = true
-      map.fitBounds(bounds, { padding: 64, maxZoom: 15, duration: 0 })
+      this.frame(0)
     }
+  }
+
+  // Fit every rider with a fix into view.
+  private frame(duration: number): void {
+    const bounds = new maplibregl.LngLatBounds()
+    for (const t of this.tags.values()) if (t.lat != null) bounds.extend([t.lon, t.lat])
+    if (!bounds.isEmpty()) this.map?.fitBounds(bounds, { padding: 64, maxZoom: 15, duration })
   }
 
   override destroyed(): void {

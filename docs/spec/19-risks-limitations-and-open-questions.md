@@ -66,6 +66,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)
 - [x] Charging and data connector? Sealed USB-C (Giorgio, 2026-10-08), on a port board that carries the CC pull-downs, so rev B is unchanged (ADR 0080, amended)
 - [x] Battery? A standard 1000–1100 mAh LiPo pouch (503450 or 603450), replaceable by the end user with one common tool (Giorgio, 2026-10-08; ADR 0081)
+- [ ] Shore places on the map: should the spot file have a casualty handover point (where the ambulance meets the RIB) and, where the law sets them, swimming or no-wake bands along the shore? Both are specific to the site and not in OpenStreetMap (ADR 0086)
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
 - [x] Mount? GoPro-style, with no weak link against kite lines: the tag is as flat as possible, as a GoPro is (Giorgio, 2026-10-08; spec 23.8)
 - [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
