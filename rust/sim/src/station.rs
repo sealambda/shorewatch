@@ -348,15 +348,25 @@ fn weak_link(t: &Tracked, now_ms: u64, r: &StationRules) -> bool {
             .is_some_and(|&m| m < r.weak_link_margin_db);
 
     let loss_window = (r.weak_link_loss_window_s * 1000.0) as u64;
-    let (arrived, missed) = t
+    let mut kept: Vec<f64> = Vec::new();
+    let mut missed = 0u32;
+    for &(_, m, g) in t
         .link
         .iter()
         .filter(|&&(at, _, _)| at + loss_window >= now_ms)
-        .fold((0u32, 0u32), |(n, m), &(_, _, g)| {
-            (n + 1, m.saturating_add(g))
-        });
+    {
+        kept.push(m);
+        missed = missed.saturating_add(g);
+    }
+    kept.sort_by(f64::total_cmp);
+    let arrived = u32::try_from(kept.len()).unwrap_or(u32::MAX);
+    // Frames lost near the station are a fall or a dunking, not range: the
+    // loss half counts only while the frames that arrive are weak too.
     let lossy = arrived > 0
-        && f64::from(arrived) < r.weak_link_min_delivery * (f64::from(arrived) + f64::from(missed));
+        && f64::from(arrived) < r.weak_link_min_delivery * (f64::from(arrived) + f64::from(missed))
+        && kept
+            .get(kept.len() / 2)
+            .is_some_and(|&m| m < r.weak_link_loss_margin_db);
 
     low_margin || lossy
 }

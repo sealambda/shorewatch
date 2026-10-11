@@ -57,12 +57,15 @@ config :station, Station.Rules,
   # Weak link (ADR 0092): median margin over weak_link_window_s (at least
   # weak_link_min_frames frames) below weak_link_margin_db, or fewer than
   # weak_link_min_delivery of the frames sent over weak_link_loss_window_s
-  # arrived, counted from seq gaps.
+  # arrived, counted from seq gaps, while the median margin of those that
+  # did is below weak_link_loss_margin_db (a fall near the station loses
+  # frames too). Tuned with sim batch, 2026-10-11.
   weak_link_margin_db: 3,
   weak_link_window_s: 60,
-  weak_link_min_frames: 3,
+  weak_link_min_frames: 5,
   weak_link_loss_window_s: 120,
   weak_link_min_delivery: 0.5,
+  weak_link_loss_margin_db: 6,
   drift_window_s: 300,
   drift_min_mps: 0.2,
   drift_max_mps: 1.0,
