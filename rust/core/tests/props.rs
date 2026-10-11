@@ -283,7 +283,7 @@ proptest! {
             let in_state_for = m.time_in_state(now);
             let mut fx = Effects::new();
             m.step(&i, &p, &mut fx);
-            for e in fx.iter() {
+            for e in &fx {
                 if let Effect::Transition { from: State::Sos, cause, .. } = e {
                     prop_assert!(matches!(cause, Cause::SosCancelled | Cause::Resolved), "{:?}", cause);
                     if *cause == Cause::SosCancelled {
@@ -330,7 +330,7 @@ proptest! {
             };
             out.clear();
             app.handle(now, ev, &mut rng, &mut out).unwrap();
-            for a in out.iter() {
+            for a in &out {
                 if let Action::Transmit { at, airtime_us, .. } = a {
                     tx.push((at.as_micros(), u64::from(*airtime_us)));
                 }
