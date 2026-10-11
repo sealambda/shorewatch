@@ -181,8 +181,8 @@ impl TagApp {
         }
         let s = &cfg.sched;
         let ledger = DutyLedger::new(
-            s.duty_window.as_millis() * 1000,
-            s.duty_budget.as_millis() * 1000,
+            s.duty_window.as_millis().saturating_mul(1000),
+            s.duty_budget.as_millis().saturating_mul(1000),
         );
         Ok(Self {
             cfg,
@@ -437,7 +437,7 @@ impl TagApp {
             let next_us = self
                 .ledger
                 .next_allowed(now_us, u64::from(airtime_us))
-                .unwrap_or(now_us + 3_600_000_000);
+                .unwrap_or(now_us.saturating_add(3_600_000_000));
             self.next_tx_at = Some(Instant::from_millis(next_us.div_ceil(1000)));
             return Ok(());
         }
@@ -473,7 +473,7 @@ impl TagApp {
             .stats
             .tx_airtime_us
             .saturating_add(u64::from(airtime_us));
-        self.seq += 1;
+        self.seq = self.seq.saturating_add(1);
         self.last_tx_at = Some(now);
         self.last_tx_emergency = state.is_emergency();
         self.pending_now = false;
@@ -539,7 +539,7 @@ impl TagApp {
         let last_sent = self.seq.checked_sub(1)?;
         if self.last_tx_at.is_none()
             || seen.target_seq > last_sent
-            || last_sent - seen.target_seq >= self.cfg.sched.seen_seq_window
+            || last_sent.saturating_sub(seen.target_seq) >= self.cfg.sched.seen_seq_window
         {
             return None;
         }

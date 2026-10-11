@@ -152,7 +152,7 @@ impl UbxParser {
                     *slot = b;
                 }
                 self.ck(b);
-                self.idx += 1;
+                self.idx = self.idx.saturating_add(1);
                 if self.idx >= self.len {
                     self.st = St::CkA;
                 }
@@ -219,13 +219,13 @@ pub struct NavPvt {
 }
 
 fn u16_at(p: &[u8], o: usize) -> u16 {
-    p.get(o..o + 2)
+    p.get(o..o.saturating_add(2))
         .and_then(|s| s.try_into().ok())
         .map_or(0, u16::from_le_bytes)
 }
 
 fn u32_at(p: &[u8], o: usize) -> u32 {
-    p.get(o..o + 4)
+    p.get(o..o.saturating_add(4))
         .and_then(|s| s.try_into().ok())
         .map_or(0, u32::from_le_bytes)
 }
@@ -314,7 +314,7 @@ impl NavPvt {
 /// [`UbxError::BadLength`] for a payload longer than 65535 bytes and
 /// [`UbxError::BufferTooSmall`] when `out` cannot hold the frame.
 pub fn write_frame(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<usize, UbxError> {
-    let total = 8 + payload.len();
+    let total = payload.len().saturating_add(8);
     let len = u16::try_from(payload.len()).map_err(|_| UbxError::BadLength)?;
     let out = out.get_mut(..total).ok_or(UbxError::BufferTooSmall)?;
     let (head, rest) = out.split_at_mut(6);
@@ -444,16 +444,18 @@ pub fn cfg_valset(layers: u8, items: &[CfgItem], out: &mut [u8]) -> Result<usize
     let mut payload = [0u8; 4 + VALSET_MAX_ITEMS * 8];
     let head = payload.get_mut(..4).ok_or(UbxError::BufferTooSmall)?;
     head.copy_from_slice(&[0x00, layers, 0, 0]);
-    let mut n = 4;
+    let mut n: usize = 4;
     for item in items {
         if (item.key >> 28) & 0x07 != item.value.size_code() {
             return Err(UbxError::KeySize);
         }
-        let key = payload.get_mut(n..n + 4).ok_or(UbxError::BufferTooSmall)?;
+        let key = payload
+            .get_mut(n..n.saturating_add(4))
+            .ok_or(UbxError::BufferTooSmall)?;
         key.copy_from_slice(&item.key.to_le_bytes());
-        n += 4;
+        n = n.saturating_add(4);
         let rest = payload.get_mut(n..).ok_or(UbxError::BufferTooSmall)?;
-        n += item.value.write(rest).ok_or(UbxError::BufferTooSmall)?;
+        n = n.saturating_add(item.value.write(rest).ok_or(UbxError::BufferTooSmall)?);
     }
     let body = payload.get(..n).ok_or(UbxError::BufferTooSmall)?;
     write_frame(CLASS_CFG, ID_CFG_VALSET, body, out)

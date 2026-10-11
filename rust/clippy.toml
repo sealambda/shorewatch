@@ -15,3 +15,7 @@ doc-valid-idents = [
     "SX126x",
     "WisBlock",
 ]
+
+# `beacon_core::time` operators saturate by construction, so
+# `arithmetic_side_effects` has nothing to find in them (ADR 0039 #9).
+arithmetic-side-effects-allowed = ["time::Instant", "time::Duration"]

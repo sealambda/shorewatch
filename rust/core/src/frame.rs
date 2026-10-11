@@ -563,7 +563,7 @@ pub fn encode_into(keys: &Keys, frame: &Frame, out: &mut [u8]) -> Result<usize, 
         }
         _ => return Err(FrameError::BodyMismatch),
     };
-    let total = HEADER_LEN + body_len + MIC_LEN;
+    let total = body_len.saturating_add(HEADER_LEN + MIC_LEN);
     let out = out.get_mut(..total).ok_or(FrameError::BufferTooSmall)?;
     let body = body.get_mut(..body_len).ok_or(FrameError::BadLength)?;
     keys.apply_ctr(&header, body);
@@ -626,7 +626,7 @@ pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
     }
     let header = peek_header(bytes)?;
     let body_len = header.msg_type.body_len().ok_or(FrameError::UnknownType)?;
-    if bytes.len() != HEADER_LEN + body_len + MIC_LEN {
+    if bytes.len() != body_len.saturating_add(HEADER_LEN + MIC_LEN) {
         return Err(FrameError::BadLength);
     }
     let (head, rest) = bytes.split_at(HEADER_LEN);

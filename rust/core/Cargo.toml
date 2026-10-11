@@ -38,6 +38,9 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "warn"
+# Overflow panics on the host and wraps silently in firmware: every site is
+# checked, saturating or proven in an `expect` reason (ADR 0039 #9).
+arithmetic_side_effects = "deny"
 # A lossy `as` states its reason (spec 9, ADR 0060).
 cast_possible_truncation = "warn"
 cast_sign_loss = "warn"

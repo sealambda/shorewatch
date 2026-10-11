@@ -90,3 +90,20 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
   - After 3 consecutive failures (`INT1_SRC_READ_ATTEMPTS`, an initial guess) the accelerometer is reconfigured, which clears the latch. That loses the pending impact, and crash detection falls back to the plain STOPPED → PRE_ALERT path (spec 7.4).
   - Builds, unverified on hardware: procedure 05 step 4.
 - **#7, partly.** A watchdog that cannot be configured is now logged as an error (procedure 05 step 1).
+
+**Batch 1, the lint through the rest of core (2026-10-11).** `clippy::arithmetic_side_effects` is now `deny` in `core/Cargo.toml`. It replaces the module-level attribute in `nmea.rs`, and the integration tests allow it.
+
+- **`Instant` and `Duration`.** Their operators already saturate, so `clippy.toml` lists them in `arithmetic-side-effects-allowed`. That clears 11 of the 74 sites.
+- **Two real overflows, each with a test that failed first:**
+  - `sched::responder_tx_at` computed `2 * slot_jitter + 1`. `slot_jitter` comes from config. Every RNG divisor in `sched.rs` is now a `NonZeroU64`, so the type shows it is not zero.
+  - `airtime` overflowed for payloads of 2^30 bytes at SF12, and 2^62 bytes at any SF. It now counts any length above 65535 as 65535. LoRa's own limit is 255, so no real length changes, and the arithmetic stays bounded.
+- **The other sites:**
+  - Counters and offsets bounded by a buffer are `saturating_*`: `buf`, `ubx`, `frame`, the `modem_proto` writer and reader, and the tag's seq and duty conversions.
+  - Proven bounds take an `#[expect]` whose reason states the bound: the COBS loops, the replay window, the speed filter's ring, the duty ledger's divisors, and the airtime formula.
+  - `crypto::hex_nibble` uses `char::to_digit`.
+  - No new error variant, and no change on valid input: `just vectors-check` is clean.
+- **Checks.**
+  - cargo-mutants over the 11 touched modules: 837 mutants, 746 caught, 88 unviable.
+    - The 3 missed are ADR 0060's documented `frame.rs` survivors.
+    - The `cut /= 1` mutant that ADR 0060 recorded as a timeout no longer exists, because the loop now uses `saturating_sub`.
+  - 30 s of fuzzing per decoder (`frame`, `modem`, `ubx`): about 18 M runs, no crash.

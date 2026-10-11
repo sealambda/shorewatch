@@ -451,6 +451,10 @@ pub struct SpeedFilter {
 impl SpeedFilter {
     /// Adds an accepted sample. Samples older than `timeout` are discarded
     /// first so a stale history cannot leak into a fresh fix.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "next < 5 and len <= 5, the array's length, so neither + 1 nor % can fail"
+    )]
     pub fn push(&mut self, now: Instant, speed_mmps: u32, timeout: Duration) {
         if self
             .last_at

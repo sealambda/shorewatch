@@ -69,6 +69,10 @@ pub fn crc16_ccitt_false(data: &[u8]) -> u16 {
 /// # Errors
 ///
 /// [`ProtoError::BufferTooSmall`] when `dst` cannot hold the encoding.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "out grows by 1 only after a write into dst succeeds, and code is reset before 0xFF + 1"
+)]
 pub fn cobs_encode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
     let mut code_idx = 0usize;
     let mut out = 1usize;
@@ -101,6 +105,10 @@ pub fn cobs_encode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
 ///
 /// [`ProtoError::Cobs`] for a malformed block (a zero byte or a code that runs past the end)
 /// and [`ProtoError::BufferTooSmall`] when `dst` cannot hold the decoding.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "i and out grow by 1 only after a read of src or a write into dst succeeds"
+)]
 pub fn cobs_decode(src: &[u8], dst: &mut [u8]) -> Result<usize, ProtoError> {
     let mut i = 0usize;
     let mut out = 0usize;
@@ -229,10 +237,10 @@ impl<'a> W<'a> {
     fn put(&mut self, bytes: &[u8]) -> Result<(), ProtoError> {
         let dst = self
             .buf
-            .get_mut(self.n..self.n + bytes.len())
+            .get_mut(self.n..self.n.saturating_add(bytes.len()))
             .ok_or(ProtoError::BufferTooSmall)?;
         dst.copy_from_slice(bytes);
-        self.n += bytes.len();
+        self.n = self.n.saturating_add(bytes.len());
         Ok(())
     }
     fn u8(&mut self, v: u8) -> Result<(), ProtoError> {
@@ -265,9 +273,9 @@ impl<'a> R<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], ProtoError> {
         let s = self
             .buf
-            .get(self.i..self.i + n)
+            .get(self.i..self.i.saturating_add(n))
             .ok_or(ProtoError::Truncated)?;
-        self.i += n;
+        self.i = self.i.saturating_add(n);
         Ok(s)
     }
     fn arr<const N: usize>(&mut self) -> Result<[u8; N], ProtoError> {
@@ -442,7 +450,7 @@ impl ModemMsg<'_> {
                 // Truncate on a char boundary so the text stays valid UTF-8.
                 let mut cut = bytes.len().min(MAX_LOG_TEXT);
                 while cut > 0 && !text.is_char_boundary(cut) {
-                    cut -= 1;
+                    cut = cut.saturating_sub(1);
                 }
                 w.put(bytes.get(..cut).unwrap_or(&[]))?;
             }
@@ -533,13 +541,15 @@ impl ModemMsg<'_> {
 pub fn frame_raw(raw: &mut [u8], n: usize, out: &mut [u8]) -> Result<usize, ProtoError> {
     let body = raw.get(..n).ok_or(ProtoError::BufferTooSmall)?;
     let crc = crc16_ccitt_false(body).to_le_bytes();
-    raw.get_mut(n..n + 2)
+    raw.get_mut(n..n.saturating_add(2))
         .ok_or(ProtoError::BufferTooSmall)?
         .copy_from_slice(&crc);
-    let src = raw.get(..n + 2).ok_or(ProtoError::BufferTooSmall)?;
+    let src = raw
+        .get(..n.saturating_add(2))
+        .ok_or(ProtoError::BufferTooSmall)?;
     let m = cobs_encode(src, out)?;
     *out.get_mut(m).ok_or(ProtoError::BufferTooSmall)? = 0;
-    Ok(m + 1)
+    Ok(m.saturating_add(1))
 }
 
 /// Decodes one COBS block (delimiter stripped) into `scratch` and verifies
@@ -556,7 +566,7 @@ pub fn unframe<'s>(block: &[u8], scratch: &'s mut [u8]) -> Result<&'s [u8], Prot
         return Err(ProtoError::Truncated);
     }
     let raw = scratch.get(..n).ok_or(ProtoError::Truncated)?;
-    let (body, crc) = raw.split_at(n - 2);
+    let (body, crc) = raw.split_at(n.saturating_sub(2));
     let got = u16::from_le_bytes([
         *crc.first().ok_or(ProtoError::Truncated)?,
         *crc.get(1).ok_or(ProtoError::Truncated)?,
@@ -609,7 +619,7 @@ impl<const N: usize> Deframer<N> {
         match self.buf.get_mut(self.len) {
             Some(slot) => {
                 *slot = b;
-                self.len += 1;
+                self.len = self.len.saturating_add(1);
             }
             None => self.overflow = true,
         }

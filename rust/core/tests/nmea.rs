@@ -2,6 +2,7 @@
 //! L76K's sentence stream driving `TagApp` end to end through the accuracy
 //! model and the speed-accuracy gate (7.4).
 #![allow(
+    clippy::arithmetic_side_effects,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
