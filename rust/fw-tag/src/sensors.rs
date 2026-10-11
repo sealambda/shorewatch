@@ -214,11 +214,24 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
             match embassy_futures::select::select(int1.wait_for_high(), IMU_THRESHOLD.wait()).await
             {
                 embassy_futures::select::Either::First(()) => {
-                    // Reading INT1_SRC releases the latched interrupt.
+                    // Reading INT1_SRC releases the latched interrupt. If the read
+                    // fails INT1 stays high, so reconfigure instead of posting an
+                    // impact every 200 ms (ADR 0039 #6).
                     let mut src = [0u8];
-                    let _ = i2c
+                    if i2c
                         .write_read(IMU_I2C_ADDR, &[lis3dh::INT1_SRC], &mut src)
-                        .await;
+                        .await
+                        .is_err()
+                    {
+                        defmt::error!("accelerometer INT1_SRC read failed; reconfiguring");
+                        Timer::after_millis(200).await;
+                        break;
+                    }
+                    if !lis3dh::impact_fired(src[0]) {
+                        defmt::warn!("INT1 high without an interrupt (src {:02x})", src[0]);
+                        Timer::after_millis(200).await;
+                        continue;
+                    }
                     let mut raw = [0u8; 6];
                     let peak = match i2c
                         .write_read(IMU_I2C_ADDR, &[lis3dh::OUT_XYZ_AUTOINC], &mut raw)

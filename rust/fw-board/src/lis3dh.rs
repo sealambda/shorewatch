@@ -15,6 +15,8 @@ pub const CTRL_REG4: u8 = 0x23;
 pub const CTRL_REG5: u8 = 0x24;
 pub const INT1_CFG: u8 = 0x30;
 pub const INT1_SRC: u8 = 0x31;
+/// `INT1_SRC` bit 6, IA: one or more interrupts have been generated (datasheet 8.20).
+pub const INT1_SRC_IA: u8 = 0x40;
 pub const INT1_THS: u8 = 0x32;
 pub const INT1_DURATION: u8 = 0x33;
 /// `OUT_X_L` with the auto-increment bit set, for a 6-byte burst read.
@@ -68,9 +70,24 @@ pub fn peak_g(raw: &[u8; 6]) -> u8 {
     u8::try_from(m.div_ceil(1000)).unwrap_or(u8::MAX)
 }
 
+/// Whether an `INT1_SRC` value reports an interrupt. INT1 high without IA is not an
+/// impact (ADR 0039 #6).
+#[must_use]
+pub fn impact_fired(int1_src: u8) -> bool {
+    int1_src & INT1_SRC_IA != 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_ia_reports_an_impact() {
+        assert!(impact_fired(0x40));
+        assert!(impact_fired(0x40 | 0x20 | 0x02)); // IA with ZH and XH
+        assert!(!impact_fired(0x00));
+        assert!(!impact_fired(0x3F)); // axis bits without IA
+    }
 
     #[test]
     fn thresholds() {
