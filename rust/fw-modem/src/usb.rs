@@ -32,6 +32,7 @@ pub async fn usb_device(mut dev: UsbDevice<'static, UsbDriver>) -> ! {
 #[embassy_executor::task]
 pub async fn usb_control(ctrl: ControlChanged<'static>) -> ! {
     let mut open = false;
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         ctrl.control_changed().await;
         let dtr = ctrl.dtr();
@@ -55,10 +56,12 @@ pub async fn usb_control(ctrl: ControlChanged<'static>) -> ! {
 #[embassy_executor::task]
 pub async fn usb_reader(mut rx: Receiver<'static, UsbDriver>) -> ! {
     let mut pkt = [0u8; PACKET];
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         rx.wait_connection().await;
         defmt::info!("usb configured");
         let mut deframer: Deframer = Deframer::default();
+        // p10: allow R2 -- one USB connection; ends when the endpoint closes
         loop {
             let Ok(n) = rx.read_packet(&mut pkt).await else {
                 break;
@@ -133,8 +136,10 @@ fn handle_block(block: &[u8]) {
 /// Writes queued messages to the host in 64-byte packets.
 #[embassy_executor::task]
 pub async fn usb_writer(mut tx: Sender<'static, UsbDriver>) -> ! {
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         tx.wait_connection().await;
+        // p10: allow R2 -- one USB connection; ends when the endpoint closes
         loop {
             let w = OUT.receive().await;
             let bytes = w.buf.get(..w.len).unwrap_or(&[]);

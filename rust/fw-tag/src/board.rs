@@ -12,6 +12,8 @@ compile_error!("select one GNSS feature: gnss-l76k or gnss-m10");
 #[cfg(not(any(feature = "gnss-l76k", feature = "gnss-m10")))]
 compile_error!("select a GNSS feature: gnss-l76k or gnss-m10");
 
+use beacon_core::state::Start;
+use embassy_nrf::pac;
 use embassy_nrf::uarte::Baudrate;
 use fw_board::gnss::Receiver;
 
@@ -41,3 +43,43 @@ pub const GNSS_BAUD: Baudrate = match Gnss::BAUD {
     38_400 => Baudrate::Baud38400,
     _ => panic!("add the GNSS baud rate to board::GNSS_BAUD"),
 };
+
+/// Why the nRF52840 started (POWER.RESETREAS, nRF52840 PS v1.8 5.3.7.11).
+#[derive(Clone, Copy, Debug, defmt::Format)]
+pub struct StartReason {
+    /// Woken from System OFF by the GPIO DETECT signal: the SOS button.
+    pub button: bool,
+    /// Woken from System OFF by VBUS rising: docked.
+    pub vbus: bool,
+    /// Watchdog, lockup or soft reset (`SCB::sys_reset`, the panic handler).
+    pub fault: bool,
+    pub raw: u32,
+}
+
+impl StartReason {
+    /// What the retained state may resume after this start (spec 10.6). No
+    /// bit set is a power-on or a brownout, which cannot be told apart; a
+    /// RESET pin press counts as a power-on.
+    pub fn start(self) -> Start {
+        if self.vbus {
+            Start::Docked
+        } else if self.fault {
+            Start::Fault
+        } else {
+            Start::PowerOn
+        }
+    }
+}
+
+/// Reads RESETREAS and clears it (a bit clears when 1 is written to it), so
+/// the next start reports its own reason. Call once, early in `main`.
+pub fn start_reason() -> StartReason {
+    let r = pac::POWER.resetreas().read();
+    pac::POWER.resetreas().write_value(r);
+    StartReason {
+        button: r.off(),
+        vbus: r.vbus(),
+        fault: r.dog() || r.lockup() || r.sreq(),
+        raw: r.0,
+    }
+}

@@ -94,13 +94,18 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
     let mut receiving = None;
 
     let mut last_solution = Instant::now();
+    let mut silences: u8 = 0;
+    let reconfigure_after =
+        beacon_core::params::FirmwareParams::v0().gnss_reconfigure_after_silences;
     let mut buf = [0u8; 64];
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         if let Ok(Ok(n)) = with_timeout(GNSS_SILENCE, uart.read(&mut buf)).await {
             for &b in buf.get(..n).unwrap_or(&[]) {
                 match rx.push(b) {
                     Some(gnss::Output::Solution(fix)) => {
                         last_solution = Instant::now();
+                        silences = 0;
                         if receiving != Some(true) {
                             receiving = Some(true);
                             defmt::info!("gnss receiving");
@@ -130,6 +135,20 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
             // decoder was in the middle of has not produced a fix (ADR 0037).
             rx = Gnss::default();
             shared::post(AppEvent::NoFix);
+            // A receiver that reset without its backup supply forgot the
+            // configuration and may speak another protocol: send it again
+            // (ADR 0039 #8).
+            silences = silences.saturating_add(1);
+            if silences >= reconfigure_after {
+                silences = 0;
+                defmt::warn!(
+                    "gnss silent {} times: re-sending the configuration",
+                    reconfigure_after
+                );
+                configure(&mut uart, &mut rx).await;
+                rx = Gnss::default();
+                last_solution = Instant::now();
+            }
         }
     }
 }
@@ -188,6 +207,7 @@ async fn uart_write(uart: &mut Uart, mut bytes: &[u8]) -> Result<(), ()> {
 
 async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
     let mut buf = [0u8; 64];
+    // p10: allow R2 -- bounded by the caller's with_timeout
     loop {
         let Ok(n) = uart.read(&mut buf).await else {
             continue;
@@ -207,6 +227,7 @@ const INT1_SRC_READ_ATTEMPTS: u8 = 3;
 #[embassy_executor::task]
 pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     let mut threshold = IMU_THRESHOLD.wait().await;
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         if configure_imu(&mut i2c, threshold).await.is_err() {
             defmt::error!("accelerometer not responding; retrying in 10 s");
@@ -215,6 +236,7 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
         }
         defmt::info!("accelerometer impact interrupt at {} g", threshold);
         let mut failed_reads: u8 = 0;
+        // p10: allow R2 -- ends on reconfigure (break) or a new threshold
         loop {
             match embassy_futures::select::select(int1.wait_for_high(), IMU_THRESHOLD.wait()).await
             {

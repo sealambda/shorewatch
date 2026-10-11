@@ -1,5 +1,7 @@
 [target.thumbv7em-none-eabihf]
 runner = "probe-rs run --chip nRF52840_xxAA"
+# Stack below .bss: an overflow faults instead of corrupting statics (spec 10.6).
+linker = "flip-link"
 
 [build]
 target = "thumbv7em-none-eabihf"

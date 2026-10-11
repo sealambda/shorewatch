@@ -1,9 +1,11 @@
-//! Internal-flash storage for `seq_reserved` and the provisioned config
-//! (spec 6.5, 10.1), using `sequential-storage` for wear levelling.
+//! Internal-flash storage for `seq_reserved`, the provisioned config and the
+//! retained state (spec 6.5, 10.1, 10.6), using `sequential-storage` for wear
+//! levelling.
 //!
 //! Region: the last 32 KiB of flash, 0xF8000–0x100000, excluded from the
 //! application in `memory.x` (ADR 0033).
 
+use beacon_core::state::Retained;
 use embassy_embedded_hal::adapter::BlockingAsync;
 use embassy_nrf::nvmc::Nvmc;
 use fw_board::config::{self, Provisioned, RECORD_LEN};
@@ -15,6 +17,7 @@ pub const STORAGE_END: u32 = 0x0010_0000;
 
 const KEY_CONFIG: u8 = 1;
 const KEY_SEQ_RESERVED: u8 = 2;
+const KEY_RETAINED: u8 = 3;
 
 type Flash = BlockingAsync<Nvmc<'static>>;
 type NoCache = Cache<Uncached, Uncached, Uncached, u8>;
@@ -87,5 +90,27 @@ impl Storage {
     pub async fn save_seq_reserved(&mut self, v: u32) -> Result<(), StorageError> {
         let b = config::encode_seq_reserved(v);
         self.store(KEY_SEQ_RESERVED, &b).await
+    }
+
+    /// The retained state (spec 10.6). Missing or corrupt reads as IDLE: it can
+    /// only resume an emergency, never block a boot.
+    pub async fn load_retained(&mut self) -> Retained {
+        let mut b = [0u8; 5];
+        match self.fetch(KEY_RETAINED, &mut b).await {
+            Ok(Some(_)) => config::decode_retained(&b).unwrap_or_else(|| {
+                defmt::error!("retained state corrupt: starting IDLE");
+                Retained::default()
+            }),
+            Ok(None) => Retained::default(),
+            Err(e) => {
+                defmt::error!("retained state unreadable: {}", e);
+                Retained::default()
+            }
+        }
+    }
+
+    pub async fn save_retained(&mut self, r: Retained) -> Result<(), StorageError> {
+        let b = config::encode_retained(r);
+        self.store(KEY_RETAINED, &b).await
     }
 }

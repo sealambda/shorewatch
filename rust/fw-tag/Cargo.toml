@@ -40,7 +40,6 @@ embassy-sync = "0.8"
 embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
 embassy-usb = "0.6"
 lora-phy = "3.0.1"
-panic-probe = { version = "1", features = ["print-defmt"] }
 static_cell = "2"
 sequential-storage = { version = "8.0.2", features = ["defmt"] }
 embassy-embedded-hal = "0.6"

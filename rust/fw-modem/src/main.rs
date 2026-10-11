@@ -140,6 +140,7 @@ async fn main(spawner: Spawner) {
 
 #[embassy_executor::task]
 async fn leds(mut green: Output<'static>, mut blue: Output<'static>) -> ! {
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         match LED.receive().await {
             Led::Rx => {
@@ -156,6 +157,7 @@ async fn leds(mut green: Output<'static>, mut blue: Output<'static>) -> ! {
 /// Feeds the hardware watchdog only while the radio task shows signs of life.
 #[embassy_executor::task]
 async fn watchdog(mut handle: Option<WatchdogHandle>) -> ! {
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         Timer::after_secs(1).await;
         let age = shared::uptime_s().saturating_sub(shared::HEARTBEAT_S.load(Ordering::Relaxed));

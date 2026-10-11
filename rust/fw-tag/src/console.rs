@@ -24,10 +24,12 @@ pub async fn usb_device(mut dev: UsbDevice<'static, UsbDriver>) -> ! {
 #[embassy_executor::task]
 pub async fn console_task(mut class: CdcAcmClass<'static, UsbDriver>) -> ! {
     let mut pkt = [0u8; 64];
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         class.wait_connection().await;
         let _ = write_all(&mut class, b"beacon tag console. Type help.\r\n").await;
         let mut lines = LineBuf::default();
+        // p10: allow R2 -- one USB connection; ends when the host disconnects
         'conn: loop {
             let Ok(n) = class.read_packet(&mut pkt).await else {
                 break 'conn;

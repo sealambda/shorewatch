@@ -2,7 +2,8 @@
 //! `tag::Event` and executes every `Action` in order (spec 9, 10.1).
 
 use beacon_core::crypto::Keys;
-use beacon_core::state::Pattern;
+use beacon_core::params::FirmwareParams;
+use beacon_core::state::{Pattern, Retained, Start};
 use beacon_core::tag::{Action, ActionBuf, Event, RxFrame, SeqReserve, TagApp};
 use beacon_core::{CoreError, Instant as CoreInstant};
 use embassy_futures::select::{Either4, select4};
@@ -12,11 +13,10 @@ use fw_board::rng::SplitMix64;
 use crate::shared::{
     self, APP_EVENTS, AppEvent, BUTTON, BUZZ, IMU_THRESHOLD, RADIO_CMD, RELOAD, RadioCmd, STORAGE,
 };
+use crate::storage::StorageError;
 
 /// How often `handle` runs without other events (ADR 0005: at least 1 Hz).
 const TICK_MS: u64 = 1000;
-/// Flash writes of `seq_reserved` are retried this many times.
-const PERSIST_ATTEMPTS: u8 = 3;
 
 // One short-lived value on the app task's stack; no allocator to box it.
 #[allow(clippy::large_enum_variant)]
@@ -26,7 +26,7 @@ enum Loaded {
     Idle,
 }
 
-async fn load() -> Loaded {
+async fn load(start: Start) -> Loaded {
     let mut guard = STORAGE.lock().await;
     let Some(storage) = guard.as_mut() else {
         defmt::error!("no storage: tag cannot transmit");
@@ -53,14 +53,34 @@ async fn load() -> Loaded {
         return Loaded::Idle;
     };
     IMU_THRESHOLD.signal(tag_cfg.params.g_impact);
+    // Resume what a reset interrupted (spec 7.8, ADR 0039 #1). A console
+    // reload passes the start of the boot again, which resumes the same state.
+    let kept = storage.load_retained().await;
+    let resume = kept.after(start);
+    // Store what was actually resumed, so a later fault reset cannot bring
+    // back a session this start dropped.
+    if resume != kept
+        && let Err(e) = storage.save_retained(resume).await
+    {
+        defmt::error!("retain after start: {}", e);
+    }
     match TagApp::new(tag_cfg, Keys::derive(&key), seq_reserved) {
-        Ok(app) => {
+        Ok(mut app) => {
             defmt::info!(
                 "tag {:06x} ready, seq {}, test mode {}",
                 tag_cfg.id,
                 seq_reserved,
                 tag_cfg.test_mode
             );
+            if resume != Retained::default() {
+                defmt::warn!(
+                    "resuming {} after {} (SEEN level {})",
+                    resume.state.name(),
+                    defmt::Debug2Format(&start),
+                    resume.seen_level
+                );
+            }
+            app.resume(resume);
             Loaded::Ready(app)
         }
         Err(e) => {
@@ -71,14 +91,25 @@ async fn load() -> Loaded {
 }
 
 #[embassy_executor::task]
-pub async fn app_task(seed: u64) -> ! {
+pub async fn app_task(seed: u64, start: Start) -> ! {
     let mut rng = SplitMix64::new(seed);
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
-        match load().await {
+        // Loading may repair a torn flash write; the watchdog counts from here.
+        shared::app_alive();
+        match load(start).await {
             Loaded::Idle => {
-                // Drain hardware events while unprovisioned; wait for the console.
+                // Drain hardware events while the tag cannot beacon, beeping
+                // "not ready" (spec 7.5, ADR 0039 #5); wait for the console.
+                let period = FirmwareParams::v0().not_ready_beep_period.as_millis();
+                let mut next_beep = shared::now_ms();
+                // p10: allow R2 -- ends on a console reload
                 loop {
                     shared::app_alive();
+                    if shared::now_ms() >= next_beep {
+                        buzz(Pattern::NotReady);
+                        next_beep = shared::now_ms().saturating_add(period);
+                    }
                     let tick = Timer::after_millis(TICK_MS);
                     if let Either4::Fourth(()) =
                         select4(BUTTON.receive(), APP_EVENTS.receive(), tick, RELOAD.wait()).await
@@ -95,6 +126,7 @@ pub async fn app_task(seed: u64) -> ! {
 /// Runs until the console asks for a reload.
 async fn run(mut app: TagApp, rng: &mut SplitMix64) {
     let mut out = ActionBuf::new();
+    // p10: allow R2 -- ends on a console reload; the watchdog bounds each iteration
     loop {
         shared::app_alive();
         let now = shared::now_ms();
@@ -129,7 +161,9 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
             }
         }
         for action in out.drain() {
-            execute(action).await;
+            if let Some(written) = execute(action).await {
+                app.persisted(written);
+            }
         }
     }
 }
@@ -156,9 +190,11 @@ fn to_event(e: &AppEvent) -> Event<'_> {
     }
 }
 
-async fn execute(action: Action) {
+/// Executes one action; returns the reservation it wrote, if any.
+async fn execute(action: Action) -> Option<SeqReserve> {
     match action {
-        Action::Persist(SeqReserve(v)) => persist(v).await,
+        Action::Persist(r) => return persist(r).await,
+        Action::Retain(r) => retain(r).await,
         Action::Transmit {
             frame,
             msg_type,
@@ -188,26 +224,42 @@ async fn execute(action: Action) {
             defmt::info!("SEEN {} from {:06x}", defmt::Debug2Format(&level), from_id);
         }
     }
+    None
 }
 
-/// Writes `seq_reserved` before the transmission that needs it (spec 6.5).
-/// A persistent flash failure is logged, the rider hears the low-battery
-/// warning beep, and transmission continues: staying silent in an emergency is
-/// worse than a possible seq reuse (ADR 0033, confirmed 2026-10-04).
-async fn persist(v: u32) {
+/// Writes `seq_reserved` before the transmission that needs it (spec 6.5),
+/// once: `TagApp` asks again before every later transmission until a write
+/// succeeds (ADR 0033 amendment). A failure is logged, the rider hears the
+/// low-battery warning beep, and transmission continues: staying silent in an
+/// emergency is worse than a possible seq reuse (ADR 0033).
+async fn persist(r: SeqReserve) -> Option<SeqReserve> {
     let mut guard = STORAGE.lock().await;
-    let Some(storage) = guard.as_mut() else {
-        defmt::error!("no storage for seq_reserved {}", v);
-        buzz(Pattern::LowBattery);
-        return;
+    let result = match guard.as_mut() {
+        Some(storage) => storage.save_seq_reserved(r.0).await,
+        None => Err(StorageError::Flash),
     };
-    for attempt in 1..=PERSIST_ATTEMPTS {
-        match storage.save_seq_reserved(v).await {
-            Ok(()) => return,
-            Err(e) => defmt::error!("persist seq_reserved {} attempt {}: {}", v, attempt, e),
+    match result {
+        Ok(()) => Some(r),
+        Err(e) => {
+            defmt::error!("persist seq_reserved {}: {}", r.0, e);
+            buzz(Pattern::LowBattery);
+            None
         }
     }
-    buzz(Pattern::LowBattery);
+}
+
+/// Writes the retained state (spec 10.6). A failure is logged and the tag goes
+/// on: the state only matters after a reset, and `TagApp` writes again at the
+/// next change.
+async fn retain(r: Retained) {
+    let mut guard = STORAGE.lock().await;
+    let result = match guard.as_mut() {
+        Some(storage) => storage.save_retained(r).await,
+        None => Err(StorageError::Flash),
+    };
+    if let Err(e) = result {
+        defmt::error!("retain {}: {}", r.state.name(), e);
+    }
 }
 
 fn buzz(p: Pattern) {

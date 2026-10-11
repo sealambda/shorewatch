@@ -1,6 +1,6 @@
 //! Queues and shared state between the tag tasks.
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use beacon_core::frame::FrameBuf;
 use beacon_core::state::{Pattern, Press};
@@ -82,14 +82,47 @@ pub fn now_ms() -> u64 {
     embassy_time::Instant::now().as_millis()
 }
 
-/// Uptime second of the application loop's last iteration; the watchdog is
-/// fed only while this stays fresh.
-pub static APP_ALIVE_S: AtomicU32 = AtomicU32::new(0);
-
-pub fn uptime_s() -> u32 {
-    u32::try_from(embassy_time::Instant::now().as_secs()).unwrap_or(u32::MAX)
+/// Uptime in milliseconds, wrapping every 49.7 days: ages are taken with
+/// `wrapping_sub`, so they stay right across the wrap.
+fn now_ms_u32() -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "deliberate wrap; only differences are used"
+    )]
+    let t = now_ms() as u32;
+    t
 }
 
+/// When the application loop last iterated; the watchdog is fed only while
+/// this stays fresh (spec 10.6).
+static APP_ALIVE_MS: AtomicU32 = AtomicU32::new(0);
+
 pub fn app_alive() {
-    APP_ALIVE_S.store(uptime_s(), Ordering::Relaxed);
+    APP_ALIVE_MS.store(now_ms_u32(), Ordering::Relaxed);
+}
+
+/// Milliseconds since the application loop last iterated.
+pub fn app_alive_age_ms() -> u32 {
+    now_ms_u32().wrapping_sub(APP_ALIVE_MS.load(Ordering::Relaxed))
+}
+
+/// When the radio task started its current operation, and whether it has one
+/// (spec 10.6, ADR 0039 #2). Waiting for a command is idle, not stalled.
+static RADIO_BUSY: AtomicBool = AtomicBool::new(false);
+static RADIO_BUSY_SINCE_MS: AtomicU32 = AtomicU32::new(0);
+
+pub fn radio_busy() {
+    RADIO_BUSY_SINCE_MS.store(now_ms_u32(), Ordering::Relaxed);
+    RADIO_BUSY.store(true, Ordering::Relaxed);
+}
+
+pub fn radio_idle() {
+    RADIO_BUSY.store(false, Ordering::Relaxed);
+}
+
+/// Milliseconds the radio's current operation has run; `None` while idle.
+pub fn radio_busy_age_ms() -> Option<u32> {
+    RADIO_BUSY
+        .load(Ordering::Relaxed)
+        .then(|| now_ms_u32().wrapping_sub(RADIO_BUSY_SINCE_MS.load(Ordering::Relaxed)))
 }

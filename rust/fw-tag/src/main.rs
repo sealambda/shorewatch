@@ -21,6 +21,7 @@ mod sensors;
 mod shared;
 mod storage;
 
+use defmt_rtt as _;
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_executor::Spawner;
 use embassy_nrf::config::{Config, HfclkSource, LfclkSource, Reg0Voltage};
@@ -40,7 +41,6 @@ use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embassy_usb::{Builder, Config as UsbConfig};
 use static_cell::StaticCell;
-use {defmt_rtt as _, panic_probe as _};
 
 use crate::board::BUZZER_FREQ_HZ;
 use crate::radio::RadioHw;
@@ -82,6 +82,8 @@ bind_interrupts!(struct Irqs {
 const USB_VID: u16 = 0x1209;
 const USB_PID: u16 = 0x0001;
 
+// p10: allow R4 -- board bring-up: one linear sequence of peripheral constructions, each
+// moving fields out of `p` and split by board feature; helpers would only thread the pins through
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let mut cfg = Config::default();
@@ -93,6 +95,8 @@ async fn main(spawner: Spawner) {
     cfg.dcdc.reg0_voltage = Some(Reg0Voltage::_3V3);
     let p = embassy_nrf::init(cfg);
     defmt::info!("fw-tag {:x} board {}", fw_board::FW_VERSION, board::NAME);
+    let reason = board::start_reason();
+    defmt::info!("start reason {}", reason);
 
     // SOS button, pulled up, active low: J11 AIN1 on the WisBlock (ADR 0032),
     // the button pads on rev A; P0.31 on both.
@@ -103,8 +107,6 @@ async fn main(spawner: Spawner) {
     // off until here, after REGOUT0 has made VDD 3.3 V (ADR 0035).
     #[cfg(feature = "board-rev-a")]
     let woke_by_button = {
-        let reason = power::start_reason();
-        defmt::info!("start reason {}", reason);
         if reason.button && !power::held_for(&button, fw_board::rev_a::WAKE_HOLD_MS).await {
             defmt::info!("short press while off: back to soft off");
             power::system_off();
@@ -136,7 +138,9 @@ async fn main(spawner: Spawner) {
     };
 
     let mut wdt_cfg = wdt::Config::default();
-    wdt_cfg.timeout_ticks = 10 * 32_768;
+    // 5 s, plus the 5 s stall limit of the feed: a wedge resets within 10 s
+    // (spec 10.6). The RTC ticks at 32768 Hz.
+    wdt_cfg.timeout_ticks = 5 * 32_768;
     // Pause while the debugger halts the core: with embassy-nrf's default
     // (Run) a breakpoint or a probe-rs re-flash over a running image resets
     // the board mid-session.
@@ -308,25 +312,45 @@ async fn main(spawner: Spawner) {
     spawn!(spawner, io::button_task(button, woke_by_button));
     spawn!(spawner, io::battery_task(adc));
     spawn!(spawner, io::buzzer_task(pwm));
-    spawn!(spawner, app::app_task(u64::from_le_bytes(seed)));
+    spawn!(
+        spawner,
+        app::app_task(u64::from_le_bytes(seed), reason.start())
+    );
     spawn!(spawner, watchdog(wdt_handle));
 }
 
-/// Application loop silent for this long stops the watchdog feed.
-const APP_ALIVE_MAX_AGE_S: u32 = 30;
-
-/// Feeds the watchdog only while the application loop keeps iterating
-/// (it runs at least once a second), so a wedged task resets the tag.
+/// Feeds the watchdog only while the application loop keeps iterating (it
+/// runs at least once a second) and the radio is idle or within the stall
+/// limit of its current operation (spec 10.6, ADR 0039 #2, #7), so a wedged
+/// task or a hung radio resets the tag, and the boot resumes its state.
 #[embassy_executor::task]
 async fn watchdog(mut handle: Option<WatchdogHandle>) -> ! {
+    let limit = beacon_core::params::FirmwareParams::v0()
+        .stall_limit
+        .as_millis();
+    let limit_ms = u32::try_from(limit).unwrap_or(u32::MAX);
+    // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         Timer::after_secs(1).await;
-        let age = shared::uptime_s()
-            .saturating_sub(shared::APP_ALIVE_S.load(core::sync::atomic::Ordering::Relaxed));
-        if age < APP_ALIVE_MAX_AGE_S
+        let app_ok = shared::app_alive_age_ms() < limit_ms;
+        let radio_ok = shared::radio_busy_age_ms().is_none_or(|age| age < limit_ms);
+        if !radio_ok {
+            defmt::error!("radio stalled: letting the watchdog reset");
+        }
+        if app_ok
+            && radio_ok
             && let Some(h) = handle.as_mut()
         {
             h.pet();
         }
     }
+}
+
+/// Logs and resets at once: the retained state is already in flash, and a
+/// soft reset resumes it (spec 10.6). The message may not reach the RTT host
+/// before the reset.
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    defmt::error!("panic: {}", defmt::Display2Format(info));
+    cortex_m::peripheral::SCB::sys_reset()
 }
