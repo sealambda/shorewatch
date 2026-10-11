@@ -107,6 +107,8 @@ The dashboard is called **Shorewatch** (ADR 0074).
 | `events` | id (ULID), ts, kind, payload (JSON); append-only audit log and future sync outbox (`synced_at` null) |
 | `config` | key, value (JSON), including the responder's `seq_reserved` |
 
+SQLite runs in WAL mode with `synchronous=NORMAL` (the `ecto_sqlite3` defaults): a commit does not wait for an fsync, and a power cut can lose the last commits but never corrupts the file. The one write that must survive a power cut, the responder's `seq_reserved`, commits with `synchronous=FULL` (6.5, ADR 0093).
+
 **Offline maps:** `just basemap` runs online, once, at build time and stores everything the map draws apart from live data under `priv/basemap` (ADR 0028):
 
 - a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap, drawn with the pinned `@protomaps/basemaps` light flavour, retinted for sunlight (ADR 0074);

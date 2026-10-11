@@ -29,20 +29,45 @@ defmodule Station.Config do
     end
   end
 
-  @doc "Writes a value to the `config` table: `:ok`, or `{:error, _}` when storage is down (ADR 0077)."
-  def put(key, value) do
+  @doc """
+  Writes a value to the `config` table: `:ok`, or `{:error, _}` when storage is
+  down (ADR 0077). `durable: true` commits with `synchronous=FULL`, so the write
+  survives a power cut once this returns (ADR 0093).
+  """
+  def put(key, value, opts \\ []) do
+    upsert = fn ->
+      Repo.insert!(%ConfigEntry{key: key, value: %{"v" => value}},
+        on_conflict: [set: [value: %{"v" => value}]],
+        conflict_target: :key
+      )
+    end
+
     write =
       Station.Storage.write(fn ->
-        Repo.insert!(%ConfigEntry{key: key, value: %{"v" => value}},
-          on_conflict: [set: [value: %{"v" => value}]],
-          conflict_target: :key
-        )
+        if Keyword.get(opts, :durable, false) and Application.get_env(:station, :full_sync, true),
+          do: full_sync(upsert),
+          else: upsert.()
       end)
 
     case write do
       {:ok, _} -> :ok
       {:error, _} -> {:error, "the station's storage cannot be written"}
     end
+  end
+
+  # WAL with `synchronous=NORMAL` fsyncs only at checkpoints, so a power cut
+  # can roll back the last commits. `FULL` fsyncs the WAL at this commit. The
+  # pragma is per connection, so the write holds one connection throughout.
+  defp full_sync(fun) do
+    Repo.checkout(fn ->
+      _ = Repo.query!("PRAGMA synchronous = FULL")
+
+      try do
+        fun.()
+      after
+        _ = Repo.query!("PRAGMA synchronous = NORMAL")
+      end
+    end)
   end
 
   # ------------------------------------------------------------------ spot

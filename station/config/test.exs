@@ -21,7 +21,10 @@ config :station, StationWeb.Endpoint,
 config :station,
   start_pipeline: false,
   skip_migrations: true,
-  clock_mode: :manual
+  clock_mode: :manual,
+  # SQLite refuses `PRAGMA synchronous` inside a transaction, and the sandbox
+  # holds one open; durable_write_test.exs runs outside it (ADR 0093).
+  full_sync: false
 
 # Print only warnings and errors during test
 config :logger, level: :warning
