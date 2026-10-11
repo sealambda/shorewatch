@@ -1,0 +1,12 @@
+[target.thumbv7em-none-eabihf]
+# `probe-rs run` flashes only the bootloader's pages (BOOT); STATE, the
+# application and the tag's storage are left as they are.
+runner = "probe-rs run --chip nRF52840_xxAA"
+# Stack below .bss: an overflow faults instead of corrupting statics (spec 10.6).
+linker = "flip-link"
+
+[build]
+target = "thumbv7em-none-eabihf"
+
+[env]
+DEFMT_LOG = "info"

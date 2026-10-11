@@ -2,24 +2,38 @@
 //! retained state (spec 6.5, 10.1, 10.6), using `sequential-storage` for wear
 //! levelling.
 //!
-//! Region: the last 32 KiB of flash, 0xF8000–0x100000, excluded from the
-//! application in `memory.x` (ADR 0033).
+//! Region: the last 32 KiB of flash, 0xF8000–0x100000
+//! (`beacon_core::fwimage::layout::STORAGE_*`, ADR 0033, spec 10.7). The map
+//! sees only that region, through a partition of the shared NVMC: the trial
+//! image's confirmation writes another page with the same peripheral.
 
+use core::cell::RefCell;
+
+use beacon_core::fwimage::layout::{STORAGE_END, STORAGE_START};
 use beacon_core::state::Retained;
 use embassy_embedded_hal::adapter::BlockingAsync;
+use embassy_embedded_hal::flash::partition::BlockingPartition;
 use embassy_nrf::nvmc::Nvmc;
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use fw_board::config::{self, Provisioned, RECORD_LEN};
 use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
-pub const STORAGE_START: u32 = 0x000F_8000;
-pub const STORAGE_END: u32 = 0x0010_0000;
+/// The internal flash, shared by the storage and the boot confirmation.
+pub type Nvm = embassy_sync::blocking_mutex::Mutex<CriticalSectionRawMutex, RefCell<Nvmc<'static>>>;
+/// One region of [`Nvm`], addressed from its start.
+pub type Region = BlockingPartition<'static, CriticalSectionRawMutex, Nvmc<'static>>;
+
+/// The region `start..end` of the internal flash.
+pub fn region(nvm: &'static Nvm, start: u32, end: u32) -> Region {
+    BlockingPartition::new(nvm, start, end.saturating_sub(start))
+}
 
 const KEY_CONFIG: u8 = 1;
 const KEY_SEQ_RESERVED: u8 = 2;
 const KEY_RETAINED: u8 = 3;
 
-type Flash = BlockingAsync<Nvmc<'static>>;
+type Flash = BlockingAsync<Region>;
 type NoCache = Cache<Uncached, Uncached, Uncached, u8>;
 
 #[derive(Debug, defmt::Format)]
@@ -35,11 +49,12 @@ pub struct Storage {
 }
 
 impl Storage {
-    pub fn new(nvmc: Nvmc<'static>) -> Result<Self, StorageError> {
-        let cfg = MapConfig::<Flash>::try_new(STORAGE_START..STORAGE_END)
+    pub fn new(nvm: &'static Nvm) -> Result<Self, StorageError> {
+        let cfg = MapConfig::<Flash>::try_new(0..STORAGE_END.saturating_sub(STORAGE_START))
             .map_err(|_| StorageError::Config)?;
+        let flash = BlockingAsync::new(region(nvm, STORAGE_START, STORAGE_END));
         Ok(Self {
-            map: MapStorage::new(BlockingAsync::new(nvmc), cfg, NoCache::new_uncached()),
+            map: MapStorage::new(flash, cfg, NoCache::new_uncached()),
             buf: [0; 128],
         })
     }

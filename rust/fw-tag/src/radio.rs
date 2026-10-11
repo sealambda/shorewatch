@@ -78,6 +78,7 @@ pub async fn radio_task(hw: RadioHw) -> ! {
     sleep(&mut lora).await;
     shared::radio_idle();
     defmt::info!("SX1262 ready");
+    shared::set_radio_ready();
 
     let mut next: Option<RadioCmd> = None;
     let mut errors: u8 = 0;

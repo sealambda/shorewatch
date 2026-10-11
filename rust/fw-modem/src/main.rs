@@ -13,16 +13,24 @@ mod usb;
 
 use core::sync::atomic::Ordering;
 
+use core::cell::RefCell;
 use embassy_executor::Spawner;
-use embassy_nrf::config::{Config, HfclkSource, LfclkSource, Reg0Voltage};
+use embassy_nrf::config::{Config, Debug, HfclkSource, LfclkSource, Reg0Voltage};
 use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull};
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
-use embassy_nrf::wdt::{self, Watchdog, WatchdogHandle};
+
+use beacon_core::fwimage::{ImageInfo, Target, layout};
+use embassy_embedded_hal::flash::partition::BlockingPartition;
+use embassy_nrf::nvmc::Nvmc;
+use embassy_nrf::wdt::{Watchdog, WatchdogHandle};
 use embassy_nrf::{bind_interrupts, peripherals, spim, usb as nrf_usb};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
+use embassy_usb::class::dfu::app_mode::DfuState;
 use embassy_usb::{Builder, Config as UsbConfig};
+use fw_board::boot::{self, Detach, UsbState};
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
@@ -45,6 +53,24 @@ bind_interrupts!(struct Irqs {
     SPI2 => spim::InterruptHandler<peripherals::SPI2>;
 });
 
+/// Image info (spec 10.7), linked at image offset 0x100 by `build.rs`.
+#[expect(unsafe_code, reason = "placed at a fixed offset for the bootloader")]
+#[unsafe(link_section = ".image_info")]
+#[used]
+static IMAGE_INFO: [u8; 16] = ImageInfo {
+    target: Target::Modem,
+    version: if cfg!(feature = "boot-test-old") {
+        fw_board::FW_VERSION - 1
+    } else {
+        fw_board::FW_VERSION
+    },
+}
+.to_bytes();
+
+/// The internal flash; the modem writes only the CONFIRM page.
+type Nvm = embassy_sync::blocking_mutex::Mutex<CriticalSectionRawMutex, RefCell<Nvmc<'static>>>;
+type ConfirmPage = BlockingPartition<'static, CriticalSectionRawMutex, Nvmc<'static>>;
+
 /// pid.codes test VID/PID (<https://pid.codes/1209/0001/>); a real PID is
 /// needed before any units leave the lab (ADR 0031).
 const USB_VID: u16 = 0x1209;
@@ -63,22 +89,46 @@ async fn main(spawner: Spawner) {
     // VDD = 3.3 V from REG0 (high-voltage mode), matching the SX1262 I/O and
     // sensor rail. Written to UICR.REGOUT0 once, then reset (rak4631::REG0_VDD_MV).
     cfg.dcdc.reg0_voltage = Some(Reg0Voltage::_3V3);
+    // The bootloader owns SWD access (spec 10.7, ADR 0102).
+    cfg.debug = Debug::NotConfigured;
     let p = embassy_nrf::init(cfg);
     defmt::info!("fw-modem {:x}", fw_board::FW_VERSION);
+    let handoff = boot::take_handoff();
+    let docked_at_boot = boot::vbus();
+    defmt::info!("boot {}", handoff);
 
-    // Watchdog first, so a hang during bring-up also resets the modem.
-    let mut wdt_cfg = wdt::Config::default();
-    wdt_cfg.timeout_ticks = 5 * 32_768;
-    // Pause while the debugger halts the core: with embassy-nrf's default
-    // (Run) a breakpoint or a probe-rs re-flash over a running image resets
-    // the board mid-session.
-    wdt_cfg.action_during_debug_halt = wdt::HaltConfig::Pause;
-    let handle = if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, wdt_cfg) {
+    if cfg!(feature = "boot-test-hang") {
+        defmt::warn!("boot-test-hang: hanging; the bootloader's watchdog resets");
+        // p10: allow R2 -- test image: ends in the watchdog reset
+        loop {
+            cortex_m::asm::wfe();
+        }
+    }
+
+    // The bootloader started the watchdog: take the handle with the same
+    // configuration (spec 10.7). A hang during bring-up also resets the modem.
+    let handle = if let Ok((_wdt, [h])) = Watchdog::try_new::<_, 1>(p.WDT, boot::watchdog_config())
+    {
         Some(h)
     } else {
         defmt::warn!("watchdog already running with another config");
         None
     };
+
+    static NVM: StaticCell<Nvm> = StaticCell::new();
+    let nvm: &'static Nvm = NVM.init(embassy_sync::blocking_mutex::Mutex::new(RefCell::new(
+        Nvmc::new(p.NVMC),
+    )));
+    let confirm = BlockingPartition::new(nvm, layout::CONFIRM_START, layout::PAGE);
+    #[cfg(feature = "boot-test-acl")]
+    {
+        use embedded_storage::nor_flash::NorFlash;
+        let mut active =
+            BlockingPartition::new(nvm, layout::ACTIVE_END - layout::PAGE, layout::PAGE);
+        defmt::warn!("boot-test-acl: erasing the last ACTIVE page; the ACL must block it");
+        let r = active.erase(0, layout::PAGE);
+        defmt::warn!("boot-test-acl: erase returned {}", defmt::Debug2Format(&r));
+    }
 
     // SX1262 on SPIM2: SCK P1.11, MISO P1.13, MOSI P1.12, NSS P1.10,
     // NRESET P1.06, BUSY P1.14, DIO1 P1.15, RF-switch power P1.05.
@@ -106,6 +156,12 @@ async fn main(spawner: Spawner) {
     // USB CDC-ACM.
     let driver = Driver::new(p.USBD, Irqs, HardwareVbusDetect::new(Irqs));
     let mut usb_cfg = UsbConfig::new(USB_VID, USB_PID);
+    // CDC port plus the DFU runtime interface: a composite device with IADs
+    // (class EF/02/01), so hosts still bind the CDC port.
+    usb_cfg.composite_with_iads = true;
+    usb_cfg.device_class = 0xEF;
+    usb_cfg.device_sub_class = 0x02;
+    usb_cfg.device_protocol = 0x01;
     usb_cfg.manufacturer = Some("beacon");
     usb_cfg.product = Some("beacon LoRa modem");
     usb_cfg.serial_number = Some("modem");
@@ -127,6 +183,13 @@ async fn main(spawner: Spawner) {
     );
     let class = CdcAcmClass::new(&mut builder, CDC_STATE.init(State::new()), 64);
     let (tx, rx, ctrl) = class.split_with_control();
+    static DFU_STATE: StaticCell<DfuState<Detach>> = StaticCell::new();
+    static USB_STATE: StaticCell<UsbState> = StaticCell::new();
+    boot::add_usb(
+        &mut builder,
+        DFU_STATE.init(boot::dfu_runtime_state()),
+        USB_STATE.init(UsbState),
+    );
     let device = builder.build();
 
     spawn!(spawner, usb::usb_device(device));
@@ -136,6 +199,26 @@ async fn main(spawner: Spawner) {
     spawn!(spawner, radio::radio_task(hw));
     spawn!(spawner, leds(green, blue));
     spawn!(spawner, watchdog(handle));
+    spawn!(spawner, trial(confirm, handoff, docked_at_boot));
+}
+
+/// Confirms a trial image once the radio has shown progress and a USB host
+/// has configured the modem (spec 10.7).
+#[embassy_executor::task]
+async fn trial(confirm: ConfirmPage, handoff: boot::Handoff, docked_at_boot: bool) {
+    if cfg!(feature = "boot-test-no-confirm") && handoff.trial {
+        defmt::warn!("boot-test-no-confirm: this trial never confirms");
+        boot::TRIAL_PENDING.store(true, Ordering::Relaxed);
+        return;
+    }
+    boot::supervise_trial(
+        confirm,
+        fw_board::FW_VERSION,
+        handoff,
+        docked_at_boot,
+        || shared::RADIO_ALIVE.load(Ordering::Relaxed),
+    )
+    .await;
 }
 
 #[embassy_executor::task]

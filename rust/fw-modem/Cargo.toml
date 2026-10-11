@@ -6,6 +6,16 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
+[features]
+# Test images for procedure 11 (spec 10.7), never released: a trial that hangs
+# before it feeds the watchdog, a trial that never confirms, and an image that
+# tries to erase a page of its own ACTIVE region (the ACL must block it), and
+# an image that claims a version one below the real one (a downgrade).
+boot-test-hang = []
+boot-test-old = []
+boot-test-no-confirm = []
+boot-test-acl = []
+
 [[bin]]
 name = "fw-modem"
 test = false
@@ -13,7 +23,7 @@ bench = false
 
 [dependencies]
 beacon-core = { path = "../core" }
-fw-board = { path = "../fw-board", features = ["defmt", "lora"] }
+fw-board = { path = "../fw-board", features = ["defmt", "lora", "boot"] }
 cortex-m = { version = "0.7", features = ["inline-asm", "critical-section-single-core"] }
 cortex-m-rt = "0.7"
 defmt = "1"
@@ -24,9 +34,14 @@ embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "t
 embassy-sync = "0.8"
 embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
 embassy-usb = "0.6"
+embassy-embedded-hal = "0.6"
+embedded-storage = "0.3"
 lora-phy = "3.0.1"
 panic-probe = { version = "1", features = ["print-defmt"] }
 static_cell = "2"
+
+[build-dependencies]
+beacon-core = { path = "../core" }
 
 [profile.release]
 debug = 2

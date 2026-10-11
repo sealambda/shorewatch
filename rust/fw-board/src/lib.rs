@@ -19,6 +19,8 @@
 )]
 
 pub mod battery;
+#[cfg(feature = "boot")]
+pub mod boot;
 pub mod button;
 pub mod buzzer;
 pub mod config;

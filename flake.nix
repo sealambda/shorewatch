@@ -91,6 +91,8 @@
             pkgs.temurin-jre-bin-25
             # Flashing over SWD [HW] (docs/procedures/01-flashing.md).
             pkgs.probe-rs-tools
+            # Firmware updates over USB DFU [HW] (spec 10.7, procedure 11).
+            pkgs.dfu-util
             # Tag link: the stack below .bss, so an overflow faults (spec 10.6).
             pkgs.flip-link
             pkgs.nixfmt
