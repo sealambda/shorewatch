@@ -668,6 +668,22 @@ mod tests {
     }
 
     #[test]
+    fn cobs_254_tail_both_forms_decode() {
+        // Spec 8, ADR 0100: 254 non-zero bytes at the end. We write a trailing
+        // 0x01 group (256 bytes); canonical COBS stops at 255. Both decode.
+        let raw: [u8; 254] = core::array::from_fn(|i| (i % 255) as u8 + 1);
+        let mut enc = [0u8; 260];
+        let n = cobs_encode(&raw, &mut enc).unwrap();
+        assert_eq!(n, 256);
+        assert_eq!((enc[0], enc[255]), (0xFF, 0x01));
+        let mut back = [0u8; 254];
+        for form in [&enc[..256], &enc[..255]] {
+            assert_eq!(cobs_decode(form, &mut back).unwrap(), 254);
+            assert_eq!(back, raw);
+        }
+    }
+
+    #[test]
     fn host_and_modem_messages_round_trip() {
         let frame = [0xAAu8; 25];
         let mut scratch = [0u8; MAX_RAW + 8];

@@ -546,6 +546,36 @@ fn modem_vectors() -> Value {
         json!({ "token": 0xDEAD_BEEF_u32 }),
     );
     push_host("get_status", HostMsg::GetStatus, json!({}));
+    // ADR 0100: raw ‖ crc ends in exactly 254 non-zero bytes after a zero (the
+    // low byte of tx_at_us). Our encoder writes a trailing 0x01 group there,
+    // where canonical COBS stops one byte earlier; this pins that choice.
+    let tx_at_us = 0x0102_0304_0506_0700_u64;
+    let cobs_tail = (1..=u8::MAX)
+        .map(|fill| {
+            let mut f = [0u8; 244];
+            for (i, b) in f.iter_mut().enumerate() {
+                *b = u8::try_from(i % 255 + 1).expect("1..=255");
+            }
+            f[243] = fill;
+            f
+        })
+        .find(|f| {
+            let mut raw = [0u8; modem_proto::MAX_RAW];
+            let n = HostMsg::Tx { tx_at_us, frame: f }
+                .write_raw(&mut raw)
+                .expect("raw");
+            let crc = modem_proto::crc16_ccitt_false(&raw[..n]).to_le_bytes();
+            !crc.contains(&0)
+        })
+        .expect("a fill byte with a zero-free CRC");
+    push_host(
+        "tx_cobs_254_tail",
+        HostMsg::Tx {
+            tx_at_us,
+            frame: &cobs_tail,
+        },
+        json!({ "tx_at_us": tx_at_us, "frame_hex": hex::encode(cobs_tail) }),
+    );
 
     let mut push_modem = |name: &str, m: ModemMsg<'_>, fields: Value| {
         let mut raw = [0u8; modem_proto::MAX_RAW];
