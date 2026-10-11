@@ -14,7 +14,7 @@ defmodule Station.Alerts do
   use GenServer
   import Ecto.Query
 
-  alias Station.{Alarm, Events, Repo, Responder}
+  alias Station.{Alarm, Events, Repo, Responder, Storage}
   alias Station.Rules.Engine
   alias Station.Schema.Alert
 
@@ -76,6 +76,8 @@ defmodule Station.Alerts do
   def handle_call({:reconcile, device_id, conditions, ctx}, _from, s) do
     conditions = Map.new(conditions, fn {r, l} -> {to_string(r), l} end)
     s = new_episode(s, device_id, Map.get(ctx, :episode))
+    # The station's own rules reconcile one at a time (ADR 0077).
+    in_scope? = fn rule -> ctx[:only] == nil or rule in ctx[:only] end
 
     s =
       Enum.reduce(conditions, s, fn {rule, level}, s ->
@@ -85,13 +87,14 @@ defmodule Station.Alerts do
     # Auto-resolve open alerts whose condition cleared.
     cleared =
       for {{^device_id, rule} = key, a} <- s.open,
+          in_scope?.(rule),
           not Map.has_key?(conditions, rule),
           do: {key, a}
 
     s =
       Enum.reduce(cleared, s, fn {key, a}, s ->
         note = clear_note(a.rule, ctx)
-        a = update!(a, resolved_at: now(), actor: "auto", notes: append(a.notes, note))
+        a = change(a, resolved_at: now(), actor: "auto", notes: append(a.notes, note))
 
         Events.log(:alert_cleared, %{
           alert_id: a.id,
@@ -104,10 +107,17 @@ defmodule Station.Alerts do
         %{s | open: Map.delete(s.open, key)}
       end)
 
+    # Storage is back: store what changed in memory meanwhile (ADR 0077).
+    if Enum.any?(cleared, fn {_key, a} -> a.rule == "storage_down" end) do
+      Enum.each(Map.values(s.open), &save/1)
+    end
+
     # A cleared condition lifts any operator suppression for that rule.
     suppressed =
       s.suppressed
-      |> Enum.reject(fn {{d, r}, _} -> d == device_id and not Map.has_key?(conditions, r) end)
+      |> Enum.reject(fn {{d, r}, _} ->
+        d == device_id and in_scope?.(r) and not Map.has_key?(conditions, r)
+      end)
       |> Map.new()
 
     s = %{s | suppressed: suppressed}
@@ -131,7 +141,7 @@ defmodule Station.Alerts do
 
   def handle_call({:ack, id, actor}, _from, s) do
     with_open(s, id, fn a ->
-      a = if a.acked_at, do: a, else: update!(a, acked_at: now(), actor: actor)
+      a = if a.acked_at, do: a, else: change(a, acked_at: now(), actor: actor)
       Events.log(:alert_acked, %{alert_id: a.id, actor: actor})
       a
     end)
@@ -140,7 +150,7 @@ defmodule Station.Alerts do
   def handle_call({:responding, id, actor}, _from, s) do
     with_open(s, id, fn a ->
       a =
-        update!(a,
+        change(a,
           acked_at: a.acked_at || now(),
           responding_at: a.responding_at || now(),
           actor: actor
@@ -159,7 +169,7 @@ defmodule Station.Alerts do
 
       {key, a} ->
         a =
-          update!(a,
+          change(a,
             resolved_at: now(),
             acked_at: a.acked_at || now(),
             actor: actor,
@@ -235,7 +245,7 @@ defmodule Station.Alerts do
         if Engine.level_rank(level) > Engine.level_rank(level_atom(a)) do
           # Escalation re-arms the alarm: clear the acknowledgement.
           a =
-            update!(a,
+            change(a,
               level: to_string(level),
               acked_at: nil,
               notes: append(a.notes, "escalated to #{level}")
@@ -258,7 +268,7 @@ defmodule Station.Alerts do
         ts = now()
 
         a =
-          Repo.insert!(%Alert{
+          save(%Alert{
             id: Station.ULID.generate(DateTime.to_unix(ts, :millisecond)),
             device_id: device_id,
             level: to_string(level),
@@ -292,10 +302,24 @@ defmodule Station.Alerts do
   defp clear_note("tag_pre_alert", %{state: :alert}), do: "escalated to tag ALERT"
   defp clear_note("lost_contact", _), do: "contact restored"
   defp clear_note("radio_down", _), do: "radio restored"
+  defp clear_note("storage_down", _), do: "storage writable again"
   defp clear_note(_rule, %{state: s}) when not is_nil(s), do: "condition cleared (tag #{s})"
   defp clear_note(_rule, _), do: "condition cleared"
 
-  defp update!(a, changes), do: a |> Ecto.Changeset.change(changes) |> Repo.update!()
+  # Memory first, then the whole row, best-effort: a database that cannot be
+  # written must not stop alerting (ADR 0077). The upsert also stores a row
+  # that never reached the disk, on its next change.
+  defp change(a, changes), do: save(struct!(a, changes))
+
+  defp save(a) do
+    _ =
+      Storage.write(fn ->
+        Repo.insert!(a, on_conflict: :replace_all, conflict_target: :id)
+      end)
+
+    a
+  end
+
   defp now, do: DateTime.utc_now()
   defp append(nil, nil), do: nil
   defp append(nil, n), do: n

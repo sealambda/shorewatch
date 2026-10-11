@@ -6,6 +6,7 @@ defmodule Station.Application do
   @impl true
   def start(_type, _args) do
     Station.Clock.init()
+    Station.Storage.init()
 
     children =
       [

@@ -176,7 +176,7 @@ defmodule StationWeb.LiveCommon do
           Seen
         </button>
         <button
-          :if={is_nil(@alert.responding_at) and @alert.rule != "radio_down"}
+          :if={is_nil(@alert.responding_at) and @alert.rule not in ~w(radio_down storage_down)}
           phx-click="responding"
           phx-value-id={@alert.id}
           disabled={not @can_act}
@@ -202,7 +202,7 @@ defmodule StationWeb.LiveCommon do
   defp next_action(a) do
     cond do
       is_nil(a.acked_at) -> :ack
-      is_nil(a.responding_at) and a.rule != "radio_down" -> :responding
+      is_nil(a.responding_at) and a.rule not in ~w(radio_down storage_down) -> :responding
       true -> :resolve
     end
   end

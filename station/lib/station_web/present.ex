@@ -224,7 +224,8 @@ defmodule StationWeb.Present do
     "low_battery" => "Low battery",
     "ashore" => "Ashore",
     "ashore_away" => "Ashore away from launch",
-    "radio_down" => "Radio down: the station cannot hear"
+    "radio_down" => "Radio down: the station cannot hear",
+    "storage_down" => "Storage down: the station cannot save"
   }
 
   def rule_name(rule), do: Map.get(@rule_names, rule, rule)

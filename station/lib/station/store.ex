@@ -102,13 +102,16 @@ defmodule Station.Store do
         end
       end)
 
+      Station.Storage.ok()
       s.events |> Enum.reverse() |> Enum.each(&Station.Events.broadcast/1)
       %{s | frames: [], positions: [], events: [], windows: %{}}
     rescue
       e ->
         # Keep the replay windows for the next flush (latest value wins, so the
-        # map stays small); drop the bulk rows so memory stays bounded.
-        Logger.error("store flush failed: #{Exception.message(e)}")
+        # map stays small); drop the bulk rows so memory stays bounded. Storage
+        # down raises `storage_down` (ADR 0077).
+        Logger.error("store flush failed, batch dropped: #{Exception.message(e)}")
+        Station.Storage.failed(Exception.message(e))
         %{s | frames: [], positions: [], events: []}
     end
   end

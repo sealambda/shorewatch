@@ -70,6 +70,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0074](0074-shorewatch-day-chart-operator-view.md) | Shorewatch: a day-chart operator view with short tails and shape-coded levels | Proposed |
 | [0075](0075-power-of-ten-review-station.md) | Power of Ten review: station | Proposed |
 | [0076](0076-launch-zone-and-shore-rules.md) | Launch zones count as inside the boundary; ashore away from launch is a WATCH | Accepted |
+| [0077](0077-storage-down.md) | A database that cannot be written never stops alerting | Accepted |
 | [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
 | [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
 | [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Proposed |
