@@ -1,0 +1,35 @@
+# Mutants on the core lines a branch changes, run by hand: too slow for every pull
+# request (ADR 0060). For a stack, run it once on the top branch against `main`:
+# `gh workflow run mutants --ref <branch>`. The full run stays local.
+name: mutants
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch to diff against
+        default: main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Jobs only read the repository (zizmor, ADR 0060).
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants-diff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the diff needs the merge base
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c just mutants-diff "origin/$BASE" -j 2
+        env:
+          BASE: ${{ inputs.base }}

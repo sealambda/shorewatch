@@ -20,7 +20,7 @@ just check           # fast: every format check and lint, no tests
 just ci              # everything CI runs on push, except the online audit
 just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html, station/cover, analysis/htmlcov
 just mutants         # mutation testing of beacon-core (slow)
-just mutants-diff    # mutants on the core lines changed since origin/main (minutes; CI runs it on PRs)
+just mutants-diff    # mutants on the core lines changed since origin/main (minutes; CI runs it by hand: gh workflow run mutants --ref <branch>)
 just audit           # online: RustSec advisories, crate sources, retired and vulnerable Hex packages
 nix build .#station  # the station release; nixosModules.station deploys it (docs/procedures/10-nixos-station.md)
 just --list          # all recipes
