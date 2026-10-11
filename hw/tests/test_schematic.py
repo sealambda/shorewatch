@@ -1,4 +1,4 @@
-"""Generated schematic (spec 21.2, ADR 0065): symbols from the tables, labels only, checked against the netlist."""
+"""Generated schematic (spec 21.2, ADRs 0065 and 0103): symbols from the tables, checked against the netlist."""
 
 import shutil
 
@@ -66,12 +66,19 @@ def test_every_block_has_a_sheet_and_every_part_is_drawn_once(board, sheets):
                 refs.append(ref)
     assert sorted(refs) == sorted(p.ref for p in board.circuit.parts)
     assert set(sheets) == {f"{schematic.PROJECT}.kicad_sch"} | {
-        f"{schematic.PROJECT}_{k}.kicad_sch" for k in tag.SHEETS
+        f"{schematic.PROJECT}_{k}.kicad_sch" for k in schematic.SHEETS
     }
 
 
+def test_a_lone_resistor_on_a_pin_is_wired_to_it(sheets):
+    """R2 (ISET) is the only other member of its net: a wire, no label."""
+    text = sheets[f"{schematic.PROJECT}_power.kicad_sch"]
+    assert '"CHG_ISET"' not in text
+
+
 def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
-    """Labels, ground symbols and no-connect flags never share a point unless they name the same net."""
+    """Labels, power symbols and no-connect flags never share a point unless they name the same net,
+    and nothing lands inside a wire, where KiCad would connect it."""
     for name, text in sheets.items():
         tree = sexp.parse(text)
         owner: dict[tuple[float, float], str] = {}
@@ -80,13 +87,26 @@ def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
             pt = (round(float(at[1]), 3), round(float(at[2]), 3))
             assert owner.setdefault(pt, net) == net, f"{name}: {pt} is both {owner[pt]} and {net}"
 
-        for label in sexp.find_all(tree, "global_label"):
-            claim(sexp.find(label, "at"), str(label[1]))
+        for kind in ("global_label", "label"):
+            for label in sexp.find_all(tree, kind):
+                claim(sexp.find(label, "at"), str(label[1]))
         for nc in sexp.find_all(tree, "no_connect"):
             claim(sexp.find(nc, "at"), "<no connect>")
         for sym in sexp.find_all(tree, "symbol"):
-            if str(sexp.find(sym, "lib_id")[1]) == "power:GND":
-                claim(sexp.find(sym, "at"), "GND")
+            if str(sexp.find(sym, "lib_id")[1]) in ("power:GND", "power:VCC"):
+                value = next(str(p[2]) for p in sexp.find_all(sym, "property") if p[1] == "Value")
+                claim(sexp.find(sym, "at"), value)
+
+        wires = []
+        for wire in sexp.find_all(tree, "wire"):
+            (_, x0, y0), (_, x1, y1) = sexp.find_all(sexp.find(wire, "pts"), "xy")
+            wires.append((float(x0), float(y0), float(x1), float(y1)))
+        ends = {(round(w[i], 3), round(w[i + 1], 3)) for w in wires for i in (0, 2)}
+        for x0, y0, x1, y1 in wires:
+            steps = round(max(abs(x1 - x0), abs(y1 - y0)) / schematic.GRID)
+            for i in range(1, steps):
+                pt = (round(x0 + (x1 - x0) * i / steps, 3), round(y0 + (y1 - y0) * i / steps, 3))
+                assert pt not in owner and pt not in ends, f"{name}: {pt} lands inside a wire"
 
 
 def test_power_flags_name_real_nets(board):
@@ -100,8 +120,8 @@ def test_committed_schematic_matches_the_netlist_and_passes_erc(board):
     assert schematic.erc() == []
 
 
-@needs_kicad
-def test_parity_catches_a_label_on_the_wrong_net(board, sheets, tmp_path):
+def _mutated_parity(board, sheets, tmp_path, sheet: str, old: str, new: str) -> list[str]:
+    """Parity of the schematic with `old` replaced by `new` once on `sheet`."""
     (tmp_path / "lib").symlink_to(env.LIB_DIR)
     proj = tmp_path / "tag"
     proj.mkdir()
@@ -109,8 +129,22 @@ def test_parity_catches_a_label_on_the_wrong_net(board, sheets, tmp_path):
     (proj / "sym-lib-table").write_text(schematic.sym_lib_table())
     (proj / "fp-lib-table").write_text(schematic.fp_lib_table())
     for name, text in sheets.items():
-        if name.endswith("_gnss.kicad_sch"):
-            text = text.replace('(global_label "GNSS_VCC_RF"', '(global_label "GNSS_RF"', 1)
+        if name.endswith(f"_{sheet}.kicad_sch"):
+            assert old in text
+            text = text.replace(old, new, 1)
         (proj / name).write_text(text)
-    problems = schematic.parity(board, proj / f"{schematic.PROJECT}.kicad_sch")
+    return schematic.parity(board, proj / f"{schematic.PROJECT}.kicad_sch")
+
+
+@needs_kicad
+def test_parity_catches_a_label_on_the_wrong_net(board, sheets, tmp_path):
+    problems = _mutated_parity(board, sheets, tmp_path, "mcu", '(label "GNSS_VCC_RF"', '(label "GNSS_RF"')
     assert any("GNSS_VCC_RF" in p for p in problems), problems
+
+
+@needs_kicad
+def test_parity_catches_a_net_split_across_sheets(board, sheets, tmp_path):
+    """A cross-sheet net drawn as a local label on one sheet is two nets with one name."""
+    old = '(global_label "CHG_N"\n\t\t(shape output)'  # its one label on the sheet; a local label has no shape
+    problems = _mutated_parity(board, sheets, tmp_path, "power", old, '(label "CHG_N"')
+    assert any("CHG_N is split" in p for p in problems), problems

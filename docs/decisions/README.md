@@ -58,7 +58,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Accepted |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted |
 | [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Accepted |
-| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted |
+| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103 |
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted |
 | [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted |
 | [0068](0068-ci-without-schedule.md) | CI runs on pushes and pull requests, not on a schedule | Accepted |
@@ -87,6 +87,7 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0100](0100-crates-or-our-own-code.md) | Crates or our own code: `heapless::Vec`, the RustCrypto MIC compare, integer console coordinates; the rest measured and kept | Accepted |
 | [0101](0101-ubx-rescans-a-failed-frame.md) | The UBX parser rescans a failed frame (amends 0037) | Accepted |
 | [0102](0102-bootloader-implementation.md) | Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader (amends 0053) | Proposed |
+| [0103](0103-schematic-sheets-rails-and-wires.md) | The generated schematic: three sheets, power symbols, and wires where a part has one neighbour (amends 0065) | Accepted |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Accepted |
 
 ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085, 0086 and 0090–0099 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors, 0100–0109 dependencies and upstream (crates against our own code), the bootloader (0102) once 0030–0039 and 0050–0059 were full, and the self-hosted runner (0106) once 0060–0069 were.
