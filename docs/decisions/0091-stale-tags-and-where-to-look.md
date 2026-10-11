@@ -26,7 +26,8 @@ Before this ADR:
 - **Two hypotheses on the map.** They are drawn for an open lost-contact alert, and for a stale tag with an open SOS or ALERT. They grow with real silence time, capped at `search_max_s` (10 min):
   - **Kept riding**, only if the last state was RIDING:
     - a dotted line along the net bearing of the last `search_heading_s` (30 s) of fixes, at the median reported speed of the last 60 s;
-    - it is cut where it leaves the water;
+    - it is cut where it leaves the water, unless the last fix is already off it;
+    - the bearing takes at least the last two fixes: the end-to-end ride-out test showed that at the edge of range a 30 s window often holds one;
     - the bearing comes from positions, as for drifting (ADR 0027). Reported speed is fine at riding speed.
   - **Drifting:** a circle of radius `drift_max_mps` × silence time, centred on the last fix moved by the tag's own drift (the drift arrow's measure) when it had one.
 - **Not a dead-reckoned point.** Riders gybe every 300–1200 m, so after a minute or two the line is a direction to search, not a position. The label gives the distance it implies.

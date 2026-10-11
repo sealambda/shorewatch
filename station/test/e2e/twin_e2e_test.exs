@@ -17,6 +17,7 @@ defmodule Station.E2E.TwinTest do
   @moduletag timeout: 600_000
 
   alias Station.{Alerts, Tracker, Twin}
+  alias StationWeb.Present
 
   @speed 20
   @scenario Path.expand("../../../scenarios/upper-como-30-riders-wind-drop.toml", __DIR__)
@@ -126,21 +127,7 @@ defmodule Station.E2E.TwinTest do
 
   test "kill → Lost contact WATCH, then ALERT", %{twin: twin} do
     rider = 12
-
-    # Lost contact only applies to non-IDLE tags last seen outside launch zones
-    # (14.2), so wait until the rider is out on the water, well clear of them.
-    zones =
-      for z <- Station.Config.launch_zones(), do: %{z | radius_m: z.radius_m + 100}
-
-    assert wait_for(
-             fn ->
-               (tag = Tracker.get(rider)) && tag.frame.state == :riding &&
-                 not Station.Geo.in_circles?(Tracker.Tag.position(tag), zones)
-             end,
-             120_000
-           ),
-           "rider #{rider} riding outside the launch zones"
-
+    out_on_the_water(rider)
     {:ok, _} = Twin.command(twin, "kill #{rider}")
 
     # 120 s and 300 s of simulated time are 6 s and 15 s of wall time at 20×.
@@ -171,6 +158,90 @@ defmodule Station.E2E.TwinTest do
     {:ok, _} = Twin.command(twin, "wind_drop")
     # Speeds decay over 2–5 min, then 5 min of drift: ≈ 10 simulated minutes.
     assert wait_for(fn -> Enum.any?(Alerts.list_open(), &(&1.rule == "drifting")) end, 90_000)
+  end
+
+  @tag scenario: @no_rib
+  test "battery → low battery INFO → WATCH below 5% → stale → lost contact with the battery in its evidence",
+       %{twin: twin} do
+    # Spec 17 M5, ADRs 0090–0091. The twin sets the rider's battery; the tag
+    # flags it low at 15%, stretches its beacons to 60 s below 5%, and dies at 0%.
+    rider = 9
+    out_on_the_water(rider)
+
+    {:ok, _} = Twin.command(twin, "battery #{rider} 12")
+    assert wait_for(fn -> open?(rider, "low_battery", "info") end, 30_000), "low battery INFO"
+
+    {:ok, _} = Twin.command(twin, "battery #{rider} 3")
+    assert wait_for(fn -> open?(rider, "low_battery", "watch") end, 30_000), "WATCH below 5%"
+    # Wait for a frame announcing the 60 s critical interval before the cell dies.
+    assert wait_for(fn -> Tracker.get(rider).frame.battery == 3 end, 30_000)
+
+    {:ok, _} = Twin.command(twin, "battery #{rider} 0")
+
+    # Stale after 2 missed 60 s beacons (6 s at 20×), lost contact after 3 (9 s).
+    assert wait_for(fn -> stale?(rider) end, 30_000), "a stale mark first"
+    refute open?(rider, "lost_contact"), "stale comes before lost contact"
+    assert wait_for(fn -> open?(rider, "lost_contact") end, 30_000)
+
+    row = Present.tag_row(Tracker.get(rider), Present.levels_by_device(Alerts.list_open()))
+    assert row.stale
+    assert Enum.member?(row.evidence, "Battery 3%"), inspect(row.evidence)
+  end
+
+  @tag scenario: @no_rib
+  test "ride_out → weak link → lost contact with both search hypotheses drawn", %{twin: twin} do
+    # Spec 17 M5, ADRs 0091–0092: the link fades as the rider rides away, so
+    # the weak-link INFO comes first; once silent, the map shows where to look.
+    rider = 5
+    out_on_the_water(rider)
+    {:ok, _} = Twin.command(twin, "ride_out #{rider}")
+
+    assert wait_for(fn -> open?(rider, "weak_link") end, 180_000), "weak link INFO"
+    refute open?(rider, "lost_contact"), "the warning comes first"
+    assert wait_for(fn -> open?(rider, "lost_contact") end, 180_000)
+
+    open = Alerts.list_open()
+
+    vm =
+      Present.tag_vm(
+        Tracker.get(rider),
+        Present.levels_by_device(open),
+        Present.top_alerts(open),
+        Present.rules_by_device(open)
+      )
+
+    assert vm.stale
+    assert %{riding: %{m: m}, drift: %{r: r}} = vm.search
+    assert m > 0 and r > 0
+  end
+
+  # Lost contact and weak link only apply to non-IDLE tags last seen outside
+  # launch zones (14.2), so wait until the rider is out on the water, well
+  # clear of them.
+  defp out_on_the_water(rider) do
+    zones =
+      for z <- Station.Config.launch_zones(), do: %{z | radius_m: z.radius_m + 100}
+
+    assert wait_for(
+             fn ->
+               (tag = Tracker.get(rider)) && tag.frame.state == :riding &&
+                 not Station.Geo.in_circles?(Tracker.Tag.position(tag), zones)
+             end,
+             120_000
+           ),
+           "rider #{rider} riding outside the launch zones"
+  end
+
+  defp open?(rider, rule, level \\ nil),
+    do:
+      Enum.any?(
+        Alerts.open_for(rider),
+        &(&1.rule == rule and (level == nil or &1.level == level))
+      )
+
+  defp stale?(rider) do
+    tag = Tracker.get(rider)
+    Present.stale?(tag, Present.seen_age_s(tag.last_seen_at, Station.Clock.utc_now()))
   end
 
   defp wait_for(fun, timeout_ms) do

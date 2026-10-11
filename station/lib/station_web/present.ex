@@ -104,7 +104,14 @@ defmodule StationWeb.Present do
   end
 
   defp riding(%{state: :riding} = frame, [last | _] = fixes, t) do
-    heading = Enum.take_while(fixes, &(last.t_ms - &1.t_ms <= cfg(:search_heading_s) * 1000))
+    # At the edge of range fixes are sparse: the bearing takes at least the
+    # last two, however far apart.
+    heading =
+      case Enum.take_while(fixes, &(last.t_ms - &1.t_ms <= cfg(:search_heading_s) * 1000)) do
+        [_] -> Enum.take(fixes, 2)
+        within -> within
+      end
+
     first = List.last(heading)
     from = {last.lat, last.lon}
 
@@ -148,12 +155,17 @@ defmodule StationWeb.Present do
 
   @doc """
   How far along `bearing` from `from` stays on the water, up to `dist`, in
-  100 m steps; all of it without a water polygon.
+  100 m steps; all of it without a water polygon or from a point off the
+  water, where there is no shore ahead to stop at.
   """
   # ponytail: 100 m steps over the water polygon; bisect if spots get large.
   def water_reach_m(_from, _bearing, dist, nil), do: dist
 
   def water_reach_m(from, bearing, dist, water) do
+    if Geo.in_geometry?(from, water), do: reach(from, bearing, dist, water), else: dist
+  end
+
+  defp reach(from, bearing, dist, water) do
     0
     |> Stream.iterate(&(&1 + 100))
     |> Stream.take_while(&(&1 < dist))
