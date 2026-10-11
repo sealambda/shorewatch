@@ -268,6 +268,28 @@ defmodule Station.RestartTest do
       assert Alerts.get(alert.id).notes =~ "radio restored"
     end
 
+    # ADR 0075 #7: a Radio between crash and restart has no link to vouch for.
+    test "radio_down and its acknowledgement survive a restart of the Radio", %{fake: fake} do
+      :ok = Radio.disconnect()
+      advance(31_000)
+      [alert] = Alerts.open_for(station_id())
+      {:ok, _} = Alerts.ack(alert.id, "anna")
+
+      :ok = stop_supervised(Station.Janitor)
+      :ok = stop_supervised(Station.Radio)
+      advance(1_000)
+      assert [%{id: id, acked_at: acked}] = Alerts.open_for(station_id())
+      assert id == alert.id, "not closed as restored while the Radio is gone"
+      assert acked != nil
+      assert Rules.deaf() != nil
+
+      start_supervised!(Station.Radio)
+      start_supervised!(Station.Janitor)
+      connect({:fake, fake})
+      advance(1_000)
+      assert Alerts.open_for(station_id()) == []
+    end
+
     test "after a restart an inherited radio_down clears on a frame, not on the link alone",
          %{fake: fake} do
       riding = [state: :riding, lat: 46.15, lon: 9.35]
