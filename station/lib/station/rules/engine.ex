@@ -126,8 +126,9 @@ defmodule Station.Rules.Engine do
   link margin of the last `weak_link_window_s` (at least
   `weak_link_min_frames` frames) is below `weak_link_margin_db`, or fewer than
   `weak_link_min_delivery` of the frames sent over `weak_link_loss_window_s`
-  arrived. Losses are counted from seq gaps, which hold across a change of
-  beacon interval.
+  arrived while the median margin of those that did is below
+  `weak_link_loss_margin_db`. Losses are counted from seq gaps, which hold
+  across a change of beacon interval.
   """
   def weak_link?(%Tag{frame: %{state: :idle}}, _now_ms, _in_zone, _cfg), do: false
   def weak_link?(_tag, _now_ms, true, _cfg), do: false
@@ -146,7 +147,13 @@ defmodule Station.Rules.Engine do
     recent = since.(cfg.weak_link_loss_window_s)
     arrived = length(recent)
     lost = Enum.sum_by(recent, &Map.get(&1, :missed, 0))
-    lossy = arrived > 0 and arrived < cfg.weak_link_min_delivery * (arrived + lost)
+    kept = recent |> Enum.map(&margin_db(&1.snr, cfg.sf)) |> Enum.sort()
+
+    # Frames lost near the station are a fall or a dunking, not range: the
+    # loss half counts only while the frames that arrive are weak too.
+    lossy =
+      arrived > 0 and arrived < cfg.weak_link_min_delivery * (arrived + lost) and
+        Enum.at(kept, div(arrived, 2)) < cfg.weak_link_loss_margin_db
 
     low_margin or lossy
   end

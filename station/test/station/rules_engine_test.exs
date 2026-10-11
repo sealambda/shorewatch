@@ -225,9 +225,11 @@ defmodule Station.Rules.EngineTest do
     # SF7: margin = SNR + 7.5 dB.
     assert weak(%{riding | link: link(-5.0)}) == :info
     refute weak(%{riding | link: link(-4.0)})
-    # Two frames missed before each one heard: a third arrived.
-    assert weak(%{riding | link: link(5.0, 2)}) == :info
-    refute weak(%{riding | link: link(5.0, 1)}), "half arrived is not fewer than half"
+    # Two frames missed before each one heard: a third arrived, all weak.
+    assert weak(%{riding | link: link(-3.0, 2)}) == :info
+    refute weak(%{riding | link: link(-3.0, 1)}), "half arrived is not fewer than half"
+    # The same losses with a strong link are a fall near the station.
+    refute weak(%{riding | link: link(5.0, 2)})
     # Too few frames for a median; none at all says nothing.
     refute weak(%{riding | link: link(-5.0, 0, 15)})
     refute weak(riding)

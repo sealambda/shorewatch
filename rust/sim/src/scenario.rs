@@ -595,6 +595,9 @@ pub struct StationRules {
     pub weak_link_min_frames: usize,
     pub weak_link_loss_window_s: f64,
     pub weak_link_min_delivery: f64,
+    /// The loss half counts only while the median margin of the frames that
+    /// did arrive is below this: a fall near the station loses frames too.
+    pub weak_link_loss_margin_db: f64,
 }
 
 impl Default for StationRules {
@@ -608,9 +611,10 @@ impl Default for StationRules {
             seen_until_acknowledged: true,
             weak_link_margin_db: 3.0,
             weak_link_window_s: 60.0,
-            weak_link_min_frames: 3,
+            weak_link_min_frames: 5,
             weak_link_loss_window_s: 120.0,
             weak_link_min_delivery: 0.5,
+            weak_link_loss_margin_db: 6.0,
         }
     }
 }

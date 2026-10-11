@@ -33,11 +33,22 @@ Before this ADR:
 
 ## Consequences
 
-- The level is decided again once `sim batch` gives the false-alert rate and the lead time, and once M8 survey data shows real margins on the water.
-- **First numbers** (`sim batch`, 20 runs, 2026-10-11):
-  - `regression/baseline-no-incidents`, 1175 rider-hours: 1.8 weak-link INFOs per rider-hour with no incident. The loss half alone gives 1.35, the margin half alone 0.49. Falls and submersions lose half the frames in 2 minutes as surely as range does.
-  - `regression/delivery-30-riders`: 1.0 per rider-hour.
-  - Lead time where lost contact did follow: 5–6 minutes, though lost contact is rare in these scenarios, so the sample is a few alerts.
-  - At 30 riders that is about 30–55 INFO entries an hour in the alert lists. They never sound, but the loss half is the first thing to tighten, for example by also requiring a margin below a higher bar. Left as is until Giorgio decides.
+- The level stays INFO; it is decided again once M8 survey data shows real margins on the water.
+- **Tuned with `sim batch`** (2026-10-11, Giorgio asked to fix the rate once known):
+  - The first thresholds raised 1.8 weak-link INFOs per rider-hour on `regression/baseline-no-incidents` (1175 rider-hours), about 42 an hour at 30 riders. The loss half gave 1.35 of it: falls and submersions near the station lose half the frames in 2 minutes as surely as range does.
+  - The fix gates the loss half on margin: it counts only while the frames that do arrive have a median margin below `weak_link_loss_margin_db` (6 dB). The margin half needs 5 frames, not 3.
+  - Probe: the same baseline with 5 riders riding out of range (`ride_out`), 10 runs per setting:
+
+    | Setting | INFOs per hour at 30 riders | Ride-outs warned before lost contact |
+    | --- | --- | --- |
+    | First thresholds | 42 | 50 of 50 |
+    | Loss gated below 10 dB | 22 | 50 of 50 |
+    | Loss gated below 6 dB | 16 | 50 of 50 |
+    | Loss gated below 6 dB, margin half 5 frames (chosen) | 5 | 50 of 50 |
+    | Loss gated below 4 dB, margin below 2 dB, 5 frames | 2 | 47 of 50 |
+
+  - With the chosen setting: 0.17 per rider-hour on the baseline (20 runs), 0.01 on `regression/delivery-30-riders`.
+  - The warning comes about 3 minutes before the lost-contact WATCH, which itself waits 2 minutes of silence: about a minute before the tag goes quiet. Sudden losses (a submersion, a headland) get no warning; the lost-contact evidence (ADR 0091) says "strong until silent" for them.
+  - The simulator's path loss is smooth; real edges are sharper. M8 survey data checks these values.
 - The coverage raster of spec 12 is not loaded into the station. Measured margin is the better signal on the day, and "coverage from traffic" (spec 20) is where a station-side coverage map belongs.
 - Weak link and lost contact can be open together; the card shows lost contact with weak link listed inside it.
