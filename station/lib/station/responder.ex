@@ -27,6 +27,8 @@ defmodule Station.Responder do
 
   @seq_key "responder_seq_reserved"
   @seq_limit 0x1000000
+  # While storage is down, the reservation is retried this often (ADR 0077).
+  @reserve_retry_ms 5_000
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -69,7 +71,8 @@ defmodule Station.Responder do
        episodes: Map.new(Tracker.all(), &{&1.id, &1.episode}),
        sent: 0,
        rejected: %{},
-       exhausted: false
+       exhausted: false,
+       retry: nil
      })}
   end
 
@@ -116,6 +119,8 @@ defmodule Station.Responder do
   end
 
   @impl true
+  def handle_info(:reserve, s), do: {:noreply, s |> Map.put(:retry, nil) |> reserve() |> top_up()}
+
   def handle_info({:radio_tx, :done, _info}, s), do: {:noreply, s}
 
   def handle_info({:radio_tx, {:rejected, reason}, info}, s) do
@@ -141,28 +146,40 @@ defmodule Station.Responder do
   defp send_seen(%{exhausted: true} = s, _frame, _level, _meta), do: s
 
   defp send_seen(s, frame, level, meta) do
-    if s.seq >= @seq_limit do
-      Logger.error("responder sequence space exhausted; re-provision the station ID (spec 6.5)")
-      Events.log(:seq_exhausted, %{station_id: s.station_id})
-      %{s | exhausted: true}
-    else
-      s = reserve(s)
-      {:ok, bytes} = Codec.encode_seen(s.station_id, s.seq, frame.src_id, frame.seq, level, 1)
-      tx_at = tx_at_us(meta.rx_done_us)
+    cond do
+      s.seq >= @seq_limit ->
+        Logger.error("responder sequence space exhausted; re-provision the station ID (spec 6.5)")
+        Events.log(:seq_exhausted, %{station_id: s.station_id})
+        %{s | exhausted: true}
 
-      info = %{
-        target_id: frame.src_id,
-        target_seq: frame.seq,
-        level: level,
-        seq: s.seq,
-        tx_at_us: tx_at
-      }
+      # Storage is down and the stored reservation is used up: a seq that is
+      # not stored could be reused after a restart, so wait for the retry
+      # (ADR 0077). Never a write here, on the SEEN path (ADR 0070).
+      s.seq >= s.reserved ->
+        Logger.warning("SEEN not sent: no stored seq reservation (storage down)")
+        retry_reserve(s)
 
-      Radio.transmit(bytes, tx_at, info)
-      Tracker.note_seen_sent(frame.src_id, level)
-      Events.log_async(:seen_tx, info)
-      top_up(%{s | seq: s.seq + 1, sent: s.sent + 1})
+      true ->
+        send_seen_now(s, frame, level, meta)
     end
+  end
+
+  defp send_seen_now(s, frame, level, meta) do
+    {:ok, bytes} = Codec.encode_seen(s.station_id, s.seq, frame.src_id, frame.seq, level, 1)
+    tx_at = tx_at_us(meta.rx_done_us)
+
+    info = %{
+      target_id: frame.src_id,
+      target_seq: frame.seq,
+      level: level,
+      seq: s.seq,
+      tx_at_us: tx_at
+    }
+
+    Radio.transmit(bytes, tx_at, info)
+    Tracker.note_seen_sent(frame.src_id, level)
+    Events.log_async(:seen_tx, info)
+    top_up(%{s | seq: s.seq + 1, sent: s.sent + 1})
   end
 
   @doc "Shore slot: rx_done + 400 ms ± 50 ms (spec 7.6)."
@@ -173,15 +190,13 @@ defmodule Station.Responder do
     rx_done_us + slot * 1000 + jitter_us
   end
 
-  # Fallback: a block is written before its first number is used. With the
-  # start-up reservation and `top_up/1` it only runs at start-up.
+  # A block is written before its first number is used: at start-up, and
+  # again by the retry while storage is down (ADR 0077).
   defp reserve(%{seq: seq, reserved: reserved} = s) when seq < reserved, do: s
 
   defp reserve(s) do
     step = Keyword.get(cfg(), :seq_reserve_step, 1024)
-    reserved = min(s.seq + step, @seq_limit)
-    :ok = Config.put(@seq_key, reserved)
-    %{s | reserved: reserved}
+    store_reserved(s, min(s.seq + step, @seq_limit))
   end
 
   # After a SEEN has gone to the radio, extend the reservation while some of it
@@ -191,11 +206,23 @@ defmodule Station.Responder do
 
     if reserved - seq < low and reserved < @seq_limit do
       step = Keyword.get(cfg(), :seq_reserve_step, 1024)
-      reserved = min(reserved + step, @seq_limit)
-      :ok = Config.put(@seq_key, reserved)
-      %{s | reserved: reserved}
+      store_reserved(s, min(reserved + step, @seq_limit))
     else
       s
     end
   end
+
+  # Storage down keeps the old reservation, whose numbers are still safe to
+  # use, and retries off the SEEN path (ADR 0077).
+  defp store_reserved(s, reserved) do
+    case Config.put(@seq_key, reserved) do
+      :ok -> %{s | reserved: reserved}
+      {:error, _} -> retry_reserve(s)
+    end
+  end
+
+  defp retry_reserve(%{retry: nil} = s),
+    do: %{s | retry: Process.send_after(self(), :reserve, @reserve_retry_ms)}
+
+  defp retry_reserve(s), do: s
 end

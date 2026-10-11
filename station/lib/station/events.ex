@@ -9,11 +9,19 @@ defmodule Station.Events do
   alias Station.Schema.Event
   import Ecto.Query
 
+  @doc """
+  Inserts an event and broadcasts it. A database that cannot be written makes
+  this return `{:error, _}` and mark storage down, never raise: every process
+  logs events, and none of them may stop over it (ADR 0077).
+  """
   def log(kind, payload \\ %{}) when is_binary(kind) or is_atom(kind) do
-    case Repo.insert(build(kind, payload)) do
-      {:ok, ev} ->
+    case Station.Storage.write(fn -> Repo.insert(build(kind, payload)) end) do
+      {:ok, {:ok, ev}} ->
         _ = broadcast(ev)
         {:ok, ev}
+
+      {:ok, err} ->
+        err
 
       err ->
         err

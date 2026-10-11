@@ -158,6 +158,11 @@ On the basemap the station draws only the launch zones, the station, the range r
   - for an alert left open by an earlier run, a frame, unless the new run sees the fault itself.
 
   While the radio is neither down nor proven healthy, such as the first 30 s after a restart with the modem still missing, an open alert and its acknowledgement are left alone. The deaf period is kept by the tracker, so a crash of the rules process does not count the outage so far as silence. Deaf time starts when the station detects it; the detection delay (up to 60 s) counts as silence.
+- **Storage down (ADR 0077).** A database that cannot be written (disk full, an SD card remounted read-only, a corrupt file) never stops alerting:
+  - alerts live in memory first and are written after, best-effort: raising, escalating, acknowledging, Responding, resolving and auto-clearing all still work and still drive the alarm and the Responder;
+  - `events` rows and the batched `frames`, `positions` and replay windows that fail to write are logged and dropped;
+  - the station raises one ALERT for its own ID, rule `storage_down`, which sounds the alarm. It clears on proof: the next write that succeeds. Then every open alert is written again, so those changed while storage was down are stored;
+  - the Responder keeps answering with the sequence numbers already reserved, and stops only when they run out, as when the sequence space is exhausted. It retries the reservation every 5 s, off the SEEN path.
 - **Frames without a position** (6.2: `fix_valid` = 0, lat = lon = 0) update state, flags and link statistics but add no track point, and the tag keeps its last known position. Such a tag counts as outside launch zones (ADR 0026).
 - **Spot validation.** A spot GeoJSON with malformed geometry (water, boundary, launch zone or station) is rejected on upload. A stored spot is loaded leniently at boot: invalid features are logged and dropped, so a bad polygon cannot crash-loop the rules.
 - **Replay rejections** (6.5: too old, too far ahead) are counted per device and shown in Setup with a per-device "reset replay window" action, the recovery path after a tag is re-keyed or loses its sequence (ADR 0033).

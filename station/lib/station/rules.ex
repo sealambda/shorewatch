@@ -27,10 +27,12 @@ defmodule Station.Rules do
   use GenServer
   require Logger
 
-  alias Station.{Alerts, Clock, Config, Geo, Radio, Tracker}
+  alias Station.{Alerts, Clock, Config, Geo, Radio, Storage, Tracker}
   alias Station.Rules.Engine
 
   @heartbeat_wall_ms 5_000
+  # The station's own rules each reconcile alone (ADR 0077).
+  @radio_only %{only: ["radio_down"]}
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -85,7 +87,7 @@ defmodule Station.Rules do
   end
 
   defp tick(s) do
-    s = s |> radio_health() |> heartbeat()
+    s = s |> radio_health() |> heartbeat() |> storage_health()
     Enum.reduce(Tracker.all(), s, &evaluate/2)
   end
 
@@ -100,15 +102,27 @@ defmodule Station.Rules do
 
   # Only changes reach `Alerts`; a new emergency episode (ADR 0071) is a change
   # even when the conditions read the same, such as SOS again after a resolved SOS.
+  # The station's own rules are reconciled one at a time (`only`), so each is
+  # remembered on its own.
   defp reconcile(s, id, conditions, ctx) do
+    slot = {id, Map.get(ctx, :only)}
     key = {Map.get(ctx, :episode), conditions}
 
-    if Map.get(s.last, id) == key do
+    if Map.get(s.last, slot) == key do
       s
     else
       Alerts.reconcile(id, conditions, ctx)
-      %{s | last: Map.put(s.last, id, key)}
+      %{s | last: Map.put(s.last, slot, key)}
     end
+  end
+
+  # ---------------------------------------------------------- storage health
+
+  # One ALERT while SQLite cannot be written; it clears on the next successful
+  # write (ADR 0077). Reconciled apart from radio_down, so neither clears the other.
+  defp storage_health(s) do
+    conditions = if Storage.down?(), do: %{storage_down: :alert}, else: %{}
+    reconcile(s, Config.station_id(), conditions, %{only: ["storage_down"]})
   end
 
   # ------------------------------------------------------------ radio health
@@ -158,10 +172,15 @@ defmodule Station.Rules do
     cond do
       # Seen down by this run: its own trigger now decides when it clears.
       down ->
-        reconcile(%{s | unconfirmed: false}, Config.station_id(), %{radio_down: :alert}, %{})
+        reconcile(
+          %{s | unconfirmed: false},
+          Config.station_id(),
+          %{radio_down: :alert},
+          @radio_only
+        )
 
       s.deaf == nil and link_ok and not s.unconfirmed ->
-        reconcile(s, Config.station_id(), %{}, %{})
+        reconcile(s, Config.station_id(), %{}, @radio_only)
 
       true ->
         s
@@ -258,12 +277,8 @@ defmodule Station.Rules do
     mono = System.monotonic_time(:millisecond)
 
     if s.heartbeat_at == nil or mono - s.heartbeat_at >= @heartbeat_wall_ms do
-      try do
-        Config.put("listening_at", DateTime.to_iso8601(Clock.utc_now()))
-      rescue
-        e -> Logger.warning("listening heartbeat not written: #{Exception.message(e)}")
-      end
-
+      # A failed write marks storage down (ADR 0077); one that succeeds is proof it is back.
+      _ = Config.put("listening_at", DateTime.to_iso8601(Clock.utc_now()))
       %{s | heartbeat_at: mono}
     else
       s

@@ -116,8 +116,9 @@ defmodule StationWeb.SetupLive do
 
   def handle_event("save_radio", %{"radio" => p}, socket) do
     OperatorAuth.guarded(socket, fn ->
-      with {:ok, cfg} <- parse_radio(p), :ok <- validate_radio(cfg) do
-        Config.put_radio(cfg)
+      with {:ok, cfg} <- parse_radio(p),
+           :ok <- validate_radio(cfg),
+           :ok <- Config.put_radio(cfg) do
         Station.Events.log(:radio_config, cfg)
 
         {:noreply,

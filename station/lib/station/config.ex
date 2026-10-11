@@ -28,14 +28,20 @@ defmodule Station.Config do
     end
   end
 
-  @doc "Writes a value to the `config` table."
+  @doc "Writes a value to the `config` table: `:ok`, or `{:error, _}` when storage is down (ADR 0077)."
   def put(key, value) do
-    Repo.insert!(%ConfigEntry{key: key, value: %{"v" => value}},
-      on_conflict: [set: [value: %{"v" => value}]],
-      conflict_target: :key
-    )
+    write =
+      Station.Storage.write(fn ->
+        Repo.insert!(%ConfigEntry{key: key, value: %{"v" => value}},
+          on_conflict: [set: [value: %{"v" => value}]],
+          conflict_target: :key
+        )
+      end)
 
-    :ok
+    case write do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, "the station's storage cannot be written"}
+    end
   end
 
   # ------------------------------------------------------------------ spot
@@ -215,9 +221,10 @@ defmodule Station.Config do
   end
 
   def put_radio(map) do
-    put("radio", Map.new(map, fn {k, v} -> {to_string(k), v} end))
-    _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:radio_changed, radio()})
-    :ok
+    with :ok <- put("radio", Map.new(map, fn {k, v} -> {to_string(k), v} end)) do
+      _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:radio_changed, radio()})
+      :ok
+    end
   end
 
   # ------------------------------------------------------------ operator PIN
@@ -277,16 +284,14 @@ defmodule Station.Config do
 
   @impl true
   def handle_call({:put_spot, geojson}, _from, state) do
-    case parse_spot(geojson) do
-      {:ok, spot} ->
-        put("spot", spot.geojson)
-        :persistent_term.put(@spot_key, spot)
-        Station.Events.log(:spot_updated, %{name: spot.name, zones: length(spot.launch_zones)})
-        _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
-        {:reply, {:ok, spot}, state}
-
-      err ->
-        {:reply, err, state}
+    with {:ok, spot} <- parse_spot(geojson),
+         :ok <- put("spot", spot.geojson) do
+      :persistent_term.put(@spot_key, spot)
+      Station.Events.log(:spot_updated, %{name: spot.name, zones: length(spot.launch_zones)})
+      _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:spot_changed, spot})
+      {:reply, {:ok, spot}, state}
+    else
+      err -> {:reply, err, state}
     end
   end
 end
