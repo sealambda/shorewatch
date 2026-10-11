@@ -85,7 +85,8 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
   - The button task still never blocks. Awaiting a full queue would let a release and a re-press during the wait read as one long hold, which emits `Hold10s` and cancels the SOS.
   - Limit: while the app itself is stuck (finding 2), a press still waits until the watchdog resets the tag, and finding 1 then applies.
   - Builds, unverified on hardware: procedure 05 step 2.
-- **#6, IMU interrupt storm.** An impact is posted only when `INT1_SRC` reads back with IA set (`fw_board::lis3dh::impact_fired`, tested). A failed read reconfigures the accelerometer after 200 ms instead of posting.
-  - Behaviour change: an impact whose `INT1_SRC` read fails is lost. Stillness after a lost fix still leads to PRE_ALERT (ADR 0008).
+- **#6, IMU interrupt storm.** An impact is posted only when `INT1_SRC` reads back with IA set (`fw_board::lis3dh::impact_fired`, tested).
+  - A failed read is retried every 200 ms. The latch holds the impact, so a transient error loses nothing.
+  - After 3 consecutive failures (`INT1_SRC_READ_ATTEMPTS`, an initial guess) the accelerometer is reconfigured, which clears the latch. That loses the pending impact, and crash detection falls back to the plain STOPPED → PRE_ALERT path (spec 7.4).
   - Builds, unverified on hardware: procedure 05 step 4.
 - **#7, partly.** A watchdog that cannot be configured is now logged as an error (procedure 05 step 1).

@@ -200,6 +200,10 @@ async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
     }
 }
 
+/// Consecutive failed `INT1_SRC` reads before the accelerometer is reconfigured.
+/// Initial guess: three reads span 600 ms, longer than an I2C glitch.
+const INT1_SRC_READ_ATTEMPTS: u8 = 3;
+
 #[embassy_executor::task]
 pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     let mut threshold = IMU_THRESHOLD.wait().await;
@@ -210,23 +214,30 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
             continue;
         }
         defmt::info!("accelerometer impact interrupt at {} g", threshold);
+        let mut failed_reads: u8 = 0;
         loop {
             match embassy_futures::select::select(int1.wait_for_high(), IMU_THRESHOLD.wait()).await
             {
                 embassy_futures::select::Either::First(()) => {
-                    // Reading INT1_SRC releases the latched interrupt. If the read
-                    // fails INT1 stays high, so reconfigure instead of posting an
-                    // impact every 200 ms (ADR 0039 #6).
+                    // Reading INT1_SRC releases the latched interrupt. A failed read
+                    // leaves it latched, so the impact waits there: retry, and
+                    // reconfigure (which clears the latch) only when the reads keep
+                    // failing. Never post without IA (ADR 0039 #6).
                     let mut src = [0u8];
                     if i2c
                         .write_read(IMU_I2C_ADDR, &[lis3dh::INT1_SRC], &mut src)
                         .await
                         .is_err()
                     {
-                        defmt::error!("accelerometer INT1_SRC read failed; reconfiguring");
+                        failed_reads = failed_reads.saturating_add(1);
+                        defmt::error!("accelerometer INT1_SRC read failed ({})", failed_reads);
                         Timer::after_millis(200).await;
-                        break;
+                        if failed_reads >= INT1_SRC_READ_ATTEMPTS {
+                            break;
+                        }
+                        continue;
                     }
+                    failed_reads = 0;
                     if !lis3dh::impact_fired(src[0]) {
                         defmt::warn!("INT1 high without an interrupt (src {:02x})", src[0]);
                         Timer::after_millis(200).await;
