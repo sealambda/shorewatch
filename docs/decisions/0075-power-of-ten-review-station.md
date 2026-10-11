@@ -67,3 +67,5 @@ Spec 19 lists the open items and the owner questions. The improvement log below 
 **Batch 1 (2026-10-11).**
 
 - **#1, Responding lost after a Responder crash.** `Responder.init` seeds its episodes from the Tracker, which outlives the crash. `restart_test.exs` has a test that crashes only the Responder; it failed before the fix, with no SEEN sent at all. A full restart still starts every episode again, as ADR 0071 says.
+- **#12, simulator errors.** `world::check_handled` stops a twin or regression run on any `TagApp::handle` error other than `SeqExhausted`. `just regression` passes, so no run had been hiding one.
+- **#13, e2e race.** The RIB test waits up to 30 s (about 600 s of simulated time at 20×) for level 2 to reach the tag.

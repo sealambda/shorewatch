@@ -8,6 +8,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
 
+use beacon_core::CoreError;
 use beacon_core::airtime::{self, LoraModulation};
 use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, IdKind, MsgType, POSITION_FRAME_LEN, Position, SEEN_FRAME_LEN};
@@ -883,7 +884,7 @@ impl World {
         let now = Instant::from_millis(self.now);
         let mut out = ActionBuf::new();
         let tag = &mut self.tags[i];
-        let _ = tag.app.handle(now, ev, &mut tag.rng, &mut out);
+        check_handled(tag.app.handle(now, ev, &mut tag.rng, &mut out));
         let actions: Vec<Action> = out.drain().collect();
         for a in actions {
             self.tag_action(i, a);
@@ -2197,6 +2198,20 @@ fn random_water_point(
         }
     }
     centroid
+}
+
+/// `TagApp::handle`'s result in a simulated tag. Sequence exhaustion is a state the tag
+/// reports (6.5). Any other error is a bug the firmware would only log, so a twin or
+/// regression run stops on it instead of hiding it (ADR 0075 #12).
+///
+/// # Panics
+///
+/// On any error other than [`CoreError::SeqExhausted`].
+pub fn check_handled(result: Result<(), CoreError>) {
+    match result {
+        Ok(()) | Err(CoreError::SeqExhausted) => {}
+        Err(e) => panic!("TagApp::handle failed: {e:?}"),
+    }
 }
 
 #[cfg(test)]
