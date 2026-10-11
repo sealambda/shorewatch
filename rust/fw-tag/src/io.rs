@@ -41,7 +41,7 @@ pub async fn button_task(mut pin: Input<'static>, woke_by_button: bool) -> ! {
         }
         if let Some(press) = c.sample(shared::now_ms(), pin.is_low()) {
             defmt::info!("button {}", defmt::Debug2Format(&press));
-            shared::post(AppEvent::Button(press));
+            shared::post_press(press);
         }
     }
 }
