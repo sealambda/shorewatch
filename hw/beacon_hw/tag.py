@@ -1,4 +1,4 @@
-"""Tag board, rev A (spec 21.4).
+"""Tag board, rev B (spec 21.4; the circuit designed as rev A, ADR 0066).
 
 One board, built block by block. Every connection follows the part tables in
 `hw/parts/`; the values marked "initial guess" are parameters (CLAUDE.md) and

@@ -1,18 +1,18 @@
 ## 21. Custom boards
 
-The tag is a custom board from the first bench run (goal 6). It is designed as code, checked in `just ci`, and ordered assembled from JLCPCB. This section covers the approach, the rev A design, what can be checked before ordering, and manufacturing. Section 18 lists what to buy.
+The tag is a custom board from the first bench run (goal 6). It is designed as code, checked in `just ci`, and ordered assembled from JLCPCB. This section covers the approach, the circuit (designed as rev A, built as rev B), what can be checked before ordering, and manufacturing. Section 18 lists what to buy.
 
 ### 21.1 Approach (ADR 0055)
 
-- **Rev A is the bench board.** It replaces the WisBlock standard and evaluation tags (ADR 0054).
-- **Every rev A board carries the evaluation parts**: the IMU, the barometer and the vibration-motor driver.
+- **The custom board is the bench board** (rev A's circuit, built as rev B). It replaces the WisBlock standard and evaluation tags (ADR 0054).
+- **Every board carries the evaluation parts**: the IMU, the barometer and the vibration-motor driver.
   - JLCPCB assembles one BOM per order. Two variants would mean two orders and twice the fixed fees (21.6).
   - Below about 15 boards, fitting everything costs less.
 - **The outline is provisional.** Rev A is sized for the bench and the field days. Rev B (42 × 43 mm, 21.9) is ordered before the float test, and section 23 fits the enclosure around it. The float test (M8) picks the mount and the form factor, and rev C follows them.
 - **Reference kit.** One RAK4631 on a RAK19007 base board serves two purposes:
-  - Firmware bring-up starts on known-good hardware while rev A is in fabrication. When rev A misbehaves, the kit separates board faults from firmware faults.
+  - Firmware bring-up starts on known-good hardware while the board is in fabrication. When the board misbehaves, the kit separates board faults from firmware faults.
   - It then becomes the station modem (`fw-modem`, USB).
-- **Rev A can also run as a modem.** The charger's power path runs the board from the dock pads with no battery fitted.
+- **The board can also run as a modem.** The charger's power path runs the board from the dock pads with no battery fitted.
 
 ### 21.2 Design as code (ADR 0061)
 
@@ -30,7 +30,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - A 2-pin part that is the only other member of a net on a box's side pin (a strap or pull resistor) is drawn in line with that pin and wired to it, with no label. So is a 2-pin part on another's private net (an LED and its resistor). It is placed only where it overlaps nothing else in its cell, and otherwise keeps its labels. Box-to-box nets and nets with three or more members stay labels.
 - PWR_FLAGs mark the nets KiCad's ERC cannot see as driven: off-board supplies and rails fed through a jumper, a resistor or a FET. They exist only on the schematic.
 - The output is byte-for-byte repeatable: UUIDs derive from stable names, there is no date, and library references use the `beacon` nickname.
-- `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin (an unlabelled wire's net counts only if it joins exactly one SKiDL net's pins, and one name must be one KiCad net, never split across sheets), or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic": the layout pipeline owns rev A's board, and rev B takes netlist changes through *Import Netlist* (21.9).
+- `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin (an unlabelled wire's net counts only if it joins exactly one SKiDL net's pins, and one name must be one KiCad net, never split across sheets), or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic" (F8): the schematic now sits in rev B's project, and the update would overwrite the hand-owned board. Rev B takes netlist changes through *Import Netlist* (21.9).
 
 **Parts come from datasheets.**
 - Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number and the JLCPCB library class.
@@ -74,7 +74,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - the reflow profile (21.6);
 - the button, sealing and the float test.
 
-### 21.4 Tag rev A
+### 21.4 Tag circuit (designed as rev A; rev B shares it)
 
 **Power (ADR 0056)**
 
@@ -126,7 +126,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 **GNSS (21.5).** MAX-M10S on UART:
 - VCC and V_IO together on GNSS_3V3; V_BCKP on 3V3, for hot starts while GNSS_3V3 is off.
-- RF_IN feeds a U.FL connector for an off-board patch antenna on rev A.
+- RF_IN feeds a U.FL connector for an off-board patch antenna.
 - The active-antenna bias-T (10 Ω, 27 nH, 10 nF from VCC_RF) has footprints but is not fitted.
 
 **Sensors and storage**
@@ -162,11 +162,11 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**Rev A's BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended, so about $37 in loading fees per order.
+**The BOM** (`just hw-check` prints the counts; rev B's equals rev A's): 30 lines, 12 of them extended, so about $37 in loading fees per order.
 
-**Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. Rev A's BOM is nearer $35, so subtract about $10.
+**Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
-**Quantity:** 5 boards for rev A. That covers the float test (helmet, vest and board at once), a spare and the bench. Rev B follows the float test, so extra rev A boards would likely be wasted.
+**Quantity:** 5 boards. That covers the float test (helmet, vest and board at once), a spare and the bench. Rev C follows the float test (21.1), so extra boards would likely be wasted.
 
 **Open item: reflow temperature.** Giorgio is checking with JLCPCB (19).
 - Economic reflows at 255 ± 5 °C.
@@ -198,22 +198,13 @@ Implemented behind the `board-rev-a` and `gnss-m10` features of `fw-tag` (`just 
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
 - The parked flash's inputs are held at the rails: CS high, SCK and IO0–IO1 low, IO2 (WP#) and IO3 (HOLD#) high, by the nRF's pulls. Its 0.3 µA deep power-down figure assumes no input floats, and dropping embassy-nrf's QSPI driver leaves them floating.
 
-### 21.8 Layout (ADR 0062)
+### 21.8 Layout (ADRs 0062, 0066 and 0104)
 
-The board file `hw/tag/tag-rev-a.kicad_pcb` is generated, reviewed and kept in the repository. CI checks it but never re-routes it.
+The board is rev B, `hw/tag/tag-rev-b.kicad_pcb`. The board file is the source of truth for placement, routing, zones and silkscreen (21.9). Connectivity comes only from the netlist. Rev A's generated layout (`tag_layout.py`, `just hw-layout`, position parity and the layout-input digest) is retired (ADR 0104); ADRs 0062 and 0064 record it.
 
-**Inputs.** `hw/beacon_hw/tag_layout.py` holds everything except connectivity, which comes only from the netlist:
-- the outline (46 × 64 mm, provisional);
-- the stack-up: JLC04161H-7628, 4 layers, 1.6 mm;
-- the rules;
-- the net classes;
-- the placement, keyed by each part's stable tag;
-- the keepouts;
-- the silkscreen labels used in bring-up.
+**Stack-up:** JLC04161H-7628, 4 layers, 1.6 mm, entered in KiCad's Board Setup.
 
-Reference designators are placed by the build itself, clear of pads, labels and other silkscreen.
-
-**Rules** (JLCPCB multilayer capability: 0.09/0.09 mm, via 0.15/0.25 mm, ≥ 0.2 mm to edge):
+**Rules** (JLCPCB multilayer capability: 0.09/0.09 mm, via 0.15/0.25 mm, ≥ 0.2 mm to edge). They are saved in rev B's `.kicad_pro`:
 
 | Rule | Value | Note |
 | --- | --- | --- |
@@ -230,28 +221,19 @@ Reference designators are placed by the build itself, clear of pads, labels and 
 - No copper under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts).
 - No copper near bare holes: the Tag-Connect legs and the mounting holes.
 
-**Pipeline** (`just hw-layout`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
-1. KiCad's Python builds the board from JSON. Everything it lays is locked:
-   - every GND pad gets a fan-out track and via to In1, every 3V3 pad one to In2; vias of the two nets keep clear of each other;
-   - the charger's exposed pad gets a 2 × 2 array of thermal vias, and its GND pins tie straight into it. The vias sit inside the pad's paste aperture and are tented on the bottom, which TI's land pattern accepts for vias under paste ("filled, plugged or tented", RGT0016C note 5);
-   - adjacent same-net pins are bridged;
-   - escape vias where a pad has no room to fan out (`ESCAPES`: VBAT between the charger's TS and CE pins);
-   - the RF feed, plus a short stub from the bias-T inductor's pad down to it (`RF_STUBS`).
-2. The DSN marks In1/In2 as power planes. Freerouting routes with one thread and up to 120 passes, with its own fanout stage and neckdown off, so every track keeps its net-class width: 0.127 mm signal, 0.25 mm power (ADR 0064). Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
-3. KiCad's Python imports the routes, adds the outer pours, fills the zones, and writes the digest of the layout input into the board's title block.
-4. Routing is cached by a hash of the DSN, so silkscreen-only edits do not re-route.
+**Autorouting** (`just hw-route DSN SES`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
+1. Export a Specctra DSN from the board in KiCad, after the hand routing (21.9).
+2. The command marks In1/In2 as power planes. Freerouting routes with one thread and up to 120 passes, with its own fanout stage and neckdown off, so every track keeps its net-class width. Its Java runs behind a dead local proxy: it otherwise calls home ("New version available").
+3. Import the session in KiCad, then clean up by hand.
 
 **Checks in `just hw-check`:**
 - KiCad DRC: zero errors, including courtyard overlaps and unconnected items, and zero warnings, silkscreen included;
 - netlist parity: every PCB pad carries exactly the netlist's net;
-- position parity: every footprint sits where `tag_layout.py` puts it, and the board's layout-input digest matches the current input. An edit to the placement, rules, net classes, labels or keepouts fails the check until `just hw-layout` has run (ADR 0064);
 - the JLC CPL offsets.
 
-The board checks have planted-fault tests: a copy of the board with one pad moved to the wrong net must fail netlist parity and DRC, and a copy with one footprint moved must fail position parity. `layout.drc` refuses a board without its `.kicad_pro`, because KiCad would otherwise run on its default rules.
+The board checks have planted-fault tests on copies of the board: a pad moved to the wrong net must fail netlist parity and DRC, a track thinner than the signal class must fail DRC, and an assembled part flipped to the bottom must fail the order check. `layout.drc` refuses a board without its `.kicad_pro`, because KiCad would otherwise run on its default rules.
 
-Rev A: **no DRC errors or warnings, no parity problems.**
-
-**Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. Since ADR 0067 they come from rev B (21.9); the rules below apply unchanged.
+**Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. They come from rev B (ADR 0067, 21.9).
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
@@ -265,17 +247,17 @@ Rev A: **no DRC errors or warnings, no parity problems.**
 
 Remaining steps:
 - the order (procedure 09, rev B; ADR 0067);
-- rev A bring-up (procedure 07), which also verifies the firmware port (21.7);
+- bring-up of the first rev B boards (procedure 07), which also verifies the firmware port (21.7);
 - the CE/RED plan (section 22).
 
 ### 21.9 Rev B layout (ADR 0066)
 
-Rev B is the same circuit as rev A on a compact board, laid out by hand. Its board file `hw/tag/tag-rev-b.kicad_pcb` is the source of truth for placement, routing, zones and silkscreen. `tag_layout.py` and `just hw-layout` stay rev A only.
+Rev B is the same circuit as rev A on a compact board, laid out by hand. Its board file `hw/tag/tag-rev-b.kicad_pcb` is the source of truth for placement, routing, zones and silkscreen. Rev A is retired (ADR 0104).
 
 **How it is edited.**
 - In KiCad, live through Konnect or by hand. KiCad's own Python on the closed board only does what the IPC API cannot: bulk removal, rule areas, the title block, the stack-up and the Specctra session import. Never text edits.
-- Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-a.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
-- Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (21.8), then cleaned up by hand.
+- Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-b.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
+- Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (`just hw-route`, 21.8), then cleaned up by hand.
 
 **Targets.**
 - Outline at most 50 × 50 mm (JLCPCB's cheapest 4-layer tier, likely), as small as the rules allow. Corners rounded.
@@ -285,8 +267,8 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 - Battery-fed capacitors (VSYS, VBAT) at least 2.5 mm from the edge (21.8, the LDO input).
 - Silkscreen: 1.0 mm text, 0.15 mm stroke, one font, upright, never over pads or other silkscreen. The board is too dense for consistent designators, so they all sit on the fab layer; the silkscreen keeps outlines, pin-1 marks, wire-pad and connector labels (the dock's VBUS pad reads `5V`), the LED label, and on the bottom the test-pad and jumper labels, the revision and the Sealambda mark (12 mm high, its pupil centred in the eye so the clear ring around it is 0.25 mm, above JLCPCB's 0.153 mm silkscreen minimum). The board's name is not chosen yet.
 
-**Checks.** Once the layout is complete, `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
+**Checks.** `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B (21.8). Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
 
 **Order files (ADR 0067).** Rev B is the board that gets ordered. `just hw-fab` exports `hw/tag/tag-rev-b.kicad_pcb` into a fresh `hw/out/fab/`: `tag-rev-b-gerbers.zip`, `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv`, with 21.8's export options and CPL corrections.
 - It refuses to write anything unless rev B has no DRC errors or warnings, no netlist-parity problems, every assembled part has a JLC offset that lands, and every assembled part sits on the top (the CPL is top-only, as Economic PCBA is).
-- Rev A's checks do not gate the order. Ordering procedure: 09.
+- Ordering procedure: 09.

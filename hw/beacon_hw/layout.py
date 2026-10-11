@@ -1,25 +1,15 @@
-"""PCB layout pipeline (spec 21.8).
+"""Rev B's board file: its checks, and the pinned Freerouting for routing it (spec 21.8, 21.9).
 
-`just hw-layout` (manual, needs Java and the pinned Freerouting jar):
-    1. `layout_input()` turns the netlist plus `tag_layout` into JSON.
-    2. `hw/kicad/pcb_build.py`, run by KiCad's own Python, builds the board:
-       outline, stack-up, rules, footprints with their nets, ground planes,
-       keepouts and the locked RF feed; it exports a Specctra DSN.
-    3. Freerouting routes the DSN (single thread, fixed passes).
-    4. `hw/kicad/pcb_finish.py` imports the routes, adds the outer ground pours,
-       fills the zones and writes `hw/tag/tag-rev-a.kicad_pcb`.
-
-`just hw-check` never re-routes. On the board file in the repository it runs
-KiCad's DRC, a netlist parity check and a position parity check, and compares
-the layout-input digest in the board's title block with the current input
-(ADR 0064). Freerouting is not guaranteed to be deterministic, so the routed
-board is reviewed and kept, not regenerated in CI.
+The board file `hw/tag/tag-rev-b.kicad_pcb` is the source of truth for placement
+and routing (ADR 0066). `just hw-check` runs KiCad's DRC and a netlist parity
+check on it. `just hw-route` runs the pinned, offline Freerouting on a Specctra
+DSN exported from KiCad; the session goes back into the board through KiCad.
+Rev A's generated layout pipeline is retired (ADR 0104).
 """
 
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -27,13 +17,19 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from beacon_hw import env, footprints, parts, tag, tag_layout
+from beacon_hw import env, footprints, tag
 
-PCB = env.HW_DIR / "tag" / "tag-rev-a.kicad_pcb"
-# Rev B: the board file owns placement and routing (ADR 0066); checked for DRC and netlist parity only.
-PCB_B = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
-KICAD_SCRIPTS = env.HW_DIR / "kicad"
-LAYOUT_OUT = env.OUT_DIR / "layout"
+PCB = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
+
+# Stack-up JLC04161H-7628 (4 layers, 1.6 mm), entered in rev B's Board Setup: prepreg under the
+# outer layers, and outer copper.
+PREPREG_MM = 0.2104
+PREPREG_ER = 4.4
+OUTER_CU_MM = 0.035
+# The GNSS RF feed: 50 Ohm microstrip on F.Cu over the In1 ground plane (`microstrip_z0`).
+RF_TRACK_MM = 0.36
+# Inner planes: In1 is solid ground, In2 the 3V3 plane (ADR 0063).
+PLANES = [("In1.Cu", "GND"), ("In2.Cu", "3V3")]
 
 FREEROUTING_VERSION = "2.4.1"
 FREEROUTING_SHA256 = "251101c3eeac22d7e7dfcf6796603279e5d1000283eb82d8f093780f7afc6aa9"
@@ -71,135 +67,7 @@ def microstrip_z0(w: float, h: float, er: float, t: float) -> float:
     return 60 / math.sqrt(e_eff) * math.log(f / u + math.sqrt(1 + (2 / u) ** 2))
 
 
-def _footprint_dir(footprint: str) -> tuple[str, str]:
-    lib, _, name = footprint.partition(":")
-    if lib == "beacon":
-        return str(env.LIB_DIR / "beacon.pretty"), name
-    return str(env.kicad_shared_dir() / "footprints" / f"{lib}.pretty"), name
-
-
-def _pad_xy(tag_name: str, pad: str, board: tag.Board) -> tuple[float, float]:
-    """Absolute position of a footprint pad from the placement (rotation applied)."""
-    part = next(p for p in board.circuit.parts if p.tag == tag_name)
-    lib_dir, name = _footprint_dir(part.footprint)
-    path = Path(lib_dir) / f"{name}.kicad_mod"
-    local = next(p for p in footprints.copper_pads(path) if p.num == pad)
-    x, y, rot = tag_layout.PLACEMENT[tag_name]
-    a = math.radians(rot)
-    # KiCad: y points down, positive rotation is counter-clockwise on screen.
-    return (
-        round(x + local.x * math.cos(a) + local.y * math.sin(a), 4),
-        round(y - local.x * math.sin(a) + local.y * math.cos(a), 4),
-    )
-
-
-def layout_input(board: tag.Board) -> dict:
-    """Everything pcb_build.py needs, with connectivity taken only from the netlist."""
-    placed = []
-    for part in board.circuit.parts:
-        if part.tag not in tag_layout.PLACEMENT:
-            raise KeyError(f"{part.ref} ({part.tag}) has no placement in tag_layout.PLACEMENT")
-        x, y, rot = tag_layout.PLACEMENT[part.tag]
-        lib_dir, fp_name = _footprint_dir(part.footprint)
-        pads = {pin.num: pin.net.name for pin in part.pins if pin.is_connected()}
-        placed.append(
-            {
-                "tag": part.tag,
-                "ref": part.ref,
-                "value": part.value if part.ref_prefix in ("R", "C", "L") else part.name,
-                "footprint": part.footprint,
-                "lib_dir": lib_dir,
-                "fp_name": fp_name,
-                "x": x,
-                "y": y,
-                "rot": rot,
-                "pads": pads,
-                "fields": {k: part.fields.get(k, "") for k in ("LCSC", "MPN", "JLC")},
-                "bom": parts.bom_state(part),
-            }
-        )
-        if part.tag in tag_layout.LABELS:
-            placed[-1]["label"] = tag_layout.LABELS[part.tag]
-        pad_labels = {pad: text for (t, pad), text in tag_layout.PAD_LABELS.items() if t == part.tag}
-        if pad_labels:
-            placed[-1]["pad_labels"] = pad_labels
-    unknown = set(tag_layout.PLACEMENT) - {p["tag"] for p in placed}
-    if unknown:
-        raise KeyError(f"placement for parts that do not exist: {sorted(unknown)}")
-    feed = tag_layout.RF_FEED
-    keepouts = []
-    for tag_name, w, h in tag_layout.KEEPOUTS:
-        x, y, rot = tag_layout.PLACEMENT[tag_name]
-        if rot % 180:
-            w, h = h, w
-        keepouts.append({"x0": x - w / 2, "y0": y - h / 2, "x1": x + w / 2, "y1": y + h / 2, "layer": "F.Cu"})
-    return {
-        "board": {"w": tag_layout.BOARD_W, "h": tag_layout.BOARD_H},
-        "rules": tag_layout.RULES,
-        "net_classes": tag_layout.NET_CLASSES,
-        "nets": sorted(n.name for n in board.circuit.get_nets()),
-        "parts": placed,
-        "planes": [{"layer": layer, "net": net} for layer, net in tag_layout.PLANES],
-        "keepouts": keepouts,
-        "rf_feed": {
-            "net": feed["net"],
-            "width_mm": tag_layout.RF_TRACK_MM,
-            "start": _pad_xy(*feed["from"], board),
-            "end": _pad_xy(*feed["to"], board),
-            "stubs": [_pad_xy(t, pad, board) for t, pad in tag_layout.RF_STUBS],
-        },
-        "escapes": [
-            {"net": net, "via": (x, y), "pads": [_pad_xy(t, pad, board) for t, pad in pads]}
-            for net, x, y, pads in tag_layout.ESCAPES
-        ],
-        "mounting_holes": tag_layout.MOUNTING_HOLES,
-        "silk": tag_layout.SILK,
-        "footprint_root": str(env.kicad_shared_dir() / "footprints"),
-    }
-
-
-def input_digest(inp: dict) -> str:
-    """SHA-256 of a layout input, without machine-specific paths (ADR 0064).
-
-    It covers the netlist connectivity, everything in `tag_layout.py`, the
-    build scripts and the Freerouting settings. Our own footprints (`hw/lib`)
-    are hashed by content, because the board embeds a copy of each; KiCad's
-    library footprints are named only, since the KiCad version is pinned
-    (spec 4).
-    """
-    canon = json.loads(json.dumps(inp))
-    canon.pop("footprint_root", None)
-    canon.pop("title_comment", None)
-    for part in canon["parts"]:
-        part.pop("lib_dir", None)
-        lib, _, name = part["footprint"].partition(":")
-        if lib == "beacon":
-            part["footprint_sha256"] = hashlib.sha256(
-                (env.LIB_DIR / "beacon.pretty" / f"{name}.kicad_mod").read_bytes()
-            ).hexdigest()
-    canon["pipeline"] = {
-        script: hashlib.sha256((KICAD_SCRIPTS / script).read_bytes()).hexdigest()
-        for script in ("pcb_build.py", "pcb_finish.py")
-    }
-    canon["pipeline"]["freerouting"] = [FREEROUTING_SHA256, FREEROUTING_PASSES, FREEROUTING_ROUTER]
-    return hashlib.sha256(json.dumps(canon, sort_keys=True).encode()).hexdigest()
-
-
-DIGEST_PREFIX = "layout input sha256 "
-
-
-# --- Tools -------------------------------------------------------------------------
-
-
-def kicad_python() -> str:
-    for candidate in (
-        os.environ.get("BEACON_KICAD_PYTHON", ""),
-        "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3",
-        "/usr/bin/python3",
-    ):
-        if candidate and Path(candidate).exists():
-            return candidate
-    raise RuntimeError("KiCad's Python (with pcbnew) not found; set BEACON_KICAD_PYTHON")
+# --- Routing --------------------------------------------------------------------------
 
 
 def fetch_freerouting() -> Path:
@@ -226,51 +94,28 @@ def _run(cmd: list[str], log: Path) -> None:
 def _planes_as_power(dsn: Path) -> None:
     """Mark the inner plane layers as power layers, so Freerouting connects to them and never routes on them."""
     text = dsn.read_text()
-    for layer, _net in tag_layout.PLANES:
+    for layer, _net in PLANES:
         text, n = re.subn(rf"\(layer {re.escape(layer)}\s*\(type signal\)", f"(layer {layer}\n      (type power)", text)
         if n != 1:
             raise RuntimeError(f"could not mark {layer} as a power layer in {dsn}")
     dsn.write_text(text)
 
 
-def run_layout(board: tag.Board) -> Path:
-    """Build, autoroute and finish the PCB; returns the board file."""
+def route(dsn: Path, ses: Path) -> Path:
+    """Route a Specctra DSN exported from KiCad into a session `ses`, with Freerouting's log beside it."""
     jar = fetch_freerouting()
-    LAYOUT_OUT.mkdir(parents=True, exist_ok=True)
-    inp = LAYOUT_OUT / "input.json"
-    data = layout_input(board)
-    # pcb_finish.py writes this into the board's title block; `board_digest` reads it back.
-    data["title_comment"] = DIGEST_PREFIX + input_digest(data)
-    inp.write_text(json.dumps(data, indent=1))
-    unrouted, dsn, ses = LAYOUT_OUT / "unrouted.kicad_pcb", LAYOUT_OUT / "board.dsn", LAYOUT_OUT / "board.ses"
-    _run(
-        [kicad_python(), str(KICAD_SCRIPTS / "pcb_build.py"), str(inp), str(unrouted), str(dsn)],
-        LAYOUT_OUT / "build.log",
-    )
-    _planes_as_power(dsn)
-    # Re-route only when the routing problem changed: silkscreen-only edits keep the previous routes.
-    stamp = LAYOUT_OUT / "board.dsn.sha256"
-    settings = json.dumps([FREEROUTING_SHA256, FREEROUTING_PASSES, FREEROUTING_ROUTER])
-    digest = hashlib.sha256(dsn.read_bytes() + settings.encode()).hexdigest()
-    if not (ses.exists() and stamp.exists() and stamp.read_text() == digest):
-        _route(jar, dsn, ses)
-        stamp.write_text(digest)
-    PCB.parent.mkdir(exist_ok=True)
-    _run(
-        [kicad_python(), str(KICAD_SCRIPTS / "pcb_finish.py"), str(inp), str(unrouted), str(ses), str(PCB)],
-        LAYOUT_OUT / "finish.log",
-    )
-    return PCB
-
-
-def _route(jar: Path, dsn: Path, ses: Path) -> None:
+    routed = ses.with_suffix(".dsn")
+    ses.parent.mkdir(parents=True, exist_ok=True)
+    if routed.resolve() != dsn.resolve():
+        shutil.copyfile(dsn, routed)
+    _planes_as_power(routed)
     _run(
         [
             *JAVA,
             "-jar",
             str(jar),
             "-de",
-            str(dsn),
+            str(routed),
             "-do",
             str(ses),
             "-mp",
@@ -282,8 +127,9 @@ def _route(jar: Path, dsn: Path, ses: Path) -> None:
             "--api_server.enabled=false",
             *FREEROUTING_ROUTER,
         ],
-        LAYOUT_OUT / "freerouting.log",
+        ses.with_suffix(".log"),
     )
+    return ses
 
 
 # --- Checks on the committed board ---------------------------------------------------
@@ -323,42 +169,6 @@ def pcb_footprints(pcb: Path = PCB) -> dict[str, tuple[float, float, float]]:
         if ref and at:
             out[ref] = (float(at[1]), float(at[2]), float(at[3]) if len(at) > 3 else 0.0)
     return out
-
-
-def _same_angle(a: float, b: float) -> bool:
-    return abs((a - b + 180.0) % 360.0 - 180.0) < 1e-3
-
-
-def positions(board: tag.Board, pcb: Path = PCB) -> list[str]:
-    """Every footprint sits where `tag_layout` places it, and nothing else is on the board (ADR 0064)."""
-    want = {part.ref: tag_layout.PLACEMENT[part.tag] for part in board.circuit.parts}
-    for i, (x, y) in enumerate(tag_layout.MOUNTING_HOLES, start=1):
-        want[f"H{i}"] = (x, y, 0)
-    have = pcb_footprints(pcb)
-    problems = []
-    for ref, (x, y, rot) in sorted(want.items()):
-        if ref not in have:
-            problems.append(f"{ref}: missing from the PCB")
-            continue
-        hx, hy, hrot = have[ref]
-        if abs(hx - x) > 1e-3 or abs(hy - y) > 1e-3 or not _same_angle(hrot, rot):
-            problems.append(f"{ref}: PCB at ({hx}, {hy}, {hrot}°), tag_layout places it at ({x}, {y}, {rot}°)")
-    for ref in sorted(set(have) - set(want)):
-        problems.append(f"{ref}: in the PCB but not placed by tag_layout")
-    return problems
-
-
-def board_digest(pcb: Path = PCB) -> str:
-    """The layout-input digest written into the board's title block by `just hw-layout`, or ""."""
-    m = re.search(rf'\(comment 1 "{DIGEST_PREFIX}([0-9a-f]{{64}})"\)', pcb.read_text())
-    return m.group(1) if m else ""
-
-
-def freshness(board: tag.Board, pcb: Path = PCB) -> list[str]:
-    """The board was laid out from the current layout input (ADR 0064)."""
-    if board_digest(pcb) != input_digest(layout_input(board)):
-        return ["the board was laid out from a different layout input (run `just hw-layout`)"]
-    return []
 
 
 def parity(board: tag.Board, pcb: Path = PCB) -> list[str]:
@@ -406,18 +216,12 @@ def drc(pcb: Path = PCB) -> tuple[list[str], list[str]]:
 
 def board_checks(board: tag.Board) -> list[str]:
     if not PCB.exists():
-        return [f"{PCB} missing (run `just hw-layout`)"]
+        return [f"{PCB} missing"]
     if shutil.which("kicad-cli") is None:
         return ["kicad-cli not found"]
     errors, warnings = drc()
-    errors_b, warnings_b = drc(PCB_B)
     return (
         [f"[drc] {e}" for e in errors]
         + [f"[drc warning] {w}" for w in warnings]
         + [f"[parity] {p}" for p in parity(board)]
-        + [f"[position] {p}" for p in positions(board)]
-        + [f"[stale] {p}" for p in freshness(board)]
-        + [f"[rev B drc] {e}" for e in errors_b]
-        + [f"[rev B drc warning] {w}" for w in warnings_b]
-        + [f"[rev B parity] {p}" for p in parity(board, PCB_B)]
     )

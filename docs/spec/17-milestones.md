@@ -52,23 +52,23 @@ Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and
 
 Acceptance: `just twin` runs the full demo with the network disconnected.
 
-### M6 — Rev A board and firmware bring-up \[HW\] (≈ 4 weeks)
+### M6 — Rev B board and firmware bring-up \[HW\] (≈ 4 weeks)
 
-The bench hardware is the custom rev A board (section 21, ADR 0055), plus one WisBlock reference kit that becomes the station modem.
+The bench hardware is the custom rev B board (section 21, ADR 0055), plus one WisBlock reference kit that becomes the station modem.
 
-- [x] `hw/` toolchain and the rev A netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
-- [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062)
+- [x] `hw/` toolchain and the rev B netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
+- [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062); rev B laid out by hand and ordered instead (ADRs 0066, 0067), and rev A's board retired (ADR 0104)
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
-- [ ] Order (Giorgio): 5 rev A boards, once the reflow question in section 19 is settled, plus the reference kit
+- [ ] Order (Giorgio): 5 rev B boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
 - [x] `fw-tag` on rev A: the changes in 21.7 (`board-rev-a`, `gnss-m10`, ADR 0036); builds, unverified on hardware
 - [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
 - [ ] Outdoor GNSS fix on the reference kit (procedure 04)
-- [ ] Rev A bring-up (procedure 07): rails, self-test, GNSS, charger, soft off
+- [ ] Bring-up of the rev B boards (procedure 07): rails, self-test, GNSS, charger, soft off
 - [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target, unverified on hardware
 - [ ] Bootloader and field updates on hardware (procedure 11): refusals, rollback, power loss mid-swap, swap time
 - [ ] Procedures:
-  - rev A bring-up: rails, REGOUT0 and soft off;
+  - rev B bring-up: rails, REGOUT0 and soft off;
   - bench radio link;
   - outdoor GNSS fix;
   - current measurement;

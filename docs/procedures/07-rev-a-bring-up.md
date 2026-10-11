@@ -1,20 +1,20 @@
-# 07 — Rev A bring-up [HW]
+# 07 — Tag bring-up, rev B board [HW]
 
-Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on one board first; repeat steps 1–4 on the others before using them. **Nothing here is marked passed until Giorgio has pasted the output back.**
+Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B is rev A's circuit on a new layout (ADR 0066). Designators are on the fab layer only: find a part by its reference in KiCad (`hw/tag/tag-rev-b.kicad_pcb`). Run it on one board first; repeat steps 1–4 on the others before using them. **Nothing here is marked passed until Giorgio has pasted the output back.**
 
 ## What you need
 
-- A rev A board from JLCPCB (procedure 08).
+- A rev B board from JLCPCB (procedure 09).
 - A bench supply with a current limit, and a multimeter.
 - A Raspberry Pi Debug Probe with a Tag-Connect TC2030 cable, or wires soldered to the TC2030 pads (pin 1 VDD_NRF, 2 SWDIO, 3 nRESET, 4 SWCLK, 5 GND).
-- A USB cable soldered to the dock pads (VBUS, D−, D+, GND, labelled on the board), or the magnetic connector's pigtail.
+- A USB cable soldered to the dock pads (labelled `5V`, `D-`, `D+`, `GND`; `5V` is VBUS), or the magnetic connector's pigtail.
 - An 868 MHz antenna on the module's LoRa IPEX connector. **Never power the board without it**: RAK warns the RF stage can be damaged.
 - Optional: an oscilloscope (step 5), a Nordic PPK2 (step 9), a GNSS patch antenna on U.FL J3 (step 6).
 
 ## 1. Before power
 
-1. **Inspect.** Every part is fitted; check the polarized parts against the table in procedure 08. The battery connector J2's pin 1 is **+** (silkscreen).
-2. **Measure the resistance to GND** (the board unpowered). Each should read well above 100 Ω; a short here means stop:
+1. **Inspect.** Every part is fitted; check the polarized parts against the list in procedure 09. The battery connector J2's pin 1 is **+** (silkscreen).
+2. **Measure the resistance to GND** (the board unpowered), on the test pads on the bottom. Each should read well above 100 Ω; a short here means stop:
 
    | Test pad | Net |
    | --- | --- |
@@ -28,7 +28,7 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
 
 1. Set the supply to **3.7 V, 100 mA limit**. Connect it to J2: **+ on pin 1**, check twice. The reverse FET blocks a swapped supply while the board is undocked, but don't test that.
 2. The module runs RAK's factory RUI3 firmware, which knows nothing about this board.
-   - Pad 10 (P0.20) is RUI3's AT-command UART TX and idles high. On rev A it is the 3V3 LDO enable, so **under RUI3 the 3V3 rail may come up**, and RUI3 may drive other pins into parts that are not meant to be driven.
+   - Pad 10 (P0.20) is RUI3's AT-command UART TX and idles high. On this board it is the 3V3 LDO enable, so **under RUI3 the 3V3 rail may come up**, and RUI3 may drive other pins into parts that are not meant to be driven.
    - Measure only:
 
      | Point | Expected |
@@ -42,7 +42,7 @@ Spec 21.4 and 21.7, hardware facts R1–R9 (`00-hardware-facts.md`). Run it on o
    - TP GNSS reads 0 V, or 3.3 V if RUI3 drives P1.02 low. It must not sit in between: the GNSS switch's gate-source capacitor (ADR 0059) holds it off while 3V3 comes up.
    - Then erase without delay (step 3).
 
-## 3. Flash the rev A firmware
+## 3. Flash the board firmware
 
 1. Connect the probe (procedure 01, steps 1–2).
 2. Erase the whole chip, which also clears RUI3 and UICR:
@@ -123,10 +123,10 @@ With the firmware running, measure:
 1. **Charge.** Replace the bench supply with a protected LiPo (pin 1 **+**), then plug USB into the dock pads through a USB power meter.
    - The log shows `charger input ok charging yes`.
    - Note the current: about 400 mA into a partly charged cell (R_ISET 2.2 kΩ), plus a few mA for the board. Most bench supplies cannot sink current, so they cannot stand in for the cell here.
-2. **NTC.** Warm the NTC (R1, the 0402 labelled NTC, left of jumper JP1) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
+2. **NTC.** Warm the NTC (R1: an 0402 on the top, about 10 mm below the battery connector J2 and 3 mm to its left, seen from the top as KiCad shows it) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
 3. **Fit the meter in the battery lead first.** The tag must be off when you read it, and cutting JP1 later would cut its power, so the next power-up would start it on.
    1. Unplug USB and J2.
-   2. Solder a short wire to each pad of solder jumper **I BAT** (JP1), then cut the bridge between the pads.
+   2. Solder a short wire to each pad of solder jumper **I BAT** (JP1, on the bottom), then cut the bridge between the pads.
    3. Connect the PPK2 in ampere-meter mode across the two wires.
 
       A µA meter's high-resistance range cannot carry the running current (mA), nor the charging current when docked (about 400 mA). If you use one, clip a lead across the wires as a bypass. Remove the bypass only to read off current (step 4), and put it back before any wake (steps 5–7).

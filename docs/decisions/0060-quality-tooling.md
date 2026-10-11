@@ -150,7 +150,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 - **ruff `RUF100` and `SIM115`.**
   - `RUF100` removed 8 `noqa` comments that suppressed nothing.
   - `SIM115` found the bench tool `modem_bench.py` writing its CSV through an 8 KB buffer until Ctrl-C, so a pulled cable lost the last rows. It is now line-buffered.
-  - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale.
+  - `hw/kicad/pcb_build.py` and `pcb_finish.py` are exempt from `SIM115`: the layout digest hashes them (ADR 0064), so even a lint fix would mark the board stale. *Deleted with rev A's pipeline (ADR 0104), and the exemption with them.*
 - **`npm audit`** of the station's browser bundle (MapLibre, PMTiles, the Protomaps styles) in `just audit`. The browser bundle is the only shipped lockfile that was not audited.
 - **cargo-nextest** runs the Rust tests in every recipe, `fw-board` and coverage (`cargo llvm-cov nextest`) included. The host workspace's 370 tests take 10 s instead of 21.5 s (warm, three runs each), because each test is its own process and test binaries run in parallel. Nextest does not run doctests, so each recipe follows it with `cargo test --doc`. `just mutants` keeps cargo's runner: measured in the next amendment, nextest was slower and caught nothing more.
 - **cargo-fuzz**, local only (`just fuzz`), in `rust/fuzz/` with its own lockfile. The property tests above never got past the UBX and NMEA checksums until their strategies were rebuilt by hand. A coverage-guided fuzzer finds those paths by itself, and it keeps finding new ones as the decoders change.

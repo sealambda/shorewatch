@@ -1,6 +1,6 @@
 # 0063 — In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing
 
-Date: 2026-10-06 · Status: Accepted
+Date: 2026-10-06 · Status: Accepted · Amended by [0104](0104-retire-rev-a-layout.md): rev A's build is retired; rev B keeps the planes, and `PLANES` lives in `layout.py`
 
 ## Context
 

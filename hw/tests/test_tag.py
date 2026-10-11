@@ -1,4 +1,4 @@
-"""Tag rev A: the board passes every rule, and every rule catches a planted fault (spec 21.3)."""
+"""Tag rev B's circuit: the board passes every rule, and every rule catches a planted fault (spec 21.3)."""
 
 import pytest
 

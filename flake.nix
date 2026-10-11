@@ -87,7 +87,7 @@
             pkgs.statix
             # uv also provides Python 3.12, per each project's requires-python.
             pkgs.uv
-            # Java for Freerouting (just hw-layout). KiCad is not here: spec 4 pins it outside Nix.
+            # Java for Freerouting (just hw-route). KiCad is not here: spec 4 pins it outside Nix.
             pkgs.temurin-jre-bin-25
             # Flashing over SWD [HW] (docs/procedures/01-flashing.md).
             pkgs.probe-rs-tools
