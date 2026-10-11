@@ -213,7 +213,7 @@ fw-flash-modem:
 fw-flash-tag:
     cd rust/fw-tag && cargo run --release
 
-# Flash a rev A tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-b), and stream RTT logs [HW] (procedure 07).
+# Flash a rev B tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-b), and stream RTT logs [HW] (procedure 07).
 fw-flash-tag-rev-b:
     cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-b,gnss-m10
 
