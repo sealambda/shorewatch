@@ -244,7 +244,7 @@ hw-fab: hw-tools
 hw-pins:
     cd hw && uv run python -m beacon_hw pins
 
-# Regenerate the symbol library and the read-only schematic hw/tag/tag-rev-a.kicad_sch, plus its PDF in hw/out/ (ADR 0065).
+# Regenerate the symbol library and the read-only schematic hw/tag/tag-rev-b.kicad_sch, plus its PDF in hw/out/ (ADR 0065).
 hw-schematic: hw-tools
     cd hw && uv run python -m beacon_hw schematic
 

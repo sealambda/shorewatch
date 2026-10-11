@@ -66,8 +66,9 @@ NET_VMAX = {
 DEFAULT_VMAX = 3.4
 RAILS = ("3V3", "GNSS_3V3", "VSYS", "VBUS")
 
-# Schematic sheets (ADR 0065): one per `Group` in `build()`, in this order, with their titles.
-SHEETS = {
+# Blocks: one per `Group` in `build()`, in this order, with their titles. The schematic draws them
+# on sheets (`schematic.SHEETS`, ADR 0065).
+BLOCKS = {
     "usb_charger": "Dock, ESD and charger",
     "battery_3v3": "Battery and 3.3 V LDO",
     "mcu": "RAK4630 (nRF52840 + SX1262)",

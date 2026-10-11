@@ -1,11 +1,14 @@
-"""Generated KiCad schematic for review (spec 21.2, ADR 0065).
+"""Generated KiCad schematic for review (spec 21.2, ADRs 0065 and 0103).
 
 `tag.py` stays the source of truth. This module draws the same SKiDL circuit
-as the netlist: one sheet per `Group` in `tag.py`, parts on a grid in creation
-order, and no wires. Every connected pin carries a global label (GND a ground
-symbol) exactly at its pin end; every pin left open by design carries a
-no-connect flag. Grid cells hold each part with its pins and labels and never
-overlap, so two nets cannot touch.
+as the netlist, into rev B's project: three sheets (`SHEETS`), each drawing its
+blocks (`Group`s in `tag.py`), each under its title with its parts in creation
+order; blocks sit side by side, half the sheet wide where their parts fit. GND and the rails are power symbols. A 2-pin part that is the only
+other member of a net on a part's side pin is wired to it in line; every other
+connected pin carries a label on a short stub, local when its net stays on the
+sheet and global otherwise. Pins left open by design carry no-connect flags.
+Grid cells never overlap, and a wired part goes only where it overlaps nothing
+in its cell, so two nets cannot touch.
 
 Pin positions come from the symbol text that is embedded in the sheet, never
 from a second copy of the geometry. The output is repeatable byte for byte:
@@ -23,12 +26,12 @@ from beacon_hw import env, parts, sexp, symbols, tag
 from beacon_hw.sexp import Q
 
 SCH_DIR = env.HW_DIR / "tag"
-PROJECT = "tag-rev-a"
+PROJECT = "tag-rev-b"  # rev B's project, beside its board (ADR 0066), where work now happens
 SCH = SCH_DIR / f"{PROJECT}.kicad_sch"
 SYM_LIB_TABLE = SCH_DIR / "sym-lib-table"
 FP_LIB_TABLE = SCH_DIR / "fp-lib-table"
 PDF = env.OUT_DIR / f"{PROJECT}-schematic.pdf"
-TITLE = "Rescue beacon tag, rev A"
+TITLE = "Rescue beacon tag, rev B"
 VERSION = "20260306"  # KiCad 10.0 schematic format
 
 # Nets KiCad's ERC cannot see as driven: fed from off the board, or through a passive part (a
@@ -41,15 +44,33 @@ POWER_FLAGS = {
     "VBUS_NRF": "VBUS through the 10 Ohm filter",
 }
 
+# Nets drawn as power symbols: ground and the supply rails. Every other net is a label, local when
+# the net stays on one sheet and global when it crosses sheets.
+POWER_NETS = ("GND", *tag.RAILS, "VBAT", "VBUS_NRF", "VDD_NRF", "3V3_LDO")
+
+# Sheets after the top one: blocks (each `Group` in `tag.py`, titled in `tag.BLOCKS`) drawn together,
+# each under its title, side by side where they fit (`_flow`).
+SHEETS = {
+    "power": ("Power: dock, charger, battery and 3.3 V", ("usb_charger", "battery_3v3")),
+    "mcu": ("RAK4630, GNSS, flash and debug", ("mcu", "gnss", "flash", "debug")),
+    "io": ("Sensors and rider interface", ("sensors", "rider")),
+}
+
 _NS = uuid.UUID("6f1f9a52-4f0e-4c55-9a43-2d0c3b7f6a10")
 GRID = 1.27
 FONT = 1.27
+# Labels on neighbouring pins (2.54 mm apart): a global label's outline reaches half its height
+# below the line, and a local label's text stands above its own; at 1 mm the two clear each other.
+LABEL_FONT = 1.0
 CHAR_W = 1.1  # generous width of one character at FONT, for clearances
 GAP = 5.08  # clearance between grid cells
 # Paper sizes (landscape) tried in order; the margin keeps the frame and the title block clear.
 PAPERS = (("A4", 297.0, 210.0), ("A3", 420.0, 297.0), ("A2", 594.0, 420.0))
 MARGIN = 15.24
 TITLE_BLOCK_H = 40.64
+HEADING = 7.62  # a block's title above its first row
+STUB = 2.54  # wire from a pin end to its label, clear of the pin number
+RAIL_TIP = 3.556  # power:VCC's value text, from its pin end (KiCad's power library)
 
 
 def _uuid(*key: str) -> Q:
@@ -64,8 +85,8 @@ def _snap_up(v: float) -> float:
     return round(-(-round(v / GRID, 6) // 1) * GRID, 4)
 
 
-def _font(justify: str = "", hide: bool = False) -> list:
-    effects = ["effects", ["font", ["size", FONT, FONT]]]
+def _font(justify: str = "", hide: bool = False, size: float = FONT) -> list:
+    effects = ["effects", ["font", ["size", size, size]]]
     if justify:
         effects.append(["justify", *justify.split()])
     if hide:
@@ -214,10 +235,13 @@ def _ray(x: float, y: float, outward: int, length: float, half: float = 1.27) ->
 
 
 def _label_len(text: str) -> float:
-    return len(text) * CHAR_W + 3.81
+    """A label with its wire stub."""
+    return STUB + len(text) * CHAR_W + 3.81
 
 
 # --- Parts on a sheet -----------------------------------------------------------------------
+
+Rect = tuple[float, float, float, float]  # left, top, right, bottom, relative to a part's origin
 
 
 @dataclass
@@ -225,8 +249,11 @@ class Placed:
     part: object
     sym: Symbol
     rot: int
+    wired: set[str] = field(default_factory=set)  # pins wired to a satellite: no label on them
+    sats: list["Placed"] = field(default_factory=list)  # 2-pin parts wired to this part's side pins
+    wires: list[Rect] = field(default_factory=list)  # wire end points (x0, y0, x1, y1)
     cell: Box = field(default_factory=Box)
-    x: float = 0.0
+    x: float = 0.0  # on the sheet; for a satellite, from its anchor's origin
     y: float = 0.0
 
 
@@ -239,46 +266,171 @@ def _net_of(pin) -> str | None:
     return None
 
 
+def _body(p: Placed) -> Rect:
+    left, bottom, right, top = p.sym.box
+    (x0, y0), (x1, y1) = (_rotate(x, y, p.rot) for x, y in ((left, bottom), (right, top)))
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
 def _ref_text_layout(p: Placed) -> tuple[tuple[float, float, str], tuple[float, float, str]]:
     """Reference and value text positions relative to the symbol origin, with justification."""
-    left, bottom, right, top = p.sym.box
     if len(p.sym.pins) == 2:
-        # Two-pin part, turned horizontal: text above and below the body, whose height on the
-        # sheet is the library symbol's width.
         # Centred text: KiCad applies justification in the rotated frame, centring is the same in any.
-        off = max(abs(left), abs(right), 1.27) + FONT
-        return (0.0, -off, ""), (0.0, off, "")
+        x0, y0, x1, y1 = _body(p)
+        if x1 - x0 >= y1 - y0:  # horizontal: one line above the body, so wires can pass below it
+            cx, ty = (x0 + x1) / 2, min(y0, -1.016) - FONT
+            wr, wv = len(p.part.ref) * CHAR_W, len(str(p.part.value)) * CHAR_W
+            return (cx - wr / 2 - 1.27, ty, ""), (cx + wv / 2 + 1.27, ty, "")
+        w = max(len(p.part.ref), len(str(p.part.value))) * CHAR_W  # vertical: right of the body
+        cx, cy = max(x1, 1.27) + 1.27 + w / 2, (y0 + y1) / 2
+        return (cx, cy - FONT, ""), (cx, cy + FONT, "")
     # Box: text above the top-left corner, clear of the pins and their labels.
+    left, bottom, right, top = p.sym.box
     return (left - 1.27, -top - 3.81, "right bottom"), (left - 1.27, -top - 1.27, "right bottom")
 
 
-def _measure(p: Placed) -> None:
-    """The part's cell: body, pins, labels and text, relative to its origin."""
-    box = Box()
-    left, bottom, right, top = p.sym.box
-    corners = [_rotate(x, y, p.rot) for x, y in ((left, bottom), (right, top))]
-    box.add(corners[0][0], corners[0][1], corners[1][0], corners[1][1])
-    for pin in p.part.pins:
-        sp = p.sym.pins[pin.num]
-        x, y = _rotate(sp.x, sp.y, p.rot)
-        net = _net_of(pin)
-        if net:
-            length = 7.62 if net == "GND" else _label_len(net)
-            box.add(*_ray(x, y, _outward(sp, p.rot), length))
-        else:
-            box.add(x - 1.27, y - 1.27, x + 1.27, y + 1.27)
-    value = str(p.part.value)
+def _end_rect(net: str | None, x: float, y: float, out: int, box: bool) -> Rect:
+    """What sits on a pin end: a power symbol, a label or a no-connect flag. A rail on the top or
+    bottom of a box (`box`) has its name turned along the pin, clear of its neighbours'."""
+    if not net:
+        return x - 1.27, y - 1.27, x + 1.27, y + 1.27
+    if net == "GND":
+        return _ray(x, y, out, 5.08)
+    if net in POWER_NETS:
+        w = len(net) * CHAR_W
+        if out in (90, 270) and not box:
+            return _ray(x, y, out, RAIL_TIP + FONT, max(w / 2, 1.27))
+        return _ray(x, y, out, RAIL_TIP + w + 1.27)
+    return _ray(x, y, out, _label_len(net))
+
+
+def _wire_rect(w: Rect) -> Rect:
+    """A horizontal wire, thickened across but not past its ends, which touch pins."""
+    x0, y, x1, _ = w
+    return min(x0, x1), y - 0.25, max(x0, x1), y + 0.25
+
+
+def _shift(r: Rect, dx: float, dy: float) -> Rect:
+    return r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy
+
+
+def _overlap(a: Rect, b: Rect) -> bool:
+    e = 0.01  # touching is not overlapping
+    return a[0] < b[2] - e and b[0] < a[2] - e and a[1] < b[3] - e and b[1] < a[3] - e
+
+
+def _elements(p: Placed) -> list[Rect]:
+    """Everything the part draws, relative to its origin: body, text, pin ends, satellites, wires."""
+    rects = [_body(p)]
     (rx, ry, rj), (vx, vy, vj) = _ref_text_layout(p)
-    for tx, ty, text, just in ((rx, ry, p.part.ref, rj), (vx, vy, value, vj)):
+    for tx, ty, text, just in ((rx, ry, p.part.ref, rj), (vx, vy, str(p.part.value), vj)):
         w = len(text) * CHAR_W
         x0 = tx - w if "right" in just else tx - w / 2 if "left" not in just else tx
-        box.add(x0, ty - FONT, x0 + w, ty + FONT)
+        y0 = ty - FONT if "bottom" in just else ty - FONT / 2 - 0.25
+        rects.append((x0, y0, x0 + w, y0 + FONT + 0.25))
+    for pin in p.part.pins:
+        if pin.num not in p.wired:
+            sp = p.sym.pins[pin.num]
+            rects.append(_end_rect(_net_of(pin), *_rotate(sp.x, sp.y, p.rot), _outward(sp, p.rot), len(p.sym.pins) > 2))
+    for s in p.sats:
+        rects += [_shift(r, s.x, s.y) for r in _elements(s)]
+    return rects + [_wire_rect(w) for w in p.wires]
+
+
+def _measure(p: Placed) -> None:
+    """The part's cell: body, pins, labels, text and satellites, relative to its origin."""
+    box = Box()
+    for r in _elements(p):
+        box.add(*r)
     p.cell = box
 
 
-def _flow(placed: list[Placed], width: float) -> float:
-    """Place cells left to right in rows no wider than `width`; return the total height."""
-    x = y = row_h = 0.0
+def _turn(sym: Symbol, a: str, b: str, side: str) -> int | None:
+    """A rotation that puts pin `a` to the "left", to the "right" or "above" pin `b`."""
+    for rot in (90, 270, 0, 180):
+        ax, ay = _rotate(sym.pins[a].x, sym.pins[a].y, rot)
+        bx, by = _rotate(sym.pins[b].x, sym.pins[b].y, rot)
+        if (ax == bx and ay < by) if side == "above" else (ay == by and (ax < bx) == (side == "left")):
+            return rot
+    return None
+
+
+def _attach(anchor: Placed, free: dict[str, Symbol]) -> None:
+    """Wire to the anchor's side pins the 2-pin parts in `free` that are the only other member of
+    the pin's net, in line with the pin and as close as their text and the neighbouring labels allow.
+    A part that finds no room stays in `free` and keeps its labels."""
+    for pin in anchor.part.pins:
+        sp = anchor.sym.pins[pin.num]
+        out = _outward(sp, anchor.rot)
+        net = _net_of(pin)
+        if sp.hidden or out not in (0, 180) or not net or net in POWER_NETS or len(pin.net.pins) != 2:
+            continue
+        other = next(q for q in pin.net.pins if q is not pin)
+        if other.part.ref not in free:
+            continue
+        sym = free[other.part.ref]
+        far = next(q.num for q in other.part.pins if q is not other)
+        sat = Placed(other.part, sym, _turn(sym, other.num, far, "left" if out == 0 else "right"), {other.num})
+        x, y = _rotate(sp.x, sp.y, anchor.rot)
+        ax, ay = _rotate(sym.pins[other.num].x, sym.pins[other.num].y, sat.rot)
+        anchor.wired.add(pin.num)
+        taken = _elements(anchor)
+        d = 1 if out == 0 else -1
+        for k in range(1, 13):
+            end = x + d * k * 2.54
+            sat.x, sat.y = round(end - ax, 4), round(y - ay, 4)
+            wire = (x, y, end, y)
+            new = [_shift(r, sat.x, sat.y) for r in _elements(sat)] + [_wire_rect(wire)]
+            if not any(_overlap(a, b) for a in new for b in taken):
+                anchor.sats.append(sat)
+                anchor.wires.append(wire)
+                del free[other.part.ref]
+                break
+        else:
+            anchor.wired.discard(pin.num)
+
+
+def _standalone(part, sym: Symbol) -> Placed:
+    """A part with no satellites: a box upright; a 2-pin part between a rail and GND vertical, rail on
+    top; any other 2-pin part horizontal, pin 1 on the left."""
+    if len(part.pins) != 2:
+        return Placed(part, sym, 0)
+    (a, na), (b, nb) = ((pin.num, _net_of(pin)) for pin in part.pins)
+    rot = None
+    if na in POWER_NETS and nb == "GND":
+        rot = _turn(sym, a, b, "above")
+    elif nb in POWER_NETS and na == "GND":
+        rot = _turn(sym, b, a, "above")
+    if rot is None:
+        rot = _turn(sym, a, b, "left")
+    return Placed(part, sym, 90 if rot is None else rot)
+
+
+def _cluster(block: list, syms: Symbols) -> list[Placed]:
+    """One block's parts in creation order, each 2-pin part wired to a box where it can be, else to
+    another 2-pin part (a resistor in series with an LED)."""
+    for part in block:
+        _check_stacks(part, syms.get(lib_id_of(part)))
+    free = {part.ref: syms.get(lib_id_of(part)) for part in block if len(part.pins) == 2}
+    anchors = {}
+    for part in block:
+        if len(part.pins) > 2:
+            anchors[part.ref] = Placed(part, syms.get(lib_id_of(part)), 0)
+            _attach(anchors[part.ref], free)
+    for part in block:
+        if part.ref in free or len(part.pins) < 2:
+            anchors[part.ref] = _standalone(part, free.pop(part.ref, None) or syms.get(lib_id_of(part)))
+            _attach(anchors[part.ref], free)
+    placed = [anchors[part.ref] for part in block if part.ref in anchors]
+    for p in placed:
+        _measure(p)
+    return placed
+
+
+def _rows(placed: list[Placed], width: float) -> tuple[float, float]:
+    """Place cells left to right in rows no wider than `width`, from (0, 0); return the width used
+    and the height."""
+    x = y = row_h = used = 0.0
     for p in placed:
         w = p.cell.w + GAP
         if x > 0 and x + w > width:
@@ -286,18 +438,39 @@ def _flow(placed: list[Placed], width: float) -> float:
         p.x = _snap_up(x - p.cell.left)
         p.y = _snap_up(y - p.cell.top)
         x = p.x + p.cell.right + GAP
+        used = max(used, x)
         row_h = max(row_h, p.y + p.cell.bottom + GAP - y)
-    return y + row_h
+    return used, y + row_h
 
 
-def _paper(placed: list[Placed]) -> tuple[str, float, float]:
+def _flow(blocks: list[list[Placed]], width: float) -> tuple[float, list[tuple[float, float]]]:
+    """Lay out each block under its heading, half the sheet wide when its parts fit, then place the
+    blocks left to right in rows no wider than `width`; return the total height and each heading's
+    position."""
+    sizes = []
+    for placed in blocks:
+        half = all(p.cell.w + GAP <= width / 2 for p in placed)
+        sizes.append(_rows(placed, width / 2 if half else width))
+    x = y = row_h = 0.0
+    heads = []
+    for placed, (w, h) in zip(blocks, sizes, strict=True):
+        if x > 0 and x + w > width:
+            x, y, row_h = 0.0, y + row_h, 0.0
+        heads.append((x, y))
+        for p in placed:
+            p.x, p.y = p.x + x, p.y + y + HEADING
+        x = _snap_up(x + w)
+        row_h = max(row_h, HEADING + h)
+    return y + row_h, heads
+
+
+def _paper(blocks: list[list[Placed]]) -> tuple[str, list[tuple[float, float]]]:
     for name, w, h in PAPERS:
-        usable_w = w - 2 * MARGIN
-        if _flow(placed, usable_w) <= h - 2 * MARGIN - TITLE_BLOCK_H:
-            return name, w, h
+        height, heads = _flow(blocks, w - 2 * MARGIN)
+        if height <= h - 2 * MARGIN - TITLE_BLOCK_H:
+            return name, heads
     name, w, h = PAPERS[-1]
-    _flow(placed, w - 2 * MARGIN)
-    return name, w, h
+    return name, _flow(blocks, w - 2 * MARGIN)[1]
 
 
 # --- Emitters -------------------------------------------------------------------------------
@@ -341,17 +514,30 @@ class Sheet:
         ]
         self.items.append(item)
 
-    def power(self, name: str, x: float, y: float, rot: int, ident: str) -> None:
-        """A power symbol; its value names the net, so the text is hidden (the shape says GND)."""
+    def power(self, name: str, x: float, y: float, rot: int, ident: str, net: str = "", along: bool = False) -> None:
+        """A power symbol. Its value names the net: shown at the tip for a rail (`net`), hidden for
+        GND and PWR_FLAG, whose shape says what they are. The name reads across the sheet, or along
+        the symbol with `along`."""
         sym = self.syms.get(f"power:{name}")
         ref = self.syms.next_ref("#FLG" if name == "PWR_FLAG" else "#PWR")
+        across = rot in (0, 180) and not along
+        tip = RAIL_TIP + (0 if across else len(net) * CHAR_W / 2 + 0.635)
+        tx, ty = _rotate(0, tip, rot)
+        angle = (rot + 90) % 360 if along else rot  # KiCad turns field text with the symbol
         props = [
             _prop("Reference", ref, x, y, hide=True),
-            _prop("Value", name, x, y, hide=True),
+            _prop("Value", net or name, round(x + tx, 4), round(y + ty, 4), hide=not net, angle=angle),
             _prop("Footprint", "", x, y, hide=True),
             _prop("Datasheet", "", x, y, hide=True),
         ]
         self.symbol(sym, x, y, rot, ident, ref, props, in_bom=False)
+
+    def rail(self, net: str, x: float, y: float, outward: int, ident: str, box: bool = False) -> None:
+        """GND or a supply rail on a pin end, pointing away from the body (`box`: see `_end_rect`)."""
+        if net == "GND":
+            self.power("GND", x, y, (outward - 270) % 360, ident)
+        else:
+            self.power("VCC", x, y, (outward - 90) % 360, ident, net, along=box and outward in (90, 270))
 
     def wire(self, x0: float, y0: float, x1: float, y1: float, ident: str) -> None:
         self.items.append(
@@ -363,24 +549,21 @@ class Sheet:
             ]
         )
 
-    def label(self, net: str, x: float, y: float, outward: int, shape: str, ident: str) -> None:
+    def label(self, net: str, x: float, y: float, outward: int, shape: str, ident: str, local: bool = False) -> None:
+        """A global label, or a local one for a net that stays on this sheet."""
         justify = "left" if outward in (0, 90) else "right"
-        self.items.append(
-            [
-                "global_label",
-                Q(net),
-                ["shape", shape],
-                ["at", x, y, outward],
-                _font(justify),
-                ["uuid", _uuid(self.key, ident)],
-            ]
-        )
+        if local:
+            item = ["label", Q(net), ["at", x, y, outward], _font(f"{justify} bottom", size=LABEL_FONT)]
+        else:
+            item = ["global_label", Q(net), ["shape", shape], ["at", x, y, outward], _font(justify, size=LABEL_FONT)]
+        self.items.append([*item, ["uuid", _uuid(self.key, ident)]])
 
     def no_connect(self, x: float, y: float, ident: str) -> None:
         self.items.append(["no_connect", ["at", x, y], ["uuid", _uuid(self.key, ident)]])
 
-    def text(self, body: str, x: float, y: float, ident: str) -> None:
-        self.items.append(["text", Q(body), ["at", x, y, 0], _font("left top"), ["uuid", _uuid(self.key, ident)]])
+    def text(self, body: str, x: float, y: float, ident: str, size: float = FONT) -> None:
+        effects = ["effects", ["font", ["size", size, size]], ["justify", "left", "top"]]
+        self.items.append(["text", Q(body), ["at", x, y, 0], effects, ["uuid", _uuid(self.key, ident)]])
 
     def document(self, root_uuid: Q, paper: str, title: str, page: str, extra: list | None = None) -> str:
         doc = [
@@ -393,7 +576,7 @@ class Sheet:
             [
                 "title_block",
                 ["title", Q(title)],
-                ["rev", Q("A")],
+                ["rev", Q("B")],
                 ["comment", 1, Q("Generated by `just hw-schematic` from hw/beacon_hw/tag.py. Do not edit.")],
                 ["comment", 2, Q(f"Page {page}")],
             ],
@@ -414,37 +597,45 @@ def _shape(part, pin) -> str:
     return _SHAPES.get(spec.pin(pin.num).role, "passive")
 
 
-def _draw_part(sheet: Sheet, p: Placed) -> None:
+def _draw_part(sheet: Sheet, p: Placed, x0: float, y0: float, local: set[str]) -> None:
+    """The part with its origin at (x0, y0), then its wires and satellites."""
     part, sym = p.part, p.sym
     ident = f"part/{part.tag}"
     (rx, ry, rj), (vx, vy, vj) = _ref_text_layout(p)
     # KiCad turns field text with the symbol, so a field on a rotated symbol carries the same angle.
     props = [
-        _prop("Reference", part.ref, p.x + rx, p.y + ry, rj, angle=p.rot),
-        _prop("Value", str(part.value), p.x + vx, p.y + vy, vj, angle=p.rot),
-        _prop("Footprint", part.footprint, p.x, p.y, hide=True),
-        _prop("Datasheet", part.fields.get("Datasheet", ""), p.x, p.y, hide=True),
+        _prop("Reference", part.ref, round(x0 + rx, 4), round(y0 + ry, 4), rj, angle=p.rot),
+        _prop("Value", str(part.value), round(x0 + vx, 4), round(y0 + vy, 4), vj, angle=p.rot),
+        _prop("Footprint", part.footprint, x0, y0, hide=True),
+        _prop("Datasheet", part.fields.get("Datasheet", ""), x0, y0, hide=True),
     ]
     for name in ("MPN", "LCSC", "JLC"):
         if part.fields.get(name):
-            props.append(_prop(name, part.fields[name], p.x, p.y, hide=True))
+            props.append(_prop(name, part.fields[name], x0, y0, hide=True))
     state = parts.bom_state(part)
-    sheet.symbol(sym, p.x, p.y, p.rot, ident, part.ref, props, in_bom=state != "board", dnp=state == "dnp")
+    sheet.symbol(sym, x0, y0, p.rot, ident, part.ref, props, in_bom=state != "board", dnp=state == "dnp")
     for pin in part.pins:
         sp = sym.pins[pin.num]
-        if sp.hidden:
-            continue  # stacked behind a visible pin, which carries the label
+        if sp.hidden or pin.num in p.wired:
+            continue  # stacked behind a visible pin, which carries the label; or wired
         dx, dy = _rotate(sp.x, sp.y, p.rot)
-        x, y = round(p.x + dx, 4), round(p.y + dy, 4)
+        x, y = round(x0 + dx, 4), round(y0 + dy, 4)
         out = _outward(sp, p.rot)
         net = _net_of(pin)
         pin_id = f"{ident}/{pin.num}"
-        if net == "GND":
-            sheet.power("GND", x, y, (out - 270) % 360, pin_id)
+        if net in POWER_NETS:
+            sheet.rail(net, x, y, out, pin_id, box=len(sym.pins) > 2)
         elif net:
-            sheet.label(net, x, y, out, _shape(part, pin), pin_id)
+            ex, ey = _rotate(STUB, 0, out)
+            ex, ey = round(x + ex, 4), round(y + ey, 4)
+            sheet.wire(x, y, ex, ey, f"{pin_id}/stub")
+            sheet.label(net, ex, ey, out, _shape(part, pin), pin_id, local=net in local)
         elif net == "":
             sheet.no_connect(x, y, pin_id)
+    for i, (wx0, wy0, wx1, wy1) in enumerate(p.wires):
+        sheet.wire(round(x0 + wx0, 4), round(y0 + wy0, 4), round(x0 + wx1, 4), round(y0 + wy1, 4), f"{ident}/wire/{i}")
+    for sat in p.sats:
+        _draw_part(sheet, sat, round(x0 + sat.x, 4), round(y0 + sat.y, 4), local)
 
 
 def _check_stacks(part, sym: Symbol) -> None:
@@ -458,17 +649,19 @@ def _check_stacks(part, sym: Symbol) -> None:
             raise ValueError(f"{part.ref}: stacked pins at {pos} carry different nets {sorted(map(str, nets))}")
 
 
-def _groups(board) -> dict[str, list]:
-    """Parts per sheet key, in creation order; "" is the top sheet."""
-    out: dict[str, list] = {key: [] for key in tag.SHEETS}
-    out[""] = []
+def _blocks(board) -> dict[str, list]:
+    """Parts per block (`Group` in tag.py), in creation order."""
+    out: dict[str, list] = {key: [] for key in tag.BLOCKS}
     for part in board.circuit.parts:
         name = part.hiertuple[-1] if len(part.hiertuple) > 1 else ""
         # SKiDL makes group names unique by appending a number ("usb_charger1", "battery_3v3_1").
-        key = max((k for k in tag.SHEETS if name.startswith(k)), key=len, default="")
-        if name and not key:
-            raise ValueError(f"{part.ref} is in group {name!r}, which tag.SHEETS does not list")
+        key = max((k for k in tag.BLOCKS if name.startswith(k)), key=len, default="")
+        if not key:
+            raise ValueError(f"{part.ref} is in group {name!r}; put it in a Group listed in tag.BLOCKS")
         out[key].append(part)
+    drawn = [b for _, blocks in SHEETS.values() for b in blocks]
+    if sorted(drawn) != sorted(tag.BLOCKS):
+        raise ValueError(f"schematic.SHEETS draws blocks {sorted(drawn)}, tag.BLOCKS lists {sorted(tag.BLOCKS)}")
     return out
 
 
@@ -476,28 +669,29 @@ def render(board) -> dict[str, str]:
     """File name -> text for the top sheet and every block sheet of `board` (from `tag.build()`)."""
     syms = Symbols()
     root = _uuid("root")
-    groups = _groups(board)
-    if groups[""]:
-        raise ValueError(f"{groups[''][0].ref} is in no group; add a Group in tag.py and a sheet in tag.SHEETS")
+    blocks = _blocks(board)
+    sheet_of = {b: key for key, (_, bs) in SHEETS.items() for b in bs}
+    spans: dict[str, set[str]] = {}
+    for b, block in blocks.items():
+        for part in block:
+            for pin in part.pins:
+                if pin.is_connected():
+                    spans.setdefault(pin.net.name, set()).add(sheet_of[b])
+    local = {net for net, keys in spans.items() if len(keys) == 1}
     files: dict[str, str] = {}
 
     top = Sheet("top", f"/{root}", syms)
     sheet_items = []
     sx, sy = MARGIN + 10.16, MARGIN + 20.32
-    for page, (key, title) in enumerate(tag.SHEETS.items(), start=2):
+    for page, (key, (title, keys)) in enumerate(SHEETS.items(), start=2):
         sheet_uuid = _uuid("sheet", key)
         sheet = Sheet(key, f"/{root}/{sheet_uuid}", syms)
-        placed = []
-        for part in groups[key]:
-            sym = syms.get(lib_id_of(part))
-            _check_stacks(part, sym)
-            p = Placed(part, sym, 90 if len(sym.pins) == 2 else 0)
-            _measure(p)
-            placed.append(p)
-        paper, _, _ = _paper(placed)
-        for p in placed:
-            p.x, p.y = _snap(p.x + MARGIN), _snap(p.y + MARGIN)
-            _draw_part(sheet, p)
+        drawn = [_cluster(blocks[b], syms) for b in keys]
+        paper, heads = _paper(drawn)
+        for b, placed, (hx, hy) in zip(keys, drawn, heads, strict=True):
+            sheet.text(tag.BLOCKS[b], _snap(MARGIN + hx), _snap(MARGIN + hy), f"heading/{b}", size=2.0)
+            for p in placed:
+                _draw_part(sheet, p, _snap(p.x + MARGIN), _snap(p.y + MARGIN), local)
         filename = f"{PROJECT}_{key}.kicad_sch"
         files[filename] = sheet.document(_uuid("file", key), paper, f"{TITLE}: {title}", f"{page}")
         w, h = 50.8, 10.16
@@ -526,6 +720,8 @@ def render(board) -> dict[str, str]:
     for i, (net, why) in enumerate(POWER_FLAGS.items()):
         x, y = fx, fy + i * 10.16
         top.power("PWR_FLAG", x, y, 0, f"flag/{net}")
+        # A global label, not a power symbol: KiCad 10's ERC reports a PWR_FLAG on a power symbol
+        # as unconnected. The label joins the power net of the same name.
         top.label(net, x, y, 180, "passive", f"flag/{net}/label")
         top.text(f"{net}: {why}", x + 5.08, y - 1.27, f"flag/{net}/why")
 
@@ -589,7 +785,8 @@ def _kicad_cli(*args: str) -> subprocess.CompletedProcess:
 
 
 def netlist_pins(sch: Path = SCH) -> dict[tuple[str, str], str]:
-    """(ref, pin) -> net name, from KiCad's own netlist export of the schematic."""
+    """(ref, pin) -> KiCad's full net name ("/<sheet>/<name>" for a local label), from its own
+    netlist export of the schematic."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "sch.net"
         run = _kicad_cli("sch", "export", "netlist", "--format", "kicadsexpr", "-o", str(out), str(sch))
@@ -598,12 +795,16 @@ def netlist_pins(sch: Path = SCH) -> dict[tuple[str, str], str]:
         tree = sexp.parse(out.read_text())
     pins = {}
     for net in sexp.find_all(sexp.find(tree, "nets"), "net"):
-        name = str(sexp.find(net, "name")[1]).lstrip("/")
-        if name.startswith("unconnected-"):
+        name = str(sexp.find(net, "name")[1])
+        if _short(name).startswith("unconnected-"):
             name = ""
         for node in sexp.find_all(net, "node"):
             pins[(str(sexp.find(node, "ref")[1]), str(sexp.find(node, "pin")[1]))] = name
     return pins
+
+
+def _short(name: str) -> str:
+    return name.rsplit("/", 1)[-1]
 
 
 def parity(board, sch: Path = SCH) -> list[str]:
@@ -612,8 +813,28 @@ def parity(board, sch: Path = SCH) -> list[str]:
     for part in board.circuit.parts:
         for pin in part.pins:
             want[(part.ref, pin.num)] = pin.net.name if pin.is_connected() else ""
-    have = {k: v for k, v in netlist_pins(sch).items() if not k[0].startswith("#")}
+    full = {k: v for k, v in netlist_pins(sch).items() if not k[0].startswith("#")}
     problems = []
+    # Nets compare by name without the sheet path, so one name must be one KiCad net: local labels
+    # of one name on two sheets would be two nets that read the same.
+    spelled: dict[str, set[str]] = {}
+    for name in full.values():
+        spelled.setdefault(_short(name), set()).add(name)
+    for short, names in sorted(spelled.items()):
+        if short and len(names) > 1:
+            problems.append(f"[schematic] {short} is split into {len(names)} nets: {', '.join(sorted(names))}")
+    have = {k: _short(v) for k, v in full.items()}
+    # A wire between two pins with no label makes an unnamed net ("Net-(R2-Pad1)"). It takes the
+    # netlist's name only when it joins exactly that net's pins.
+    unnamed: dict[str, set] = {}
+    for key, name in full.items():
+        if _short(name).startswith("Net-("):
+            unnamed.setdefault(name, set()).add(key)
+    for keys in unnamed.values():
+        names = {want.get(k) for k in keys}
+        name = names.pop() if len(names) == 1 else None
+        if name and keys == {k for k, v in want.items() if v == name}:
+            have.update(dict.fromkeys(keys, name))
     for key in sorted(set(want) | set(have)):
         w, h = want.get(key), have.get(key, "")
         if key not in want:
