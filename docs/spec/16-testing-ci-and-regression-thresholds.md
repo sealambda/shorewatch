@@ -34,6 +34,7 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 | No relay without distress (ADR 0112) | Baseline scenario, no incidents | Zero relays |
 | Capsize (ADR 0116) | `dinghy-capsize` | **Report only** until the M9 pilot sets thresholds: capsizes over 60 s that reach PRE_ALERT, false ALERTs per boat-hour |
 | Separation (ADR 0116) | `dinghy-separation` | **Report only**: time to WATCH after going overboard, false separation alerts per boat-hour |
+| Swim buoy (ADR 0117) | `swim-buoy` | **Report only**: false pre-alerts per swimmer-hour, time to ALERT after the swimmer stops |
 
 Report-only rows print as `INFO` lines in `sim regress` and never fail it. The three relay rows land with the M2 relay work. Until then they are targets, not checks.
 

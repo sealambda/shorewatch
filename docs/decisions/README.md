@@ -102,5 +102,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0114](0114-alert-reason-in-the-state-byte.md) | The alert reason rides in the high nibble of the `state` byte (stopped, impact, capsize, submersion, manual) | Proposed |
 | [0115](0115-detectors-and-sport-profiles.md) | Detectors feed one escalation machine; a sport profile is detectors, parameters and a mount (spec 24; refactor in M9) | Proposed |
 | [0116](0116-dinghy-profile.md) | Dinghy profile: a capsize detector on the hull, receiver-side separation from a paired sailor tag | Proposed |
+| [0117](0117-other-water-profiles.md) | Windsurf, SUP, kayak and rowing are parameter profiles; swimmers carry the tag on the tow buoy | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
