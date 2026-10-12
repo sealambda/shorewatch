@@ -296,16 +296,29 @@ pub fn spawn_host_reader<T: Send + Clone + 'static>(
     })
 }
 
-/// Host side: reads modem messages from a serial file into `tx`.
-#[expect(
-    clippy::must_use_candidate,
-    reason = "callers detach the reader: it ends at EOF or once `tx`'s receiver is gone, and a join would block on a quiet port"
-)]
-pub fn spawn_modem_reader(mut f: File, tx: Sender<ModemOwned>) -> std::thread::JoinHandle<()> {
+/// Host side: reads modem messages from a serial file into `tx` until EOF,
+/// an error, `stop`, or `tx`'s receiver is gone. Polls, so `stop` closes a
+/// quiet port within 200 ms.
+pub fn spawn_modem_reader(
+    mut f: File,
+    tx: Sender<ModemOwned>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut dec = StreamDecoder::default();
         let mut buf = [0u8; 1024];
         loop {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            {
+                let mut fds = [PollFd::new(f.as_fd(), PollFlags::POLLIN)];
+                match poll(&mut fds, PollTimeout::from(200u16)) {
+                    Ok(0) | Err(nix::errno::Errno::EINTR) => continue,
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+            }
             match f.read(&mut buf) {
                 Ok(0) => return,
                 Ok(n) => {
@@ -319,10 +332,7 @@ pub fn spawn_modem_reader(mut f: File, tx: Sender<ModemOwned>) -> std::thread::J
                 }
                 Err(e)
                     if e.kind() == std::io::ErrorKind::Interrupted
-                        || e.kind() == std::io::ErrorKind::WouldBlock =>
-                {
-                    std::thread::sleep(std::time::Duration::from_millis(2));
-                }
+                        || e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(_) => return,
             }
         }

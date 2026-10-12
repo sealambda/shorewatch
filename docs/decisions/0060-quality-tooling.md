@@ -1,6 +1,6 @@
 # 0060 — Quality tooling: coverage, mutation testing, lint and audit
 
-Date: 2026-10-06, amended 2026-10-10 and 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio, with its amendments
+Date: 2026-10-06, amended 2026-10-10 and 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio, with its amendments. Fixed 2026-10-12: the twin stops and joins the HIL modem reader, which polls, so the serial port closes with the twin (verified on a pty)
 
 This is the decision as it stands. The original text, its measurements and each amendment follow under [History](#history).
 
@@ -50,7 +50,6 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
 - Commit-hash pinning of actions instead of tag pins (spec 19).
 - A Content-Security-Policy for the station (Sobelow `Config.CSP`, spec 19).
 - Whether the station should refuse to start when the Tracker cannot restore its replay windows (spec 19).
-- The detached HIL modem reader thread keeps the serial port open after the twin stops (spec 19).
 - [HW]-style check: no test drives a browser, so someone has to look at the map and listen for the chime.
 
 ## History
@@ -270,7 +269,7 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
 - **What it found:**
   - **`rib-cli` panicked at start-up** when the monotonic clock was under 2 s old, because `Instant::now() - Duration::from_secs(2)` underflowed. It now falls back to `now`.
   - **A scenario could wrap its background airtime.** `background_airtime_ms * 1000` became a `u32` of µs, so a value of 4,294,968 ms or more turned into a short burst. `Scenario::validate` now rejects it, with a test.
-  - **The HIL modem reader thread is detached.** It keeps the serial port open after the twin stops, until the modem next sends a byte. Not fixed.
+  - **The HIL modem reader thread is detached.** It keeps the serial port open after the twin stops, until the modem next sends a byte. Fixed 2026-10-12 (status line).
 - **Gates that never ran.** CI ran clippy on neither `core` without `std` nor the firmware target: `lint-repo` used `cargo hack check`, and `fw-test` only built `fw-board` for thumb. So even the existing `unwrap`, `expect` and `panic` denies were not enforced in the configurations that ship. `lint-repo` now runs `cargo hack clippy` over core's feature powerset on the host and on `thumbv7em-none-eabihf`, and `fw-test` runs clippy on `fw-board`'s thumb build with `lora`. All of them are clean.
 - **Behaviour.** `just vectors-check` stays clean.
 
