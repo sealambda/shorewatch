@@ -15,7 +15,7 @@ Prerequisites:
 
 ```sh
 nix develop          # or: direnv allow
-just station-setup   # once, online: Hex deps, npm packages, esbuild/tailwind binaries
+just station-setup   # once, online: Hex deps (station, station_fw), nerves_bootstrap, npm packages, esbuild/tailwind binaries
 just check           # fast: every format check and lint, no tests
 just ci              # everything CI runs on push, except the online audit
 just test-cov        # coverage with floors; HTML in rust/target/llvm-cov/html, station/cover, analysis/htmlcov

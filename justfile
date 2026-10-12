@@ -260,8 +260,9 @@ hw-review:
 # --- Station (M5) ----------------------------------------------------------
 
 # Station: deps, DB, assets (build-time downloads only).
-station-setup: _mix-bootstrap
+station-setup: _mix-bootstrap _nerves-bootstrap
     cd station && mix setup
+    cd station_fw && mix deps.get
 
 # Station tests: conformance (both codecs), rules, integration via the fake modem, LiveView; static analysis first.
 station-test: _mix-bootstrap

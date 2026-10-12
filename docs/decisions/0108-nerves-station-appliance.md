@@ -1,6 +1,6 @@
 # 0108 — The Nerves station appliance: the NIF on the Pi, per-unit settings at burn time
 
-Date: 2026-10-12 · Status: Accepted (Giorgio, 2026-10-12)
+Date: 2026-10-12 · Status: Accepted in part (Giorgio, 2026-10-12): the NIF on the Pi, rpi4 first, settings written at burn time, relay pins in config. The rest is Proposed: port 80, no station without a key or station ID, the access point's DNS, and the startup guard with a permanent `:station`
 
 ## Context
 
