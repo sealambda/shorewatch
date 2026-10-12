@@ -15,6 +15,8 @@ Riders on lakes and coasts are hard to see. Typical incidents are the wind shutt
 
 **Non-goals for v0:** a certified distress device; cloud or multi-site operation; the RIB receiver hardware and phone app (but v0 must stay compatible, section 15); per-device key management. Tags relaying distress for each other was a non-goal until ADR 0112 adopted it (7.9).
 
+**Never in scope** (ADR 0120): mountain and forest sports, where coverage is an infrastructure problem and the rescue chain is mountain rescue; paragliding, which FANET and FLARM already serve; and avalanche rescue, ever: avalanche transceivers are a standardised 457 kHz system, and this device must never be presented as one. Water sports beyond wing and kite are sport profiles (section 24).
+
 **After v0** the platform grows into a community of riders, schools and spots, with statistics, gamification and weather (section 20). v0 hardware and formats keep that growth possible without a hardware recall.
 
 **Principles**
