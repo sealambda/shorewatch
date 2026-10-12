@@ -1,5 +1,6 @@
-# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via
-# `nix develop -c just ci`, except `audit`, which is online (`just audit`), and `nix`.
+# Spec section 16. Jobs run on the repository's self-hosted runner (ADR 0106); the same
+# jobs run locally via `nix develop -c just ci`, except `audit`, which is online
+# (`just audit`), and `nix`.
 # Tools come from flake.nix (ADR 0069). No schedule (ADR 0068).
 name: ci
 
@@ -22,7 +23,7 @@ env:
 
 jobs:
   rust-host:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,7 +32,7 @@ jobs:
       - run: nix develop -c just rust-host
 
   rust-fw:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,7 +41,7 @@ jobs:
       - run: nix develop -c just fw-build
 
   conformance:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,7 +50,7 @@ jobs:
       - run: nix develop -c just conformance
 
   station:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,7 +65,7 @@ jobs:
       - run: nix develop -c just station-test
 
   analysis:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,7 +77,7 @@ jobs:
   # No Nix in this image: `just` comes from a prebuilt binary, the same version as
   # flake.lock's (ADR 0069). The image has no curl, which the installer needs.
   hardware:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     container:
       image: kicad/kicad:10.0.6
       options: --user root
@@ -92,9 +93,13 @@ jobs:
       # The image keeps KiCad's global library tables in its own home; Actions sets HOME=/github/home.
       - run: mkdir -p ~/.config/kicad/10.0 && cp /usr/share/kicad/template/*-lib-table ~/.config/kicad/10.0/
       - run: just hw-check
+      # The container runs as root, but the workspace and HOME persist on the self-hosted
+      # runner: hand them back to the runner's user, or the next checkout cannot clean (ADR 0106).
+      - if: always()
+        run: chown -R "$(stat -c %u:%g "$GITHUB_WORKSPACE")" "$GITHUB_WORKSPACE" "$HOME"
 
   e2e-twin:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -104,7 +109,7 @@ jobs:
 
   # Fixed seeds, so the result only changes with the code: run it with the code (ADR 0068).
   scenario-regression:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,7 +119,7 @@ jobs:
 
   # ADR 0060: Rust and station coverage with floors; HTML reports as artifacts.
   coverage:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,7 +137,7 @@ jobs:
 
   # ADR 0060: unused Rust dependencies, core's feature combinations, workflow, shell and Nix lint.
   repo-lint:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -142,13 +147,15 @@ jobs:
 
   # ADR 0069: the station package and a NixOS VM that boots it with the module.
   nix:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Only where the runner does not already grant /dev/kvm (ADR 0106).
       - name: Let the VM test use KVM
         run: |
+          [ -w /dev/kvm ] && exit 0
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -158,7 +165,7 @@ jobs:
   # ADR 0060: RustSec advisories, crate sources, retired Hex packages. Online, so not
   # part of `just ci`. Runs on every push only; new advisories surface on the next push (ADR 0068).
   audit:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v7
         with:
