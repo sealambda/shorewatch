@@ -22,6 +22,12 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 **Test mode** beacons every 2 s with `test_mode` set, for field surveys (3% duty cycle).
 
+**On-target timing (ADR 0060, procedure 12).** The `timing` feature, off in shipped images, logs over RTT:
+- at boot, the DWT cycle counter's min, max and mean over 200 runs of `frame::encode` (header, CTR and MIC);
+- per frame, the latest fix → the handoff to the radio task, and the handoff → `TX_DONE`, in ms. Their sum is the position's age when the frame ends.
+
+M6 records these numbers; no target is set for them yet. `just fw-build` lints the feature on both boards.
+
 **Power targets** to verify in M6: average session current ≤ 40 mA with GNSS continuous, so ≥ 12 h on a 1000 mAh LiPo.
 
 **Soft off (ADR 0057).** A sealed tag has no power switch. Off means:

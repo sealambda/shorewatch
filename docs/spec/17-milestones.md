@@ -73,7 +73,7 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
   - bench radio link;
   - outdoor GNSS fix;
   - current measurement;
-  - on-target timing: the DWT cycle counter, read through probe-rs, times frame encode plus MIC, and GNSS fix to TX. Host benchmarks do not transfer to the Cortex-M4 (ADR 0060 amendment)
+  - on-target timing: the DWT cycle counter, read through probe-rs, times frame encode plus MIC, and GNSS fix to TX. Host benchmarks do not transfer to the Cortex-M4 (ADR 0060 amendment; procedure 12, written)
 
 Acceptance:
 - Giorgio runs the procedures.

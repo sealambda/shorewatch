@@ -126,6 +126,8 @@ pub async fn app_task(seed: u64, start: Start) -> ! {
 /// Runs until the console asks for a reload.
 async fn run(mut app: TagApp, rng: &mut SplitMix64) {
     let mut out = ActionBuf::new();
+    #[cfg(feature = "timing")]
+    let mut marks = crate::timing::Marks::default();
     // p10: allow R2 -- ends on a console reload; the watchdog bounds each iteration
     loop {
         shared::app_alive();
@@ -152,6 +154,17 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
                 return;
             }
         };
+        #[cfg(feature = "timing")]
+        {
+            match &ev {
+                Either4::Second(AppEvent::Fix(_)) => marks.fix(now.as_millis()),
+                Either4::Second(AppEvent::TxDone { end_ms }) => marks.done(*end_ms),
+                _ => {}
+            }
+            if out.iter().any(|a| matches!(a, Action::Transmit { .. })) {
+                marks.handoff(now.as_millis());
+            }
+        }
         if let Err(e) = result {
             match e {
                 CoreError::SeqExhausted => {

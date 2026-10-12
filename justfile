@@ -135,6 +135,7 @@ fw-build: fw-test fw-boot-build
     just _fw-tag board-wisblock,gnss-l76k nmea ubx
     just _fw-tag board-rev-b,gnss-m10 ubx nmea
     cd rust/fw-tag && for f in board-wisblock,gnss-m10 board-rev-b,gnss-l76k; do cargo clippy --release --no-default-features --features $f -- -D warnings; done
+    cd rust/fw-tag && for f in board-wisblock,gnss-l76k,timing board-rev-b,gnss-m10,timing; do cargo clippy --release --no-default-features --features $f -- -D warnings; done && cargo build --release --features timing
 
 # Lint and build fw-tag with `features`; fail unless the binary links beacon_core::`linked`
 # and nothing of beacon_core::`absent`. The names come from the v0-mangled symbols in .debug_str.
