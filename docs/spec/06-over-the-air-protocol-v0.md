@@ -18,7 +18,8 @@ Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-
 | 0x2 | SOS | Tag | Position body, 14 bytes |
 | 0x3 | SEEN | Station or mobile responder | SEEN body, 8 bytes |
 | 0x4 | RELAY | Any tag or mobile responder; never a shore station | RELAY body, 6.7 (ADR 0112) |
-| 0x5–0xF | Reserved |  | Receivers drop unknown types |
+| 0x5 | SHORE | Shore station, every `shore_period_s` | SHORE body, 6.8 (ADR 0113) |
+| 0x6–0xF | Reserved |  | Receivers drop unknown types |
 
 **ID ranges:** tags 0x000001–0x0FFFFF; shore stations 0xF00000–0xF0FFFF; mobile responders 0xF10000–0xF1FFFF. The manufacturer allocates every ID from one global registry and never reuses one, so a device keeps its ID for life and can roam between deployments (ADR 0051). In v0, with a single deployment, `beacon-provision`'s registry file is that registry.
 
@@ -70,6 +71,12 @@ Without a current fix, the tag still transmits its last known position with `fix
 - **Wrap.** At 2^24 the sender stops transmitting and logs an error requiring re-provisioning. At one frame per 5 s that is about 2.6 years of continuous use.
 - **Receivers** keep, per `src_id`, the highest seq seen plus a 64-entry bitmap. Accept a higher seq (forward jumps up to 2^20) or an unseen seq up to 64 behind; drop duplicates but record their RSSI. Station state survives restarts via SQLite.
 
+### 6.6 Test vectors
+
+`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. With ADR 0112's code: a RELAY of an SOS, of an ALERT BEACON and of a SEEN at `hops` 1 and 2; and RELAYs that are dropped, for a bad inner MIC, a nested RELAY, a relayed BEACON in state RIDING, and `hops` 0 and 3. With ADR 0113's code: a SHORE, and one with `period_s` 0, which is dropped. The committed vectors stay valid until then (ADR 0111). Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
+
+**Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0. v1 adds per-device keys with a station-side key table, under a scheme in which an offline station still decodes an SOS from a tag it has never seen (ADR 0051).
+
 ### 6.7 RELAY body (ADR 0112)
 
 A RELAY carries another device's frame unchanged. Its header is the relayer's: `src_id` is the relayer, and `seq` comes from the relayer's own counter. Its body is encrypted and its MIC computed exactly as for any other type.
@@ -88,8 +95,11 @@ A RELAY of distress is 39 bytes (≈ 82.2 ms at SF7), and a RELAY of a SEEN is 3
 - drop a RELAY whose inner frame fails its MIC, is another RELAY, is not an SOS, an ALERT BEACON or a SEEN, or whose `hops` is out of range;
 - apply the replay window (6.5) twice: to the RELAY under the relayer's `src_id`, and to the inner frame under its own `src_id`. A duplicate inner frame, whether it is the original or another relayer's copy, is dropped after the RELAY itself has been counted.
 
-### 6.6 Test vectors
+### 6.8 SHORE body (ADR 0113, 2 bytes)
 
-`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. With ADR 0112's code: a RELAY of an SOS, of an ALERT BEACON and of a SEEN at `hops` 1 and 2; and RELAYs that are dropped, for a bad inner MIC, a nested RELAY, a relayed BEACON in state RIDING, and `hops` 0 and 3. The committed vectors stay valid until then (ADR 0111). Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
+| Offset | Size | Field | Encoding |
+| --- | --- | --- | --- |
+| 0 | 1 | `tx_power_dbm` | i8: the station's conducted TX power |
+| 1 | 1 | `period_s` | u8: seconds until the next SHORE, before jitter; never 0 |
 
-**Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0. v1 adds per-device keys with a station-side key table, under a scheme in which an offline station still decodes an SOS from a tag it has never seen (ADR 0051).
+The frame is 13 bytes, about 46.3 ms at SF7. Tags accept it only from a shore-station ID; stations log one from another station as a neighbour heard and otherwise drop it.
