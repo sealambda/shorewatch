@@ -1,0 +1,7 @@
+/_build/
+/deps/
+/.nerves/
+erl_crash.dump
+*.fw
+*.img
+/tmp/

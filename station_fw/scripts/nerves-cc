@@ -1,0 +1,4 @@
+#!/bin/sh
+# Cargo's linker for aarch64-unknown-linux-gnu: the Nerves toolchain's gcc, which
+# mix exports as $CC while it builds for the Pi (ADR 0108).
+exec "$CC" "$@"

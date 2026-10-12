@@ -95,6 +95,12 @@
             pkgs.dfu-util
             # Tag link: the stack below .bss, so an overflow faults (spec 10.6).
             pkgs.flip-link
+            # Nerves station firmware images (station_fw, ADR 0108).
+            # nixpkgs' fwup 1.15.1 fails on macOS clang's -Werror=format-security.
+            (pkgs.fwup.overrideAttrs { hardeningDisable = [ "format" ]; })
+            pkgs.squashfsTools
+            # Nerves calls GNU stat as `gstat` on macOS.
+            pkgs.coreutils-prefixed
             pkgs.nixfmt
           ];
           MIX_ESBUILD_PATH = "${pkgs.esbuild}/bin/esbuild";

@@ -118,11 +118,23 @@ On the basemap the station draws the launch zones, the station, the range rings,
 
 ### 14.6 Nerves appliance (M8)
 
-- `station_fw` is a poncho project depending on `station`. Target `rpi4`, or `rpi5` if the Nerves system supports it by then.
-- VintageNet runs a WPA2 Wi-Fi access point per spot with a static IP, DHCP server and mDNS name `rescue.local`. Ethernet or a 4G router is an optional uplink.
-- `circuits_gpio` drives the alarm relay. SQLite lives on the writable application partition.
-- Clock: NTP when online; otherwise the Pi 5 RTC with its battery, or an RTC module on a Pi 4. Timestamps matter for logs and for survey marks entered with an explicit time (14.8).
-- Updates by SD card or USB in v0; NervesHub later.
+- `station_fw` is a poncho project depending on `station`, built for `rpi4` (ADR 0108). It runs the same Rustler NIF as every other host, cross-compiled for `aarch64-unknown-linux-gnu` by `station_fw`'s own compiler. `just station-fw` builds the image, and `just station-fw-burn` writes it with the unit's settings.
+- **Per-unit settings** are written into the SD card's U-Boot environment when it is burnt (`config/provisioning.conf`), so one image serves every spot:
+
+  | Variable at burn time | Setting | If missing |
+  | --- | --- | --- |
+  | `BEACON_KEY` | community key, 32 hex | the station does not start |
+  | `BEACON_STATION_ID` | `src_id`, 0xF00000–0xF0FFFF | the station does not start |
+  | `BEACON_WIFI_SSID`, `BEACON_WIFI_PSK` | access point, WPA2, passphrase 8–63 characters | no access point; Ethernet still serves |
+  | `BEACON_WIFI_COUNTRY` | Wi-Fi regulatory domain, e.g. `CH` or `IT` | `00`, the world domain |
+  | `BEACON_PIN` | operator PIN | no PIN, as on a laptop |
+  | `BEACON_MODEM` | modem device | `/dev/ttyACM0` |
+
+  `StationFw.Boot` reads them at boot, generates `SECRET_KEY_BASE` into `/data` once, configures the station and then starts it. The log names any setting that is missing.
+- VintageNet runs the access point at 192.168.4.1/24 with a DHCP server. Its DNS server and mDNS both answer `rescue.local`, and the dashboard listens on port 80. Ethernet takes DHCP and is an optional uplink, as is a 4G router.
+- `circuits_gpio` drives the alarm relay through `StationFw.Relay`: SOS turns the siren and the strobe on, and ALERT switches both on and off once a second. The pins are config (`config :station_fw, :relay`). Until they are set, the console alarm runs and boot logs a warning. SQLite lives on the writable application partition, at `/data/station.db`.
+- Clock: NTP when online; otherwise the time `nerves_time` last saved, until an RTC module is chosen (Pi 4) or the rpi5 target adds the Pi 5's RTC. Timestamps matter for logs and for survey marks entered with an explicit time (14.8).
+- Updates by SD card or USB in v0 (`mix upload`); NervesHub later.
 - **Web access.** The release serves plain HTTP and starts the web server without `PHX_SERVER`. The access point is WPA2, and a closed network has no certificate authority, so TLS would only add browser warnings. The URL host defaults to `rescue.local` (`PHX_HOST`). The LiveView socket accepts the origin the page was loaded from (`check_origin: :conn`), so the dashboard works at `rescue.local` and at the access point's IP while other sites still cannot open the socket. `PHX_CHECK_ORIGIN` (comma-separated, e.g. `//rescue.local,//192.168.4.1`) pins a fixed list instead.
 
 **Hybrid and cloud (post-v0):** a `Sync` process pushes unsynced `events` rows in batches whenever an uplink exists. Not built in v0, but IDs are ULIDs and the log is append-only so it can be added without migration pain.

@@ -93,5 +93,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0104](0104-retire-rev-a-layout.md) | Rev A's board and generated layout pipeline are retired; the hardware works on rev B (supersedes 0062, 0064) | Accepted |
 | [0105](0105-firmware-names-rev-b.md) | The firmware names the custom board rev B; the image format and its target code 2 are unchanged | Accepted |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Superseded: runner removed, back to `ubuntu-24.04` |
+| [0108](0108-nerves-station-appliance.md) | The Nerves station appliance: the NIF on the Pi, rpi4, per-unit settings at burn time, relay pins in config | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

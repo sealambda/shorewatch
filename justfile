@@ -269,6 +269,27 @@ station-test: _mix-bootstrap
     cd station/assets && npm ci --no-audit --no-fund --silent
     just station-lint
     cd station && MIX_ENV=test mix compile --warnings-as-errors && mix test --warnings-as-errors
+    just station-fw-test
+
+# The field firmware's host tests: settings, access point, secret (ADR 0108).
+station-fw-test: _nerves-bootstrap
+    cd station_fw && mix deps.get --quiet && mix format --check-formatted && mix test --warnings-as-errors
+
+# The field firmware (spec 14.6, ADR 0108): once and online, the rpi4 system and toolchain.
+station-fw-setup: _mix-bootstrap _nerves-bootstrap
+    cd station_fw && MIX_ENV=prod MIX_TARGET=rpi4 mix deps.get
+
+# Build the field station's firmware for a Pi 4 into station_fw/_build/rpi4_prod/nerves/images/.
+station-fw:
+    cd station && MIX_ENV=prod mix assets.deploy
+    cd station_fw && MIX_ENV=prod MIX_TARGET=rpi4 mix firmware
+
+# Burn it to a microSD card with this unit's BEACON_* settings from the environment [HW] (procedure 13).
+station-fw-burn:
+    cd station_fw && MIX_ENV=prod MIX_TARGET=rpi4 mix burn
+
+_nerves-bootstrap:
+    mix archive | grep -q nerves_bootstrap || mix archive.install hex nerves_bootstrap "~> 1.17" --force
 
 # Station against the Python fake twin on a real pty (needs uv).
 station-test-pty:

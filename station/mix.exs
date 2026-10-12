@@ -20,7 +20,6 @@ defmodule Station.MixProject do
         ignore_modules: [
           Station.Codec.Nif,
           Station.Radio.UART,
-          Station.Alarm.Gpio,
           Station.Twin,
           Mix.Tasks.Station.Twin,
           Station.DataCase,

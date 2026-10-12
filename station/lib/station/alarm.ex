@@ -4,7 +4,7 @@ defmodule Station.Alarm do
   alerts, with a pattern per level; WATCH stays visual plus a browser chime.
 
   The implementation is a behaviour: `Station.Alarm.Console` for development
-  and `Station.Alarm.Gpio` for the Nerves relay (M8).
+  and `StationFw.Relay` for the Nerves relay (`station_fw`, ADR 0108).
   """
   use GenServer
 
