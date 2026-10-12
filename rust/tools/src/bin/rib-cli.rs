@@ -15,6 +15,7 @@ use std::io::{BufRead, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -154,7 +155,7 @@ fn main() -> ExitCode {
         }
     };
     let (mtx, mrx) = mpsc::channel();
-    spawn_modem_reader(port, mtx);
+    spawn_modem_reader(port, mtx, Arc::default());
     let send = |w: &mut std::fs::File, m: HostOwned| {
         let _ = w.write_all(&m.encode());
     };

@@ -244,7 +244,7 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
         let port = open_serial(path)?;
         let reader = port.try_clone().map_err(|e| e.to_string())?;
         let (mtx, mrx) = mpsc::channel::<ModemOwned>();
-        spawn_modem_reader(reader, mtx);
+        threads.push(spawn_modem_reader(reader, mtx, stop.clone()));
         let in_tx = in_tx.clone();
         let stop = stop.clone();
         threads.push(std::thread::spawn(move || {

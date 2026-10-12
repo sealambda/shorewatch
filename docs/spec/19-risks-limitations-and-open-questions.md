@@ -88,4 +88,4 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] In production, a missing `BEACON_MODEM` refuses to boot. The station polls STATUS every 30 s, re-sends CONFIG on a mismatch and raises `radio_down` after two in a row, and reopens a link silent past `radio_down_after_s` (Giorgio took the defaults, 2026-10-11; ADR 0078)
 - [x] The survey export's maximum time range: 24 h, `from` required, streamed in a WAL read transaction (Giorgio took the defaults, 2026-10-11; ADR 0079)
 - [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
-- [ ] The HIL modem reader thread is detached and keeps the serial port open after the twin stops: fix now or with M7? (ADR 0060 amendment)
+- [x] The HIL modem reader thread kept the serial port open after the twin stopped: fixed before M7, the twin now stops and joins it. It mattered only in-process, as in the tests: `sim hil` ends on Ctrl-C, which closes the port anyway (2026-10-12; ADR 0060)

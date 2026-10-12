@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -91,7 +92,7 @@ fn virtual_modem_speaks_spec8_over_a_pty() {
     let port = open_serial(&station.pty).unwrap();
     let mut w = port.try_clone().unwrap();
     let (tx, rx) = mpsc::channel();
-    spawn_modem_reader(port, tx);
+    spawn_modem_reader(port, tx, Arc::default());
     w.write_all(&HostOwned::Config(RadioConfig::station_v0()).encode())
         .unwrap();
     w.write_all(&HostOwned::Ping { token: 42 }.encode())
@@ -266,7 +267,7 @@ fn a_modem_on_the_wrong_channel_hears_nothing() {
     let port = open_serial(&h.receivers[0].pty).unwrap();
     let mut w = port.try_clone().unwrap();
     let (tx, rx) = mpsc::channel();
-    spawn_modem_reader(port, tx);
+    spawn_modem_reader(port, tx, Arc::default());
     let sf8 = RadioConfig {
         sf: 8,
         ..RadioConfig::station_v0()
@@ -310,7 +311,7 @@ fn registry_ids_and_visitor_keys_go_on_air() {
     .unwrap();
     let port = open_serial(&h.receivers[0].pty).unwrap();
     let (tx, rx) = mpsc::channel();
-    spawn_modem_reader(port, tx);
+    spawn_modem_reader(port, tx, Arc::default());
     let keys = Keys::derive(&parse_hex_key(DEFAULT_KEY_HEX).unwrap());
     let visitor_keys = Keys::derive(&parse_hex_key(foreign).unwrap());
 

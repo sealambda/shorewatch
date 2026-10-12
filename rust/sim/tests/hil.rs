@@ -5,6 +5,7 @@
 //! through the real modem at the real modem's `rx_done` + 400 ms.
 
 use std::io::{Read, Write};
+use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -79,7 +80,7 @@ start_on_water = true
     let st = open_serial(&h.receivers[0].pty).unwrap();
     let mut st_w = st.try_clone().unwrap();
     let (tx, rx) = mpsc::channel();
-    spawn_modem_reader(st, tx);
+    spawn_modem_reader(st, tx, Arc::default());
     st_w.write_all(&HostOwned::Ping { token: 1 }.encode())
         .unwrap();
 
@@ -170,7 +171,13 @@ start_on_water = true
         "tx_at {at} vs {}",
         real_rx_done + 400_000
     );
+    // The real modem stays quiet: stop still closes its port (spec 19).
+    let t = Instant::now();
     h.stop();
+    assert!(
+        t.elapsed() < Duration::from_secs(2),
+        "stop waits on the real modem"
+    );
 }
 
 #[test]
