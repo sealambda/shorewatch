@@ -23,6 +23,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | A firmware swap or revert copies every ACTIVE page | Seconds of radio silence (estimated 15–30 s, measured in procedure 11). A revert after a reset on the water would be silent for that long | Updates happen on the dock; a trial confirms within seconds of being healthy, and on health alone if it booted undocked (10.7) |
 | The bootloader checks an image only when it receives it, not before each swap | An application that is taken over could mark its own unsigned image for a swap | The ACL blocks every application write to BOOT, STATE and ACTIVE, so only the bootloader marks a swap; a BLE update path adopts embassy-boot's bootloader-side check (ADR 0102) |
 | An application can still write UICR | A broken image could, for example, lower REGOUT0 and keep a rev B tag in soft off until an SWD erase | Accepted: UICR bits only clear, and every image is signed and tested |
+| Continuous reception for the relay (ADR 0112) | 5–7 mA more per tag; relays add channel load in a mass event | Budgeted (≤ 46 mA, about 21 h on 1000 mAh); relays only for unacknowledged distress, with suppression and a per-source rate limit; the spec 16 load row; reception stops below critical battery |
 | Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
@@ -93,3 +94,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 **Open questions from the multi-sport review (2026-10-12, ADRs 0111–0120)**
 
 - [ ] Has any kit been flashed with v0 firmware outside the repo's CI? The repo shows none, so protocol v0 is amended in place (ADR 0111). Should lab hardware that is reflashed with every change count as leaving CI? If not, v0 freezes when the first unit leaves the lab instead of at the first M6 flash
+- [ ] Relay after the acknowledgement (ADR 0112): relays stop once the distressed tag is acknowledged, so a station that cannot hear it gets no newer position during the rescue. Keep it so, or relay one frame per minute until SEEN level 3?
+- [ ] Should IDLE tags relay? A tag left switched on at the beach or on a moored boat is a good relay and costs nothing on the water. ADR 0112 says yes: every state but ALERT and SOS
+- [ ] The relaying rider's cue: 2 long beeps (and the vibration motor on rev B), and nothing else? Peer rescue is common in wind sports, but the cue must not read as an order to go
+

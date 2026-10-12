@@ -63,7 +63,7 @@ It uses the RAK4630 stamp module, the module inside the RAK4631, so the firmware
 - **Tuning labels.** Rider cancels of PRE\_ALERT and operator resolutions label events for section 13 tuning on real sessions.
 - **Fleet wind drop.** Many riders going RIDING → STOPPED in one area within minutes means the wind has died. The station raises a spot-wide WATCH before single drift alerts fire.
 
-**Downlink to riders.** Tags would open a short RX window after every beacon, not only in ALERT and SOS. The initial estimate is about 0.4 mA (about 5 mA for 1.3 s every 15 s). The station answers in the existing responder slots, so reaching 30 tags costs about 1.5 s of airtime. Uses:
+**Downlink to riders.** Tags already receive continuously for the relay (ADR 0112), so the downlink needs no RX window of its own and costs no extra power. (Before the relay, the estimate was about 0.4 mA for a 1.3 s window after every beacon.) The station answers in the existing responder slots, so reaching 30 tags costs about 1.5 s of airtime. Uses:
 
 - a spot-wide recall (storm, wind front, fog);
 - an instructor's "come back" to one student;

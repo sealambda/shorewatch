@@ -1,6 +1,6 @@
 # 0006 — Digital-twin interface contract
 
-Date: 2026-10-03 · Status: Accepted
+Date: 2026-10-03 · Status: Accepted; amendment proposed by ADRs 0112 and 0113: `GET /state` also reports the sources each tag relays and whether it is covered (spec 11.9)
 
 ## Context
 

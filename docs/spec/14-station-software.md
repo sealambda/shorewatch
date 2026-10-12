@@ -14,7 +14,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Module | Responsibility |
 | --- | --- |
 | `Station.Radio` | Owns the serial port (real device or twin pseudo-terminal), COBS framing, CONFIG on HELLO, PING/PONG clock sync; emits `{:rx, frame, meta}` |
-| `Station.Codec` | Verify and decode frames; build SEEN frames (NIF) |
+| `Station.Codec` | Verify and decode frames, unwrapping RELAY (6.7); build SEEN frames (NIF) |
 | `Station.Tracker` | Live per-tag state in ETS: last frame, 30-minute track ring buffer, link stats (RSSI, SNR, delivery ratio from seq gaps), 5-minute link history, last known battery, replay window |
 | `Station.Rules` | Station-side detection (14.2), run on every frame and on a 1 s tick |
 | `Station.Alerts` | Alert lifecycle raised → acknowledged → responding → resolved; persistence; PubSub to the UI |
@@ -102,7 +102,7 @@ The dashboard is called **Shorewatch** (ADR 0074).
 | --- | --- |
 | `devices` | id (u24), kind (tag / station / mobile), label, profile, last\_seq, seq\_bitmap |
 | `sessions` | id, device\_id, rider\_name, started\_at, ended\_at |
-| `frames` | id, device\_id, seq, type, received\_at, rssi, snr, decoded (JSON), receiver\_id; kept 7 days |
+| `frames` | id, device\_id, seq, type, received\_at, rssi, snr, decoded (JSON), receiver\_id, via\_id (the relayer, null for a direct frame, 14.9); kept 7 days |
 | `positions` | device\_id, ts, lat, lon, speed, course, state; kept 7 days (ADR 0029) |
 | `alerts` | id (ULID), device\_id, level, rule, raised\_at, acked\_at, responding\_at, resolved\_at, actor, notes |
 | `events` | id (ULID), ts, kind, payload (JSON); append-only audit log and future sync outbox (`synced_at` null) |
@@ -212,3 +212,13 @@ Range runs and float tests (spec 17 M8) put tags in test mode: 2 s beacons with 
 - **Range (ADR 0079).** An export covers at most `max_range_h` (24 h, initial guess) of `received_at`. `from` is required; an empty `to` means `from` plus the maximum. The CSV is streamed tag by tag inside one read transaction, never built in memory. SQLite runs in WAL mode, so that read never blocks the station's writes.
 - **Retention.** Frames are kept 7 days (14.5), so export within a week of the run. Marks stay in `events`.
 - **Clock.** Marks with an explicit time are compared with `frames.received_at`, so the station clock must be right on survey days (NTP or the RTC, 14.6). The page shows the station clock in UTC.
+
+### 14.9 Relayed frames (ADR 0112)
+
+A RELAY (6.7) carries two frames, and the station handles each as its own sender's.
+
+- **The RELAY itself** is the relayer's frame. It passes the relayer's replay window and updates the relayer's last seen, link statistics and seq gaps (14.7), so a relay is never counted as a lost beacon. A lost relay counts as a loss only within the gap cap, which counts beacons, so relay losses are undercounted. A RELAY has no position, state or battery, and changes none of them: the expected interval (ADR 0090) and stale marks follow the relayer's newest frame that carries a state.
+- **The inner frame** is the distressed tag's frame. It passes that tag's replay window and drives its state, position, rules, alerts and silence clock, exactly as if it had been heard directly. A duplicate of a frame already heard, directly or through another relayer, is dropped.
+- **It is not a link sample.** A relayed frame adds nothing to the distressed tag's link history, weak-link counts or survey rows (14.8). Its RSSI and SNR are the relayer's (6.7), not the station's.
+- **The operator sees the path.** The drawer and the alert card say "via <relayer's rider name or ID>", with the relayer's RSSI and SNR, and the relayer's last position is drawn as a small ink mark joined to the tag by a dotted line. The `frames` row records `via_id`.
+- **The Responder** answers a relayed SOS or ALERT exactly as a direct one, at the RELAY's `rx_done_us` + 400 ms, with `target_seq` = the inner frame's seq. The relayer passes the SEEN back (7.9).

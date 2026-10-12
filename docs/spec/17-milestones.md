@@ -19,6 +19,7 @@ Acceptance: `just ci` passes locally and in CI; vectors committed.
 - [x] Modules from section 9: frame, crypto, geo, airtime, duty, sched, state, params, ubx, modem\_proto, replay
 - [x] `TagApp` event → actions API
 - [x] Tests: vectors, proptest round trips, one test per transition row, airtime ≈ 61.7 ms for 25 bytes at SF7/BW125
+- [ ] Relay (ADR 0112), before the first M6 flash (ADR 0111): the RELAY codec and its vectors (6.7), and the `relay` module driven by `TagApp` (7.9), with a test per 7.9 rule
 
 Acceptance: `cargo test -p beacon-core` green; `beacon-core` builds for `thumbv7em-none-eabihf`. (The crate directory is `rust/core/`; the package is named `beacon-core`, ADR 0001.)
 
@@ -27,6 +28,7 @@ Acceptance: `cargo test -p beacon-core` green; `beacon-core` builds for `thumbv7
 - [x] Channel model, collisions with capture, duty cycle, scenarios, synthetic tracks
 - [x] `sim batch` and `sim sweep` with JSON/CSV output; `analysis/plots.py`
 - [x] ALOHA sanity scenario within ±5% of theory
+- [ ] Relays (ADR 0112): tag-to-tag links, relays in batch and twin, the `relay-out-of-range` and `relay-mass-event` scenarios, and the spec 16 relay rows (11.9)
 
 Acceptance: capacity curves produced; ADR fixing SF and beacon intervals.
 
@@ -49,6 +51,7 @@ Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and
 - [x] Station modules from section 14 on a laptop: NIF, SQLite, LiveView pages, console alarm
 - [x] `sim twin` with pseudo-terminals and control interface; `rib-cli`
 - [x] End-to-end tests: 30 tags; SOS → operator Responding → `responder_coming` visible in the tag's next frames; `wind_drop` → Drifting; `kill` → Lost contact; virtual RIB dispatch
+- [ ] Relayed frames (ADR 0112): RELAY unwrapping in both codecs, "via" in the drawer and card, `frames.via_id` (14.9); end to end, an SOS out of station range reaches the station through a relaying tag and the SEEN goes back through it
 - [x] Silent tags (ADRs 0090–0092): `battery` → low battery INFO → WATCH below 5% → lost contact with the battery in its evidence; `ride_out` → weak link → lost contact with both search hypotheses drawn; a stale mark before lost contact
 
 Acceptance: `just twin` runs the full demo with the network disconnected.
@@ -62,6 +65,7 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
 - [ ] Order (Giorgio): 5 rev B boards, once the reflow question in section 19 is settled, plus the reference kit
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
+- [ ] `fw-tag` continuous reception and relay (7.9, 10.6, ADR 0112). This adds scope to the bench: a three-tag relay check (one tag shielded from the station) and the receive current in procedure 06
 - [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, `gnss-m10`, ADR 0036); builds, unverified on hardware
 - [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
 - [ ] Outdoor GNSS fix on the reference kit (procedure 04)

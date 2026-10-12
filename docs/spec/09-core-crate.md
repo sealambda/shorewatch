@@ -24,6 +24,7 @@
 | `nmea` | Minimal NMEA 0183 for the L76K (ADR 0038): a streaming, checksum-checked sentence parser that resyncs on `$`, integer-only RMC and GGA decoding into `Fix` with h_acc and speed_acc from HDOP × `params::NmeaAccuracy`, and sentence framing for PCAS commands |
 | `modem_proto` | COBS framing, CRC, modem message encode/decode (section 8) |
 | `replay` | Per-sender seq window used by receivers (section 6.5) |
+| `relay` | Relay decisions (7.9, ADR 0112): candidates per source with backoff, suppression, rate limit and the SEEN to pass back, in a fixed-capacity table of `relay_max_sources`. Pure, driven by `TagApp` |
 | `tag` | `TagApp`: the tag's whole application as events in, actions out |
 
 **`TagApp` is the key API.** It must be a synchronous, pure event → actions function so the simulator can run hundreds of tags without one async runtime each:
@@ -39,6 +40,6 @@ impl TagApp {
 }
 ```
 
-As implemented (ADR 0005): `Event` also carries `Battery { percent }`; `Action` adds the informational `StateChanged` and `SeenAccepted`; `TagApp::new` returns `Result` and rejects non-tag IDs; time is `Instant`/`Duration` in milliseconds; randomness uses `rand_core::Rng` (rand_core 0.10 renamed `RngCore`). Callers invoke `handle` at least once per second and at `next_tx_at()`.
+As implemented (ADR 0005): `Event` also carries `Battery { percent }`; `Action` adds the informational `StateChanged` and `SeenAccepted`; `TagApp::new` returns `Result` and rejects non-tag IDs; time is `Instant`/`Duration` in milliseconds; randomness uses `rand_core::Rng` (rand_core 0.10 renamed `RngCore`). Callers invoke `handle` at least once per second and at `next_tx_at()`. With the relay (ADR 0112), `Event::Rx` carries every frame the tag hears, not only those inside an RX window, and a relay is an ordinary `Transmit` action. `OpenRx` stays for tags below `critical_battery_pct`, which listen only in windows.
 
 The firmware's main loop maps hardware events to `Event` and executes each `Action`; the simulator does the same against modelled hardware. Hardware traits for firmware (`Radio`, `Gnss`, `Imu`, `Buzzer`, `Button`, `Storage`, `Clock`) live in the firmware crates, not in `core`, using async fn in traits. Signatures above are a sketch: adjust names freely, keep the shape.
