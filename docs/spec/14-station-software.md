@@ -93,6 +93,7 @@ The dashboard is called **Shorewatch** (ADR 0074).
   - ALERT and SOS have different patterns: three even beeps for ALERT, a two-tone siren for SOS;
   - the page sounds at once when the alarm level rises (a WATCH escalating to ALERT, an SOS on top of an ALERT) and when it loads while the alarm is on, after a reconnect too;
   - while the browser blocks sound, which it does until the first tap after the page loads, a banner says so and a tap on it turns sound on.
+- **Times (ADR 0109).** Every alert time (raised, seen, responding) and every log line shows the time in three forms: the age (for example "4 min ago"), the viewer's local clock with its zone, and UTC, the standard for radio traffic. The browser supplies the local zone, so the station needs no time-zone setting. Without JavaScript only UTC shows. The Survey page and its CSV stay in UTC only (14.8).
 - **Last seen** is the real time since the station last heard the tag. The lost-contact rules use their own silence clock, which deaf time and restarts move forward (14.7). Shown to an operator, that clock would say a tag was heard more recently than it was (ADR 0073).
 
 ### 14.5 Data model (SQLite)

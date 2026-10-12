@@ -102,6 +102,7 @@ defmodule StationWeb.LiveCommon do
   attr :plate, :boolean, default: false, doc: "the reversed plate: the one most urgent alert"
   attr :row, :map, default: nil, doc: "the tag's row, for distance, bearing and flags"
   attr :also, :list, default: [], doc: "the rider's other open alerts, shown as one line"
+  attr :now, DateTime, default: nil, doc: "the page clock, for the alert's age"
 
   def alert_card(assigns) do
     a = assigns.alert
@@ -152,14 +153,17 @@ defmodule StationWeb.LiveCommon do
             >
               {Station.Roster.display_name(@alert.device_id)}
             </button>
-            <span class="ml-auto text-sm tabular-nums shrink-0 opacity-80">
-              {Present.fmt_time(@alert.raised_at)}
+            <span :if={@now} class="ml-auto text-sm tabular-nums shrink-0 opacity-80">
+              {Present.fmt_ago(@alert.raised_at, @now)}
             </span>
           </div>
           <p class="text-sm font-bold">
             {Present.fmt_level(@alert.level)} · {Present.rule_name(@alert.rule)}<span :if={
               @row && @row.distance_m
             }> · {Present.fmt_distance(@row.distance_m)} {Station.Geo.compass(@row.bearing_deg)}</span>
+          </p>
+          <p class="text-sm">
+            Raised <.stamp id={"alert-#{@alert.id}-raised"} at={@alert.raised_at} />
           </p>
         </div>
       </div>
@@ -172,11 +176,17 @@ defmodule StationWeb.LiveCommon do
       >
         <p :if={@alert.acked_at} class="flex items-center gap-1.5">
           <.glyph name="check" class="size-4 shrink-0" />
-          Seen {Present.fmt_time(@alert.acked_at)} by {@alert.actor}.
+          <span>
+            Seen{if @now, do: " #{Present.fmt_ago(@alert.acked_at, @now)}"} by {@alert.actor} ·
+            <.stamp id={"alert-#{@alert.id}-seen"} at={@alert.acked_at} />
+          </span>
         </p>
         <p :if={@alert.responding_at} class="flex items-center gap-1.5 font-bold">
           <.glyph name="lifebuoy" class="size-4 shrink-0" />
-          Responding since {Present.fmt_time(@alert.responding_at)}.
+          <span>
+            Responding{if @now, do: " since #{Present.fmt_ago(@alert.responding_at, @now)}"} ·
+            <.stamp id={"alert-#{@alert.id}-responding"} at={@alert.responding_at} />
+          </span>
         </p>
         <p :if={@help_confirmed} class="flex items-center gap-1.5 font-bold">
           <.glyph name="lifebuoy" class="size-4 shrink-0" />
@@ -236,6 +246,25 @@ defmodule StationWeb.LiveCommon do
   defp btn(true, false), do: "btn-plate-ghost"
   defp btn(false, true), do: "btn-hc"
   defp btn(false, false), do: "btn-act"
+
+  attr :id, :string, required: true
+  attr :at, DateTime, required: true
+
+  @doc """
+  A time as the viewer's local clock and UTC, the radio standard (spec 14.4,
+  ADR 0109). The LocalTime hook fills in the local part; without JavaScript,
+  or for a viewer in UTC, only UTC shows.
+  """
+  def stamp(assigns) do
+    ~H"""
+    <span class="tabular-nums whitespace-nowrap"><time
+      id={@id}
+      datetime={DateTime.to_iso8601(@at)}
+      phx-hook="LocalTime"
+      phx-update="ignore"
+    ></time>{Present.fmt_time(@at)} UTC</span>
+    """
+  end
 
   attr :level, :any, required: true
 
