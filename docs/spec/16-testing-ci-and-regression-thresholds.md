@@ -32,4 +32,4 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 
 Report-only rows print as `INFO` lines in `sim regress` and never fail it.
 
-**CI jobs** (GitHub Actions on the repository's self-hosted runner, ADR 0106): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage`, `repo-lint`, `nix` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).
+**CI jobs** (GitHub Actions on GitHub-hosted `ubuntu-24.04` runners, ADR 0107): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage`, `repo-lint`, `nix` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).

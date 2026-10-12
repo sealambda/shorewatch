@@ -1,6 +1,6 @@
 # 0106 — CI runs on the repository's self-hosted runner
 
-Date: 2026-10-12 · Status: Accepted (Giorgio: "fix all the jobs in the 3 open PRs to run on self-hosted github runners (already configured them)", 2026-10-12). Amends ADR 0002.
+Date: 2026-10-12 · Status: Superseded by [0107](0107-hosted-runners-again.md) (Giorgio: "fix all the jobs in the 3 open PRs to run on self-hosted github runners (already configured them)", 2026-10-12). Amends ADR 0002.
 
 ## Context
 
