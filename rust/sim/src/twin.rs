@@ -326,8 +326,9 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
 
 fn flush(world: &mut World, ptys: &mut [Pty], nodes: &[Node], log: &Sender<Value>) {
     for (i, node) in nodes.iter().enumerate() {
-        for ev in world.take_modem_out(*node) {
-            ptys[i].write_lossy(&ev.encode());
+        let wire = world.take_modem_wire(*node);
+        if !wire.is_empty() {
+            ptys[i].write_lossy(&wire);
         }
     }
     for v in world.log.drain(..) {

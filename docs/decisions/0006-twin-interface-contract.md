@@ -27,11 +27,11 @@ On stdout the twin prints JSON lines. Consumers ignore unknown `event` values.
 
 - Each pseudo-terminal speaks the spec 8 protocol. HELLO is written at startup.
 - Hosts send CONFIG and PING right after opening the port and do not wait for HELLO.
-- The **modem clock is simulation time** in µs since twin start, so it runs `speed` times faster than the wall clock.
+- The **modem clock** counts µs since that modem's boot, so it runs `speed` times faster than the wall clock. Until a `modem … reboot`, it is simulation time since twin start (ADR 0110).
 - `TX` with `tx_at_us = 0` transmits at once. A `tx_at_us` more than `--tx-late-tolerance-ms` (simulation ms, default 0) in the past gets `TX_REJECTED` reason 2.
 - The 10% rolling-hour cap uses `beacon_core::duty` and rejects with reason 1.
 - `TX_DONE` is sent at TX end.
-- `RX.rx_done_us` is the end of the frame at that receiver, in simulation time. RSSI and SNR come from the channel model, ×10.
+- `RX.rx_done_us` is the end of the frame at that receiver, on that modem's clock. RSSI and SNR come from the channel model, ×10.
 - A transmitting receiver hears nothing (half-duplex).
 
 ### Identities and key
@@ -51,6 +51,7 @@ The same command grammar works on stdin and over HTTP/1.1 at the `control` addre
   - `submerge <rider> <secs>`
   - `press <rider> short|hold3|hold10`
   - `pause`, `resume`
+  - `modem <receiver id> reboot|deaf <secs>|hang <secs>|garble <p>` (ADR 0110, spec 11.8)
 - `GET /state` returns the world state:
   `{"t_ms", "tags":[{"rider","id","visitor","lat","lon","state","seq","alive","submerged","flags":{…},"seen_level"}], "ribs":[{"id","lat","lon","heading_deg","speed_mps","target"}]}`. (`visitor` added by ADR 0015.)
   - `seen_level` is the highest SEEN level the tag accepted in its current emergency.
@@ -77,3 +78,7 @@ The same command grammar works on stdin and over HTTP/1.1 at the `control` addre
 
 - The station, `rib-cli` and the e2e tests depend only on this contract and spec 8, never on simulator internals.
 - At 20× speed, the 400 ms shore slot is 20 ms of wall time. Late SEENs show up as `TX_REJECTED` reason 2, and `--tx-late-tolerance-ms` exists for slow CI machines.
+
+## History
+
+- 2026-10-12, ADR 0110: modem fault commands; each modem's clock restarts at its own reboot.
