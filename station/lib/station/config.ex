@@ -247,18 +247,46 @@ defmodule Station.Config do
 
   # ----------------------------------------------------------------- radio
 
-  @doc "Radio CONFIG for the modem (spec 8), stored override or app env."
-  def radio do
-    defaults = Application.fetch_env!(:station, :radio)
+  @radio_key {__MODULE__, :radio}
 
-    case safe_get("radio") do
-      %{} = m -> Map.merge(defaults, Map.new(m, fn {k, v} -> {String.to_existing_atom(k), v} end))
-      _ -> defaults
+  @doc """
+  Radio CONFIG for the modem (spec 8), stored override or app env. Cached in
+  `:persistent_term`: the rules and every rendered tag read it.
+  """
+  def radio do
+    case :persistent_term.get(@radio_key, nil) do
+      nil -> load_radio()
+      r -> r
     end
   end
 
+  # Not cached when the database cannot be read, so a stored override takes
+  # effect once storage is back.
+  defp load_radio do
+    defaults = Application.fetch_env!(:station, :radio)
+
+    radio =
+      case get("radio") do
+        %{} = m ->
+          Map.merge(defaults, Map.new(m, fn {k, v} -> {String.to_existing_atom(k), v} end))
+
+        _ ->
+          defaults
+      end
+
+    :persistent_term.put(@radio_key, radio)
+    radio
+  rescue
+    _ -> Application.fetch_env!(:station, :radio)
+  end
+
+  @doc false
+  # Drops the cached radio CONFIG; the next `radio/0` reads the table.
+  def forget_radio, do: :persistent_term.erase(@radio_key)
+
   def put_radio(map) do
     with :ok <- put("radio", Map.new(map, fn {k, v} -> {to_string(k), v} end)) do
+      _ = forget_radio()
       _ = Phoenix.PubSub.broadcast(Station.PubSub, "config", {:radio_changed, radio()})
       :ok
     end

@@ -46,6 +46,8 @@ defmodule Station.DataCase do
       )
 
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+    # The sandbox rolls the config table back, not the cached radio CONFIG.
+    Station.Config.forget_radio()
     # The storage flag is global: a test that broke writes must not leak it (ADR 0077).
     Station.Storage.ok()
   end
