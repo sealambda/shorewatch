@@ -114,6 +114,7 @@ Wing and kite do not wait for this milestone: it starts once M8 has tuned their 
 - [ ] Profiles in provisioning (10.3) and the config record, with its version bumped (10.6)
 - [ ] Station rules parameterised per profile (`devices.profile`, 24.2)
 - [ ] Dinghy (ADR 0116): the `capsize` detector, `level`, the `dinghy` and `dinghy_crew` profiles, the station's `separation` rule and pairing in Setup, the `dinghy-capsize` and `dinghy-separation` scenarios with report-only rows
+- [ ] Parameter profiles (ADR 0117): windsurf, SUP, kayak (with the turtle path of `capsize`), rowing, and last `swim_buoy`; per-rider mounts in the simulator (11.10) and the `swim-buoy` scenario with its report-only row
 - [ ] Procedure: hull-mount float and capsize test on a school dinghy (upright, 90°, turtled), with the link to the station \[HW\]
 - [ ] Pilot: the sailing school fleet on the spot's station (Giorgio) \[HW\]
 

@@ -79,6 +79,16 @@ Wing and kite are the 7.3 table, moved here (ADR 0115). Initial guesses, tuned i
 | Mount | Hull, open (24.4) | Buoyancy aid shoulder |
 | Requires | accelerometer; `profile dinghy` is refused until `level` has stored `g0` | |
 
+**Parameter-only profiles (ADR 0117, M9).** Initial guesses; every other parameter as wing.
+
+| Profile | Detectors | v\_ride / v\_stop | T\_prealert / T\_cancel | Label | Mount |
+| --- | --- | --- | --- | --- | --- |
+| `windsurf` | `stopped_timeout`, `impact` (G\_impact 6 g) | 3.0 / 1.0 m/s | 420 s / 60 s | riding | Helmet or vest shoulder |
+| `sup` | `stopped_timeout` | 1.0 / 0.3 m/s | 600 s / 60 s | paddling | Buoyancy aid or board deck |
+| `kayak` | `stopped_timeout`; `capsize` when deck-mounted (turtle path only: `t_turtle` 30 s, `T_cancel_turtle` 60 s) | 1.2 / 0.4 m/s | 600 s / 60 s | paddling | Deck or buoyancy aid |
+| `rowing` | `stopped_timeout` | 2.0 / 0.5 m/s | 600 s / 60 s | rowing | Shell deck |
+| `swim_buoy` | `stopped_timeout` | 0.6 / 0.3 m/s | 120 s / 60 s | swimming | Tow buoy. An awareness rule, not drowning detection: ALERT 3 minutes after the swimmer stops (ADR 0117) |
+
 ### 24.4 Mount locations
 
 The mount is part of the profile because it sets both what a detector sees and how the radio link behaves. The simulator takes it per rider (11.2): antenna height in use and in the water, the mount loss, and how often the antenna goes under.
@@ -92,6 +102,11 @@ The mount is part of the profile because it sets both what a detector sees and h
 | Hull: transom or deck | Dinghy | 0.5 m / 0 m (under water when turtled) | 3 dB | Candidate (ADR 0116); the mount must hold `g0` fixed, so it is rigid |
 | Hull: mast | Dinghy | 1.5 m / 0 m (under water in any capsize) | 3 dB | Candidate; sees heel best, loses the link in every capsize |
 | Sailor: buoyancy aid shoulder | Dinghy crew | 1.0 m / 0.3 m | 3 dB | As the wing vest |
+
+| Board or kayak deck | SUP, kayak | 0.2 m / 0.1 m | 3 dB | Initial guess |
+| Buoyancy aid shoulder | SUP, kayak | 1.0 m / 0.3 m | 3 dB | As the wing vest |
+| Rowing shell deck | Rowing | 0.3 m / 0.1 m | 3 dB | Initial guess |
+| Tow buoy | Swim | 0.2 m / 0.2 m (floats) | 3 dB splash loss | Initial guess; never fully submerged in calm water |
 
 The dinghy hull mount is open until a float test on a school boat (spec 19).
 

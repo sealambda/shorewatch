@@ -102,4 +102,5 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Dinghy escalation (ADR 0116): confirm WATCH at 60 s and ALERT at 180 s for a capsize, and the faster turtle path (WATCH at 20 s, ALERT at 60 s). Should `stopped_timeout` stay off for dinghies?
 - [ ] The dinghy pilot: is it the sailing school's fleet, and does it replace or follow the May–June 2027 school pilot?
 - [ ] Crew tags on children (ADR 0116): a crew tag worn by under-14s makes the tag a wearable for them, the CRA "important" case (22.5). Hull tags only for the pilot, or decide the intended use first?
+- [ ] Swim buoy (ADR 0117): can a swimmer hear the pre-alert from a buoy behind their head, and reach back to cancel it? If not, the profile is lost contact and SOS only. Also confirm the speeds and `T_prealert` of the windsurf, SUP, kayak and rowing profiles, or send tracks for replay
 
