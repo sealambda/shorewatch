@@ -30,4 +30,6 @@ Each fault needed a home, and two alternatives were real:
 
 - The e2e suite asserts the station's reaction to each fault (spec 16).
 - Scenario files cannot schedule modem faults. Add the table if a batch-style twin soak run needs it.
-- Station timers on wall time (PONG age, link recycle) take `speed` times more simulated time to fire than rule-clock timers. Fault durations in tests must allow for it.
+- Faults exposed two station gaps, fixed with this ADR:
+  - The link timers ran on wall time, so at 20× a hung modem took 10 simulated minutes to notice. They now run on the rule clock (ADR 0072, spec 14.7).
+  - The modem clock mapping outlived a reboot. A HELLO now resets it, and so does a clock that runs backwards, in case `garble` ate the HELLO.

@@ -34,4 +34,8 @@ ADR 0025 resolves `radio_down` "for a link fault once the link is open and PONGs
 - After a restart with no tag transmitting, an inherited `radio_down` stays open until a tag is heard or the operator resolves it.
 - A modem that opens but never answers keeps an open alert open and raises a missing one after 30 s, as before.
 - `Station.FakeModem.mute/2` lets tests model a modem that takes messages but answers none.
-- The PONG age is wall time, while the thresholds are rule time. Against the twin at 20×, a hung twin modem therefore raises `radio_down` after 30 s of wall time, which is 10 simulated minutes. That limitation is accepted for the twin; on the station the two clocks are the same.
+- The PONG age, the PING and STATUS intervals and the link recycle run on the rule clock, like the thresholds they meet. Against the twin at 20×, a hung twin modem raises `radio_down` after 30 simulated seconds, 1.5 s of wall time. On the station the two clocks are the same.
+
+## History
+
+- 2026-10-12 (ADR 0110): the modem link's timers moved from wall time to the rule clock. Until then the PONG age was wall time, and the twin at 20× took 10 simulated minutes to notice a hung modem, a limitation this ADR had accepted.

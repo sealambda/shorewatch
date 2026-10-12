@@ -92,6 +92,34 @@ defmodule Station.RadioTest do
     assert pings.() == n, "no PING without a link"
   end
 
+  describe "a rebooted modem's clock restarts at 0 (ADR 0110)" do
+    setup %{fake: fake} do
+      FakeModem.set_now(fake, 500_000_000)
+      send(Process.whereis(Radio), :ping)
+      settle()
+      assert Radio.modem_now_us() >= 500_000_000
+      :ok
+    end
+
+    test "HELLO forgets the old clock mapping", %{fake: fake} do
+      FakeModem.set_now(fake, 1_000)
+      FakeModem.hello(fake)
+      settle()
+      settle()
+      assert Radio.modem_now_us() < 100_000_000, "follows the restarted clock"
+      assert Radio.status().sync.rate > 0
+    end
+
+    test "a clock that runs backwards starts a new mapping, as when garble ate the HELLO",
+         %{fake: fake} do
+      FakeModem.set_now(fake, 1_000)
+      send(Process.whereis(Radio), :ping)
+      settle()
+      assert Radio.modem_now_us() < 100_000_000, "follows the restarted clock"
+      assert Radio.status().sync.rate > 0
+    end
+  end
+
   test "a PONG for a token the station never sent leaves the clock mapping alone" do
     sync = Radio.status().sync
     assert sync != nil
@@ -282,7 +310,7 @@ defmodule Station.RadioTest do
     test "an open link whose modem stopped answering PINGs raises radio_down", %{fake: fake} do
       rules = Application.get_env(:station, Station.Rules)
       on_exit(fn -> Application.put_env(:station, Station.Rules, rules) end)
-      # PONG age is wall-clock time (PING runs every 10 s of wall time).
+      # PONG age is wall time scaled to the rule clock: here the scale is 1.
       Application.put_env(:station, Station.Rules, Keyword.put(rules, :radio_down_after_s, 0.1))
 
       # The modem hangs: nothing it says reaches the station any more.
