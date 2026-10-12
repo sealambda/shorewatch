@@ -42,7 +42,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART, soft off | Accepted |
 | [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
 | [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit, receivers by feature | Accepted |
-| [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Accepted |
+| [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Accepted; amendment (0114: the reason in the retained state) proposed |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 | [0041](0041-station-survey-export.md) | Station survey export and condition marks | Accepted |
 | [0050](0050-two-data-paths.md) | Two data paths: LoRa for safety, the dock and BLE for the rest | Accepted |
@@ -99,5 +99,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0111](0111-v0-open-until-a-frame-leaves-ci.md) | Protocol v0 stays open until a frame leaves CI; until then it is amended in place | Proposed |
 | [0112](0112-tags-relay-distress.md) | Tags listen and relay unacknowledged distress, one hop, with suppression (reverses the spec 2 non-goal; amends spec 15 rule 6) | Proposed |
 | [0113](0113-shore-beacon.md) | The station sends a periodic SHORE beacon (type 0x5): relay priority and a covered state on the tag | Proposed |
+| [0114](0114-alert-reason-in-the-state-byte.md) | The alert reason rides in the high nibble of the `state` byte (stopped, impact, capsize, submersion, manual) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
