@@ -29,7 +29,10 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 | SOS detection and SEEN round trip, submerged (pessimistic) | Same, but the antenna is intermittently submerged after the first SOS frame (crash submersion model) | **Report only**: no threshold until Giorgio sets one (spec 19, ADR 0016) |
 | Lost-contact false alarms | Baseline scenario, no incidents | ≤ 1 WATCH per 10 rider-hours |
 | Virtual RIB | Crash scenario with dispatch | Reaches within 20 m of the target using RF frames only |
+| Relay success (ADR 0112) | `relay-out-of-range`: SOS from a tag the station cannot hear, with one rider within 300 m who is in range of both (11.9) | The station decodes the SOS through a relay within 30 s in ≥ 95% of runs; the SEEN reaches the distressed tag through the relayer within 60 s of the SOS in ≥ 90% |
+| Relay channel load (ADR 0112) | `relay-mass-event`: 30 riders, 5 SOS within a minute out of station range | Relay airtime ≤ 2% of channel time over the event, and the station position-age row still holds for the other riders |
+| No relay without distress (ADR 0112) | Baseline scenario, no incidents | Zero relays |
 
-Report-only rows print as `INFO` lines in `sim regress` and never fail it.
+Report-only rows print as `INFO` lines in `sim regress` and never fail it. The three relay rows land with the M2 relay work. Until then they are targets, not checks.
 
 **CI jobs** (GitHub Actions on GitHub-hosted `ubuntu-24.04` runners, ADR 0002): `rust-host`, `rust-fw`, `station`, `conformance`, `analysis`, `hardware`, `e2e-twin`, `scenario-regression`, `coverage`, `repo-lint`, `nix` and `audit` on every push to `main` and every pull request. Nothing runs on a schedule (ADR 0068).

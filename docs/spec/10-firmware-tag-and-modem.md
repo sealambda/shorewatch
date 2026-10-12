@@ -12,7 +12,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact` |
 | `button` | Debounce; classify a short press, a 1–3 s hold released, and 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
-| `radio` | Transmit frames; open RX windows; feed `Event::Rx` and `Event::TxDone` |
+| `radio` | Transmit frames; receive continuously between transmissions, or only in RX windows below critical battery (7.6, ADR 0112); feed `Event::Rx` and `Event::TxDone` |
 | `buzzer` | Play patterns |
 | `battery` | SAADC battery reading every 60 s; percent via a LiPo discharge curve |
 | `storage` | `seq_reserved`, config and the retained state in internal flash (`sequential-storage` crate) |
@@ -28,7 +28,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 M6 records these numbers; no target is set for them yet. `just fw-build` lints the feature on both boards.
 
-**Power targets** to verify in M6: average session current ≤ 40 mA with GNSS continuous, so ≥ 12 h on a 1000 mAh LiPo.
+**Power targets** to verify in M6: average session current ≤ 46 mA with GNSS and LoRa reception continuous, so ≥ 12 h on a 1000 mAh LiPo (about 21 h). Continuous reception adds the SX1262's 4.6 mA receive current (DC-DC mode, 125 kHz; Semtech SX1261/2 datasheet, IDDRX) plus the TCXO, budgeted at 5–7 mA. It was ≤ 40 mA before the relay (ADR 0112).
 
 **Soft off (ADR 0057).** A sealed tag has no power switch. Off means:
 - the nRF52840 in System OFF;
@@ -134,10 +134,10 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
   - A retained-state record that is missing or fails its CRC reads as IDLE: it can only ever resume an emergency, never block a boot.
 - **Resume (ADR 0039 #1).** At boot the tag reads POWER.RESETREAS and the retained state, and applies the rules of 7.8: a VBUS wake resumes nothing, a power-on or a wake by the button resumes only ALERT and SOS, and a watchdog, lockup or soft reset also resumes STOPPED. A trial boot after an update (10.7) resumes nothing, like a VBUS wake. Soft off writes IDLE first.
 - **Panic.** The panic handler logs the message and resets at once (a soft reset), instead of waiting for the watchdog. The retained state is already in flash. `flip-link` puts the stack below `.bss`, so a stack overflow faults instead of corrupting statics, and the fault ends in a reset.
-- **RX windows.** The radio sleeps between operations. RX windows are opened only on `OpenRx` actions, which follow TX in ALERT and SOS.
+- **Reception (ADR 0112).** The radio receives continuously and leaves RX only to transmit. It re-issues RX at least every 30 s without a packet, as the modem does (10.5), so a quiet channel still shows radio progress. Below `critical_battery_pct` it sleeps between operations and opens RX only on `OpenRx` actions, which follow TX in ALERT and SOS.
 - **Watchdog.** A wedged tag resets within 10 s. The hardware watchdog times out after 5 s and is fed once a second, only while both hold:
   - the application loop iterated in the last 5 s. It runs at least once a second, and an iteration blocks only on flash writes (well under 1 s) and on space in the radio queue, which a working radio frees within one operation (at most about 1.5 s, an RX window). The queue fills only behind a stuck radio;
-  - the radio task is waiting for a command, or its current operation started less than 5 s ago. An idle radio is healthy: in IDLE it waits 30 s between commands.
+  - the radio task is waiting for a command, or its current operation started less than 5 s ago, or that operation is continuous reception started less than 35 s ago (the 30 s restart plus a margin, ADR 0112). A receiving radio that stops restarting therefore fails within 35 s, and the tag resets within 40 s. A sleeping radio below critical battery is healthy too: in IDLE it waits 30 s between commands.
 - **Radio recovery (ADR 0039 #2).** Every radio operation has a time limit: a TX gets twice its airtime plus 500 ms, and preparing a TX or an RX gets 500 ms (`FirmwareParams`, initial guesses). A timeout counts as an error. After 3 consecutive errors the radio task resets and re-initialises the SX1262. A failed re-initialisation leaves the task busy, so the watchdog resets the tag and the boot resumes the emergency.
 - **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev B keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
 - **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).

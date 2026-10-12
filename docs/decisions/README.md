@@ -11,7 +11,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0003](0003-tag-state-machine-clarifications.md) | Tag state machine clarifications | Accepted |
 | [0004](0004-bucketed-duty-ledger.md) | Bucketed, conservative duty-cycle ledger | Accepted |
 | [0005](0005-core-api-and-dependencies.md) | Core API shape, time base and pinned crates | Accepted |
-| [0006](0006-twin-interface-contract.md) | Digital-twin interface contract | Accepted |
+| [0006](0006-twin-interface-contract.md) | Digital-twin interface contract | Accepted; amendment (0112, 0113: relays and covered in `GET /state`) proposed |
 | [0007](0007-coverage-raster-contract.md) | Coverage raster contract | Accepted |
 | [0008](0008-impact-then-lost-fix-is-stillness.md) | Impact followed by loss of fix counts as stillness | Accepted |
 | [0009](0009-responders-answer-until-acknowledged.md) | Responders answer until acknowledged | Accepted |
@@ -97,5 +97,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0109](0109-times-age-local-and-utc.md) | Alert and log times show the age, the viewer's local clock and UTC | Accepted |
 | [0110](0110-twin-modem-faults.md) | The twin breaks its virtual modems on command: reboot, deaf, hang, garble (amends 0006) | Accepted in part; the rest Proposed |
 | [0111](0111-v0-open-until-a-frame-leaves-ci.md) | Protocol v0 stays open until a frame leaves CI; until then it is amended in place | Proposed |
+| [0112](0112-tags-relay-distress.md) | Tags listen and relay unacknowledged distress, one hop, with suppression (reverses the spec 2 non-goal; amends spec 15 rule 6) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

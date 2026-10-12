@@ -67,6 +67,7 @@ ALERT ends only by the rider's OK, a 3 s hold (SOS), or SEEN level 3. Motion nev
   - SEEN level 2: 4 short beeps.
   - Cancel or resolved: 1 short chirp.
   - Low battery: 1 short beep every 60 s.
+  - Rider nearby in distress: 2 long beeps when the tag first relays a distressed tag, then at most every 60 s while it keeps relaying it (7.9, ADR 0112).
   - Not ready: 3 long beeps every 10 s while the tag cannot beacon (not provisioned, or its storage, config or seq record is unreadable; ADR 0039 #5). An unprovisioned tag on the bench beeps too, until it is provisioned.
 
 ### 7.6 Transmit scheduling and RX windows
@@ -74,8 +75,9 @@ ALERT ends only by the rider's OK, a 3 s hold (SOS), or SEEN level 3. Motion nev
 - Interval by state (7.1) with uniform jitter of ±10% to avoid synchronised collisions.
 - Transmit immediately on entering ALERT or SOS and on every cancel.
 - The scheduler enforces the duty-cycle ledger (360 s of airtime per rolling hour). In normal operation tags stay below 1.5%.
-- **RX window:** after every transmission in ALERT or SOS, the tag listens from TX end + 200 ms to TX end + 1500 ms.
-- **Responder slots:** the shore station transmits SEEN at its RX timestamp + 400 ms, mobile responders at + 900 ms, each with ±50 ms jitter, so both fit in one window without colliding.
+- **Continuous reception (ADR 0112):** the tag receives whenever it is not transmitting, in every state, while its battery is at or above `critical_battery_pct`. Below it, the tag listens only in RX windows.
+- **RX window:** after every transmission in ALERT or SOS, the tag listens from TX end + 200 ms to TX end + 1500 ms. With continuous reception the window is already open, but its timing still defines the responder slots.
+- **Responder slots:** the shore station transmits SEEN at its RX timestamp + 400 ms, mobile responders at + 900 ms, and a relaying tag at + 1300 ms (7.9), each with ±50 ms jitter, so all three fit in one window without colliding.
 - On receiving SEEN, the tag sets `seen_received` (level ≥ 1) or `responder_coming` (level 2) in its following frames, which tells the station the loop is closed: responders stop repeating a level once the tag's frames acknowledge it (14.3, ADR 0009). It keeps transmitting at the SOS or ALERT rate so rescuers keep getting positions.
 - GNSS runs continuously at 1 Hz during a session; power-save modes come after M6 measurements.
 
@@ -87,7 +89,7 @@ The 7.2 table leaves some behaviour open. These rules are normative for v0 and a
 - **SOS cancel hold.** The button task emits `Hold3s` after 3 s and `Hold10s` after 10 s of one continuous hold. `Hold10s` cancels SOS only if SOS was entered at least 10 s before it, i.e. the hold began while already in SOS. One long press therefore cannot raise and immediately cancel SOS. `Hold3s` while in SOS does nothing.
 - **Short press** acts only in PRE\_ALERT (cancel). Elsewhere it is ignored.
 - **Rider OK in ALERT** takes a hold of 1–3 s, released before 3 s (`Hold1s`). A knock on the button or a wave of an unconscious rider's arm is short, and a hold past 3 s raises SOS instead. The button task emits `Hold1s` only on a release between 1 s and 3 s, so one continuous press emits exactly one of `Short`, `Hold1s` or `Hold3s` (then possibly `Hold10s`). `Hold1s` outside ALERT is ignored.
-- **SEEN handling.** The tag accepts a SEEN only if it decodes under the community key, is addressed to the tag's own ID, comes from a shore-station or mobile-responder ID, acknowledges one of the tag's last 64 transmitted seqs, and passes a per-sender replay window. Levels 1 and 2 count only in SOS or ALERT; level 3 resolves only SOS or ALERT. SEEN in other states is ignored.
+- **SEEN handling.** The tag accepts a SEEN, sent directly or carried inside a RELAY (6.7), only if it decodes under the community key, is addressed to the tag's own ID, comes from a shore-station or mobile-responder ID (the inner sender, for a relayed SEEN), acknowledges one of the tag's last 64 transmitted seqs, and passes a per-sender replay window. Levels 1 and 2 count only in SOS or ALERT; level 3 resolves only SOS or ALERT. SEEN in other states is ignored.
 - **SEEN buzz.** The level-1 or level-2 buzz plays only when the acknowledged level rises within the current emergency. Responders repeat a level until the tag's frames acknowledge it (14.3), so repeating the buzz each time would be noise.
 - **`seen_received` / `responder_coming` lifetime.** Set on SEEN level ≥ 1 / level 2 while in SOS or ALERT. They survive ALERT → SOS, and are cleared on entering IDLE, RIDING or STOPPED. Level 2 implies `seen_received`.
 - **Resolved** (SEEN level 3) plays the chirp but does not force an immediate transmission; the next scheduled beacon reports the new state.
@@ -104,3 +106,19 @@ The 7.2 table leaves some behaviour open. These rules are normative for v0 and a
   - ALERT and SOS resume after any start except a wake by docking (VBUS) or the first boot of a new firmware image on the dock (a trial boot, 10.7), with the SEEN level and `impact_detected`, and transmit at once. A tag whose battery died in SOS therefore comes back in SOS at the next power-on; the rider or the operator cancels it.
   - STOPPED resumes only after a fault reset (watchdog, lockup, or a soft reset from the panic handler): the stop timer restarts, so a pre-alert comes at most `T_prealert` later than it would have. After a power-on the tag cannot tell a brownout from a fresh battery, and starts in IDLE.
   - The resumed state starts its clock at boot: `state_age` restarts, and the 10 s SOS cancel hold counts from the boot.
+
+### 7.9 Relay (ADR 0112)
+
+A tag that hears another tag in distress, unanswered, passes the frame on, so that a rider out of the station's range is heard through a rider still in it. Parameters are initial guesses in `beacon_core::params`.
+
+- **What.** Only SOS frames and BEACON frames with `state` = ALERT, received directly, from a tag ID other than the tag's own. Never other BEACONs, never PRE_ALERT, never station or mobile frames, apart from the SEENs below.
+- **Who.** Any tag that is not in ALERT or SOS itself and whose battery is at or above `critical_battery_pct`.
+- **Only while unacknowledged.** The source X counts as acknowledged while its frames carry `seen_received`, and for `relay_ack_hold` (30 s) after the tag hears a SEEN for X, direct or relayed. An acknowledged X is not relayed.
+- **When.** After X's RX window has closed (`rx_done` + 1500 ms), plus a uniform random backoff in [0, `relay_backoff_max`) (2 s). With a station beacon heard recently (ADR 0113), the draw is from the first half of that range, otherwise from the second half.
+- **Suppression.** The pending relay is cancelled when, before its time, the tag hears a RELAY of the same (`src_id`, `seq`), a SEEN for X, or a frame of X with `seen_received`. A transmission refused by the duty ledger is dropped, not deferred.
+- **Rate.** At most one relay of X per `relay_min_interval` (15 s).
+- **Hops.** Tags relay only at `hops` = 1: `relay_hop_limit` is 1. The format allows `hops` = 2 (6.7), but a second hop has no acknowledgement path yet: the second relayer never hears X, so it cannot time the relay slot, and the first relayer hears the station's SEEN only inside a RELAY. The limit stays 1 until that path is specified.
+- **Acknowledgement back.** A tag that relayed X's distress and then hears a shore or mobile SEEN for X relays that SEEN once, in the relay slot after X's next frame: its `rx_done` + 1300 ms ± 50 ms. It sends nothing if that frame already carries `seen_received`, or if X stays silent for `relay_ack_hold`.
+- **Buzz.** The relaying tag plays "rider nearby in distress" (7.5). It never changes its own state or flags.
+- **Pending relays** are bounded: at most `relay_max_sources` (4) sources tracked at once. A new source beyond that is ignored, which is the safe side: the other relayers in range still answer.
+

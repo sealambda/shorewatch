@@ -171,7 +171,7 @@ kind = "wind_drop"
 - `two_ray` is max(free space, plane-earth 40·log10 d − 20·log10(ht·hr)).
 - `raster` uses the nearest-height raster for station links and falls back to `log_distance` for links without a raster.
 - Only frames on the same frequency, bandwidth and spreading factor interfere. A different sync word does not separate frames (the chirps still collide); other spreading factors are treated as orthogonal. Interferers weaker than the noise floor minus `interference_floor_db` (20 dB) are ignored.
-- Tags receive SEEN only when the whole frame falls inside an RX window.
+- Tags receive SEEN only when the whole frame falls inside an RX window. With the relay (11.9) a tag above critical battery receives whenever it is not transmitting.
 
 **Batch station model.** A subset of 14.2 and 14.3:
 
@@ -245,3 +245,19 @@ The twin is there to show how the station reacts when things go wrong. Besides r
 - **Modem clock.** Each modem's clock counts µs since its own boot. Until a reboot, that is simulation time (ADR 0006).
 - **RIB autopilot.** A RIB's autopilot uses its own modem's radio, so it is deaf and silent with it, and loses its scheduled SEENs on a reboot.
 - **Not modelled yet:** USB unplug and replug (the station's port path would have to survive a new pseudo-terminal), corruption from host to modem, and modem clock drift.
+
+### 11.9 Relays (ADR 0112, lands in M2)
+
+Relays are modelled in batch mode and in the twin, with the real `core` relay logic in every virtual tag.
+
+- **Tag-to-tag links.** Every tag is a receiver too. A tag-to-tag link uses the same channel model as a station link, with both antennas at tag height (`tag_antenna_height_m`, or `tag_in_water_height_m` while in the water) and mount loss at both ends. `raster` links fall back to `log_distance`, as RIB links do. The tag's half-duplex radio hears nothing while it transmits.
+- **Collisions** apply to tag receivers exactly as to stations, so relays compete with beacons for the channel.
+- **Cost.** N tags means about N² links per frame. The batch simulator evaluates a tag-to-tag link only when the receiver is within `relay_link_max_m` (3 km, initial guess) of the sender, or the receiver is in a relay-relevant state. Stations and RIBs keep every link.
+- **Scenario `relay-out-of-range`** (described here; it lands with the code, because `sim regress` runs every file in `scenarios/regression/`): a rider presses SOS 600 m beyond the station's range, behind a headland (a `raster` station link or a fixed `blocked` link), while a second rider rides 300 m from them, inside station range. Without relays the station never hears the SOS. Variant: two riders in range of the distressed one (suppression). A two-hop chain waits for the hop-2 acknowledgement path (7.9).
+- **Scenario `relay-mass-event`:** 30 riders, with 5 of them pressing SOS within one minute, out of station range, in a crowd. It measures the channel load that relays add.
+- **Metrics** (11.3 gains):
+  - relay success: the share of distress episodes from tags the station cannot hear directly whose first frame reaches the station through a relay, and the time it takes;
+  - the share of those episodes whose SEEN reaches the distressed tag through a relay, and the time;
+  - relays sent per episode, relays suppressed and relays dropped at the duty cap;
+  - relay airtime as a share of channel time, and the position-age row (16) for the other riders while relays run.
+- **Twin.** `GET /state` reports per tag the sources it is relaying. The station sees relays through its modem exactly as on air.

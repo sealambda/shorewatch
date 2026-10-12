@@ -17,7 +17,7 @@ Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-
 | 0x1 | BEACON | Tag | Position body, 14 bytes |
 | 0x2 | SOS | Tag | Position body, 14 bytes |
 | 0x3 | SEEN | Station or mobile responder | SEEN body, 8 bytes |
-| 0x4 | RELAY | Reserved for mobile responders (section 15) | To be specified |
+| 0x4 | RELAY | Any tag or mobile responder; never a shore station | RELAY body, 6.7 (ADR 0112) |
 | 0x5–0xF | Reserved |  | Receivers drop unknown types |
 
 **ID ranges:** tags 0x000001–0x0FFFFF; shore stations 0xF00000–0xF0FFFF; mobile responders 0xF10000–0xF1FFFF. The manufacturer allocates every ID from one global registry and never reuses one, so a device keeps its ID for life and can roam between deployments (ADR 0051). In v0, with a single deployment, `beacon-provision`'s registry file is that registry.
@@ -70,8 +70,26 @@ Without a current fix, the tag still transmits its last known position with `fix
 - **Wrap.** At 2^24 the sender stops transmitting and logs an error requiring re-provisioning. At one frame per 5 s that is about 2.6 years of continuous use.
 - **Receivers** keep, per `src_id`, the highest seq seen plus a 64-entry bitmap. Accept a higher seq (forward jumps up to 2^20) or an unseen seq up to 64 behind; drop duplicates but record their RSSI. Station state survives restarts via SQLite.
 
+### 6.7 RELAY body (ADR 0112)
+
+A RELAY carries another device's frame unchanged. Its header is the relayer's: `src_id` is the relayer, and `seq` comes from the relayer's own counter. Its body is encrypted and its MIC computed exactly as for any other type.
+
+| Offset | Size | Field | Encoding |
+| --- | --- | --- | --- |
+| 0 | 1 | `hops` | u8: 1 for a first relay, 2 for a second; receivers accept 1 and 2 and drop anything else. A tag's own `relay_hop_limit` (7.9) only decides whether it relays again |
+| 1 | 1 | `rssi_dbm` | i8: RSSI at which the relayer heard the inner frame, saturating |
+| 2 | 1 | `snr_db_x4` | i8: SNR in 0.25 dB units, saturating |
+| 3 | 19 or 25 | inner frame | The original frame, byte for byte, with its own header and MIC: an SOS, a BEACON with `state` = ALERT, or a SEEN |
+
+A RELAY of distress is 39 bytes (≈ 82.2 ms at SF7), and a RELAY of a SEEN is 33 bytes (≈ 71.9 ms).
+
+**Receivers:**
+- verify the RELAY's MIC first, and then the inner frame's MIC;
+- drop a RELAY whose inner frame fails its MIC, is another RELAY, is not an SOS, an ALERT BEACON or a SEEN, or whose `hops` is out of range;
+- apply the replay window (6.5) twice: to the RELAY under the relayer's `src_id`, and to the inner frame under its own `src_id`. A duplicate inner frame, whether it is the original or another relayer's copy, is dropped after the RELAY itself has been counted.
+
 ### 6.6 Test vectors
 
-`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
+`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. With ADR 0112's code: a RELAY of an SOS, of an ALERT BEACON and of a SEEN at `hops` 1 and 2; and RELAYs that are dropped, for a bad inner MIC, a nested RELAY, a relayed BEACON in state RIDING, and `hops` 0 and 3. The committed vectors stay valid until then (ADR 0111). Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
 
 **Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0. v1 adds per-device keys with a station-side key table, under a scheme in which an offline station still decodes an SOS from a tag it has never seen (ADR 0051).
