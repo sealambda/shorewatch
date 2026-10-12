@@ -17,6 +17,7 @@ Checks the `station_fw` image (spec 14.6, ADR 0108) on a Pi 4:
   ```sh
   just station-fw
   ```
+- `just station-fw-qemu-check` passes. It boots the same firmware in QEMU, so a failure there is not the Pi's.
 
 ## Steps
 

@@ -19,7 +19,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | `Station.Rules` | Station-side detection (14.2), run on every frame and on a 1 s tick |
 | `Station.Alerts` | Alert lifecycle raised → acknowledged → responding → resolved; persistence; PubSub to the UI |
 | `Station.Responder` | Builds SEEN with the station's `src_id` and persisted seq; schedules TX at `rx_done_us` + 400 ms |
-| `Station.Alarm` | Behaviour with `Console` (dev) and `Gpio` (Nerves relay driving buzzer and strobe) implementations; pattern per level |
+| `Station.Alarm` | Behaviour with `Console` (dev) and `StationFw.Relay` (Nerves relay driving siren and strobe, 14.6) implementations; pattern per level |
 | `Station.Roster` | Maps tag IDs to rider names for the day; check-in and check-out |
 | `Station.Config` | Spot config: water polygon, launch zones, boundary, thresholds |
 | `Station.Survey` | Survey condition marks and the CSV export for channel calibration (14.8) |
@@ -118,7 +118,7 @@ On the basemap the station draws the launch zones, the station, the range rings,
 
 ### 14.6 Nerves appliance (M8)
 
-- `station_fw` is a poncho project depending on `station`, built for `rpi4` (ADR 0108). It runs the same Rustler NIF as every other host, cross-compiled for `aarch64-unknown-linux-gnu` by `station_fw`'s own compiler. `just station-fw` builds the image, and `just station-fw-burn` writes it with the unit's settings.
+- `station_fw` is a poncho project depending on `station`, built for `rpi4` (ADR 0108). It runs the same Rustler NIF as every other host, cross-compiled for `aarch64-unknown-linux-gnu` by `station_fw`'s own compiler. `just station-fw` builds the image, and `just station-fw-burn` writes it with the unit's settings. Before any Pi, `just station-fw-qemu-check` boots the same firmware in QEMU (`qemu_aarch64`): the station starts from burnt settings, keeps its secret across a reboot, and stays down without a key. QEMU checks the userland, not the Pi's kernel, Wi-Fi, GPIO or USB modem.
 - **Per-unit settings** are written into the SD card's U-Boot environment when it is burnt (`config/provisioning.conf`), so one image serves every spot:
 
   | Variable at burn time | Setting | If missing |

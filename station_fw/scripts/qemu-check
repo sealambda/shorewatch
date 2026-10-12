@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Boot checks of the QEMU firmware (just station-fw-qemu-check, ADR 0108):
+#  1. burnt with a key and a station ID, the station starts and serves port 80,
+#     and its secret survives a reboot;
+#  2. burnt without the key, it logs why and port 80 stays shut.
+# Not checked here: the Pi's kernel, Wi-Fi, GPIO, the USB modem (procedure 13).
+set -euo pipefail
+
+dir=$(dirname "$0")
+log=$(mktemp "${TMPDIR:-/tmp}/qemu-check.XXXXXX")
+ssh=(ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 10022 127.0.0.1)
+http="http://127.0.0.1:${QEMU_HTTP_PORT:-8080}/"
+qemu=
+
+stop() { [ -n "$qemu" ] && kill "$qemu" 2>/dev/null && wait "$qemu" 2>/dev/null || true; }
+trap stop EXIT
+
+# Runs Elixir on the device, retrying until ssh answers.
+device() {
+  for _ in $(seq 60); do
+    if out=$("${ssh[@]}" "$1" 2>/dev/null); then
+      printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g'
+      return
+    fi
+    sleep 2
+  done
+  echo "ssh never answered; console: $log" >&2
+  exit 1
+}
+
+# Waits until the startup guard has run, then prints the lines that matter.
+boot_log() {
+  for _ in $(seq 60); do
+    out=$(device 'RingLogger.grep(~r/station (not )?started|Firmware valid/)')
+    if grep -q "Firmware valid" <<<"$out"; then
+      grep -E "station|Firmware" <<<"$out"
+      return
+    fi
+    sleep 2
+  done
+  echo "the startup guard never validated the firmware; console: $log" >&2
+  exit 1
+}
+
+boot() {
+  "$dir/qemu" >"$log" 2>&1 </dev/null &
+  qemu=$!
+}
+
+secret='IO.puts(Base.encode16(:crypto.hash(:sha256, File.read!("/data/secret_key_base"))))'
+
+echo "== 1. with the key"
+export BEACON_KEY=000102030405060708090A0B0C0D0E0F BEACON_STATION_ID=0xF00001
+boot
+boot_log | tee /dev/stderr | grep "station started as 0xF00001" >/dev/null
+curl -sf -o /dev/null --max-time 5 "$http"
+before=$(device "$secret" | head -1)
+"${ssh[@]}" 'Nerves.Runtime.reboot()' >/dev/null 2>&1 || true
+until [ "$(grep -c 'Erlang/OTP' "$log")" = 2 ]; do sleep 1; done
+boot_log >/dev/null
+[ "$before" = "$(device "$secret" | head -1)" ] || { echo "secret changed across reboot" >&2; exit 1; }
+echo "dashboard on port 80; secret kept across a reboot"
+stop
+
+echo "== 2. without the key"
+unset BEACON_KEY
+boot
+boot_log | tee /dev/stderr | grep "station not started: BEACON_KEY missing" >/dev/null
+if curl -s -o /dev/null --max-time 5 "$http"; then
+  echo "port 80 answered without a key" >&2
+  exit 1
+fi
+echo "port 80 shut"
+echo "qemu-check passed"

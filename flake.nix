@@ -38,8 +38,11 @@
 
       # One BEAM set for the shell and the package: OTP 29 with Elixir 1.20 (the
       # set's default Elixir is older). Both move by decision, not by update.
-      beam =
-        pkgs: pkgs.beam.packages.erlang_29.overrideScope (_final: prev: { elixir = prev.elixir_1_20; });
+      beamOf =
+        otp: pkgs: pkgs.beam.packages.${otp}.overrideScope (_final: prev: { elixir = prev.elixir_1_20; });
+      beam = beamOf "erlang_29";
+      # nixpkgs' fwup 1.15.1 fails on macOS clang's -Werror=format-security.
+      fwup = pkgs: pkgs.fwup.overrideAttrs { hardeningDisable = [ "format" ]; };
       # Channel, components and the firmware target from rust-toolchain.toml.
       rust = pkgs: pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
     in
@@ -96,8 +99,7 @@
             # Tag link: the stack below .bss, so an overflow faults (spec 10.6).
             pkgs.flip-link
             # Nerves station firmware images (station_fw, ADR 0108).
-            # nixpkgs' fwup 1.15.1 fails on macOS clang's -Werror=format-security.
-            (pkgs.fwup.overrideAttrs { hardeningDisable = [ "format" ]; })
+            (fwup pkgs)
             pkgs.squashfsTools
             # Nerves calls GNU stat as `gstat` on macOS.
             pkgs.coreutils-prefixed
@@ -107,6 +109,19 @@
           MIX_TAILWIND_PATH = "${pkgs.tailwindcss_4}/bin/tailwindcss";
           # Keep the shell's Erlang history between sessions.
           ERL_AFLAGS = "-kernel shell_history enabled";
+        };
+        # The station firmware booted in QEMU (just station-fw-qemu, ADR 0108). Nerves'
+        # QEMU system ships OTP 28, and a release must be compiled by its own OTP major.
+        nerves-qemu = pkgs.mkShell {
+          packages = [
+            (beamOf "erlang_28" pkgs).erlang
+            (beamOf "erlang_28" pkgs).elixir
+            (rust pkgs)
+            (fwup pkgs)
+            pkgs.squashfsTools
+            pkgs.coreutils-prefixed
+            pkgs.qemu
+          ];
         };
         # Coverage-guided fuzzing (just fuzz, ADR 0060): libFuzzer needs nightly.
         # The date moves by decision, like the stable pin.

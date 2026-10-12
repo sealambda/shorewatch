@@ -27,7 +27,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 
 **Known issues (review of 2026-10-04, not yet fixed)**
 
-- **Station, M8 appliance on hardware:** `station_fw` builds (ADR 0108), but nothing has booted it on a Pi yet. Procedure 13 checks the access point, `rescue.local`, the modem, a restart and a card burnt without a key. The relay and an RTC wait for their parts.
+- **Station, M8 appliance on hardware:** `station_fw` builds and boots in QEMU (ADR 0108), but nothing has booted it on a Pi yet. Procedure 13 checks the access point, `rescue.local`, the modem, a restart and a card burnt without a key. The relay and an RTC wait for their parts.
 - **Simulator** (ADR 0011, 0016):
   - per-frame shadowing and order-agnostic capture are still the defaults; a slow correlated shadowing component and a preamble-lock capture rule exist as options and wait for M8 survey and M6 bench data;
   - the pickup is not modelled, so a crash, or an injected SOS the rider does not cancel, never ends;

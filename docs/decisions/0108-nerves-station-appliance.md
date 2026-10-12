@@ -1,6 +1,6 @@
 # 0108 — The Nerves station appliance: the NIF on the Pi, per-unit settings at burn time
 
-Date: 2026-10-12 · Status: Accepted in part (Giorgio, 2026-10-12): the NIF on the Pi, rpi4 first, settings written at burn time, relay pins in config. The rest is Proposed: port 80, no station without a key or station ID, the access point's DNS, and the startup guard with a permanent `:station`
+Date: 2026-10-12 · Status: Accepted in part (Giorgio, 2026-10-12): the NIF on the Pi, rpi4 first, settings written at burn time, relay pins in config, and a QEMU boot check before the Pi. The rest is Proposed: port 80, no station without a key or station ID, the access point's DNS, and the startup guard with a permanent `:station`
 
 ## Context
 
@@ -34,6 +34,13 @@ M8 needs `station_fw`, the field station's Nerves image (spec 14.6, ADR 0069). F
 - **Relay pins are config** (`config :station_fw, :relay`), unset by default. Unset, the station keeps the console alarm and logs a warning at boot. Set, `StationFw.Relay` drives them:
   - SOS: the siren and the strobe on;
   - ALERT: both on and off once a second.
+- **QEMU boots the same firmware before any Pi** (`MIX_TARGET=qemu_aarch64`, `nerves_system_qemu_aarch64` 0.3).
+  - `just station-fw-qemu-check` checks:
+    - provisioning, the KV and `StationFw.Boot`;
+    - both NIFs on aarch64 (the codec and SQLite);
+    - port 80, the startup guard, the secret across a reboot, and a card without a key.
+  - That system ships OTP 28, and a release runs only on the OTP major that compiled it. So a second dev shell, `nerves-qemu`, builds it with OTP 28 and Elixir 1.20.
+  - The two systems pin different toolchains. The QEMU target therefore resolves only its own system, into `mix.qemu.lock` and `deps.qemu/`. A test keeps that lock equal to `mix.lock` except for the system's own pins.
 - **The dashboard listens on port 80**, at `http://rescue.local` and `http://192.168.4.1`. The access point's DNS answers `rescue.local` too, for phones without mDNS.
 
 ## Not adopted
@@ -41,6 +48,8 @@ M8 needs `station_fw`, the field station's Nerves image (spec 14.6, ADR 0069). F
 - **The pure Elixir codec on the Pi.** It is fast enough, but it would run a second implementation in the field. Giorgio preferred one codec everywhere.
 - **A settings file on the data partition.** It is easy to edit, but it needs a card reader at the beach and a file format to validate.
 - **A fixed default passphrase changed on the Setup page.** Every unit would ship with the same Wi-Fi passphrase.
+- **Booting the rpi4 image itself in QEMU** (`-M raspi4b`). QEMU's Pi 4 has no PCIe and no Ethernet, so neither the Pi's USB-A ports nor its network exist there, and the boot would be checked blind (qemu.org, raspi docs).
+- **UTM.** It bundles QEMU as a library with no command line, so a script cannot drive it.
 - **Shoehorn's `:init` for the boot step.** It accepts only applications, not functions, so `station_fw` starts `:station` itself once it is configured.
 
 ## Consequences
@@ -49,4 +58,5 @@ M8 needs `station_fw`, the field station's Nerves image (spec 14.6, ADR 0069). F
 - The station's own `config/runtime.exs` does not run on the Pi, so `StationFw.Boot` carries its prod settings.
 - nerves_runtime's startup guard validates new firmware once its applications have started, and otherwise reboots into the previous firmware. Once started, `:station` runs as permanent, so a crash past its supervisor restarts the VM.
 - The image is about 52 MB. A release step leaves out the station's Dialyzer PLTs and its laptop NIF.
+- QEMU proves the userland, not the Pi: its kernel and firmware, Wi-Fi and the access point, GPIO, the USB modem and the OTP 29 runtime stay with procedure 13 [HW]. The QEMU check is not in `just ci`: it downloads its system once and wants HVF or KVM.
 - Booting on a Pi is [HW]: procedure 13.

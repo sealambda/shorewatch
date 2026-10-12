@@ -43,10 +43,11 @@ defmodule StationFw.MixProject do
   use Mix.Project
 
   # Nerves firmware for the field station (spec 14.6, ADR 0108): a poncho
-  # project around ../station. Build with `just station-fw` (MIX_TARGET=rpi4).
+  # project around ../station. Build with `just station-fw` (MIX_TARGET=rpi4);
+  # `just station-fw-qemu` boots it in QEMU (MIX_TARGET=qemu_aarch64).
   @app :station_fw
   @version "0.1.0"
-  @all_targets [:rpi4]
+  @all_targets [:rpi4, :qemu_aarch64]
 
   def project do
     [
@@ -56,6 +57,9 @@ defmodule StationFw.MixProject do
       archives: [nerves_bootstrap: "~> 1.17"],
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      # The QEMU system pins its own nerves_system_br and toolchain.
+      lockfile: if(Mix.target() == :qemu_aarch64, do: "mix.qemu.lock", else: "mix.lock"),
+      deps_path: if(Mix.target() == :qemu_aarch64, do: "deps.qemu", else: "deps"),
       compilers: compilers(Mix.target()),
       # Target-only modules, absent from host builds (the tests).
       elixirc_options: [no_warn_undefined: [Circuits.GPIO, Nerves.Runtime.KV, VintageNet]],
@@ -88,10 +92,15 @@ defmodule StationFw.MixProject do
       {:station, path: "../station", runtime: false},
       {:nerves_runtime, "~> 0.13.13", targets: @all_targets},
       {:nerves_pack, "~> 0.7.2", targets: @all_targets},
-      {:circuits_gpio, "~> 2.3", targets: @all_targets},
-      {:nerves_system_rpi4, "~> 2.1", runtime: false, targets: :rpi4}
-    ]
+      {:circuits_gpio, "~> 2.3", targets: @all_targets}
+    ] ++ system(Mix.target())
   end
+
+  # The two systems pin different toolchains, so only one is resolved at a time.
+  defp system(:qemu_aarch64),
+    do: [{:nerves_system_qemu_aarch64, "~> 0.3.5", runtime: false, targets: :qemu_aarch64}]
+
+  defp system(_), do: [{:nerves_system_rpi4, "~> 2.1", runtime: false, targets: :rpi4}]
 
   def release do
     [

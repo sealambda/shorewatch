@@ -1,5 +1,6 @@
 /_build/
 /deps/
+/deps.qemu/
 /.nerves/
 erl_crash.dump
 *.fw

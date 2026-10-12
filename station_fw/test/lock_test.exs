@@ -11,4 +11,15 @@ defmodule StationFw.LockTest do
 
     assert differ == [], "relock in station_fw to the station's versions: #{inspect(differ)}"
   end
+
+  # QEMU boots what the Pi runs, but for the system's own pins (just station-fw-qemu).
+  test "the QEMU lock differs from the Pi's only in the system's own pins" do
+    {pi, _} = Code.eval_file("mix.lock")
+    {qemu, _} = Code.eval_file("mix.qemu.lock")
+
+    differ = for {dep, lock} <- qemu, Map.has_key?(pi, dep), pi[dep] != lock, do: dep
+
+    assert Enum.sort(differ) == [:nerves_system_br, :nerves_toolchain_aarch64_nerves_linux_gnu],
+           "relock mix.qemu.lock to mix.lock's versions: #{inspect(differ)}"
+  end
 end

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Boots the QEMU firmware (just station-fw-qemu, ADR 0108) on a fresh disk with
+# the BEACON_* settings from the environment, as `mix burn` would write them.
+# The dashboard is at http://127.0.0.1:${QEMU_HTTP_PORT:-8080}, ssh on port 10022.
+set -euo pipefail
+
+fw=${1:-_build/qemu_aarch64_prod/nerves/images/station_fw.fw}
+disk=${2:-_build/qemu_aarch64_prod/nerves/images/virtual-disk.img}
+loader=$(ls "$HOME"/.nerves/artifacts/nerves_system_qemu_aarch64-portable-*/images/little_loader.elf)
+
+rm -f "$disk"
+fwup -a -q -i "$fw" -d "$disk" -t complete
+
+# HVF on Apple Silicon, KVM where it exists, else full emulation.
+case "$(uname -sm)" in
+"Darwin arm64") machine=virt,accel=hvf cpu=host ;;
+"Linux aarch64") if [ -w /dev/kvm ]; then machine=virt,accel=kvm cpu=host; else machine=virt cpu=cortex-a53; fi ;;
+*) machine=virt cpu=cortex-a53 ;;
+esac
+
+exec qemu-system-aarch64 -machine "$machine" -cpu "$cpu" -smp 2 -m 1G \
+  -kernel "$loader" \
+  -netdev "user,id=eth0,hostfwd=tcp:127.0.0.1:${QEMU_HTTP_PORT:-8080}-:80,hostfwd=tcp:127.0.0.1:10022-:22" \
+  -device virtio-net-device,netdev=eth0,mac=fe:db:ed:de:d0:01 \
+  -global virtio-mmio.force-legacy=false \
+  -drive if=none,file="$disk",format=raw,id=vdisk \
+  -device virtio-blk-device,drive=vdisk,bus=virtio-mmio-bus.0 \
+  -nographic

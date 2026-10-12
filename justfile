@@ -289,6 +289,20 @@ station-fw:
 station-fw-burn:
     cd station_fw && MIX_ENV=prod MIX_TARGET=rpi4 mix burn
 
+# The same firmware booted in QEMU (ADR 0108): http://127.0.0.1:8080, ssh -p 10022 127.0.0.1, Ctrl-A X quits.
+# BEACON_* as for a burn, defaulting to the test-vector key. Online the first time: the QEMU system.
+station-fw-qemu: _station-fw-qemu
+    cd station_fw && BEACON_KEY=${BEACON_KEY:-000102030405060708090A0B0C0D0E0F} BEACON_STATION_ID=${BEACON_STATION_ID:-0xF00001} nix develop ..#nerves-qemu -c scripts/qemu
+
+# Boot checks in QEMU: the station starts from its burnt settings, keeps its secret across a reboot, and stays down without a key.
+station-fw-qemu-check: _station-fw-qemu
+    cd station_fw && nix develop ..#nerves-qemu -c scripts/qemu-check
+
+# The QEMU system ships OTP 28, so its own shell builds it (flake.nix: nerves-qemu).
+_station-fw-qemu: _nerves-bootstrap
+    cd station && MIX_ENV=prod mix assets.deploy
+    cd station_fw && nix develop ..#nerves-qemu -c bash -c 'export MIX_ENV=prod MIX_TARGET=qemu_aarch64 && mix deps.get --quiet && mix firmware'
+
 _nerves-bootstrap:
     mix archive | grep -q nerves_bootstrap || mix archive.install hex nerves_bootstrap "~> 1.17" --force
 
