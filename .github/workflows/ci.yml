@@ -1,4 +1,4 @@
-# Spec section 16. GitHub-hosted runners (ADR 0107): the same jobs run locally via
+# Spec section 16. Host-agnostic for now (ADR 0002): the same jobs run locally via
 # `nix develop -c just ci`, except `audit`, which is online (`just audit`), and `nix`.
 # Tools come from flake.nix (ADR 0069). No schedule (ADR 0068).
 name: ci
