@@ -1,6 +1,6 @@
 ## 17. Milestones
 
-M0–M5 need no hardware and fit October–December 2026. Bench work (M6–M7) follows in January 2027, field days in April 2027, and a pilot at one school in May–June 2027. Durations assume one developer working with Claude Code.
+M0–M5 need no hardware and fit October–December 2026. Bench work (M6–M7) follows in January 2027, field days in April 2027, and a pilot at one school in May–June 2027. M9, sport profiles beyond wing and kite (section 24), follows M8. Durations assume one developer working with Claude Code.
 
 &#91;embedded content: roadmap · 4 phases, 3 gates, Oct 2026 – Jun 2027\]
 
@@ -104,3 +104,15 @@ Acceptance: the M5 end-to-end suite passes with one real tag on the desk.
 - [ ] USB-C port board (spec 23.6), then enclosure prototypes and the enclosure checks of spec 23.9: port bias, USB-C charging, seal, float, LoRa and GNSS in the enclosure, buzzer, LED, button
 
 Acceptance: calibrated channel parameters committed; ADR choosing the mounting location, the form factor and the LoRa antenna (spec 23.11); regression thresholds revised.
+
+### M9 — Sport profiles and the dinghy pilot (≈ 3 weeks + pilot, after M8)
+
+Wing and kite do not wait for this milestone: it starts once M8 has tuned their parameters. Firmware reaches tags by field update (ADR 0053).
+
+- [ ] Generic escalation machine and the `detect` module (ADR 0115, 24.1–24.2); every 7.2 transition test passes unchanged on wing and kite; RIDING renamed ACTIVE (value 1), the station showing the profile's label
+- [ ] `sim replay --detector` (spec 13)
+- [ ] Profiles in provisioning (10.3) and the config record, with its version bumped (10.6)
+- [ ] Station rules parameterised per profile (`devices.profile`, 24.2)
+
+Acceptance: the M1–M5 suites pass unchanged on wing and kite, and each new detector has its own tests and a replay.
+

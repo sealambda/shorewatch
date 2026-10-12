@@ -21,6 +21,7 @@ Alert thresholds are tuned on real rides before any tag exists. The inputs are G
     - Replay simulates no rider cancels, so every PRE_ALERT the rider does not ride out becomes an ALERT. Counts are therefore an upper bound.
     - Impact events wait for the phone-log importers.
     - `sim gen-tracks` writes synthetic labelled GPX sessions from the 11.2 rider model.
+- **Per detector (M9, ADR 0115):** `sim replay --detector <name>` runs one detector of section 24 alone over the same inputs, so each one's false alarms and delay are measured without the others.
 - **Metrics:** PRE\_ALERTs and ALERTs per rider-hour, missed incidents, detection delay.
 - **Sweep:** a parameter grid producing a Pareto plot of false ALERTs per rider-hour against detection delay. The chosen defaults per profile go into an ADR.
 - **Initial targets (Giorgio to confirm):** ALERT false alarms ≤ 1 per 20 rider-hours; incident detection ≤ T\_prealert + T\_cancel + 30 s. Pre-alerts that only the rider hears are cheap; alerts that reach the station are not.

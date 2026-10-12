@@ -27,3 +27,4 @@ This directory is the authoritative copy of the spec, split per section (section
 21. [Custom boards](21-custom-boards.md)
 22. [Conformity: CE, RED, CRA and related rules](22-conformity.md)
 23. [Enclosure, antennas, battery and connectors](23-enclosure-antennas-and-power.md)
+24. [Sport profiles](24-sport-profiles.md)
