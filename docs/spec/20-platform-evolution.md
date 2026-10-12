@@ -95,6 +95,14 @@ The downlink takes a reserved message type, so it needs a protocol version bump,
 - "Who's out now" counts.
 - GPX/FIT export to the apps riders already use.
 
+**Events (ADR 0118)**
+
+- Live positions and results for regattas and swim races come from a separate app that reads the station's `positions`, `events` and `devices` read-only (14.5) and runs beside the station, never inside it.
+- It never raises the beacon rate or adds LoRa traffic. Live views run at the safety rate, and results come from the tags' full-rate logs after the race.
+- It ranks organised races on a course only, opt-in per event, with pseudonymous public views (20.7).
+- A field larger than the spot's capacity needs capacity work first (section 19).
+- Its hook, a read-only, PIN-gated and streamed `GET /export/positions` shaped like the survey export (14.8), is built with the first real consumer.
+
 **Capacity.** Growth hits the one-channel limit first. Section 19 lists the options.
 
 ### 20.7 Guardrails
