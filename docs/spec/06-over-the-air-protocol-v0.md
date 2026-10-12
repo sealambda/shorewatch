@@ -2,6 +2,8 @@
 
 Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-byte CMAC tag: 25 bytes for BEACON and SOS, 19 bytes for SEEN. All integers are little-endian.
 
+**v0 is still open** (ADR 0111): no firmware that speaks it has run on hardware, so it is amended in place. It freezes at the first M6 flash; after that a change bumps the version.
+
 ### 6.1 Header (7 bytes, cleartext, authenticated)
 
 | Offset | Size | Field | Encoding |
