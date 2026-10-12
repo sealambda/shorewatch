@@ -89,3 +89,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] The survey export's maximum time range: 24 h, `from` required, streamed in a WAL read transaction (Giorgio took the defaults, 2026-10-11; ADR 0079)
 - [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
 - [x] The HIL modem reader thread kept the serial port open after the twin stopped: fixed before M7, the twin now stops and joins it. It mattered only in-process, as in the tests: `sim hil` ends on Ctrl-C, which closes the port anyway (2026-10-12; ADR 0060)
+
+**Open questions from the multi-sport review (2026-10-12, ADRs 0111–0120)**
+
+- [ ] Has any kit been flashed with v0 firmware outside the repo's CI? The repo shows none, so protocol v0 is amended in place (ADR 0111). Should lab hardware that is reflashed with every change count as leaving CI? If not, v0 freezes when the first unit leaves the lab instead of at the first M6 flash
