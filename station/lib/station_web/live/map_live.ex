@@ -288,7 +288,7 @@ defmodule StationWeb.MapLive do
                 {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
               </.fact>
               <.fact label="Link margin">{Present.fmt_db(Present.link_margin(@sel.snr))} dB</.fact>
-              <.fact label="Delivery">{Present.fmt_pct(@sel.delivery)}</.fact>
+              <.fact label="Delivery" class="col-span-2">{Present.fmt_pct(@sel.delivery)}</.fact>
             </dl>
             <LiveCommon.evidence :if={@sel.evidence} row={@sel} class="mt-3" />
           </section>
@@ -367,11 +367,12 @@ defmodule StationWeb.MapLive do
   end
 
   attr :label, :string, required: true
+  attr :class, :any, default: nil
   slot :inner_block, required: true
 
   defp fact(assigns) do
     ~H"""
-    <div class="bg-paper px-3 py-2">
+    <div class={["bg-paper px-3 py-2", @class]}>
       <dt class="text-xs text-muted">{@label}</dt>
       <dd class="font-bold">{render_slot(@inner_block)}</dd>
     </div>
