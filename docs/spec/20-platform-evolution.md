@@ -103,6 +103,8 @@ The downlink takes a reserved message type, so it needs a protocol version bump,
 - A field larger than the spot's capacity needs capacity work first (section 19).
 - Its hook, a read-only, PIN-gated and streamed `GET /export/positions` shaped like the survey export (14.8), is built with the first real consumer.
 
+**Interoperability (not planned, ADR 0120).** Paragliders from the slopes above the lake sometimes land in it. A station could one day listen to FANET on a second modem and show a pilot down in the water. That would be a station feature only: a tag's one radio would have to time-share reception, taken from relay listening (ADR 0112).
+
 **Capacity.** Growth hits the one-channel limit first. Section 19 lists the options.
 
 ### 20.7 Guardrails

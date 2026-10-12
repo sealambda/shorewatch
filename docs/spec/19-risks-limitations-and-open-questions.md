@@ -24,7 +24,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | The bootloader checks an image only when it receives it, not before each swap | An application that is taken over could mark its own unsigned image for a swap | The ACL blocks every application write to BOOT, STATE and ACTIVE, so only the bootloader marks a swap; a BLE update path adopts embassy-boot's bootloader-side check (ADR 0102) |
 | An application can still write UICR | A broken image could, for example, lower REGOUT0 and keep a rev B tag in soft off until an SWD erase | Accepted: UICR bits only clear, and every image is signed and tested |
 | Continuous reception for the relay (ADR 0112) | 5–7 mA more per tag; relays add channel load in a mass event | Budgeted (≤ 46 mA, about 21 h on 1000 mAh); relays only for unacknowledged distress, with suppression and a per-source rate limit; the spec 16 load row; reception stops below critical battery |
-| Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency" |
+| Not a certified distress device | Liability | UI and product copy say "awareness tool, call 112 in an emergency", and "not an avalanche transceiver; never use it for avalanche safety" (ADR 0120) |
 
 **Known issues (review of 2026-10-04, not yet fixed)**
 
