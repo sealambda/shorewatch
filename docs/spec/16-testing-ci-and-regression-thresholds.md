@@ -32,6 +32,8 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 | Relay success (ADR 0112) | `relay-out-of-range`: SOS from a tag the station cannot hear, with one rider within 300 m who is in range of both (11.9) | The station decodes the SOS through a relay within 30 s in ≥ 95% of runs; the SEEN reaches the distressed tag through the relayer within 60 s of the SOS in ≥ 90% |
 | Relay channel load (ADR 0112) | `relay-mass-event`: 30 riders, 5 SOS within a minute out of station range | Relay airtime ≤ 2% of channel time over the event, and the station position-age row still holds for the other riders |
 | No relay without distress (ADR 0112) | Baseline scenario, no incidents | Zero relays |
+| Capsize (ADR 0116) | `dinghy-capsize` | **Report only** until the M9 pilot sets thresholds: capsizes over 60 s that reach PRE_ALERT, false ALERTs per boat-hour |
+| Separation (ADR 0116) | `dinghy-separation` | **Report only**: time to WATCH after going overboard, false separation alerts per boat-hour |
 
 Report-only rows print as `INFO` lines in `sim regress` and never fail it. The three relay rows land with the M2 relay work. Until then they are targets, not checks.
 

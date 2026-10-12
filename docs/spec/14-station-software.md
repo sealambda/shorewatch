@@ -40,6 +40,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Weak link | Last state ≠ IDLE, outside launch zones, and over the last minute the median link margin is below 3 dB (at least 5 frames), or over the last 2 minutes fewer than half the frames sent arrived, counted from seq gaps, while those that did arrive have a median margin below 6 dB (ADR 0092) | INFO |
 | Ashore | Last state ≠ IDLE, inside a launch zone, speed < 1 m/s for 2 min. An IDLE tag there is suppressed the same way but raises nothing: it never left the beach | INFO; suppresses the rules above |
 | Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
+| Separation (ADR 0116, M9) | A crew tag and its paired boat tag (`devices.paired_with`) apart beyond `sep_distance_m` plus the GNSS and staleness allowance for `sep_t` (24.2) | WATCH; ALERT while the boat tag is in a capsize PRE_ALERT or ALERT |
 | Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or the modem reports radio settings other than the station's twice in a row; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025, 0078) |
 
 Levels in order: INFO < WATCH < ALERT < SOS. The physical alarm sounds on ALERT and SOS; WATCH is visual plus a soft chime in the browser. Until the physical alarm exists (M8), every page repeats the ALERT and SOS sound in the browser (14.4, ADR 0085).
@@ -101,7 +102,7 @@ The dashboard is called **Shorewatch** (ADR 0074).
 
 | Table | Key fields |
 | --- | --- |
-| `devices` | id (u24), kind (tag / station / mobile), label, profile, last\_seq, seq\_bitmap |
+| `devices` | id (u24), kind (tag / station / mobile), label, profile, paired\_with (a boat tag for a crew tag, set in Setup for the day; ADR 0116), last\_seq, seq\_bitmap |
 | `sessions` | id, device\_id, rider\_name, started\_at, ended\_at |
 | `frames` | id, device\_id, seq, type, received\_at, rssi, snr, decoded (JSON), receiver\_id, via\_id (the relayer, null for a direct frame, 14.9); kept 7 days |
 | `positions` | device\_id, ts, lat, lon, speed, course, state; kept 7 days (ADR 0029) |

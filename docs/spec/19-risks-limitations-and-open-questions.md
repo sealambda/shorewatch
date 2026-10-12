@@ -98,3 +98,8 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Should IDLE tags relay? A tag left switched on at the beach or on a moored boat is a good relay and costs nothing on the water. ADR 0112 says yes: every state but ALERT and SOS
 - [ ] The relaying rider's cue: 2 long beeps (and the vibration motor on rev B), and nothing else? Peer rescue is common in wind sports, but the cue must not read as an order to go
 - [ ] Tell the rider when the tag is out of station range (not covered, ADR 0113)? A cue on every edge-of-range rider could fire all afternoon, as weak link would have (ADR 0092). Options: nothing (v0 default), a cue only after `n` minutes uncovered, or a cue only in PRE_ALERT ("the station may not hear you")
+- [ ] Dinghy hull mount (ADR 0116): transom or deck (under water when turtled) or mast (under water in any capsize)? Decided from a float and capsize test on a school boat
+- [ ] Dinghy escalation (ADR 0116): confirm WATCH at 60 s and ALERT at 180 s for a capsize, and the faster turtle path (WATCH at 20 s, ALERT at 60 s). Should `stopped_timeout` stay off for dinghies?
+- [ ] The dinghy pilot: is it the sailing school's fleet, and does it replace or follow the May–June 2027 school pilot?
+- [ ] Crew tags on children (ADR 0116): a crew tag worn by under-14s makes the tag a wearable for them, the CRA "important" case (22.5). Hull tags only for the pilot, or decide the intended use first?
+

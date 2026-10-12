@@ -262,3 +262,11 @@ Relays are modelled in batch mode and in the twin, with the real `core` relay lo
   - relay airtime as a share of channel time, and the position-age row (16) for the other riders while relays run.
 - **SHORE (ADR 0113).** Each station sends its SHORE every `shore_period_s` with jitter, through its own radio, so it collides and costs duty like any frame. Tags hear it over the station link in reverse, at the station's TX power. The twin's virtual modem carries the station host's SHORE as any TX.
 - **Twin.** `GET /state` reports per tag the sources it is relaying and whether it is covered. The station sees relays through its modem exactly as on air.
+
+### 11.10 Sport-profile scenarios (M9; described here, files land with the code)
+
+Like the relay scenarios (11.9), these files wait for the code: `sim regress` runs every file in `scenarios/regression/`.
+
+- **Per-rider profile and mount.** `riders.profile_mix` takes every profile of section 24. Each rider gets its profile's mount (24.4): antenna height in use and in the water, mount loss, and submersion behaviour. These replace the scenario-wide values for that rider.
+- **`dinghy-capsize`** (ADR 0116): a school fleet of 12 dinghies on a dinghy track model (2–5 m/s, tacks every 100–400 m; initial guesses). It has Poisson `capsize` events: duration 20–300 s, 20% turtled, righted at the end, or not for the incident case. The model feeds the tag a gravity vector from the heel angle, with wave noise. Measures: capsizes that reach PRE_ALERT and ALERT, against their duration; false ALERTs per boat-hour; the link while capsized, per hull mount.
+- **`dinghy-separation`** (ADR 0116): boat and crew tag pairs. An `overboard` event puts the sailor in the water while the boat drifts at 0.3–1.0 m/s, or capsizes. Measures: time to the separation WATCH, and false separation alerts per boat-hour with GNSS noise and unsynchronised beacons.
