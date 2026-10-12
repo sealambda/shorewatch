@@ -1,6 +1,6 @@
 # 0014 — Spot water from the basemap
 
-Date: 2026-10-05 · Status: Proposed
+Date: 2026-10-05 · Status: Accepted 2026-10-12 by Giorgio
 
 ## Context
 

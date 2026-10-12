@@ -1,6 +1,6 @@
 # 0028 — Offline basemap
 
-Date: 2026-10-05 · Status: Proposed · Amended by [0074](0074-shorewatch-day-chart-operator-view.md): light flavour, icon layers dropped; [0086](0086-shore-and-traffic-on-the-map.md): ferry routes and shore places drawn, boundaries dropped
+Date: 2026-10-05 · Status: Accepted 2026-10-12 by Giorgio · Amended by [0074](0074-shorewatch-day-chart-operator-view.md): light flavour, icon layers dropped; [0086](0086-shore-and-traffic-on-the-map.md): ferry routes and shore places drawn, boundaries dropped
 
 ## Context
 

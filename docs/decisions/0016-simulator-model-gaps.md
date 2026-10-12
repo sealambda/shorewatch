@@ -1,6 +1,6 @@
 # 0016 — Simulator model gaps: incident ends, HIL on air, pessimistic SOS, channel options
 
-Date: 2026-10-06 · Status: Proposed. Closes the "Still open" list of ADR 0011 (amendment 2026-10-05) and amends the HIL bridge of ADR 0012.
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio. Closes the "Still open" list of ADR 0011 (amendment 2026-10-05) and amends the HIL bridge of ADR 0012.
 
 ## Context
 

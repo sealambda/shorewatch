@@ -1,6 +1,6 @@
 # 0069 — Nix for the toolchain, the station package and NixOS deployment
 
-Date: 2026-10-10 · Status: Proposed
+Date: 2026-10-10 · Status: Accepted 2026-10-12 by Giorgio
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0086 — Shore and traffic on the map: ferry routes, marinas, slipways, ferry piers
 
-Date: 2026-10-11 · Status: Proposed · Amends [0028](0028-offline-basemap.md) and [0074](0074-shorewatch-day-chart-operator-view.md)
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio · Amends [0028](0028-offline-basemap.md) and [0074](0074-shorewatch-day-chart-operator-view.md)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0015 — Global tag IDs and visiting tags in the simulator
 
-Date: 2026-10-06 · Status: Proposed. Amends the identities section of ADR 0006.
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio. Amends the identities section of ADR 0006.
 
 ## Context
 

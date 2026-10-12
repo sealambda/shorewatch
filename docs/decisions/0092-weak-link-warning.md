@@ -1,6 +1,6 @@
 # 0092 — Weak-link warning, and silent-tag scenarios in the simulator
 
-Date: 2026-10-11 · Status: Proposed (level chosen by Giorgio, 2026-10-11) · Amends [0011](0011-simulator-modelling-assumptions.md)
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio (level chosen by Giorgio, 2026-10-11) · Amends [0011](0011-simulator-modelling-assumptions.md)
 
 ## Context
 

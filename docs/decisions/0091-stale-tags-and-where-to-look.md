@@ -1,6 +1,6 @@
 # 0091 — Stale tags, lost-contact evidence, and where to look
 
-Date: 2026-10-11 · Status: Proposed · Amends [0074](0074-shorewatch-day-chart-operator-view.md)
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio · Amends [0074](0074-shorewatch-day-chart-operator-view.md)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0075 — Power of Ten review: station
 
-Date: 2026-10-11 · Status: Proposed. The fixes land in batches. The core and firmware half is ADR 0039.
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. The fixes land in batches. The core and firmware half is ADR 0039.
 
 ## Context
 
