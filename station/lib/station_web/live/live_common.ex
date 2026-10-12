@@ -147,7 +147,7 @@ defmodule StationWeb.LiveCommon do
               phx-click="focus"
               phx-value-id={@alert.device_id}
               class={[
-                "font-extrabold leading-tight truncate hover:underline cursor-pointer text-left",
+                "font-extrabold leading-tight truncate hover:underline cursor-pointer text-left py-3 -my-3",
                 if(@compact, do: "text-base", else: "text-xl")
               ]}
             >

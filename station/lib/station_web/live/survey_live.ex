@@ -216,8 +216,9 @@ defmodule StationWeb.SurveyLive do
             />
           </label>
           <label>Tag (hex, empty = all)<input name="tag" class="input-hc w-28" list="tag-ids" /></label>
-          <label class="flex items-center gap-1">
-            <input type="checkbox" name="all" value="1" /> include frames without test mode
+          <label class="flex items-center gap-2 min-h-11 cursor-pointer">
+            <input type="checkbox" name="all" value="1" class="size-5 accent-ink" />
+            include frames without test mode
           </label>
           <button class="btn-hc" disabled={not @can_act}>Download CSV</button>
         </form>
