@@ -27,7 +27,7 @@ use crate::metrics::{
     AlertRecord, Bins, DutyStats, Episode, Incident, ReceiverMetrics, RibRecord, RunMetrics,
     VisitorMetrics,
 };
-use crate::modem::{ModemEvent, VirtualModem};
+use crate::modem::{Fault, ModemEvent, VirtualModem};
 use crate::raster::Raster;
 use crate::rib::Responder;
 use crate::rider::{Activity, Condition, Env, GnssSim, Rider};
@@ -42,6 +42,10 @@ pub const BIN_M: f64 = 250.0;
 pub const N_BINS: usize = 40;
 /// Frames ending earlier than this before now can no longer interfere.
 const AIR_RETENTION_MS: u64 = 5_000;
+/// RNG stream labels of the twin modems (garble draws), clear of every
+/// rider label (`rng::rider_label`); RIB modems also set `RIB_MODEM`.
+const MODEM_RNG: u64 = 1 << 41;
+const RIB_MODEM: u64 = 1 << 20;
 /// Without a water polygon, HIL positions farther than this from the spot
 /// origin are off the spot (ADR 0016).
 const HIL_SPOT_RADIUS_M: f64 = 10_000.0;
@@ -94,6 +98,9 @@ struct Tx {
     /// without a usable position the RSSI is also the frame's power at
     /// every twin receiver (ADR 0016).
     real: Option<(i16, i16)>,
+    /// Its modem rebooted while it was on air: it still interferes, but
+    /// nobody decodes it and no `TX_DONE` follows.
+    cut: bool,
 }
 
 /// Preamble plus sync word and SFD (4.25 symbols), µs: until then a receiver
@@ -125,6 +132,9 @@ enum Ev {
         node: Node,
         bytes: Vec<u8>,
         external: bool,
+        /// Boot of the node's twin modem when it accepted the TX: a reboot
+        /// since then drops it.
+        boot_ms: Option<u64>,
     },
     Scenario(usize),
     Background,
@@ -441,7 +451,9 @@ impl World {
                     )
                     .with_snr_threshold(channel::snr_threshold_db(sc.radio.sf))
                 }),
-                modem: (mode == Mode::Twin).then(|| VirtualModem::new(station_radio)),
+                modem: (mode == Mode::Twin).then(|| {
+                    VirtualModem::new(station_radio, rng::stream(seed, MODEM_RNG | j as u64))
+                }),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rasters,
                 accepted: Vec::new(),
@@ -463,10 +475,13 @@ impl World {
                     resp
                 }),
                 modem: (mode == Mode::Twin).then(|| {
-                    VirtualModem::new(RadioConfig {
-                        tx_power_dbm: r.tx_power_dbm,
-                        ..radio
-                    })
+                    VirtualModem::new(
+                        RadioConfig {
+                            tx_power_dbm: r.tx_power_dbm,
+                            ..radio
+                        },
+                        rng::stream(seed, MODEM_RNG | RIB_MODEM | k as u64),
+                    )
                 }),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rng: rng::stream(seed, 6000 + k as u64),
@@ -579,12 +594,14 @@ impl World {
         {
             self.hil_out.push((t, bytes.clone()));
         }
+        let boot_ms = self.modem(node).map(|m| m.boot_ms);
         self.push(
             t,
             Ev::NodeTx {
                 node,
                 bytes,
                 external,
+                boot_ms,
             },
         );
     }
@@ -686,7 +703,16 @@ impl World {
                 node,
                 bytes,
                 external,
-            } => self.node_tx(node, bytes, external),
+                boot_ms,
+            } => {
+                // A rebooted modem lost its queue; a faulty one cannot send.
+                let lost = self
+                    .modem(node)
+                    .is_some_and(|m| !m.radio_up() || Some(m.boot_ms) != boot_ms);
+                if !lost {
+                    self.node_tx(node, bytes, external);
+                }
+            }
             Ev::Scenario(i) => {
                 let e = self.sc.events[i].clone();
                 self.apply_event(&e);
@@ -724,6 +750,7 @@ impl World {
         reason = "battery percent is clamped at zero and starts from the scenario's range"
     )]
     fn second(&mut self) {
+        self.modem_watchdog();
         let t = self.now_s();
         if !self.paused {
             let env = Env {
@@ -1142,6 +1169,7 @@ impl World {
             airtime_us,
             channel,
             real: None,
+            cut: false,
         });
     }
 
@@ -1400,7 +1428,7 @@ impl World {
         let Some(tx) = self.air.iter().find(|t| t.id == id).cloned() else {
             return;
         };
-        if tx.src == Node::Foreign {
+        if tx.src == Node::Foreign || tx.cut {
             return;
         }
         // Tags hear neither virtual nor real (HIL) tag frames.
@@ -1471,18 +1499,10 @@ impl World {
                     end: Instant::from_millis(tx.end),
                 },
             ),
-            Node::Station(j) => {
-                if let Some(m) = self.stations[j].modem.as_mut() {
+            node @ (Node::Station(_) | Node::Rib(_)) => {
+                if let Some(m) = self.modem_mut(node) {
                     m.outbox.push(ModemEvent::TxDone {
-                        tx_end_us: tx.end * 1000,
-                        airtime_us: tx.airtime_us,
-                    });
-                }
-            }
-            Node::Rib(k) => {
-                if let Some(m) = self.ribs[k].modem.as_mut() {
-                    m.outbox.push(ModemEvent::TxDone {
-                        tx_end_us: tx.end * 1000,
+                        tx_end_us: m.clock_us(tx.end * 1000),
                         airtime_us: tx.airtime_us,
                     });
                 }
@@ -1507,14 +1527,18 @@ impl World {
         reason = "RSSI and SNR are clamped to the i16 range just before"
     )]
     fn deliver(&mut self, rx: Node, tx: &Tx, rssi: f64, snr: f64) {
+        // A faulty twin modem hears nothing, for its host and autopilot alike.
+        if self.modem(rx).is_some_and(|m| !m.radio_up()) {
+            return;
+        }
         let rx_done = tx.end;
         // A real tag's frame reports what the real modem measured.
         let (rssi_dbm_x10, snr_db_x10) = tx.real.unwrap_or((
             (rssi * 10.0).clamp(-32768.0, 32767.0) as i16,
             (snr * 10.0).clamp(-32768.0, 32767.0) as i16,
         ));
-        let ev = ModemEvent::Rx {
-            rx_done_us: rx_done * 1000,
+        let ev = |m: &VirtualModem| ModemEvent::Rx {
+            rx_done_us: m.clock_us(rx_done * 1000),
             rssi_dbm_x10,
             snr_db_x10,
             frame: tx.bytes.clone(),
@@ -1523,7 +1547,7 @@ impl World {
             Node::Station(j) => {
                 if let Some(m) = self.stations[j].modem.as_mut() {
                     m.rx_count += 1;
-                    m.outbox.push(ev);
+                    m.outbox.push(ev(m));
                 }
                 let outs = match self.stations[j].model.as_mut() {
                     Some(model) => model.on_frame(rx_done, &tx.bytes, snr),
@@ -1534,7 +1558,7 @@ impl World {
             Node::Rib(k) => {
                 if let Some(m) = self.ribs[k].modem.as_mut() {
                     m.rx_count += 1;
-                    m.outbox.push(ev);
+                    m.outbox.push(ev(m));
                 }
                 let rib = &mut self.ribs[k];
                 let send = match rib.auto.as_mut() {
@@ -1889,6 +1913,7 @@ impl World {
                     ..ev(EventKind::Press, Some(r))
                 });
             }
+            Some("modem") => self.modem_command(&parts)?,
             Some("pause") => self.paused = true,
             Some("resume") => self.paused = false,
             Some(other) => return Err(format!("unknown command {other:?}")),
@@ -1999,6 +2024,13 @@ impl World {
             _ => return,
         };
         let Some(modem) = modem else { return };
+        // A hung modem ignores its host; a deaf one only answers from its USB
+        // task, as `fw-modem` does (spec 11.8).
+        if modem.hung()
+            || (!modem.radio_up() && !matches!(msg, HostMsg::Ping { .. } | HostMsg::GetStatus))
+        {
+            return;
+        }
         match msg {
             HostMsg::Config(c) => {
                 if c.is_valid() {
@@ -2013,7 +2045,7 @@ impl World {
             }
             HostMsg::Ping { token } => modem.outbox.push(ModemEvent::Pong {
                 token,
-                modem_now_us: now_us,
+                modem_now_us: modem.clock_us(now_us),
             }),
             HostMsg::GetStatus => {
                 let s = modem.status(now_ms);
@@ -2023,7 +2055,7 @@ impl World {
                 let at_ms = if tx_at_us == 0 {
                     now_ms
                 } else {
-                    tx_at_us.div_ceil(1000)
+                    modem.sim_ms(tx_at_us)
                 };
                 if at_ms + tol < now_ms {
                     modem
@@ -2127,6 +2159,7 @@ impl World {
             airtime_us,
             channel: self.radio,
             real: Some((rssi_dbm_x10, snr_db_x10)),
+            cut: false,
         });
         let placed = if ep.is_some() {
             "position"
@@ -2150,12 +2183,134 @@ impl World {
 
     /// Drains the outbox of a virtual modem.
     pub fn take_modem_out(&mut self, node: Node) -> Vec<ModemEvent> {
-        let m = match node {
-            Node::Station(j) => self.stations[j].modem.as_mut(),
-            Node::Rib(k) => self.ribs[k].modem.as_mut(),
+        self.modem_mut(node)
+            .map(|m| std::mem::take(&mut m.outbox))
+            .unwrap_or_default()
+    }
+
+    /// Wire bytes the twin modem of `node` sends its host, garbled if it is
+    /// told to (spec 11.8).
+    pub fn take_modem_wire(&mut self, node: Node) -> Vec<u8> {
+        self.modem_mut(node)
+            .map(VirtualModem::take_wire)
+            .unwrap_or_default()
+    }
+
+    fn modem(&self, node: Node) -> Option<&VirtualModem> {
+        match node {
+            Node::Station(j) => self.stations.get(j)?.modem.as_ref(),
+            Node::Rib(k) => self.ribs.get(k)?.modem.as_ref(),
             _ => None,
+        }
+    }
+
+    fn modem_mut(&mut self, node: Node) -> Option<&mut VirtualModem> {
+        match node {
+            Node::Station(j) => self.stations.get_mut(j)?.modem.as_mut(),
+            Node::Rib(k) => self.ribs.get_mut(k)?.modem.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// Reboots the twin modem of `node`. A frame of its own on air is cut,
+    /// and the TX it had queued never go out.
+    fn reboot_modem(&mut self, node: Node) {
+        let now = self.now;
+        if let Some(m) = self.modem_mut(node) {
+            m.reboot(now);
+            for tx in &mut self.air {
+                if tx.src == node && tx.end > now {
+                    tx.cut = true;
+                }
+            }
+        }
+    }
+
+    /// The watchdog: a deaf or hung modem reboots when its fault runs out.
+    fn modem_watchdog(&mut self) {
+        let now = self.now;
+        let nodes: Vec<Node> = (0..self.stations.len())
+            .map(Node::Station)
+            .chain((0..self.ribs.len()).map(Node::Rib))
+            .collect();
+        for node in nodes {
+            let due = match self.modem(node).and_then(|m| m.fault) {
+                Some(Fault::Deaf { until_ms } | Fault::Hang { until_ms }) => until_ms <= now,
+                None => false,
+            };
+            if due {
+                self.reboot_modem(node);
+            }
+        }
+    }
+
+    /// `modem <receiver id> <fault>` (spec 11.8, ADR 0110).
+    fn modem_command(&mut self, parts: &[&str]) -> Result<(), String> {
+        let id_s = parts.get(1).ok_or("missing receiver id")?;
+        let id = match id_s.strip_prefix("0x").or_else(|| id_s.strip_prefix("0X")) {
+            Some(h) => u32::from_str_radix(h, 16),
+            None => id_s.parse(),
+        }
+        .map_err(|e| format!("receiver id {id_s:?}: {e}"))?;
+        let node = self
+            .receivers()
+            .into_iter()
+            .find(|r| r.1 == id)
+            .map(|r| r.2)
+            .ok_or_else(|| format!("no receiver with ID {id:#X}"))?;
+        let arg = |what: &str| -> Result<f64, String> {
+            let v: f64 = parts
+                .get(3)
+                .ok_or(format!("missing {what}"))?
+                .parse()
+                .map_err(|e: std::num::ParseFloatError| e.to_string())?;
+            if v.is_finite() && v >= 0.0 {
+                Ok(v)
+            } else {
+                Err(format!("{what} must be a number >= 0, got {v}"))
+            }
         };
-        m.map(|m| std::mem::take(&mut m.outbox)).unwrap_or_default()
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "seconds are checked non-negative and finite; as saturates"
+        )]
+        let until = |secs: f64, now: u64| now.saturating_add((secs * 1000.0) as u64);
+        let now = self.now;
+        match parts.get(2).copied() {
+            Some("reboot") => self.reboot_modem(node),
+            Some("deaf") => {
+                let until_ms = until(arg("seconds")?, now);
+                if let Some(m) = self.modem_mut(node) {
+                    m.fault = Some(Fault::Deaf { until_ms });
+                }
+            }
+            Some("hang") => {
+                let until_ms = until(arg("seconds")?, now);
+                if let Some(m) = self.modem_mut(node) {
+                    m.fault = Some(Fault::Hang { until_ms });
+                    m.outbox.clear();
+                }
+            }
+            Some("garble") => {
+                let p = arg("probability")?;
+                if p > 1.0 {
+                    return Err(format!("garble probability must be in 0..=1, got {p}"));
+                }
+                if let Some(m) = self.modem_mut(node) {
+                    m.garble = p;
+                }
+            }
+            other => {
+                return Err(format!(
+                    "modem fault must be reboot|deaf <secs>|hang <secs>|garble <p>, got {other:?}"
+                ));
+            }
+        }
+        self.log_event(
+            json!({"event": "modem_fault", "t_ms": now, "receiver": id, "fault": parts[2..].join(" ")}),
+        );
+        Ok(())
     }
 
     /// All virtual-modem receivers in scenario order: `(kind, id, node)`.
@@ -2332,5 +2487,201 @@ start = { lat = 46.149, lon = 9.335 }
             ..base
         };
         assert!(!interferes(&other_freq, &base));
+    }
+
+    // ------------------------------------------------------------ modem faults (spec 11.8)
+
+    fn fault_world() -> World {
+        let sc = Scenario::from_toml(
+            r#"
+name = "modem-faults"
+seed = 1
+duration_s = 600
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "scenarios/upper-como/water.geojson"
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+[riders]
+count = 5
+start_on_water = true
+max_distance_m = 1000
+"#,
+        )
+        .unwrap();
+        World::new(sc, 1, Mode::Twin).unwrap()
+    }
+
+    const STATION: Node = Node::Station(0);
+
+    fn rx_count(evs: &[ModemEvent]) -> usize {
+        evs.iter()
+            .filter(|e| matches!(e, ModemEvent::Rx { .. }))
+            .count()
+    }
+
+    fn ping(w: &mut World) -> Option<u64> {
+        let now_us = w.now * 1000;
+        w.host_message(STATION, HostMsg::Ping { token: 7 }, now_us);
+        w.take_modem_out(STATION).iter().find_map(|e| match e {
+            ModemEvent::Pong { modem_now_us, .. } => Some(*modem_now_us),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_rebooted_modem_says_hello_restarts_its_clock_and_drops_its_queue() {
+        let mut w = fault_world();
+        w.advance_to(60_000);
+        let custom = RadioConfig {
+            tx_power_dbm: 3,
+            ..RadioConfig::station_v0()
+        };
+        w.host_message(STATION, HostMsg::Config(custom), w.now * 1000);
+        let frame = [0u8; SEEN_FRAME_LEN];
+        let at_us = (w.now + 2_000) * 1000;
+        w.host_message(
+            STATION,
+            HostMsg::Tx {
+                tx_at_us: at_us,
+                frame: &frame,
+            },
+            w.now * 1000,
+        );
+        w.take_modem_out(STATION);
+
+        w.command("modem 0xF00001 reboot").unwrap();
+        let out = w.take_modem_out(STATION);
+        assert_eq!(out.first(), Some(&ModemEvent::Hello));
+        let m = w.stations[0].modem.as_ref().unwrap();
+        assert_eq!(m.config, RadioConfig::station_v0(), "boot settings");
+        assert_eq!(m.ledger.used_us(w.now * 1000), 0, "duty ledger cleared");
+
+        w.advance_to(w.now + 5_000);
+        assert!(
+            !w.take_modem_out(STATION)
+                .iter()
+                .any(|e| matches!(e, ModemEvent::TxDone { .. })),
+            "the queued TX never went out"
+        );
+        assert_eq!(ping(&mut w), Some(5_000_000), "the clock restarted at 0");
+    }
+
+    #[test]
+    fn a_reboot_cuts_the_frame_on_air() {
+        let mut w = fault_world();
+        w.advance_to(10_000);
+        let frame = [0u8; SEEN_FRAME_LEN];
+        w.host_message(
+            STATION,
+            HostMsg::Tx {
+                tx_at_us: 0,
+                frame: &frame,
+            },
+            w.now * 1000,
+        );
+        w.advance_to(w.now + 1);
+        assert!(w.air.iter().any(|t| t.src == STATION), "on air");
+        w.command("modem 0xF00001 reboot").unwrap();
+        assert!(w.air.iter().filter(|t| t.src == STATION).all(|t| t.cut));
+        w.advance_to(w.now + 2_000);
+        assert!(
+            !w.take_modem_out(STATION)
+                .iter()
+                .any(|e| matches!(e, ModemEvent::TxDone { .. }))
+        );
+    }
+
+    #[test]
+    fn a_deaf_modem_answers_ping_hears_nothing_and_reboots_when_the_fault_ends() {
+        let mut w = fault_world();
+        w.advance_to(120_000);
+        assert!(
+            rx_count(&w.take_modem_out(STATION)) > 0,
+            "the station hears riders"
+        );
+
+        w.command("modem 0xF00001 deaf 60").unwrap();
+        assert!(ping(&mut w).is_some(), "the USB task still answers");
+        let frame = [0u8; SEEN_FRAME_LEN];
+        w.host_message(
+            STATION,
+            HostMsg::Tx {
+                tx_at_us: 0,
+                frame: &frame,
+            },
+            w.now * 1000,
+        );
+        w.advance_to(w.now + 59_000);
+        let out = w.take_modem_out(STATION);
+        assert_eq!(rx_count(&out), 0, "deaf");
+        assert_eq!(out, [], "the TX is swallowed without a reply");
+        assert!(!w.air.iter().any(|t| t.src == STATION), "nothing sent");
+
+        w.advance_to(w.now + 2_000);
+        assert_eq!(w.take_modem_out(STATION).first(), Some(&ModemEvent::Hello));
+        w.advance_to(w.now + 60_000);
+        assert!(rx_count(&w.take_modem_out(STATION)) > 0, "hears again");
+    }
+
+    #[test]
+    fn a_hung_modem_sends_nothing_until_the_watchdog_reboots_it() {
+        let mut w = fault_world();
+        w.advance_to(60_000);
+        w.take_modem_wire(STATION);
+        w.command("modem 0xF00001 hang 30").unwrap();
+        assert_eq!(ping(&mut w), None, "no PONG");
+        w.advance_to(w.now + 29_000);
+        assert_eq!(w.take_modem_wire(STATION), Vec::<u8>::new());
+        w.advance_to(w.now + 2_000);
+        assert_eq!(w.take_modem_out(STATION).first(), Some(&ModemEvent::Hello));
+    }
+
+    #[test]
+    fn garble_flips_bits_in_what_the_host_receives_and_zero_stops_it() {
+        let mut w = fault_world();
+        let clean = ModemEvent::Hello.encode();
+        assert_eq!(w.take_modem_wire(STATION), clean, "boot HELLO, clean");
+
+        w.command("modem 0xF00001 garble 1").unwrap();
+        w.stations[0]
+            .modem
+            .as_mut()
+            .unwrap()
+            .outbox
+            .push(ModemEvent::Hello);
+        let wire = w.take_modem_wire(STATION);
+        assert_eq!(wire.len(), clean.len());
+        for (a, b) in wire.iter().zip(&clean) {
+            assert_eq!((a ^ b).count_ones(), 1, "one bit flipped per byte");
+        }
+
+        w.command("modem 0xF00001 garble 0").unwrap();
+        w.stations[0]
+            .modem
+            .as_mut()
+            .unwrap()
+            .outbox
+            .push(ModemEvent::Hello);
+        assert_eq!(w.take_modem_wire(STATION), clean);
+    }
+
+    #[test]
+    fn modem_commands_reject_bad_input() {
+        let mut w = fault_world();
+        for bad in [
+            "modem",
+            "modem 0xF00002 reboot",
+            "modem 0xF00001",
+            "modem 0xF00001 melt",
+            "modem 0xF00001 deaf",
+            "modem 0xF00001 hang -1",
+            "modem 0xF00001 garble 1.5",
+            "modem 0xF00001 garble NaN",
+        ] {
+            assert!(w.command(bad).is_err(), "{bad}");
+        }
+        assert!(w.command("modem 15728641 reboot").is_ok(), "decimal ID");
     }
 }

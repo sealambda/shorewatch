@@ -95,5 +95,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Superseded: runner removed, back to `ubuntu-24.04` |
 | [0108](0108-nerves-station-appliance.md) | The Nerves station appliance: the NIF on the Pi, rpi4, per-unit settings at burn time, relay pins in config | Accepted in part; the rest Proposed |
 | [0109](0109-times-age-local-and-utc.md) | Alert and log times show the age, the viewer's local clock and UTC | Accepted |
+| [0110](0110-twin-modem-faults.md) | The twin breaks its virtual modems on command: reboot, deaf, hang, garble (amends 0006) | Accepted in part; the rest Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

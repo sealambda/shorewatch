@@ -106,6 +106,7 @@ kind = "wind_drop"
 
 - `sim twin <scenario> --speed 1.0` creates one pseudo-terminal per receiver (each station and each RIB) speaking the section 8 protocol, and prints their paths. The station opens one exactly as it would `/dev/ttyACM0`.
 - A control interface on stdin or a local HTTP port injects events live: `sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`, `ride_out 9`, `battery 6 4` (set rider 6's battery to 4%).
+- The same interface breaks a receiver's modem (11.8): `modem 0xF00001 reboot`, `modem 0xF00001 deaf 45`, `modem 0xF00001 hang 900`, `modem 0xF00001 garble 0.01`.
 - `tools/rib-cli` attaches to the RIB's pseudo-terminal, decodes with `core`, prints bearing and distance from its own simulated position to each active SOS or ALERT, and sends SEEN level 2 on a keypress. It is the stand-in for the future phone app.
 
 ### 11.5 Hardware-in-the-loop bridge (M7)
@@ -226,3 +227,21 @@ These measure the two roaming risks of ADR 0051. A visitor under a foreign key i
 - **Off the spot.** A position outside the spot does not count: outside the water polygon, or more than 10 km from the spot origin when the scenario has no polygon. A real tag on a desk is usually off the spot. With no usable position, every twin receiver gets the frame at the real RSSI, which then also sets its capture power.
 - **Reported values.** Twin hosts always see the real RSSI and SNR, as before.
 - **Autopilot SEENs.** A SEEN that the RIB autopilot addresses to a real tag goes to the real modem only after the autopilot's radio has accepted it (busy and duty checks).
+
+### 11.8 Modem faults (twin only, ADR 0110)
+
+The twin is there to show how the station reacts when things go wrong. Besides rider events, it can break a receiver's virtual modem the way a real `fw-modem` breaks. Radio losses stay in the channel model (11.1): these are faults of the modem and its serial link. They exist only in the twin, because batch runs have no virtual modems.
+
+`modem <receiver> <fault>` addresses a station or RIB by its ID, in hex (`0xF00001`) or decimal.
+
+| Fault | Models | The virtual modem |
+| --- | --- | --- |
+| `reboot` | Brown-out, firmware fault, watchdog reset | Drops every TX it accepted but has not finished, including one on air. Restarts its clock, uptime and counters at 0, clears its duty ledger, falls back to `RadioConfig::station_v0()` as `fw-modem` boots, and sends HELLO. |
+| `deaf <secs>` | The radio task is wedged while USB still runs: `fw-modem` answers PING and GET_STATUS from its USB task | Answers PING and GET_STATUS. Hears nothing and transmits nothing. Swallows CONFIG and TX without a reply. After `secs` it reboots, as the watchdog does (45 s heartbeat in `fw-modem`). |
+| `hang <secs>` | The whole modem is stuck, or the host holds a stale port after a re-enumeration | Sends nothing, ignores the host, hears and transmits nothing. After `secs` it reboots. |
+| `garble <p>` | A noisy USB link or a bad cable | Flips one random bit in each byte it sends to the host, with probability `p`. `garble 0` turns it off. The draws come from the scenario seed. |
+
+- **Durations** are simulation seconds, like every twin command. Station timers that run on wall time (PONG age, link recycle: 14.2) take `speed` times longer to fire, so at 20× a `hang` must last at least 600 simulated seconds to reach radio down.
+- **Modem clock.** Each modem's clock counts µs since its own boot. Until a reboot, that is simulation time (ADR 0006).
+- **RIB autopilot.** A RIB's autopilot uses its own modem's radio, so it is deaf and silent with it, and loses its scheduled SEENs on a reboot.
+- **Not modelled yet:** USB unplug and replug (the station's port path would have to survive a new pseudo-terminal), corruption from host to modem, and modem clock drift.

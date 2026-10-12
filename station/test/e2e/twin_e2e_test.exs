@@ -16,7 +16,7 @@ defmodule Station.E2E.TwinTest do
   @moduletag :capture_log
   @moduletag timeout: 600_000
 
-  alias Station.{Alerts, Tracker, Twin}
+  alias Station.{Alerts, Events, Tracker, Twin}
   alias StationWeb.Present
 
   @speed 20
@@ -213,6 +213,96 @@ defmodule Station.E2E.TwinTest do
     assert vm.stale
     assert %{riding: %{m: m}, drift: %{r: r}} = vm.search
     assert m > 0 and r > 0
+  end
+
+  # Modem faults (spec 11.8, 16; ADR 0110). The twin breaks the station's own
+  # virtual modem; the station must notice, keep its promises and recover.
+
+  @tag scenario: @no_rib
+  test "modem reboot → HELLO handled, no radio down, and the next SOS still gets its SEEN",
+       %{twin: twin} do
+    hellos = length(Events.by_kind(:modem_hello))
+    {:ok, _} = modem(twin, "reboot")
+    assert wait_for(fn -> length(Events.by_kind(:modem_hello)) > hellos end, 10_000)
+
+    # The rebooted modem's clock restarted at 0: SEEN timing must follow it.
+    rider = 7
+    {:ok, _} = Twin.command(twin, "sos #{rider}")
+
+    assert wait_for(
+             fn -> (tag = Tracker.get(rider)) && tag.frame.flags.seen_received end,
+             30_000
+           ),
+           "SEEN level 1 through the rebooted modem"
+
+    refute open?(Station.Config.station_id(), "radio_down")
+  end
+
+  test "modem deaf → radio down from silence, lost contact held, restored after the watchdog reboot",
+       %{twin: twin} do
+    riders_on_the_water(10)
+    lost_before = lost_contact_ids()
+
+    # 300 simulated s: the 60 s silence trigger fires at 3 s of wall time.
+    {:ok, _} = modem(twin, "deaf 300")
+
+    assert wait_for(fn -> open?(Station.Config.station_id(), "radio_down") end, 30_000),
+           "radio down from silence"
+
+    assert wait_for(
+             fn ->
+               assert MapSet.subset?(lost_contact_ids(), lost_before),
+                      "no lost contact while the station is deaf"
+
+               not open?(Station.Config.station_id(), "radio_down")
+             end,
+             60_000
+           ),
+           "radio restored once frames arrive again"
+  end
+
+  test "modem hang → radio down from PONG age, link recycled, restored after the watchdog reboot",
+       %{twin: twin} do
+    recycled = length(Events.by_kind(:modem_recycled))
+    # PONG age and the recycle timer run on wall time (spec 11.8): 1200
+    # simulated s are 60 s of wall time at 20×, past the 40 s recycle.
+    {:ok, _} = modem(twin, "hang 1200")
+
+    assert wait_for(fn -> open?(Station.Config.station_id(), "radio_down") end, 45_000),
+           "radio down after 30 s without a PONG"
+
+    assert wait_for(fn -> length(Events.by_kind(:modem_recycled)) > recycled end, 30_000),
+           "the silent link is closed and opened again"
+
+    assert wait_for(fn -> not open?(Station.Config.station_id(), "radio_down") end, 60_000),
+           "radio restored by a PONG after the reboot"
+  end
+
+  test "modem garble → decode errors counted, frames keep flowing, no radio down", %{twin: twin} do
+    riders_on_the_water(5)
+    before = Station.Radio.status()
+    {:ok, _} = modem(twin, "garble 0.005")
+    Process.sleep(20_000)
+    after_ = Station.Radio.status()
+
+    assert after_.decode_errors > before.decode_errors, "bad frames are counted, not trusted"
+    assert after_.rx_count > before.rx_count, "good frames still arrive"
+    refute open?(Station.Config.station_id(), "radio_down")
+  end
+
+  defp modem(twin, fault),
+    do: Twin.command(twin, "modem #{Twin.station_receiver(twin).id} #{fault}")
+
+  defp riders_on_the_water(n) do
+    assert wait_for(
+             fn -> Enum.count(Tracker.all(), &(&1.frame.state == :riding)) >= n end,
+             120_000
+           ),
+           "at least #{n} riders on the water"
+  end
+
+  defp lost_contact_ids do
+    for a <- Alerts.list_open(), a.rule == "lost_contact", into: MapSet.new(), do: a.device_id
   end
 
   # Lost contact and weak link only apply to non-IDLE tags last seen outside

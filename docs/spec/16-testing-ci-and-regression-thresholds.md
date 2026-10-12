@@ -9,7 +9,7 @@ Every push runs host tests, firmware builds, cross-language conformance and an a
 - **Firmware:** both binaries build for `thumbv7em-none-eabihf`; clippy denies `unwrap`, `expect`, `panic` and lossy casts without a reason in `core` and firmware.
 - **Conformance:** `spec/test-vectors/v0.json` is checked by `core` and by the station codec.
 - **Station:** `mix test`, including integration tests through an in-process fake modem.
-- **End to end:** the station runs against `sim twin` at 20× speed and asserts alerts, SEEN round trips and the virtual-RIB dispatch.
+- **End to end:** the station runs against `sim twin` at 20× speed and asserts alerts, SEEN round trips and the virtual-RIB dispatch. It also breaks the station's modem (11.8) and asserts the station's reaction: after a `reboot` it handles the HELLO without radio down and still answers the next SOS through the restarted modem clock; `deaf` and `hang` raise radio down, hold lost contact and resolve once the modem is back; under `garble` frames keep flowing and the decode errors are counted.
 
 **Quality gates** (ADR 0060 and its amendments)
 
