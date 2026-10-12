@@ -1,5 +1,6 @@
 [toolchain]
 channel = "1.99.0"
 components = ["clippy", "rustfmt", "llvm-tools"]
-targets = ["thumbv7em-none-eabihf"]
+# The tag and modem firmware; the station NIF on the Pi (ADR 0108).
+targets = ["thumbv7em-none-eabihf", "aarch64-unknown-linux-gnu"]
 profile = "minimal"

@@ -17,6 +17,7 @@ Procedures for tasks that need physical hardware (spec 1, 17 M6). Claude writes 
 | 10 | [Station on a NixOS host](10-nixos-station.md) | M5 | Awaiting Giorgio |
 | 11 | [Bootloader and field updates](11-bootloader-and-field-updates.md) | M6 | Awaiting Giorgio |
 | 12 | [On-target timing](12-on-target-timing.md) | M6 | Awaiting Giorgio |
+| 13 | [Field station on a Raspberry Pi 4 (Nerves)](13-nerves-station.md) | M8 | Awaiting Giorgio |
 
 Tools:
 
