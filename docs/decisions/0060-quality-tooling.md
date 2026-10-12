@@ -48,7 +48,7 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
 ## Open
 
 - Commit-hash pinning of actions instead of tag pins (spec 19).
-- A Content-Security-Policy for the station (Sobelow `Config.CSP`, spec 19).
+- The station's Content-Security-Policy is report-only until Safari is checked; then it is enforced and Sobelow's `Config.CSP` ignore goes (spec 19).
 - Whether the station should refuse to start when the Tracker cannot restore its replay windows (spec 19).
 - [HW]-style check: no test drives a browser, so someone has to look at the map and listen for the chime.
 

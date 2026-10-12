@@ -11,8 +11,7 @@
     "Config.HTTPS",
     # check_origin is `:conn` in prod, set in config/runtime.exs, which Sobelow does not read.
     "Config.CSWH",
-    # Real hardening gap, deferred (spec 19): a CSP that MapLibre's worker and the
-    # LiveView socket accept needs checking in a browser, not a blind header.
+    # The CSP is report-only until Safari is checked (spec 19); Sobelow wants it enforced.
     "Config.CSP"
   ]
 ]

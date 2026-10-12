@@ -185,6 +185,13 @@ defmodule StationWeb.LiveTest do
     refute Alerts.get(a.id).responding_at
   end
 
+  test "pages carry a content security policy with no outside origin", %{conn: conn} do
+    [csp] = conn |> get(~p"/") |> get_resp_header("content-security-policy-report-only")
+    assert csp =~ "default-src 'self'"
+    assert csp =~ "worker-src 'self' blob:"
+    refute csp =~ "http"
+  end
+
   test "basemap is served with HTTP Range support", %{conn: conn, basemap_dir: dir} do
     assert conn |> get(~p"/basemap/spot.pmtiles") |> response(404)
     path = Path.join(dir, "spot.pmtiles")

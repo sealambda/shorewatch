@@ -34,7 +34,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
   - riders who drift ashore keep their tags on, so their later false pre-alerts are an upper bound;
   - HIL frames reach twin hosts one airtime (62 ms at SF7) after they arrive; the clock offset compensates.
 - **Station, replay windows not restored at start-up:** the Tracker logs an error and starts every tag with a fresh window, so frames from before the restart would be accepted again (spec 6.5). Failing closed would make the station refuse every tag, SOS included, until someone resets it. Which is right is Giorgio's call (ADR 0060 amendment).
-- **Station, no Content-Security-Policy:** Sobelow's `Config.CSP` is ignored for now (ADR 0060 amendment). A CSP that the MapLibre worker, the LiveView socket and the inline styles accept has to be checked in a browser before it ships.
+- **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).
 - **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
 **Known issues (Power of Ten review of 2026-10-11, ADR 0039 and 0075)**
