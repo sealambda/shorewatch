@@ -219,11 +219,28 @@ defmodule Station.E2E.TwinTest do
   # virtual modem; the station must notice, keep its promises and recover.
 
   @tag scenario: @no_rib
-  test "modem reboot → HELLO handled, no radio down, and the next SOS still gets its SEEN",
+  test "modem reboot → CONFIG sent again, no radio down, and the next SOS still gets its SEEN",
        %{twin: twin} do
+    # Settings other than the ones a rebooted modem boots with (station_v0,
+    # 14 dBm), so only a CONFIG from the station can bring them back.
+    on_exit(&Station.Config.forget_radio/0)
+    :ok = Station.Config.put_radio(%{tx_power_dbm: 12})
+    assert wait_for(fn -> modem_config()[:tx_power_dbm] == 12 end, 10_000)
+
     hellos = length(Events.by_kind(:modem_hello))
     {:ok, _} = modem(twin, "reboot")
     assert wait_for(fn -> length(Events.by_kind(:modem_hello)) > hellos end, 10_000)
+
+    # The STATUS the station asks for after a HELLO comes from the rebooted
+    # modem, after the CONFIG it sent first.
+    assert wait_for(
+             fn ->
+               st = Station.Radio.status().modem_status
+               st.uptime_s < 5 and st.config.tx_power_dbm == 12
+             end,
+             10_000
+           ),
+           "the station's settings are back on the rebooted modem"
 
     # The rebooted modem's clock restarted at 0: SEEN timing must follow it.
     rider = 7
@@ -264,17 +281,17 @@ defmodule Station.E2E.TwinTest do
   test "modem hang → radio down from PONG age, link recycled, restored after the watchdog reboot",
        %{twin: twin} do
     recycled = length(Events.by_kind(:modem_recycled))
-    # PONG age and the recycle timer run on wall time (spec 11.8): 1200
-    # simulated s are 60 s of wall time at 20×, past the 40 s recycle.
-    {:ok, _} = modem(twin, "hang 1200")
+    # The link timers run on the rule clock (spec 14.7): radio down after 30
+    # simulated s, recycle after 40, the watchdog reboot at 120 (6 s of wall time).
+    {:ok, _} = modem(twin, "hang 120")
 
-    assert wait_for(fn -> open?(Station.Config.station_id(), "radio_down") end, 45_000),
+    assert wait_for(fn -> open?(Station.Config.station_id(), "radio_down") end, 10_000),
            "radio down after 30 s without a PONG"
 
-    assert wait_for(fn -> length(Events.by_kind(:modem_recycled)) > recycled end, 30_000),
+    assert wait_for(fn -> length(Events.by_kind(:modem_recycled)) > recycled end, 10_000),
            "the silent link is closed and opened again"
 
-    assert wait_for(fn -> not open?(Station.Config.station_id(), "radio_down") end, 60_000),
+    assert wait_for(fn -> not open?(Station.Config.station_id(), "radio_down") end, 30_000),
            "radio restored by a PONG after the reboot"
   end
 
@@ -288,6 +305,13 @@ defmodule Station.E2E.TwinTest do
     assert after_.decode_errors > before.decode_errors, "bad frames are counted, not trusted"
     assert after_.rx_count > before.rx_count, "good frames still arrive"
     refute open?(Station.Config.station_id(), "radio_down")
+  end
+
+  defp modem_config do
+    case Station.Radio.status().modem_status do
+      %{config: c} -> c
+      _ -> %{}
+    end
   end
 
   defp modem(twin, fault),

@@ -50,8 +50,9 @@ defmodule Station.Radio do
   * `configured`: a modem device is set or has been connected in this run;
   * `link_up`: the serial link is open;
   * `link_down_since_ms`: rule-clock time the link closed (nil while up);
-  * `pong_age_ms`: wall-clock ms since the last PONG, or since the link
-    opened if no PONG has come yet (nil before the first connect);
+  * `pong_age_ms`: rule-clock ms (wall time × time scale) since the last
+    PONG, or since the link opened if no PONG has come yet (nil before the
+    first connect);
   * `ponged`: a PONG has arrived since the link opened. Only that proves the
     modem answers, so radio down clears on it, not on the link opening;
   * `config_mismatch`: the modem reported radio settings other than the
@@ -74,6 +75,13 @@ defmodule Station.Radio do
     after_s = Application.get_env(:station, Station.Rules, [])[:radio_down_after_s] || 30
     round(after_s * 1000) + ping_interval()
   end
+
+  # Rule-clock ms since the wall-clock instant `mono`: the link timers run on
+  # the rule clock like the thresholds they meet, so against the twin at 20×
+  # a hung modem is noticed after 30 simulated seconds (spec 14.7, ADR 0072).
+  # In a manual-clock test the scale is 1, so this stays wall time there.
+  defp rule_age_ms(mono),
+    do: round((System.monotonic_time(:millisecond) - mono) * Clock.time_scale())
 
   @reject_reasons %{1 => :duty_cycle, 2 => :too_late, 3 => :busy, 4 => :bad_config}
 
@@ -147,7 +155,7 @@ defmodule Station.Radio do
 
   def handle_call(:health, _from, s) do
     pong_age =
-      s.last_pong_mono && System.monotonic_time(:millisecond) - s.last_pong_mono
+      s.last_pong_mono && rule_age_ms(s.last_pong_mono)
 
     {:reply,
      %{
@@ -185,7 +193,7 @@ defmodule Station.Radio do
 
   @impl true
   def handle_info(:ping, %{status: :connected} = s) do
-    if System.monotonic_time(:millisecond) - s.last_pong_mono >= recycle_after_ms() do
+    if rule_age_ms(s.last_pong_mono) >= recycle_after_ms() do
       # A re-enumerated or wedged port: open it again (ADR 0075 #6, ADR 0078).
       Logger.warning("modem silent: reopening #{format_device(s.device)}")
       Events.log(:modem_recycled, %{device: format_device(s.device)})
@@ -299,7 +307,7 @@ defmodule Station.Radio do
       :ok = Process.cancel_timer(s.ping_timer, info: false)
     end
 
-    %{s | ping_timer: Process.send_after(self(), :ping, ping_interval())}
+    %{s | ping_timer: Process.send_after(self(), :ping, Clock.wall_ms(ping_interval()))}
   end
 
   # TX requests the modem can no longer answer (link closed, modem rebooted).
@@ -345,11 +353,9 @@ defmodule Station.Radio do
 
   # GET_STATUS rides on the PING timer once `status_interval_ms` has passed.
   defp poll_status(s) do
-    now = System.monotonic_time(:millisecond)
-
-    if s.status_sent_mono == nil or now - s.status_sent_mono >= status_interval() do
+    if s.status_sent_mono == nil or rule_age_ms(s.status_sent_mono) >= status_interval() do
       send_msg(s, :get_status)
-      %{s | status_sent_mono: now}
+      %{s | status_sent_mono: System.monotonic_time(:millisecond)}
     else
       s
     end
@@ -406,6 +412,8 @@ defmodule Station.Radio do
     Events.log(:modem_hello, %{protocol_version: pv, fw_version: fw, radio_chip: chip})
     # A HELLO means the modem rebooted: its TX queue is gone (spec 8, 14.7).
     s = fail_pending(s, :modem_rebooted)
+    # Its clock restarted at 0 too: the old mapping no longer holds (ADR 0110).
+    s = %{s | sync: nil}
     send_msg(s, {:config, Config.radio()})
     send_msg(s, :get_status)
     s = ping(s)
@@ -473,6 +481,10 @@ defmodule Station.Radio do
 
   # Modem µs per host µs (1.0 on hardware, ≈ speed in the twin).
   defp rate(nil, _mid, _modem), do: 1.0
+
+  # A modem clock that ran backwards restarted, though its HELLO was lost:
+  # start a new mapping (ADR 0110).
+  defp rate(prev, _mid, modem) when modem < prev.modem_us, do: 1.0
 
   defp rate(prev, mid, modem) do
     dh = mid - prev.host_us

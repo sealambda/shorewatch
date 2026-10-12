@@ -241,7 +241,7 @@ The twin is there to show how the station reacts when things go wrong. Besides r
 | `hang <secs>` | The whole modem is stuck, or the host holds a stale port after a re-enumeration | Sends nothing, ignores the host, hears and transmits nothing. After `secs` it reboots. |
 | `garble <p>` | A noisy USB link or a bad cable | Flips one random bit in each byte it sends to the host, with probability `p`. `garble 0` turns it off. The draws come from the scenario seed. |
 
-- **Durations** are simulation seconds, like every twin command. Station timers that run on wall time (PONG age, link recycle: 14.2) take `speed` times longer to fire, so at 20× a `hang` must last at least 600 simulated seconds to reach radio down.
+- **Durations** are simulation seconds, like every twin command. The station's link timers run on its rule clock too (14.7), so a `hang 60` reaches radio down at any speed.
 - **Modem clock.** Each modem's clock counts µs since its own boot. Until a reboot, that is simulation time (ADR 0006).
 - **RIB autopilot.** A RIB's autopilot uses its own modem's radio, so it is deaf and silent with it, and loses its scheduled SEENs on a reboot.
 - **Not modelled yet:** USB unplug and replug (the station's port path would have to survive a new pseudo-terminal), corruption from host to modem, and modem clock drift.
