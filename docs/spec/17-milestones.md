@@ -8,46 +8,47 @@ Each gate is a go/no-go: don't buy bench hardware until the twin demo runs offli
 
 ### M0 — Repo, specs, test vectors (≈ 1 week)
 
-- [ ] Monorepo per section 4; `CLAUDE.md` from section 1; this spec split into `docs/spec/`
-- [ ] `rust-toolchain.toml`, `.tool-versions`, `justfile`, CI skeleton green
-- [ ] `tools/vecgen` writes `spec/test-vectors/v0.json`
+- [x] Monorepo per section 4; `CLAUDE.md` from section 1; this spec split into `docs/spec/`
+- [x] `rust-toolchain.toml`, `flake.nix` (ADR 0069), `justfile`, CI skeleton green
+- [x] `tools/vecgen` writes `spec/test-vectors/v0.json`
 
 Acceptance: `just ci` passes locally and in CI; vectors committed.
 
 ### M1 — Core crate (≈ 2 weeks)
 
-- [ ] Modules from section 9: frame, crypto, geo, airtime, duty, sched, state, params, ubx, modem\_proto, replay
-- [ ] `TagApp` event → actions API
-- [ ] Tests: vectors, proptest round trips, one test per transition row, airtime ≈ 61.7 ms for 25 bytes at SF7/BW125
+- [x] Modules from section 9: frame, crypto, geo, airtime, duty, sched, state, params, ubx, modem\_proto, replay
+- [x] `TagApp` event → actions API
+- [x] Tests: vectors, proptest round trips, one test per transition row, airtime ≈ 61.7 ms for 25 bytes at SF7/BW125
 
 Acceptance: `cargo test -p beacon-core` green; `beacon-core` builds for `thumbv7em-none-eabihf`. (The crate directory is `rust/core/`; the package is named `beacon-core`, ADR 0001.)
 
 ### M2 — Simulator, batch mode (≈ 2 weeks)
 
-- [ ] Channel model, collisions with capture, duty cycle, scenarios, synthetic tracks
-- [ ] `sim batch` and `sim sweep` with JSON/CSV output; `analysis/plots.py`
-- [ ] ALOHA sanity scenario within ±5% of theory
+- [x] Channel model, collisions with capture, duty cycle, scenarios, synthetic tracks
+- [x] `sim batch` and `sim sweep` with JSON/CSV output; `analysis/plots.py`
+- [x] ALOHA sanity scenario within ±5% of theory
 
 Acceptance: capacity curves produced; ADR fixing SF and beacon intervals.
 
 ### M3 — Coverage pipeline (≈ 1 week, parallel to M2)
 
-- [ ] DEM fetch, propagation tool per the section 12 decision rule, rasters and overlays
-- [ ] `raster` model in the simulator
+- [x] DEM fetch, propagation tool per the section 12 decision rule, rasters and overlays
+- [x] `raster` model in the simulator
 
 Acceptance: coverage comparison of Giorgio's candidate sites; ADR ranking them. Needs input: the site list.
 
 ### M4 — Event replay and tuning (≈ 1–2 weeks)
 
-- [ ] GPX, FIT and phone-log importers; labelling tool; `sim replay`; parameter sweep and Pareto plot
+- [x] GPX and FIT importers, labelling tool, `sim replay`, parameter sweep and Pareto plot
+- [ ] Phone-log importer (needs a sample log)
 
 Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and one phone log.
 
 ### M5 — Station MVP and real-time twin (≈ 3 weeks)
 
-- [ ] Station modules from section 14 on a laptop: NIF, SQLite, LiveView pages, console alarm
-- [ ] `sim twin` with pseudo-terminals and control interface; `rib-cli`
-- [ ] End-to-end tests: 30 tags; SOS → operator Responding → `responder_coming` visible in the tag's next frames; `wind_drop` → Drifting; `kill` → Lost contact; virtual RIB dispatch
+- [x] Station modules from section 14 on a laptop: NIF, SQLite, LiveView pages, console alarm
+- [x] `sim twin` with pseudo-terminals and control interface; `rib-cli`
+- [x] End-to-end tests: 30 tags; SOS → operator Responding → `responder_coming` visible in the tag's next frames; `wind_drop` → Drifting; `kill` → Lost contact; virtual RIB dispatch
 - [x] Silent tags (ADRs 0090–0092): `battery` → low battery INFO → WATCH below 5% → lost contact with the battery in its evidence; `ride_out` → weak link → lost contact with both search hypotheses drawn; a stale mark before lost contact
 
 Acceptance: `just twin` runs the full demo with the network disconnected.
