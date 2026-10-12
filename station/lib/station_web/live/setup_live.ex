@@ -262,7 +262,7 @@ defmodule StationWeb.SetupLive do
                   phx-value-id={d.id}
                   disabled={not @can_act}
                   data-confirm="Forget this device's sequence window? Only after re-keying the tag or if its frames are being rejected."
-                  class="underline ml-1"
+                  class="link-act ml-1"
                 >reset</button>
               </td>
               <td>
@@ -271,7 +271,7 @@ defmodule StationWeb.SetupLive do
                   phx-value-id={d.id}
                   disabled={not @can_act}
                   data-confirm="Remove this device?"
-                  class="underline"
+                  class="link-act"
                 >remove</button>
               </td>
             </tr>
@@ -326,7 +326,10 @@ defmodule StationWeb.SetupLive do
             Shore places for the map are Points with role "marina", "slipway" or "ferry_pier"
             and an optional name.
           </p>
-          <.live_file_input upload={@uploads.spot} class="block" />
+          <.live_file_input
+            upload={@uploads.spot}
+            class="block file:mr-3 file:min-h-11 file:px-4 file:rounded-md file:border-2 file:border-ink file:bg-paper file:font-bold file:cursor-pointer"
+          />
           <textarea
             name="spot[text]"
             rows="3"
@@ -362,7 +365,7 @@ defmodule StationWeb.SetupLive do
       <section id="survey" class="mb-6">
         <h2 class="font-extrabold text-lg mb-1">Survey (M8)</h2>
         <p class="text-sm">
-          Range runs and float tests: <.link navigate={~p"/survey"} class="underline font-bold">condition marks and the CSV export</.link>.
+          Range runs and float tests: <.link navigate={~p"/survey"} class="link-act font-bold">condition marks and the CSV export</.link>.
         </p>
       </section>
 

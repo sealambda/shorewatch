@@ -55,7 +55,7 @@ rounded:
 spacing:
   touch: "44px"
   row: "48px"
-  nav-tab: "40px"
+  nav-tab: "44px"
   header: "56px"
   card: "16px"
   gutter-sm: "12px"
@@ -255,6 +255,7 @@ The level shapes are the system's signature and are defined once in `Present.mar
 - **Primary (`.btn-hc`):** ink fill with paper text; hover moves to `ink-2`.
 - **Secondary (`.btn-act`):** paper with ink text and an ink border; hover fills `shell`.
 - **On a plate:** `.btn-plate` is solid paper; `.btn-plate-ghost` is transparent with a `currentColor` border.
+- **Text action (`.link-act`):** an underlined word (check out, reset, remove, sign out, the header's operator link) that still gives a 44 px target.
 - **Disabled:** 40% opacity with a not-allowed cursor. **Focus:** global 3 px ink outline, offset 2 px.
 
 **The Next Step Rule.** In an alert card, only the operator's next action (Seen, then Responding, then Resolved) is the filled button. The others are outlined.
@@ -271,8 +272,8 @@ The level shapes are the system's signature and are defined once in `Present.mar
 - **Error (`.error-box`):** paper with a 2 px ink border and bold text. Errors are ink, not red.
 
 ### Navigation
-- An ink header with the tower glyph and the "Shorewatch" wordmark. Tabs are 40 px tall with a heroicon and a label, in paper at 80% opacity; hover raises them to full paper on a 10% paper wash. The active tab is a paper chip with ink text.
-- **Alarm pill:** filled with the level colour (SOS red or ALERT orange), extrabold uppercase. A white ring pulses around it every 1.2 s; under reduced motion it becomes a static 2 px ring.
+- An ink header with the tower glyph and the "Shorewatch" wordmark. Tabs are 44 px tall, like every other touch target, with a heroicon and a label, in paper at 80% opacity; hover raises them to full paper on a 10% paper wash. The active tab is a paper chip with ink text.
+- **Alarm pill:** filled with the level colour (SOS red or ALERT orange), extrabold uppercase. On a phone it shows the bell and the level word only, and the operator link is an icon, so the header keeps two rows. A white ring pulses around it every 1.2 s; under reduced motion it becomes a static 2 px ring.
 
 ### Level mark and badge
 - `level_mark` is the HTML twin of the map marker: the same paths, the same glyph placement, and the SOS letters set at 800 weight. `level_badge` pairs the mark with the level word. IDLE and OK words are `muted`.

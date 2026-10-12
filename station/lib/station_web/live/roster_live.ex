@@ -128,7 +128,7 @@ defmodule StationWeb.RosterLive do
                   phx-click="check_out"
                   phx-value-id={r.id}
                   disabled={not @can_act}
-                  class="underline"
+                  class="link-act"
                 >
                   check out
                 </button>

@@ -64,17 +64,19 @@ defmodule StationWeb.Layouts do
             ]}
           >
             <.icon name="hero-bell-alert-solid" class="size-4" />
-            {StationWeb.Present.fmt_level(@alarm)} alarm
+            {StationWeb.Present.fmt_level(@alarm)}<span class="max-sm:sr-only">alarm</span>
           </span>
           <span class="ml-auto text-sm flex items-center gap-1.5">
             <%= cond do %>
               <% @pin_required and not @can_act -> %>
                 <.icon name="hero-lock-closed-mini" class="size-4" />
-                <a href={~p"/operator"} class="underline font-bold">Unlock actions</a>
+                <a href={~p"/operator"} class="link-act font-bold">
+                  Unlock actions
+                </a>
               <% @operator -> %>
                 <a
                   href={~p"/operator"}
-                  class="sm:hidden grid place-items-center size-10 -mr-2 rounded-md hover:bg-paper/10"
+                  class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
                   aria-label={"Operator: #{@operator}. Change"}
                 >
                   <.icon name="hero-user-circle" class="size-6" />
@@ -88,12 +90,20 @@ defmodule StationWeb.Layouts do
                 </b>
                 <a
                   href={~p"/operator"}
-                  class="hidden sm:inline underline text-paper/75 hover:text-paper"
+                  class="link-act max-sm:hidden text-paper/75 hover:text-paper"
                 >
                   change
                 </a>
               <% true -> %>
-                <a href={~p"/operator"} class="underline">Set operator name</a>
+                <%!-- An icon on a phone, as when a name is set, so the alarm pill keeps its row. --%>
+                <a
+                  href={~p"/operator"}
+                  class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
+                  aria-label="Set operator name"
+                >
+                  <.icon name="hero-user-circle" class="size-6" />
+                </a>
+                <a href={~p"/operator"} class="link-act max-sm:hidden">Set operator name</a>
             <% end %>
           </span>
         </div>
@@ -135,7 +145,7 @@ defmodule StationWeb.Layouts do
       navigate={@href}
       aria-current={@active && "page"}
       class={[
-        "flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 min-h-10 rounded-md transition-colors duration-150",
+        "flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 min-h-11 rounded-md transition-colors duration-150",
         (@active && "bg-paper text-ink") || "text-paper/80 hover:text-paper hover:bg-paper/10"
       ]}
     >

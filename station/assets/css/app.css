@@ -163,6 +163,8 @@
     @apply block px-3 py-2 min-h-11 bg-paper text-ink border-2 border-line-strong rounded-md text-base;
   }
   .input-hc:focus { @apply border-ink outline-none; }
+  /* A text-style action (check out, reset, sign out): underlined, still a 44 px target. */
+  .link-act { @apply inline-flex items-center min-h-11 underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed; }
   .panel { @apply bg-paper border border-line rounded-lg p-4; }
   /* A notice, not a level: ink, never the level colours. */
   .warn { @apply font-bold text-ink underline decoration-ink decoration-2 decoration-dotted underline-offset-4; }
@@ -176,7 +178,8 @@
   border-radius: 0.5rem;
   box-shadow: 0 1px 2px rgb(15 34 51 / 0.18), 0 6px 16px rgb(15 34 51 / 0.12);
 }
-.maplibregl-ctrl-group button { width: 40px; height: 40px; }
+/* MapLibre's stylesheet loads after this one: out-specify it for 44 px targets. */
+.maplibregl-ctrl.maplibregl-ctrl-group button { width: 44px; height: 44px; }
 .maplibregl-ctrl-scale {
   border-color: var(--color-ink);
   color: var(--color-ink);
@@ -184,6 +187,13 @@
   font: 600 11px var(--font-sans);
 }
 .maplibregl-ctrl-attrib { font: 11px var(--font-sans); color: var(--color-ink-2); }
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 44px; }
+.maplibregl-ctrl.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  width: 44px;
+  height: 44px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 .maplibregl-ctrl-attrib a { color: var(--color-ink-2); }
 
 /* Confirmations fade after a few seconds instead of covering the map or an
