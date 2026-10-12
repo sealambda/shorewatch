@@ -1,6 +1,6 @@
 # 0075 — Power of Ten review: station
 
-Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. The fixes land in batches. The core and firmware half is ADR 0039.
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is addressed (2026-10-11). The core and firmware half is ADR 0039.
 
 ## Context
 
@@ -18,19 +18,19 @@ Ranked by consequence. "Owner" means the fix needs a decision from Giorgio (spec
 
 | # | Finding | Where | Status |
 | --- | --- | --- | --- |
-| 1 | **"Responding" is lost after a Responder-only restart.** ADR 0071 assumed a station restart resets every episode counter. A crash of the Alarm or the Responder (`rest_for_one`) restarts the Responder and Alerts but not the Tracker. `Alerts.init` re-applies level 2 under episode 0, and Ingest's next frame carries the Tracker's episode (at least 1), so the level falls back to 1. A tag that already set `seen_received` then gets no SEEN at all, and the rider is never told help is coming. The tests crash only the Tracker or the whole pipeline. | `responder.ex` `init`, `alerts.ex` `init` | Batch 1 |
-| 2 | **The only audible alarm is a one-shot browser chime.** Builds use `Alarm.Console` until the M8 GPIO alarm. The chime plays 0.65 s once, when an alert is first raised. A WATCH→ALERT escalation updates the same row, so it is silent. Alerts raised while the page was disconnected never chime. Before the first click the `AudioContext` stays suspended, with no sound and no sign of it. | `config/config.exs`, `live_common.ex`, `assets/js/chime.ts` | Owner: a repeating alarm while the server's alarm level is `:alert` or `:sos`, with a "tap to enable sound" banner. The repeat pattern is Giorgio's call |
-| 3 | **A failed SQLite write stops alerting and can stop the app.** Triggers: disk full, an SD card remounted read-only, a corrupt file. `Repo.insert!` in `Alerts` raises before a new SOS reaches memory or the alarm. `Events.log` raises inside `Rules.start_deaf`, so Rules crash-loops. `Responder.init` asserts its seq reservation, so it cannot start. The pipeline exceeds its restart intensity, and the top supervisor then stops the app. | `alerts.ex`, `rules.ex`, `responder.ex`, `events.ex` | Owner: a storage-failure policy. Proposed: keep alerts and the alarm in memory, raise a station-level `storage_down` ALERT, and run the Responder degraded (as when `exhausted`) |
-| 4 | **The modem's radio settings are never checked.** CONFIG write results are discarded. `GET_STATUS` is sent only on connect and HELLO, and its `config` is never compared with `Config.radio()`. A modem on the wrong frequency or spreading factor still answers PING. Only the silence rule notices, and it needs at least 3 active tags. | `radio.ex` | Owner: poll status, compare, re-send, and raise `radio_down` if the mismatch persists |
-| 5 | **No modem configured means no radio-down alarm.** With `BEACON_MODEM` unset, `link_ok?` is true, so `radio_down` is never raised (ADR 0025). | `rules.ex` | Owner: in production, count a missing modem as radio down, or refuse to boot |
-| 6 | **No recovery after PONG timeouts.** A stale PONG raises `radio_down`, but the Radio never closes and reopens the port. A re-enumerated `ttyACM1` is not found again. | `radio.ex` | Recycle the link after `radio_down_after_s`; suggest `/dev/serial/by-id` paths. With 4 |
-| 7 | **A narrow race can clear `radio_down` without proof.** While the Radio restarts, `health/0` reports `configured: false`. Rules ends the deaf period and resolves `radio_down` as restored, against spec 14.2 and ADR 0072, and the operator's acknowledgement is lost. | `rules.ex` `health` | Batch 2: treat an absent Radio as configured with the link down |
-| 8 | **Crashes upstream of the Radio drop frames.** Under `rest_for_one`, a crash in Alerts, Rules or Ingest restarts the Radio, and `GenServer.cast` to a dead Ingest returns `:ok`. This is ADR 0024's design. Suspicion: the Janitor's hourly `delete_all` over 7 days of rows may hold the write lock past `busy_timeout`, so the insert in finding 3 raises. The Responder logs `seen_rejected` synchronously. | `janitor.ex`, `responder.ex` | Batch 2: delete in chunks, `log_async` |
-| 9 | **The Store drops a failed flush.** Frames, positions and `seen_tx` are logged and dropped, and frames are the restart-recovery source. | `store.ex` | With 3 |
-| 10 | **The survey export can exhaust memory.** The time range is optional, rows are loaded with `Repo.all`, and the CSV is built as one binary. A 7-day export on a Pi can kill the BEAM, and the alarms with it. | `survey.ex`, `survey_controller.ex` | Owner: the range cap. Then stream with `Repo.stream` and `send_chunked` |
-| 11 | **The Radio's `pending` list is unbounded,** and replies match first-in-first-out with no token, so one lost `TX_DONE` misattributes every later rejection. | `radio.ex` | Batch 2: cap it |
-| 12 | **The simulator discards `TagApp::handle` errors.** A full action buffer or a frame that fails to encode, which the firmware must handle, is invisible to every twin and regression run. | `rust/sim/src/world.rs` `tag_handle`, `replay.rs` | Batch 1 |
-| 13 | **The e2e RIB test checks `seen_level` once,** the moment the RIB is within 20 m. Spec 15 rule 5 asks only that the RIB reach the rider over RF, so the SEEN may arrive a beacon later. It failed once under load. | `test/e2e/twin_e2e_test.exs` | Batch 1: a bounded wait |
+| 1 | **"Responding" is lost after a Responder-only restart.** ADR 0071 assumed a station restart resets every episode counter. A crash of the Alarm or the Responder (`rest_for_one`) restarts the Responder and Alerts but not the Tracker. `Alerts.init` re-applies level 2 under episode 0, and Ingest's next frame carries the Tracker's episode (at least 1), so the level falls back to 1. A tag that already set `seen_received` then gets no SEEN at all, and the rider is never told help is coming. The tests crash only the Tracker or the whole pipeline. | `responder.ex` `init`, `alerts.ex` `init` | Fixed (batch 1) |
+| 2 | **The only audible alarm is a one-shot browser chime.** Builds use `Alarm.Console` until the M8 GPIO alarm. The chime plays 0.65 s once, when an alert is first raised. A WATCH→ALERT escalation updates the same row, so it is silent. Alerts raised while the page was disconnected never chime. Before the first click the `AudioContext` stays suspended, with no sound and no sign of it. | `config/config.exs`, `live_common.ex`, `assets/js/chime.ts` | Fixed: a repeating alarm and a sound banner (ADR 0085) |
+| 3 | **A failed SQLite write stops alerting and can stop the app.** Triggers: disk full, an SD card remounted read-only, a corrupt file. `Repo.insert!` in `Alerts` raises before a new SOS reaches memory or the alarm. `Events.log` raises inside `Rules.start_deaf`, so Rules crash-loops. `Responder.init` asserts its seq reservation, so it cannot start. The pipeline exceeds its restart intensity, and the top supervisor then stops the app. | `alerts.ex`, `rules.ex`, `responder.ex`, `events.ex` | Fixed: memory first, `storage_down` ALERT, degraded Responder (ADR 0077) |
+| 4 | **The modem's radio settings are never checked.** CONFIG write results are discarded. `GET_STATUS` is sent only on connect and HELLO, and its `config` is never compared with `Config.radio()`. A modem on the wrong frequency or spreading factor still answers PING. Only the silence rule notices, and it needs at least 3 active tags. | `radio.ex` | Fixed: STATUS polled and compared, `config_mismatch` (ADR 0078) |
+| 5 | **No modem configured means no radio-down alarm.** With `BEACON_MODEM` unset, `link_ok?` is true, so `radio_down` is never raised (ADR 0025). | `rules.ex` | Fixed: production refuses to start without `BEACON_MODEM` (ADR 0078) |
+| 6 | **No recovery after PONG timeouts.** A stale PONG raises `radio_down`, but the Radio never closes and reopens the port. A re-enumerated `ttyACM1` is not found again. | `radio.ex` | Fixed: the link is closed and reopened (ADR 0078) |
+| 7 | **A narrow race can clear `radio_down` without proof.** While the Radio restarts, `health/0` reports `configured: false`. Rules ends the deaf period and resolves `radio_down` as restored, against spec 14.2 and ADR 0072, and the operator's acknowledgement is lost. | `rules.ex` `health` | Fixed (batch 2) |
+| 8 | **Crashes upstream of the Radio drop frames.** Under `rest_for_one`, a crash in Alerts, Rules or Ingest restarts the Radio, and `GenServer.cast` to a dead Ingest returns `:ok`. This is ADR 0024's design. Suspicion: the Janitor's hourly `delete_all` over 7 days of rows may hold the write lock past `busy_timeout`, so the insert in finding 3 raises. The Responder logs `seen_rejected` synchronously. | `janitor.ex`, `responder.ex` | Fixed in part (batch 2): chunked deletes, `log_async`; the rest is ADR 0024's design |
+| 9 | **The Store drops a failed flush.** Frames, positions and `seen_tx` are logged and dropped, and frames are the restart-recovery source. | `store.ex` | Fixed with 3 (ADR 0077) |
+| 10 | **The survey export can exhaust memory.** The time range is optional, rows are loaded with `Repo.all`, and the CSV is built as one binary. A 7-day export on a Pi can kill the BEAM, and the alarms with it. | `survey.ex`, `survey_controller.ex` | Fixed: range required, streamed (ADR 0079) |
+| 11 | **The Radio's `pending` list is unbounded,** and replies match first-in-first-out with no token, so one lost `TX_DONE` misattributes every later rejection. | `radio.ex` | Fixed (batch 2): capped at 8 |
+| 12 | **The simulator discards `TagApp::handle` errors.** A full action buffer or a frame that fails to encode, which the firmware must handle, is invisible to every twin and regression run. | `rust/sim/src/world.rs` `tag_handle`, `replay.rs` | Fixed (batch 1) |
+| 13 | **The e2e RIB test checks `seen_level` once,** the moment the RIB is within 20 m. Spec 15 rule 5 asks only that the RIB reach the rider over RF, so the SEEN may arrive a beacon later. It failed once under load. | `test/e2e/twin_e2e_test.exs` | Fixed (batch 1) |
 
 Lower priority:
 
@@ -54,13 +54,17 @@ Checked and fine:
 
 ## Decision
 
-1. **Batch 1, no owner decision:** 1, 12 and 13, each with a failing test first.
-2. **Batch 2:** 7, 8, 11.
-3. **After the owner decides:** 2 to 6, 9 and 10.
+Every finding is addressed, through the batches and the owner decisions in the improvement log below; the table's Status column says where. The scanner classification is applied: `Engine.segments` is a loop, and the 15 remaining recursions carry a `p10: allow R1` comment with their bound.
 
-## Consequences
+Still open:
 
-Spec 19 lists the open items and the owner questions. The improvement log below is filled in as batches land.
+- `drawImage` (87 lines) and `render` (86) in `map_hook.ts` are over 70 lines, left for a later pass.
+- Browser ids still go through `String.to_integer`: a bad id crashes only that tab's process, which reconnects.
+- The production guard against a missing `BEACON_MODEM` has no host test; the NixOS VM check boots with a device that does not exist.
+
+## History
+
+The plan as reviewed (2026-10-11): batch 1 without an owner decision (1, 12, 13, each with a failing test first), then batch 2 (7, 8, 11), then 2 to 6, 9 and 10 once Giorgio decided. The log records each batch as it landed.
 
 ### Improvement log
 

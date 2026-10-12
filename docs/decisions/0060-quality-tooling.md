@@ -1,8 +1,63 @@
 # 0060 — Quality tooling: coverage, mutation testing, lint and audit
 
-Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio, with its amendments
+Date: 2026-10-06, amended 2026-10-10 and 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio, with its amendments
+
+This is the decision as it stands. The original text, its measurements and each amendment follow under [History](#history).
 
 ## Context
+
+The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag or station can end up deployed remotely, with little chance of a fix on site, and someone in a tight spot may depend on it. A check that can catch one real defect is worth its churn. A lint that is noise in one crate is switched off there, with a reason, rather than rejected everywhere.
+
+## Decision
+
+- **Coverage.** `just test-cov` runs `cargo llvm-cov nextest` for Rust, `mix test --cover` for the station and `pytest-cov` for the Python tools. Each has a floor a little below the measured value, only ever raised: `core_line_floor` in the justfile (`beacon-core` only), `test_coverage.summary.threshold` in `station/mix.exs`, `tool.coverage.report.fail_under` in `analysis/pyproject.toml`. Code tests cannot reach is not measured (NIF stubs, UART and GPIO modules, the twin launcher, test support; `plots.py` and `signal_server_compare.py`).
+- **Mutation testing.**
+  - `just mutants` runs `cargo-mutants` on `beacon-core`, locally, before a release or a hardware milestone and after changing tests in a way a diff cannot see.
+  - `just mutants-diff [base]` mutates only the `core` lines changed since `base` (default `origin/main`). In CI it is `mutants.yml`, run by hand (`gh workflow run mutants --ref <branch>`) once per stack, on the top branch. Nothing enforces the run.
+  - A missed or timed-out mutant is killed with a test or recorded as equivalent, with the reason, in `rust/.cargo/mutants.toml`. The documented survivors stay out of `exclude_re` on purpose.
+  - Mutants use cargo's test runner, not nextest, and the default `PROPTEST_CASES`.
+- **Rust lint.**
+  - Pedantic clippy in every crate (`core`, `sim`, `tools`, the firmware crates, `fuzz`, `beacon_nif`), fatal through `-D warnings`. A local suppression is `#[expect(lint, reason = "…")]`, never `#[allow]`. One crate-wide allow: `cast_precision_loss` in `sim`.
+  - The cast lints (`cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap`) in `core` and the firmware crates. `must_use_candidate` is kept.
+  - rustdoc denies warnings.
+  - `cargo hack clippy` over core's feature powerset, on the host and on `thumbv7em-none-eabihf`, and clippy on `fw-board`'s thumb build, so the `unwrap`, `expect` and `panic` denies hold in the configurations that ship.
+- **Station lint** (`just station-lint`): `mix format --check-formatted`; compile and test with `--warnings-as-errors`; Credo `--strict` (complexity ceiling 12, plus `UnsafeToAtom` on `lib/`); Sobelow `exit: "low"`; Dialyzer with a cached PLT and `:error_handling`, `:extra_return`, `:missing_return`, `:underspecs` and `:unmatched_returns`; the browser code in TypeScript, checked by `tsc --noEmit` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), and `biome ci`. The NIF crate is formatted, clippy-linted and audited.
+- **Python lint.** `ruff check` with the rule set in `ruff.toml` (including `RUF100` and `SIM115`), and `ruff format --check`.
+- **Repo lint** (`just lint-repo`, in `just ci` and the `repo-lint` job): cargo-shear on every Rust crate, actionlint, zizmor (tag pins accepted in `.github/zizmor.yml`), shellcheck, nixfmt, deadnix and statix.
+- **Arbitrary input.** Every outside-byte decoder in `core` gets property tests on stable Rust in every run, and `just fuzz` runs cargo-fuzz locally on a pinned nightly (`rust/fuzz/`, seeds from `spec/test-vectors/`). The fuzzer stays out of CI, because a time box gives no pass or fail.
+- **Tests run on cargo-nextest**, each recipe followed by `cargo test --doc`.
+- **Audit** (`just audit`, online, its own CI job, not in `just ci`): cargo-deny (advisories, bans, sources) on every Rust lockfile, `mix hex.audit`, `mix deps.audit`, the unused-lock check and `npm audit` of the browser bundle. `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy.
+- **Fast gate.** `just check` runs every lint and format check without tests.
+- **Tools** come from `flake.nix` (ADR 0069). Tests that read files outside `rust/` honour `BEACON_REPO_ROOT`.
+
+## Not adopted
+
+| Tool | Why not |
+| --- | --- |
+| Licence checks | Waiting on the project licence (ADR 0002) |
+| `arithmetic_side_effects` | The codec relies on wrapping and saturating arithmetic; debug-build property tests catch an accidental overflow |
+| typos | 198 hits, no real typo |
+| ty (Python types) | Pre-1.0; revisit at 1.0 |
+| Credo optional checks | Style, apart from `UnsafeToAtom` (adopted) |
+| gitleaks | Nothing in the tracked tree |
+| cargo-semver-checks, Miri | No published API; `core` forbids `unsafe` |
+| criterion | Host numbers don't transfer to the Cortex-M4; a planned [HW] task times firmware paths with the DWT cycle counter |
+| A commit hook | Commits go through `git-ops`; a slow hook slows each one |
+| pip-audit | Offline developer tools that never ship |
+
+## Open
+
+- Commit-hash pinning of actions instead of tag pins (spec 19).
+- A Content-Security-Policy for the station (Sobelow `Config.CSP`, spec 19).
+- Whether the station should refuse to start when the Tracker cannot restore its replay windows (spec 19).
+- The detached HIL modem reader thread keeps the serial port open after the twin stops (spec 19).
+- [HW]-style check: no test drives a browser, so someone has to look at the map and listen for the chime.
+
+## History
+
+The original decision (2026-10-06) and each amendment, as written. Where they disagree with the sections above, the sections above hold.
+
+### Original context (2026-10-06)
 
 CI ran tests, rustfmt and clippy. Nothing measured how much of the code those tests exercise, or whether they would notice a change in behaviour.
 
@@ -34,7 +89,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
 - in `Keys::verify_mic`, replacing `|` with `^` survived;
 - in `Position::has_position` (ADR 0026), replacing `||` with `&&` survived.
 
-## Decision
+### Original decision (2026-10-06)
 
 - **Coverage.** `just test-cov` uses `cargo-llvm-cov` for Rust, reported per package, `mix test --cover` for the station and `pytest-cov` for the Python tools. Each has a floor:
   - `core_line_floor` in the justfile, for `beacon-core` only;
@@ -58,7 +113,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
   - `cargo-mutants` is pinned inside `just mutants`. It has no prebuilt macOS arm64 binary, and listing it in `.tool-versions` would compile it in every CI job.
 - **Repo root.** Tests that read files outside `rust/` (vectors, scenarios) honour `BEACON_REPO_ROOT`. Tools that test a copy of `rust/`, such as cargo-mutants, need it. Without the variable, nothing changes.
 
-## Not adopted, for now
+### Not adopted, for now (2026-10-06)
 
 - **Licence checks** (`cargo deny check licenses`). The allow-list follows from the project's own licence, which is still open (ADR 0002).
 - **Others:**
@@ -71,12 +126,12 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
   - Pedantic clippy: churn.
   - A git hook: commits go through `git-ops`, and a slow hook would slow each one.
 
-## Consequences
+### Original consequences (2026-10-06)
 
 - CI gains two jobs, `coverage` (with HTML reports as artifacts) and `audit`. The station and analysis jobs gain their lint steps.
 - A test that only executes code no longer raises the bar much. Mutants and floors make a missing assertion visible.
 
-## Results of the first round (2026-10-06)
+### Results of the first round (2026-10-06)
 
 | Area | Line coverage before → after | Tests |
 | --- | --- | --- |
@@ -97,7 +152,7 @@ That is 80% of the testable mutants caught. The 194 missed mutants are spread ov
   - **Tracker crash.** `Tracker` loaded replay windows before flushing `Store`. After a Tracker crash, window updates still held in `Store` were lost, and a replayed frame was accepted and answered. It now flushes first.
 - **Found and recorded, not fixed.** Codec error-atom differences (ADR 0022), position retention against spec 14.5, and the oversize-TX error: spec 19, known issues. All three have since been fixed (ADR 0022 amendment, ADR 0029, spec 14.7). Also, `TagStats::tx_deferred_duty` counted retry attempts, about one a second, rather than deferrals. Only the metric was affected, and it now counts each held-back transmission once.
 
-## Amendment (2026-10-10): Credo, Sobelow and mix_audit
+### Amendment (2026-10-10): Credo, Sobelow and mix_audit
 
 Giorgio asked for static analysis in the station. This reverses part of "Not adopted" above. Dialyzer, pedantic clippy and a commit hook stay out, for the reasons given there.
 
@@ -112,7 +167,7 @@ Giorgio asked for static analysis in the station. This reverses part of "Not ado
 - **`beacon_nif`** is a standalone crate outside the `rust/` workspace, so no recipe checked it. It is now formatted (the first `cargo fmt` changed only layout), linted with clippy and audited with cargo-deny, using `rust/deny.toml`.
 - `just station-lint` runs Credo, Sobelow and the NIF crate's checks. `just lint` and `just station-test` (and so the CI `station` job) call it.
 
-## Amendment (2026-10-10): the rejected tools, measured
+### Amendment (2026-10-10): the rejected tools, measured
 
 Giorgio asked for a review of what this ADR left out, and of tools it never considered. Each was run on the repo as it stands, and kept or dropped on what it found, not on its reputation.
 
@@ -122,7 +177,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
   - `frame::decode` and the NMEA and UBX framers got arbitrary bytes, but only up to 64 bytes, and modem messages go up to `MAX_RAW`.
   - The UBX and NMEA checksums stop random bytes before the payload and field parsers, so those parsers had never seen garbage.
 
-### Adopted
+#### Adopted
 
 - **Arbitrary input for every outside-byte decoder** (spec 9).
   - New properties:
@@ -166,7 +221,7 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 
   Four survivors stay visible: the two `PROTOCOL_VERSION` ones, `1 << 0` against `1 >> 0`, and `normalize_lon`'s `d + 180` against `d - 180`, which differ only in float rounding under `% 360`. One mutant still times out (`cut /= 1` in the `LOG` truncation loop never ends). Run on a busy machine, two more mutants hit the timeout; one of them was the `normalize_lon` survivor.
 
-### Still not adopted, with the measurement
+#### Still not adopted, with the measurement
 
 | Tool | What it found | Why not |
 | --- | --- | --- |
@@ -183,11 +238,11 @@ Giorgio asked for a review of what this ADR left out, and of tools it never cons
 | A commit hook | — | As before |
 | pip-audit for the Python tools | — | Offline developer tools that never ship |
 
-## Amendment (2026-10-10): the life-safety bar
+### Amendment (2026-10-10): the life-safety bar
 
 Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer and biome) and asked for the browser code in TypeScript. The bar is life-safety embedded software, not SaaS. A tag or station can end up deployed remotely, with little chance of a fix on site. The device is not an official rescue device, but someone in a tight spot may depend on it. A check that can catch one real defect is worth its churn. A lint that is noise in one crate is switched off there, with a reason, rather than rejected everywhere.
 
-### Pedantic clippy, in every crate
+#### Pedantic clippy, in every crate
 
 - `pedantic = { level = "warn", priority = -1 }` in every crate's `[lints.clippy]`: `core`, `sim`, `tools`, the three firmware crates, `fuzz` and `beacon_nif`. CI's `-D warnings` makes it fatal. Individual lints override the group.
 - **868 hits**, counted once per crate, lint and source position over the twelve configurations CI builds:
@@ -219,7 +274,7 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
 - **Gates that never ran.** CI ran clippy on neither `core` without `std` nor the firmware target: `lint-repo` used `cargo hack check`, and `fw-test` only built `fw-board` for thumb. So even the existing `unwrap`, `expect` and `panic` denies were not enforced in the configurations that ship. `lint-repo` now runs `cargo hack clippy` over core's feature powerset on the host and on `thumbv7em-none-eabihf`, and `fw-test` runs clippy on `fw-board`'s thumb build with `lora`. All of them are clean.
 - **Behaviour.** `just vectors-check` stays clean.
 
-### Dialyzer, with a cached PLT
+#### Dialyzer, with a cached PLT
 
 - `dialyxir` 1.4.8, as a dev and test dependency. It runs as `MIX_ENV=test mix dialyzer` in `just station-lint`, so CI reuses the test build.
 - Mix and ExUnit are in the PLT, which lives in `station/priv/plts/` (gitignored). The CI `station` job caches that directory, keyed on `flake.lock` (OTP and Elixir) and `station/mix.lock`.
@@ -238,7 +293,7 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
   - **`mix station.twin` ignored a failure to delete a stale twin database,** which then rejects every tag as a replay. It now stops with an error.
 - The packaged release fetches prod dependencies only, so the `fetchMixDeps` hash did not move.
 
-### TypeScript and biome for the browser code
+#### TypeScript and biome for the browser code
 
 - **The conversion.** `app`, `chime` and `map_hook` are now `.ts`. esbuild strips the types without checking them, so `tsc --noEmit` checks them in `station-lint`. TypeScript 7 comes from the Nix shell.
 - **`tsconfig.json`** turns on `strict`, `noUncheckedIndexedAccess` (the counterpart of `indexing_slicing`), `exactOptionalPropertyTypes` and `verbatimModuleSyntax`. `any` and `!` are not used.
@@ -254,7 +309,7 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
   - **A dead `removed` branch in the tags handler** was deleted; the server never sent it.
 - **[HW]-style check for Giorgio.** No test drives a browser, so someone has to look at the map and listen for the chime: selecting a rider, the SOS pulse, and the chime after the first click.
 
-### Measured, not adopted
+#### Measured, not adopted
 
 - **cargo-mutants on nextest.** It caught exactly the same mutants as cargo's runner, but was slower:
 
@@ -267,16 +322,16 @@ Giorgio overruled three verdicts in the table above (pedantic clippy, Dialyzer a
 - **criterion.** The host workloads are fast: `sim regress` takes 9 s and `sim sweep` 15 s, on a busy machine. The code whose speed matters runs on the Cortex-M4, where host numbers don't transfer. Nextest runs criterion benches once each, as tests, and measures nothing. Not adopted (Giorgio, 2026-10-10).
   - Instead, a planned [HW] task will time the firmware paths on the board with the DWT cycle counter through probe-rs: frame encode plus MIC, and GNSS fix to TX.
 
-### Mutants after these changes
+#### Mutants after these changes
 
 - `just mutants` on `beacon-core` tested 1,292 mutants: 1,155 caught, 131 did not compile, 1 timed out (`cut /= 1`, as before) and 5 missed.
   - Four are the documented survivors.
   - The fifth, first seen in this run, was equivalent: `2 + 2` against `2 * 2` in `MAX_RAW`, where `*` binds first and the sum stays 271. The constant now reads `1 + 8 + 4 + 1 + …`, and its ten mutants are all caught or do not compile.
 - The run took 2 h 13 min against 13 min before: about 4 s to build and 3 s to test each mutant. The unmutated baseline was as slow (4 s and 2 s), so the mutants are not the cause. A macOS first-run scan of each fresh test binary explained part of an earlier slowdown; the rest is not yet explained.
 
-## Amendment (2026-10-11): mutants on the diff, in CI
+### Amendment (2026-10-11): mutants on the diff, in CI
 
-### Where the time goes
+#### Where the time goes
 
 A full `just mutants` run builds and tests each mutant one after the other. The run after ADR 0039's arithmetic batch tested 837 mutants in 52 min, about 3.7 s each:
 
@@ -284,7 +339,7 @@ A full `just mutants` run builds and tests each mutant one after the other. The 
 - About 2.4 s for `tests/props.rs`: proptest in a debug build. Every other test binary finishes in under 0.05 s.
 - The 2 h runs of the previous amendment were the macOS first-run scan. With the terminal listed under Developer Tools, per-mutant test time is back to the baseline's.
 
-### Decision
+#### Decision
 
 - **`just mutants-diff [base] [args]`** mutates only the `beacon-core` lines changed since `base` (default `origin/main`), through `cargo mutants --in-diff`, with 4 jobs by default. On ADR 0039's arithmetic commits that is 66 mutants in 60 s, against 52 min for a full run of the same files.
 - **CI runs it on every pull request**, against the pull request's base, with 2 jobs on the 4-vCPU runner.
@@ -294,13 +349,13 @@ A full `just mutants` run builds and tests each mutant one after the other. The 
 - **The full run stays local:** `just mutants -j 4`, before a release or a hardware milestone, and after changing tests in a way that a diff cannot see.
 - `PROPTEST_CASES` stays at its default under mutants. Fewer cases would roughly halve the time per mutant, but `props.rs` kills mutants that no other test catches.
 
-### Consequences
+#### Consequences
 
 - A direct push to `main`, with no pull request, gets no mutants job. Branch protection, or a `just mutants-diff` before pushing, covers that.
 - The documented survivors stay out of `exclude_re`, so a pull request that edits one of their lines fails until someone looks at it again. That is the intent: the `PROTOCOL_VERSION` pair stops being equivalent as soon as the version changes.
 - The `cut /= 1` timeout recorded above is gone: since ADR 0039's arithmetic batch the loop uses `saturating_sub`, which cargo-mutants does not rewrite into an endless loop.
 
-## Amendment (2026-10-11): mutants by hand, once per stack
+### Amendment (2026-10-11): mutants by hand, once per stack
 
 Running `mutants-diff` on every pull request was still too slow: each layer of a stack paid for it, and every push ran it again.
 
@@ -308,7 +363,7 @@ Running `mutants-diff` on every pull request was still too slow: each layer of a
 - **Run it once per stack, on the top branch, against `main`.** That diff holds the `core` changes of every layer. Finding the top of a stack automatically would need a pull-request API query on every run; a manual trigger needs none.
 - This replaces "CI runs it on every pull request" in the previous amendment. The rest of that amendment stands.
 
-### Consequences
+#### Consequences
 
 - Nothing enforces the run. A change to `core` can reach `main` without its diff being mutated: the reviewer asks for a run, or the author runs `just mutants-diff` locally.
 - A manual run reports on its commit, not as a required pull-request check.
