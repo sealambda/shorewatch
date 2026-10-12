@@ -19,6 +19,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | `Station.Rules` | Station-side detection (14.2), run on every frame and on a 1 s tick |
 | `Station.Alerts` | Alert lifecycle raised → acknowledged → responding → resolved; persistence; PubSub to the UI |
 | `Station.Responder` | Builds SEEN with the station's `src_id` and persisted seq; schedules TX at `rx_done_us` + 400 ms |
+| `Station.Shore` | Sends the SHORE beacon (6.8, ADR 0113) every `shore_period_s` (60 s, initial guess) ± 10% on the rule clock, from the Responder's seq reservation. A busy or duty-capped TX is retried a second later; SEENs always come first. Logs another station's SHORE as a neighbour heard |
 | `Station.Alarm` | Behaviour with `Console` (dev) and `StationFw.Relay` (Nerves relay driving siren and strobe, 14.6) implementations; pattern per level |
 | `Station.Roster` | Maps tag IDs to rider names for the day; check-in and check-out |
 | `Station.Config` | Spot config: water polygon, launch zones, boundary, thresholds |

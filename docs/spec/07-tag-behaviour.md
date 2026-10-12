@@ -114,7 +114,7 @@ A tag that hears another tag in distress, unanswered, passes the frame on, so th
 - **What.** Only SOS frames and BEACON frames with `state` = ALERT, received directly, from a tag ID other than the tag's own. Never other BEACONs, never PRE_ALERT, never station or mobile frames, apart from the SEENs below.
 - **Who.** Any tag that is not in ALERT or SOS itself and whose battery is at or above `critical_battery_pct`.
 - **Only while unacknowledged.** The source X counts as acknowledged while its frames carry `seen_received`, and for `relay_ack_hold` (30 s) after the tag hears a SEEN for X, direct or relayed. An acknowledged X is not relayed.
-- **When.** After X's RX window has closed (`rx_done` + 1500 ms), plus a uniform random backoff in [0, `relay_backoff_max`) (2 s). With a station beacon heard recently (ADR 0113), the draw is from the first half of that range, otherwise from the second half.
+- **When.** After X's RX window has closed (`rx_done` + 1500 ms), plus a uniform random backoff in [0, `relay_backoff_max`) (2 s). A covered tag (below) draws from the first half of that range, any other from the second half.
 - **Suppression.** The pending relay is cancelled when, before its time, the tag hears a RELAY of the same (`src_id`, `seq`), a SEEN for X, or a frame of X with `seen_received`. A transmission refused by the duty ledger is dropped, not deferred.
 - **Rate.** At most one relay of X per `relay_min_interval` (15 s).
 - **Hops.** Tags relay only at `hops` = 1: `relay_hop_limit` is 1. The format allows `hops` = 2 (6.7), but a second hop has no acknowledgement path yet: the second relayer never hears X, so it cannot time the relay slot, and the first relayer hears the station's SEEN only inside a RELAY. The limit stays 1 until that path is specified.
@@ -122,3 +122,6 @@ A tag that hears another tag in distress, unanswered, passes the frame on, so th
 - **Buzz.** The relaying tag plays "rider nearby in distress" (7.5). It never changes its own state or flags.
 - **Pending relays** are bounded: at most `relay_max_sources` (4) sources tracked at once. A new source beyond that is ignored, which is the safe side: the other relayers in range still answer.
 
+### 7.10 Covered (ADR 0113)
+
+A tag is **covered** while it has heard a SHORE (6.8) within 3 × the `period_s` that SHORE carried. It keeps the last SHORE's RSSI and `tx_power_dbm`, from which it can estimate its own uplink margin. In v0 covered only ranks relayers (7.9). It has no buzz and no on-air flag: whether to tell the rider is open (spec 19).

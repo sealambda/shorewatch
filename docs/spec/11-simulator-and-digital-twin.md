@@ -260,4 +260,5 @@ Relays are modelled in batch mode and in the twin, with the real `core` relay lo
   - the share of those episodes whose SEEN reaches the distressed tag through a relay, and the time;
   - relays sent per episode, relays suppressed and relays dropped at the duty cap;
   - relay airtime as a share of channel time, and the position-age row (16) for the other riders while relays run.
-- **Twin.** `GET /state` reports per tag the sources it is relaying. The station sees relays through its modem exactly as on air.
+- **SHORE (ADR 0113).** Each station sends its SHORE every `shore_period_s` with jitter, through its own radio, so it collides and costs duty like any frame. Tags hear it over the station link in reverse, at the station's TX power. The twin's virtual modem carries the station host's SHORE as any TX.
+- **Twin.** `GET /state` reports per tag the sources it is relaying and whether it is covered. The station sees relays through its modem exactly as on air.

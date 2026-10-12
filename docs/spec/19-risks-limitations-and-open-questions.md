@@ -97,4 +97,4 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Relay after the acknowledgement (ADR 0112): relays stop once the distressed tag is acknowledged, so a station that cannot hear it gets no newer position during the rescue. Keep it so, or relay one frame per minute until SEEN level 3?
 - [ ] Should IDLE tags relay? A tag left switched on at the beach or on a moored boat is a good relay and costs nothing on the water. ADR 0112 says yes: every state but ALERT and SOS
 - [ ] The relaying rider's cue: 2 long beeps (and the vibration motor on rev B), and nothing else? Peer rescue is common in wind sports, but the cue must not read as an order to go
-
+- [ ] Tell the rider when the tag is out of station range (not covered, ADR 0113)? A cue on every edge-of-range rider could fire all afternoon, as weak link would have (ADR 0092). Options: nothing (v0 default), a cue only after `n` minutes uncovered, or a cue only in PRE_ALERT ("the station may not hear you")
