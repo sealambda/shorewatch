@@ -37,7 +37,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Outside boundary | Outside the boundary polygon for 60 s; a point inside a launch zone is never outside (ADR 0076) | WATCH |
 | Low battery | Last known battery reading carries `low_battery`, while on the water; below `critical_battery_pct` (5%), where the tag stretches its beacons (ADR 0090) | INFO; WATCH below critical |
 | Weak link | Last state ≠ IDLE, outside launch zones, and over the last minute the median link margin is below 3 dB (at least 5 frames), or over the last 2 minutes fewer than half the frames sent arrived, counted from seq gaps, while those that did arrive have a median margin below 6 dB (ADR 0092) | INFO |
-| Ashore | Inside a launch zone, speed < 1 m/s for 2 min | INFO; suppresses the rules above |
+| Ashore | Last state ≠ IDLE, inside a launch zone, speed < 1 m/s for 2 min. An IDLE tag there is suppressed the same way but raises nothing: it never left the beach | INFO; suppresses the rules above |
 | Ashore away from launch | Last state ≠ IDLE; outside launch zones, speed < 1 m/s and on land or within 20 m of the water's edge for 2 min (ADR 0076) | WATCH; replaces outside boundary, suppresses nothing else |
 | Radio down | The station cannot hear: modem link closed, or no PONG, for 30 s; or the modem reports radio settings other than the station's twice in a row; or no frame from anyone for 60 s while at least 3 tags were active (last state ≠ IDLE, outside launch zones) | ALERT, raised once for the station itself (ADR 0025, 0078) |
 

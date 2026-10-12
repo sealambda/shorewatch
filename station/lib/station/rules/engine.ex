@@ -13,7 +13,7 @@ defmodule Station.Rules.Engine do
   | `:outside_boundary` | outside the boundary polygon and launch zones for 60 s   | WATCH        |
   | `:low_battery`    | last known reading low while on the water; below critical  | INFO → WATCH |
   | `:weak_link`      | not IDLE, outside launch zones: median margin low, or half the frames lost | INFO |
-  | `:ashore`         | in a launch zone, speed < 1 m/s for 2 min                   | INFO, suppresses lost contact, drifting, boundary, low battery |
+  | `:ashore`         | not IDLE; in a launch zone, speed < 1 m/s for 2 min         | INFO, suppresses lost contact, drifting, boundary, low battery |
   | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
 
   The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
@@ -53,15 +53,21 @@ defmodule Station.Rules.Engine do
       |> put_if(f.state == :pre_alert, :tag_pre_alert, :watch)
 
     auto =
-      if ashore do
-        %{ashore: :info}
-      else
-        %{}
-        |> put_level(:lost_contact, lost_contact(tag, now_ms, in_zone, cfg))
-        |> put_if(drifting?(tag, now_ms, cfg), :drifting, :watch)
-        |> shore_or_boundary(tag, now_ms, cfg, spot)
-        |> put_level(:low_battery, if(not in_zone, do: low_battery(tag, cfg)))
-        |> put_if(weak_link?(tag, now_ms, in_zone, cfg), :weak_link, :info)
+      cond do
+        # Never left the beach: suppressed alike, but nothing to report (spec 14.2).
+        ashore and f.state == :idle ->
+          %{}
+
+        ashore ->
+          %{ashore: :info}
+
+        true ->
+          %{}
+          |> put_level(:lost_contact, lost_contact(tag, now_ms, in_zone, cfg))
+          |> put_if(drifting?(tag, now_ms, cfg), :drifting, :watch)
+          |> shore_or_boundary(tag, now_ms, cfg, spot)
+          |> put_level(:low_battery, if(not in_zone, do: low_battery(tag, cfg)))
+          |> put_if(weak_link?(tag, now_ms, in_zone, cfg), :weak_link, :info)
       end
 
     Map.merge(auto, tag_conditions)

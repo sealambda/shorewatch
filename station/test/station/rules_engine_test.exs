@@ -257,6 +257,11 @@ defmodule Station.Rules.EngineTest do
     refute eval(tag(state: :stopped, pos: @ashore, speed: 0.2, secs: 100))[:ashore]
   end
 
+  test "ashore: an IDLE tag on the beach is suppressed but raises nothing" do
+    c = eval(tag(state: :idle, pos: @ashore, speed: 0.0, secs: 180, silent_s: 600))
+    assert c == %{}
+  end
+
   test "ashore never suppresses SOS or the tag's own alerts" do
     assert %{sos: :sos, ashore: :info} =
              eval(tag(state: :sos, pos: @ashore, speed: 0.0, secs: 180))
