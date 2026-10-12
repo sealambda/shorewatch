@@ -1,6 +1,6 @@
 # 0090 — Low battery escalates, and lost contact counts expected beacons
 
-Date: 2026-10-11 · Status: Proposed (levels chosen by Giorgio, 2026-10-11) · Amends [0021](0021-station-alert-semantics.md) and [0024](0024-station-restart-recovery.md)
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio (levels chosen by Giorgio, 2026-10-11) · Amends [0021](0021-station-alert-semantics.md) and [0024](0024-station-restart-recovery.md)
 
 ## Context
 

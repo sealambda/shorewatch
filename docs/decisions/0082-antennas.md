@@ -1,6 +1,6 @@
 # 0082 — Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch
 
-Date: 2026-10-08 · Status: Proposed
+Date: 2026-10-08 · Status: Partly accepted 2026-10-12 by Giorgio: the internal U.FL design and the prototype parts. The final LoRa antenna, its mounting and polarisation stay open until the M8 float test (spec 19)
 
 ## Context
 

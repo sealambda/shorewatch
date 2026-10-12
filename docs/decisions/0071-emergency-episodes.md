@@ -1,6 +1,6 @@
 # 0071 — Emergency episodes: an operator's level belongs to the emergency it was given for
 
-Date: 2026-10-06 · Status: Proposed (a fix from the pre-order review; it changes alert semantics, so Giorgio accepts it)
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio (a fix from the pre-order review; it changes alert semantics, so Giorgio accepts it)
 
 ## Context
 

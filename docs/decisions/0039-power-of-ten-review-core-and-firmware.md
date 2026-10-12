@@ -1,6 +1,6 @@
 # 0039 — Power of Ten review: core and firmware
 
-Date: 2026-10-11 · Status: Proposed. The fixes land in batches, and every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075.
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. The fixes land in batches, and every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075.
 
 ## Context
 

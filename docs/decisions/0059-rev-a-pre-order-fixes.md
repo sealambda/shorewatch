@@ -1,6 +1,6 @@
 # 0059 — Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up
 
-Date: 2026-10-06 · Status: Proposed (Claude's pre-order review, done at Giorgio's request to fix what needs fixing; his KiCad review in procedure 08 accepts it)
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio (Claude's pre-order review, done at Giorgio's request to fix what needs fixing; his KiCad review in procedure 08 accepts it)
 
 ## Context
 

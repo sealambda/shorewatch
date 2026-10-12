@@ -1,6 +1,6 @@
 # 0060 — Quality tooling: coverage, mutation testing, lint and audit
 
-Date: 2026-10-06 · Status: Proposed
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio, with its amendments
 
 ## Context
 

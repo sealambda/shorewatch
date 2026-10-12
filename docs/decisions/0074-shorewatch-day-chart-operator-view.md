@@ -1,6 +1,6 @@
 # 0074 — Shorewatch: a day-chart operator view with short tails and shape-coded levels
 
-Date: 2026-10-08 · Status: Proposed
+Date: 2026-10-08 · Status: Accepted 2026-10-12 by Giorgio
 
 ## Context
 
