@@ -20,6 +20,8 @@ mod radio;
 mod sensors;
 mod shared;
 mod storage;
+#[cfg(feature = "timing")]
+mod timing;
 
 use defmt_rtt as _;
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
@@ -139,6 +141,11 @@ async fn main(spawner: Spawner) {
             h.pet();
         }
     };
+    #[cfg(feature = "timing")]
+    {
+        timing::bench_encode();
+        pet();
+    }
 
     // SOS button, pulled up, active low: J11 AIN1 on the WisBlock (ADR 0032),
     // the button pads on rev B; P0.31 on both.

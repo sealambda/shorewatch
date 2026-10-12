@@ -19,6 +19,9 @@ board-rev-b = []
 gnss-l76k = []
 # u-blox MAX-M10S, UBX at 38400 baud: rev B's receiver.
 gnss-m10 = []
+# On-target timing over RTT (spec 10.1, procedure 12): encode plus MIC with the DWT cycle
+# counter at boot, then fix -> radio handoff -> TX_DONE per frame. Off in images that ship.
+timing = []
 
 [[bin]]
 name = "fw-tag"

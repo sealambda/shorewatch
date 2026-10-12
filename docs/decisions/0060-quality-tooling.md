@@ -41,7 +41,7 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
 | Credo optional checks | Style, apart from `UnsafeToAtom` (adopted) |
 | gitleaks | Nothing in the tracked tree |
 | cargo-semver-checks, Miri | No published API; `core` forbids `unsafe` |
-| criterion | Host numbers don't transfer to the Cortex-M4; a planned [HW] task times firmware paths with the DWT cycle counter |
+| criterion | Host numbers don't transfer to the Cortex-M4; the `timing` build times firmware paths with the DWT cycle counter (procedure 12) |
 | A commit hook | Commits go through `git-ops`; a slow hook slows each one |
 | pip-audit | Offline developer tools that never ship |
 
