@@ -3,7 +3,7 @@
 This spec defines v0 of the system. Implement it milestone by milestone (section 17), keeping everything testable without hardware until M6.
 
 - **Order.** Work in milestone order. Each milestone ends with green tests and a one-line demo command recorded in the README.
-- **Source of truth.** At M0, split this spec into `docs/spec/*.md` in the repo. From then on the repo copy is authoritative. Change the spec first, then the code, and record each decision as a short ADR in `docs/decisions/NNNN-title.md`.
+- **Source of truth.** At M0, split this spec into `docs/spec/*.md` in the repo. From then on the repo copy is authoritative. Change the spec first, then the code, and record each decision as a short ADR in `docs/decisions/NNNN-title.md`. An ADR is for a decision with a real alternative someone might come back to; a revert, rename or fix updates the status line of the ADR it touches instead. The spec says what holds now: read an ADR when the spec or a code comment cites it.
 - **Frozen bytes.** Any change to an over-the-air or modem format bumps its version field and regenerates the test vectors.
 - **\[HW\] tasks** need physical hardware. Write the code plus a step-by-step procedure in `docs/procedures/`, then stop and ask Giorgio to run it and paste the output. Never mark a \[HW\] task as passed yourself.
 - **Parameters, not decisions.** Values marked *initial guess* go in config, never hard-coded. They get tuned in M4 and M8.
