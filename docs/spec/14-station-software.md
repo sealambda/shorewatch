@@ -31,8 +31,8 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | Rule | Condition (initial guesses) | Level |
 | --- | --- | --- |
 | SOS | Frame type SOS | SOS |
-| Tag alert | State = ALERT | ALERT |
-| Tag pre-alert | State = PRE\_ALERT | WATCH |
+| Tag alert | State = ALERT; the card names the alert reason (6.2, ADR 0114) | ALERT |
+| Tag pre-alert | State = PRE\_ALERT; the card names the alert reason | WATCH |
 | Lost contact | No frame from a tag whose last state ≠ IDLE and whose last position is outside launch zones, for 120 s or 3 expected beacon intervals, whichever is longer (ADR 0090) | WATCH at 120 s (or 3 intervals), ALERT at 300 s |
 | Drifting | Over 5 min: mean speed 0.2–1.0 m/s, heading within ±30°, state ≠ RIDING | WATCH |
 | Outside boundary | Outside the boundary polygon for 60 s; a point inside a launch zone is never outside (ADR 0076) | WATCH |
@@ -71,7 +71,7 @@ The dashboard is called **Shorewatch** (ADR 0074).
     - a rider with no open alert is an ink chevron pointing along their track, or an ink dot below `heading_min_mps` (1.5 m/s, initial guess);
     - IDLE is a hollow grey ring;
     - INFO is a blue square, WATCH a yellow triangle, ALERT an orange diamond, SOS a red circle with "SOS" on it.
-  - The icon inside the marker names the open alert's rule.
+  - The icon inside the marker names the open alert's rule, or for a tag alert or pre-alert, its alert reason: stopped, impact, capsize, submersion (ADR 0114). A reserved reason shows the rule's icon and "reason *n*" in the card.
   - An unacknowledged ALERT or SOS pulses. A static ring is shown instead when the browser asks for reduced motion.
   - **Rescue under way:** a lifebuoy badge on a tag with an open alert when the operator pressed Responding, or, in an emergency, when the tag reports `responder_coming` (a responder's level 2 reached it). The alert card says the same.
   - **Drift:** a tag with an open drifting alert gets a dashed arrow, its net drift over the drift window drawn forward by the same time.

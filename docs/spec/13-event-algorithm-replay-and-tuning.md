@@ -10,7 +10,7 @@ Alert thresholds are tuned on real rides before any tag exists. The inputs are G
   - The CSV has exactly the header `start_iso,end_iso,label`, ISO 8601 times (UTC `Z` or an offset), and no overlapping spans. `label.py check` enforces this.
   - `label.py suggest` writes a draft from the wing speed thresholds: riding ≥ 3 m/s; stops < 60 s are falls, longer stops are rests, stops at the session ends are ashore. Relaunch and incident are left to the human.
   - For GPX/FIT sessions the acceleration panel is derived from GNSS speed. True accelerometer data needs the phone-log importers, which wait for Giorgio's sample files.
-- **Replay:** `sim replay --tracks <dir> --labels <dir> --profile wing --params params.toml` feeds each session through the real `core` state machine. GNSS is resampled to 1 Hz; impact events come from the accelerometer log at G\_impact. The output lists every alert with its timestamp, matched against labels.
+- **Replay:** `sim replay --tracks <dir> --labels <dir> --profile wing --params params.toml` feeds each session through the real `core` state machine. GNSS is resampled to 1 Hz; impact events come from the accelerometer log at G\_impact. The output lists every alert with its timestamp and alert reason (ADR 0114), matched against labels, so false alerts can be counted per detector.
   - *As implemented:*
     - Importers: GPX (`<speed>` plain or Garmin TrackPointExtension, otherwise derived from positions) and FIT `record` messages.
     - Labels are read from `<labels>/<track stem>.csv`. `ashore` spans become 150 m launch zones, standing in for provisioned zones.

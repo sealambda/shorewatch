@@ -21,6 +21,7 @@ Acceptance: `just ci` passes locally and in CI; vectors committed.
 - [x] Tests: vectors, proptest round trips, one test per transition row, airtime ≈ 61.7 ms for 25 bytes at SF7/BW125
 - [ ] Relay (ADR 0112), before the first M6 flash (ADR 0111): the RELAY codec and its vectors (6.7), and the `relay` module driven by `TagApp` (7.9), with a test per 7.9 rule
 - [ ] SHORE (ADR 0113): the codec and its vectors (6.8), and covered in `TagApp` (7.10)
+- [ ] Alert reason (ADR 0114): the `state` nibbles in the codec and its vectors, the reason in `TagApp` and the retained state, and in replay output
 
 Acceptance: `cargo test -p beacon-core` green; `beacon-core` builds for `thumbv7em-none-eabihf`. (The crate directory is `rust/core/`; the package is named `beacon-core`, ADR 0001.)
 
@@ -53,6 +54,7 @@ Acceptance: ADR with thresholds per sport profile. Needs input: rider tracks and
 - [x] `sim twin` with pseudo-terminals and control interface; `rib-cli`
 - [x] End-to-end tests: 30 tags; SOS → operator Responding → `responder_coming` visible in the tag's next frames; `wind_drop` → Drifting; `kill` → Lost contact; virtual RIB dispatch
 - [ ] `Station.Shore` sends the SHORE beacon (ADR 0113)
+- [ ] Alert reason (ADR 0114) in both codecs, the alert cards and the marker icons
 - [ ] Relayed frames (ADR 0112): RELAY unwrapping in both codecs, "via" in the drawer and card, `frames.via_id` (14.9); end to end, an SOS out of station range reaches the station through a relaying tag and the SEEN goes back through it
 - [x] Silent tags (ADRs 0090–0092): `battery` → low battery INFO → WATCH below 5% → lost contact with the battery in its evidence; `ride_out` → weak link → lost contact with both search hypotheses drawn; a stale mark before lost contact
 

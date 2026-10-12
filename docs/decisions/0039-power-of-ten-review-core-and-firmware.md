@@ -1,6 +1,6 @@
 # 0039 — Power of Ten review: core and firmware
 
-Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is fixed in code (2026-10-11); every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075.
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is fixed in code (2026-10-11); every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075. Amendment proposed by ADR 0114: the retained state byte also carries the alert reason (spec 10.6).
 
 ## Context
 
