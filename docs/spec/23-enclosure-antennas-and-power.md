@@ -249,6 +249,7 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 9. **Button.**
    - Can be pressed with cold, wet hands and with gloves.
    - Cannot be held down by a harness strap.
+10. **Barometer under water (ADR 0119).** Log the SPA06-003 at its fastest rate while the closed tag is dipped to 10 cm and to 50 cm for 30 s each, and lifted out. Record the pressure step and its time constant. A step of at least 0.5 kPa at 10 cm within 2 s means the vent-coupled barometer can drive the `submersion` detector. Otherwise rev C needs a sealed gel sensor on its own port, a fourth opening.
 
 ### 23.10 Board changes
 

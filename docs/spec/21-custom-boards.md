@@ -8,6 +8,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - **Every board carries the evaluation parts**: the IMU, the barometer and the vibration-motor driver.
   - JLCPCB assembles one BOM per order. Two variants would mean two orders and twice the fixed fees (21.6).
   - Below about 15 boards, fitting everything costs less.
+  - **Rev C** keeps one netlist and one layout, assembled as variants: each variant is a BOM and CPL column of do-not-place parts (`hw-fab --variant`), once volume makes a second order cheaper than unused parts. Which variants exist follows M8 and the M9 pilot (ADR 0119).
 - **The outline is provisional.** Rev A is sized for the bench and the field days. Rev B (42 × 43 mm, 21.9) is ordered before the float test, and section 23 fits the enclosure around it. The float test (M8) picks the mount and the form factor, and rev C follows them.
 - **Reference kit.** One RAK4631 on a RAK19007 base board serves two purposes:
   - Firmware bring-up starts on known-good hardware while the board is in fabrication. When the board misbehaves, the kit separates board faults from firmware faults.
