@@ -88,7 +88,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0093](0093-durable-seq-reservation.md) | The station's seq reservation commits with `synchronous=FULL`, so a power cut cannot roll it back (amends 0070, 0077) | Accepted |
 | [0100](0100-crates-or-our-own-code.md) | Crates or our own code: `heapless::Vec`, the RustCrypto MIC compare, integer console coordinates; the rest measured and kept | Accepted |
 | [0101](0101-ubx-rescans-a-failed-frame.md) | The UBX parser rescans a failed frame (amends 0037) | Accepted |
-| [0102](0102-bootloader-implementation.md) | Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader (amends 0053) | Accepted |
+| [0102](0102-bootloader-implementation.md) | Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader (amends 0053) | Accepted; amendment (0121: the rev B bootloader takes both roles) proposed |
 | [0103](0103-schematic-sheets-rails-and-wires.md) | The generated schematic: three sheets, power symbols, and wires where a part has one neighbour (amends 0065) | Accepted |
 | [0104](0104-retire-rev-a-layout.md) | Rev A's board and generated layout pipeline are retired; the hardware works on rev B (supersedes 0062, 0064) | Accepted |
 | [0105](0105-firmware-names-rev-b.md) | The firmware names the custom board rev B; the image format and its target code 2 are unchanged | Accepted |
@@ -106,5 +106,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0118](0118-event-tracking-is-a-separate-app.md) | Event tracking is a separate app reading the station's data, never inside the station or on LoRa | Proposed |
 | [0119](0119-one-board-variants-and-capabilities.md) | One board assembled as variants; capabilities found at boot; submersion sensing decided by M8 data; sealed charging stays USB-C (0080) | Proposed |
 | [0120](0120-land-air-and-snow-are-non-goals.md) | Mountain and forest sports, paragliding and avalanche rescue are non-goals | Proposed |
+| [0121](0121-rev-b-as-a-modem.md) | Rev B runs as a modem too: image target 4, a rev B bootloader that takes both roles, the key wiped on conversion (amends 0102) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

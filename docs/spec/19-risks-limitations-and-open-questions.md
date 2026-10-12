@@ -105,3 +105,5 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Swim buoy (ADR 0117): can a swimmer hear the pre-alert from a buoy behind their head, and reach back to cancel it? If not, the profile is lost contact and SOS only. Also confirm the speeds and `T_prealert` of the windsurf, SUP, kayak and rowing profiles, or send tracks for replay
 - [ ] Event tracking (ADR 0118): is it wanted, for which events (school regattas, swim races), and who would build and run the separate app? Race data on minors falls under the same consent and retention question as community features
 - [ ] A profile's required sensor missing at boot (ADR 0119): the tag keeps beaconing without that detector. Should it also tell the rider (a distinct beep) and the station (there is no on-air flag for it today)?
+- [ ] Rev B as a modem (ADR 0121): should the rev B board, once through bring-up, replace the reference kit as the station modem? And is a converted tag at the mast top on a USB extension acceptable as the field spare, or should the school keep a dedicated spare modem?
+
