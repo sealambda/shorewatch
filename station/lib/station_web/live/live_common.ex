@@ -153,7 +153,11 @@ defmodule StationWeb.LiveCommon do
             >
               {Station.Roster.display_name(@alert.device_id)}
             </button>
-            <span :if={@now} class="ml-auto text-sm tabular-nums shrink-0 opacity-80">
+            <%!-- Full strength on a plate: 80% of paper on blue or red falls below 4.5:1. --%>
+            <span
+              :if={@now}
+              class={["ml-auto text-sm font-bold tabular-nums shrink-0", not @plate && "opacity-80"]}
+            >
               {Present.fmt_ago(@alert.raised_at, @now)}
             </span>
           </div>
@@ -200,7 +204,8 @@ defmodule StationWeb.LiveCommon do
           end)}.
         </p>
       </div>
-      <div :if={not @compact} class="flex gap-2 mt-3 flex-wrap">
+      <%!-- On a phone the steps fill the row (one row from 390 px), never a stranded button. --%>
+      <div :if={not @compact} class="flex gap-2 mt-3 flex-wrap max-sm:*:grow max-sm:*:px-3">
         <button
           :if={is_nil(@alert.acked_at)}
           phx-click="ack"
