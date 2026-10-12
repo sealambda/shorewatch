@@ -51,6 +51,8 @@ The console gains `off`: soft off, rev B only, and only reachable while docked b
 
 USB CDC with the protocol from section 8; continuous RX; scheduled TX against the modem clock; duty-cycle ledger from `core::duty`; status LED for RX/TX; watchdog. It does not decode application frames.
 
+**Rev B in the modem role (ADR 0121).** A `board-rev-b` build of `fw-modem` (image target 4) runs on a rev B board, or on a tag converted by a USB update: the rev B bootloader accepts both roles. It switches on the 3V3 rail and keeps the GNSS and sensors off. At its first boot it erases the tag's config record (ID, key, profile, zones) and retained state, so no modem holds the community key, and it keeps `seq_reserved`, so a board returned to the tag role continues its sequence. Tag and modem images share one version (`fw_board::FW_VERSION`) and are released together, so a role switch never trips the downgrade check. No cell is fitted in the modem role: the charger's power path runs the board from USB, and ride-through belongs on the host's supply.
+
 ### 10.3 Provisioning console grammar (normative)
 
 The tag exposes a USB CDC-ACM serial port (VID:PID 1209:0001, product "beacon rider tag") whenever USB is connected. The host sends lines terminated by CR, LF or CRLF, of at most 96 bytes. Words are separated by spaces, and leading or trailing whitespace is ignored. Every command produces zero or more info lines followed by exactly one final line that starts with `ok` or `err `. All output lines end with CRLF. On connection the tag prints one banner line, `beacon tag console. Type help.`.
@@ -167,7 +169,7 @@ Before it jumps to the application, the bootloader blocks writes to 0x00000–0x
 - **Image info**, 16 bytes at image offset 0x100, right after the 64-entry vector table. All integers little-endian:
   - `RBIM` (4 bytes);
   - format: 1;
-  - target: 1 = tag on the reference kit, 2 = tag on rev B, 3 = modem on the reference kit;
+  - target: 1 = tag on the reference kit, 2 = tag on rev B, 3 = modem on the reference kit, 4 = modem on rev B (ADR 0121);
   - 2 reserved bytes, zero;
   - firmware version, u32, `0x00MMmmpp` (`fw_board::FW_VERSION`);
   - 4 reserved bytes, zero.
@@ -181,7 +183,7 @@ Before it jumps to the application, the bootloader blocks writes to 0x00000–0x
   1. the file is at least 0x110 + 76 bytes and at most the ACTIVE size;
   2. the trailer header: magic, format, reserved bytes, and `image_len` = file length − 76;
   3. the image info: magic, format, reserved bytes;
-  4. the target is this bootloader's;
+  4. the target is one this bootloader accepts: its own, or for the rev B bootloader either role on rev B, 2 or 4 (ADR 0121);
   5. the version is not lower than the installed image's (equal reinstalls);
   6. the vector table: the initial stack pointer lies in RAM (0x2000_0000 < SP ≤ 0x2004_0000), and the reset vector is a Thumb address inside the image;
   7. the signature verifies (`verify_strict`) under one of the trusted keys.
@@ -218,6 +220,7 @@ The bootloader turns the token into a confirmed state at the next boot (step 4).
 **Entering DFU mode.**
 - **Application request.** Both firmwares expose a DFU runtime interface next to their CDC port. On DFU_DETACH (`dfu-util -e`, or `dfu-util -D` on its own) they set GPREGRET 0xB7 and reset. A trial refuses.
 - **Tag, without the application.** Hold SOS while plugging in USB (a power-on, or a wake from soft off by VBUS), for `BootParams::recovery_hold` (5 s, initial guess). A button wake (ADR 0057) never enters DFU mode.
+- **Rev B in either role.** The tag's SOS-hold gesture where the button is wired, the application's DFU detach, or no valid image; a rev B modem needs no double tap (ADR 0121).
 - **Modem, without the application.** Press RESET twice within `BootParams::double_tap_window` (500 ms, initial guess). The bootloader marks the first press in a RAM word that only it uses.
 - **No valid image** in ACTIVE, with VBUS present. A factory unit gets the bootloader over SWD and its application over USB.
 

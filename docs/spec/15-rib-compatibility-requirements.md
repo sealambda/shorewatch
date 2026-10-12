@@ -10,4 +10,4 @@ v0 does not build the RIB receiver. These seven rules keep it a drop-in later, a
 6. **RELAY for any device.** Message type 0x4 wraps another device's frame verbatim with a hop count and the RSSI and SNR it was heard at (6.7). Tags relay distress (7.9), and a mobile responder uses the same frame, under the same rules, to pass on a tag the shore cannot hear (ADR 0112).
 7. **ID range reserved.** Mobile responders use 0xF10000–0xF1FFFF.
 
-**Later hardware sketch:** the same RAK4631 plus BLE (Nordic SoftDevice S140 or an Embassy BLE stack, chosen before the first unit leaves the lab, ADR 0052), an external antenna 1–2 m up on the console or A-frame, 12 V supply, and a phone app that shows a bearing arrow and distance first, the map second.
+**Later hardware sketch:** the same RAK4631, or a rev B board or tag in the modem role (ADR 0121), plus BLE (Nordic SoftDevice S140 or an Embassy BLE stack, chosen before the first unit leaves the lab, ADR 0052), an external antenna 1–2 m up on the console or A-frame, 12 V supply, and a phone app that shows a bearing arrow and distance first, the map second.

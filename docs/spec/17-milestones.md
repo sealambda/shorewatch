@@ -76,6 +76,7 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
 - [ ] Bring-up of the rev B boards (procedure 07): rails, self-test, GNSS, charger, soft off
 - [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target, unverified on hardware
 - [ ] Bootloader and field updates on hardware (procedure 11): refusals, rollback, power loss mid-swap, swap time
+- [ ] Rev B as a modem (ADR 0121), before any rev B unit leaves the lab: image target 4, the rev B bootloader accepting targets 2 and 4, the `board-rev-b` build of `fw-modem` with its first-boot key wipe; on the bench, convert a tag to a modem and back, and check the station decodes through it and the tag's sequence continues
 - [ ] Procedures:
   - rev B bring-up: rails, REGOUT0 and soft off;
   - bench radio link;
