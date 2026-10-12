@@ -36,19 +36,9 @@ IDLE never escalates on its own. Hard landings at speed do not trigger: speed st
 
 ALERT ends only by the rider's OK, a 3 s hold (SOS), or SEEN level 3. Motion never clears it: a dragging kite moves an unconscious rider, and a false ALERT costs an operator a look while a cleared real one can cost a life (ADR 0039, owner decisions).
 
-### 7.3 Parameters per sport profile (initial guesses, tuned in M4)
+### 7.3 Parameters per sport profile
 
-| Parameter | Wing | Kite | Meaning |
-| --- | --- | --- | --- |
-| v\_ride | 3.0 m/s | 3.0 m/s | ≈ 5.8 kn |
-| v\_stop | 1.0 m/s | 1.0 m/s | ≈ 1.9 kn |
-| t\_ride\_confirm | 10 s | 10 s |  |
-| t\_stop\_confirm | 20 s | 20 s |  |
-| T\_prealert | 300 s | 480 s | Kite relaunches take longer |
-| T\_cancel | 60 s | 60 s |  |
-| T\_cancel\_impact | 30 s | 30 s |  |
-| G\_impact | 6 g | 8 g | LIS3DH high-g interrupt threshold |
-| t\_impact\_window | 10 s | 10 s |  |
+The wing and kite parameters, and every other profile's, live in section 24 (24.3, ADR 0115).
 
 ### 7.4 Speed and fix handling
 

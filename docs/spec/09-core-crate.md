@@ -19,7 +19,8 @@
 | `duty` | Rolling one-hour airtime ledger, shared by tag scheduler and modem |
 | `sched` | Next TX time per state, jitter from injected RNG, RX window timing, responder slots |
 | `state` | Tag state machine (section 7) as a pure step function |
-| `params` | Sport profiles and runtime config |
+| `params` | Sport profiles and runtime config (section 24) |
+| `detect` | M9 (ADR 0115): the tag-side detectors of 24.2 as an enum, each a pure step returning `Quiet`, `Escalate { reason }` or `Recovered`, at most `MAX_DETECTORS` (4) per profile in a fixed array. `state` keeps the generic escalation machine |
 | `ubx` | Minimal u-blox UBX parser (NAV-PVT, ACK) and the M10 CFG-VALSET encoder. The parser keeps the frame it is reading; a frame that fails its checksum, or whose length is above what it keeps, is rescanned from the byte after its sync, so a false header after lost bytes loses no real frame (ADRs 0037, 0101). The legacy M8 messages went with the RAK12500 (ADR 0038) |
 | `nmea` | Minimal NMEA 0183 for the L76K (ADR 0038): a streaming, checksum-checked sentence parser that resyncs on `$`, integer-only RMC and GGA decoding into `Fix` with h_acc and speed_acc from HDOP × `params::NmeaAccuracy`, and sentence framing for PCAS commands |
 | `modem_proto` | COBS framing, CRC, modem message encode/decode (section 8) |

@@ -100,5 +100,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0112](0112-tags-relay-distress.md) | Tags listen and relay unacknowledged distress, one hop, with suppression (reverses the spec 2 non-goal; amends spec 15 rule 6) | Proposed |
 | [0113](0113-shore-beacon.md) | The station sends a periodic SHORE beacon (type 0x5): relay priority and a covered state on the tag | Proposed |
 | [0114](0114-alert-reason-in-the-state-byte.md) | The alert reason rides in the high nibble of the `state` byte (stopped, impact, capsize, submersion, manual) | Proposed |
+| [0115](0115-detectors-and-sport-profiles.md) | Detectors feed one escalation machine; a sport profile is detectors, parameters and a mount (spec 24; refactor in M9) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
