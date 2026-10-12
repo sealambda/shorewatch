@@ -100,6 +100,7 @@ Acceptance: the M5 end-to-end suite passes with one real tag on the desk.
 - [ ] Tag test mode and a station survey export (CSV: time, tag position, distance to station, RSSI, SNR, seq gaps, and the operator's condition marks; 14.8)
 - [ ] `analysis/calibrate.py` fits n, σ, mount loss and submersion loss from survey CSVs and updates scenario defaults
 - [ ] Procedures: range run from a boat; float test with the tag on helmet, vest shoulder and board
+- [ ] Barometer under water (spec 23.9 check 10, ADR 0119): decides whether rev B can sense submersion or rev C needs a sealed sensor
 - [x] Enclosure model, interference and float checks (`just hw-enclosure`, spec 23.12, ADR 0084)
 - [ ] USB-C port board (spec 23.6), then enclosure prototypes and the enclosure checks of spec 23.9: port bias, USB-C charging, seal, float, LoRa and GNSS in the enclosure, buzzer, LED, button
 
@@ -113,6 +114,7 @@ Wing and kite do not wait for this milestone: it starts once M8 has tuned their 
 - [ ] `sim replay --detector` (spec 13)
 - [ ] Profiles in provisioning (10.3) and the config record, with its version bumped (10.6)
 - [ ] Station rules parameterised per profile (`devices.profile`, 24.2)
+- [ ] Capabilities from the boot self-test (`caps`, ADR 0119); the `Haptic` output (buzzer and vibration motor); the SPA06 driver and the `submersion` detector, if the M8 check passed
 - [ ] Dinghy (ADR 0116): the `capsize` detector, `level`, the `dinghy` and `dinghy_crew` profiles, the station's `separation` rule and pairing in Setup, the `dinghy-capsize` and `dinghy-separation` scenarios with report-only rows
 - [ ] Parameter profiles (ADR 0117): windsurf, SUP, kayak (with the turtle path of `capsize`), rowing, and last `swim_buoy`; per-rider mounts in the simulator (11.10) and the `swim-buoy` scenario with its report-only row
 - [ ] Procedure: hull-mount float and capsize test on a school dinghy (upright, 90°, turtled), with the link to the station \[HW\]

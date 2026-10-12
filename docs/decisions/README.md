@@ -104,5 +104,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0116](0116-dinghy-profile.md) | Dinghy profile: a capsize detector on the hull, receiver-side separation from a paired sailor tag | Proposed |
 | [0117](0117-other-water-profiles.md) | Windsurf, SUP, kayak and rowing are parameter profiles; swimmers carry the tag on the tow buoy | Proposed |
 | [0118](0118-event-tracking-is-a-separate-app.md) | Event tracking is a separate app reading the station's data, never inside the station or on LoRa | Proposed |
+| [0119](0119-one-board-variants-and-capabilities.md) | One board assembled as variants; capabilities found at boot; submersion sensing decided by M8 data; sealed charging stays USB-C (0080) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

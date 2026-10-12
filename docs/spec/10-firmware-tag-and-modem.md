@@ -85,7 +85,7 @@ provisioned yes|no
 
 Error lines read `err <reason>`. The reasons are the strings in `fw_board::console::ParseError::as_str`, plus `err all 8 zone slots used (zone clear first)`, `err storage unavailable`, `err stored config unreadable`, `err flash write failed` and `err line too long or not UTF-8`. Grammar, error strings and report format are covered by host unit tests in `rust/fw-board/src/console.rs`.
 
-**M9 additions (ADRs 0115, 0116).** `profile` takes every profile name of 24.3, and refuses one whose `requires` the tag cannot meet (ADR 0119). `level` records the upright gravity vector `g0` for the capsize detector, with the boat level, and `profile dinghy` is refused until it has run; `show` prints it. Both extend this grammar and the config record, whose version is bumped then.
+**M9 additions (ADRs 0115, 0116).** `profile` takes every profile name of 24.3, and refuses one whose `requires` the tag cannot meet (ADR 0119). `level` records the upright gravity vector `g0` for the capsize detector, with the boat level, and `profile dinghy` is refused until it has run; `show` prints it, and a `caps` line with the capabilities the boot self-test found (`accel imu pressure haptic ble`, ADR 0119). Both extend this grammar and the config record, whose version is bumped then.
 
 ### 10.4 Board plan (RAK4631 on RAK19007)
 
