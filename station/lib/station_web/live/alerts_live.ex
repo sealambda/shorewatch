@@ -2,17 +2,22 @@ defmodule StationWeb.AlertsLive do
   @moduledoc "Open and recent alerts with their actions, plus the audit log tail (spec 14.4)."
   use StationWeb, :live_view
 
-  alias Station.{Alerts, Events}
+  alias Station.{Alerts, Clock, Events}
   alias StationWeb.{LiveCommon, Present}
 
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
+      # Ages on the cards and the log move on by themselves (ADR 0109).
+      {:ok, _} = :timer.send_interval(1000, :tick)
       LiveCommon.subscribe(["events"])
     end
 
     {:ok,
-     socket |> assign(:page_title, "Alerts") |> LiveCommon.assign_alerts() |> assign_history()}
+     socket
+     |> assign(page_title: "Alerts", now: Clock.utc_now())
+     |> LiveCommon.assign_alerts()
+     |> assign_history()}
   end
 
   defp assign_history(socket),
@@ -32,6 +37,7 @@ defmodule StationWeb.AlertsLive do
     do: {:noreply, socket |> LiveCommon.on_alert(alert) |> assign_history()}
 
   def handle_info({:alarm, level}, socket), do: {:noreply, assign(socket, :alarm, level)}
+  def handle_info(:tick, socket), do: {:noreply, assign(socket, :now, Clock.utc_now())}
   def handle_info({:event, _}, socket), do: {:noreply, assign(socket, :events, Events.recent(40))}
   def handle_info(_msg, socket), do: {:noreply, socket}
 
@@ -54,18 +60,21 @@ defmodule StationWeb.AlertsLive do
           alert={a}
           can_act={@can_act}
           plate={i == 0}
+          now={@now}
         />
       </div>
 
       <h2 class="text-xl font-extrabold mt-6 mb-2">Recently closed</h2>
       <div id="recent-alerts" class="space-y-1">
-        <LiveCommon.alert_card :for={a <- @recent} alert={a} compact />
+        <LiveCommon.alert_card :for={a <- @recent} alert={a} now={@now} compact />
       </div>
 
       <h2 class="text-xl font-extrabold mt-6 mb-2">Log</h2>
       <ul id="events" class="text-sm font-mono space-y-0.5">
         <li :for={e <- @events}>
-          {Present.fmt_time(e.ts)} <b>{e.kind}</b> {Jason.encode!(e.payload)}
+          {Present.fmt_ago(e.ts, @now)} · <LiveCommon.stamp id={"event-#{e.id}"} at={e.ts} />
+          <b>{e.kind}</b>
+          {Jason.encode!(e.payload)}
         </li>
       </ul>
     </Layouts.app>

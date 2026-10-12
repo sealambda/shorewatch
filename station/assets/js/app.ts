@@ -6,6 +6,7 @@ import { LiveSocket } from "phoenix_live_view"
 import { hooks as colocatedHooks } from "phoenix-colocated/station"
 import topbar from "../vendor/topbar"
 import { chime, startAlarm } from "./chime"
+import { LocalTimeHook } from "./local_time"
 import { MapHook } from "./map_hook"
 
 // The development-only live reloader (phoenix_live_reload), as far as used here.
@@ -31,7 +32,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribut
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: { _csrf_token: csrfToken },
-  hooks: { ...colocatedHooks, Map: MapHook },
+  hooks: { ...colocatedHooks, Map: MapHook, LocalTime: LocalTimeHook },
 })
 
 // Show progress bar on live navigation and form submits

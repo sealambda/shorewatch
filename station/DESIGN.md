@@ -260,7 +260,7 @@ The level shapes are the system's signature and are defined once in `Present.mar
 **The Next Step Rule.** In an alert card, only the operator's next action (Seen, then Responding, then Resolved) is the filled button. The others are outlined.
 
 ### Alert card and the reversed plate
-- **Card:** paper with a 1 px `line` border, 0.5rem radius and 16 px padding. A 44 px paper disc holds the level mark; the rider name is 1.25rem/800; the meta line reads level · rule · distance and bearing.
+- **Card:** paper with a 1 px `line` border, 0.5rem radius and 16 px padding. A 44 px paper disc holds the level mark; the rider name is 1.25rem/800; the meta line reads level · rule · distance and bearing. The alert's age sits top right ("4 min ago"); a "Raised" line gives the viewer's local clock and UTC (`stamp`, ADR 0109), and the Seen and Responding lines carry the same three forms.
 - **Plate:** the same card filled with its level colour (`Present.level_class/1`), lifted with the Plate shadow.
 - **Compact:** 12 px padding with a 32 px mark and no action buttons, as used in lists.
 

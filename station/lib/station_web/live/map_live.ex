@@ -301,6 +301,7 @@ defmodule StationWeb.MapLive do
               can_act={@can_act}
               plate={i == 0}
               row={@by_id[a.device_id]}
+              now={@now}
             />
           </section>
 

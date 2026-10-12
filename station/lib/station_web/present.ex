@@ -398,6 +398,10 @@ defmodule StationWeb.Present do
   def fmt_time(nil), do: ""
   def fmt_time(%DateTime{} = t), do: Calendar.strftime(t, "%H:%M:%S")
 
+  @doc "How long ago `t` was, for an alert or log time (ADR 0109)."
+  def fmt_ago(%DateTime{} = t, %DateTime{} = now),
+    do: "#{fmt_age_short(max(DateTime.diff(now, t), 0))} ago"
+
   @rule_names %{
     "sos" => "SOS button",
     "tag_alert" => "Stopped, no response",
