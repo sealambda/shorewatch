@@ -1,6 +1,8 @@
 # Architecture decision records
 
-One short record per decision, numbered in order. Format: context, decision, consequences. Change the spec in `docs/spec/` first, then the code, then add or supersede an ADR here.
+One short record per decision, numbered in order. Format: context, decision, consequences. Change the spec in `docs/spec/` first, then the code, then add or supersede an ADR here. The spec says what holds now; read an ADR when the spec or a code comment cites it.
+
+An ADR is for a decision with a real alternative that someone might come back to. A revert, rename or fix updates the status line of the ADR it touches instead of adding a new one. When an ADR is amended, rewrite its decision to the current state and keep the history at the end, under the same number.
 
 | ADR | Title | Status |
 | --- | --- | --- |
@@ -92,4 +94,4 @@ One short record per decision, numbered in order. Format: context, decision, con
 | [0105](0105-firmware-names-rev-b.md) | The firmware names the custom board rev B; the image format and its target code 2 are unchanged | Accepted |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Superseded: runner removed, back to `ubuntu-24.04` |
 
-ADR number ranges while workstreams run in parallel: 0010–0019 simulator and twin, 0020–0029, 0070–0079, 0085, 0086 and 0090–0099 station, 0030–0039 firmware, 0040–0049 analysis (coverage, replay tooling, calibration), 0050–0059 product and platform (identity, radios, field updates, growth hardware), 0060–0069 developer tooling and quality, 0080–0089 enclosure, antennas, battery and connectors, 0100–0109 dependencies and upstream (crates against our own code), the bootloader (0102) once 0030–0039 and 0050–0059 were full, and the schematic, rev A's retirement and the firmware's rev B names (0103–0105) and the CI runner (0106) once 0060–0069 were.
+Take the next free number. Parallel branches that pick the same number renumber at merge.
