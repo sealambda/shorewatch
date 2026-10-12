@@ -1,6 +1,6 @@
 # 0039 — Power of Ten review: core and firmware
 
-Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. The fixes land in batches, and every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075.
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is fixed in code (2026-10-11); every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075.
 
 ## Context
 
@@ -23,16 +23,16 @@ Ranked by consequence. "Owner" means the fix needs a decision or a real limit fr
 
 | # | Finding | Where | Status |
 | --- | --- | --- | --- |
-| 1 | **A reset clears SOS and ALERT.** After a reboot the tag is IDLE: 30 s interval, first TX anywhere in [0, 30 s], no RX windows, SEEN flags lost. A brownout on the first SOS TX loses the SOS entirely; the station has never heard it. | `core/src/tag.rs` `TagApp::new`, `state.rs` `Machine::new`; no retained state anywhere | Owner: what survives a reset and where. GPREGRET survives watchdog and soft resets, flash survives a brownout. Spec 7 and core API change |
-| 2 | **The watchdog cannot see radio faults.** lora-phy waits on DIO1 and BUSY with no timeout. A missed DIO1 hangs `lora.tx()` until the 4-deep `RADIO_CMD` blocks the app and `APP_ALIVE` goes stale: about 60 s silent in SOS, then finding 1. Persistent `Err` from `prepare_for_tx` or `tx` is logged and dropped, so the watchdog stays fed while the tag is silent indefinitely. `fatal()` parks the task. | `fw-tag/src/radio.rs` `transmit`, `fatal`; lora-phy `iv.rs` | Owner: the TX timeout margin over airtime, and how many consecutive errors trigger a radio re-init. Then a radio-progress heartbeat in the watchdog condition |
-| 3 | **An SOS press can be dropped.** Button events go through `try_send` into the 16-slot `APP_EVENTS`. Hold3s is sent once per press, so a full queue loses the SOS with no feedback beep. The queue fills while the app is blocked (finding 2) or flooded (finding 6). | `fw-tag/src/io.rs`, `shared.rs` `post` | Batch 1 |
-| 4 | **The seq reservation counts before it is durable.** `seq_reserved` advances in RAM, and after 3 failed writes TX continues (ADR 0033). After the next reboot the tag restarts up to 1023 seqs below what the station has seen, and the station's window (64 behind, kept in SQLite) rejects every frame as `TooOld`: up to about 85 min of SOS at 5 s. A 40 s watchdog reset loop burns 1024 seqs per boot and exhausts 2^24 in about 7.6 days, and `SeqExhausted` silences the tag even in SOS. | `core/src/tag.rs` `transmit`; `fw-tag/src/app.rs` `persist` | Owner: revisit ADR 0033. Options: retry the write before every TX until it succeeds, or jump seq forward by about 2^19 after an unconfirmed reservation (the station accepts jumps up to 2^20) |
-| 5 | **A non-operational tag is silent.** Any load failure (no storage, unreadable config or seq, not provisioned) leaves the tag in `Loaded::Idle` until a console RELOAD, with only a defmt log. A rider can go out with a dead tag. | `fw-tag/src/app.rs` `load` | Owner: a buzzer pattern |
-| 6 | **A latched IMU interrupt can storm.** LIR is on; if the INT1_SRC read fails, the result is discarded and INT1 stays high. The task then posts `Impact` every 200 ms: false PRE_ALERT and ALERT, and a full event queue (finding 3). | `fw-tag/src/sensors.rs` `imu_task` | Batch 1 |
-| 7 | **Panic and watchdog.** A panic before the watchdog starts hangs forever. `Watchdog::try_new` failing is not logged. There is no flip-link, so a stack overflow corrupts `.bss` silently. The watchdog allows up to 40 s (`APP_ALIVE_MAX_AGE_S` 30 plus 10), against 10 s in spec 10.6. | `fw-tag/src/main.rs` | Batch 1: log the watchdog error. Owner: the 40 s. flip-link and a panic handler that saves state and resets come with finding 1 |
-| 8 | **The M10 configuration is never re-applied.** `configure()` runs once, into RAM and BBR. If the receiver resets without V_BCKP it falls back to NMEA, which `M10::push` ignores, so the tag has no fix and SOS frames carry no position. | `fw-tag/src/sensors.rs` `gnss_task` | Suspicion. Owner: is V_BCKP supplied on rev A? Fix: re-run the bounded `configure()` after K silences |
-| 9 | **NMEA speed overflow.** `fixed(s, 3)? * 1852` is unchecked. A knots field of 13 or more digits with a valid checksum panics on the host and wraps in firmware to a plausible wrong speed. | `core/src/nmea.rs` `parse_rmc` | Batch 1, through `clippy::arithmetic_side_effects` in core so siblings are found too |
-| 10 | **Modem.** A `prepare_for_rx` error retries every 100 ms with the heartbeat fed and a LOG per pass, so the modem is deaf and the watchdog never fires (ADR 0034 knew the heartbeat proves only the loop). CONFIG is dropped with a LOG when `RADIO_CMD` is full, and the host re-sends CONFIG only on HELLO. | `fw-modem/src/radio.rs` `run`, `usb.rs` | Heartbeat on progress and re-init after N errors: with finding 2. The station half (verify the modem's config) is ADR 0075 |
+| 1 | **A reset clears SOS and ALERT.** After a reboot the tag is IDLE: 30 s interval, first TX anywhere in [0, 30 s], no RX windows, SEEN flags lost. A brownout on the first SOS TX loses the SOS entirely; the station has never heard it. | `core/src/tag.rs` `TagApp::new`, `state.rs` `Machine::new`; no retained state anywhere | Fixed: flash item, key 3 (spec 7.8, 10.6) |
+| 2 | **The watchdog cannot see radio faults.** lora-phy waits on DIO1 and BUSY with no timeout. A missed DIO1 hangs `lora.tx()` until the 4-deep `RADIO_CMD` blocks the app and `APP_ALIVE` goes stale: about 60 s silent in SOS, then finding 1. Persistent `Err` from `prepare_for_tx` or `tx` is logged and dropped, so the watchdog stays fed while the tag is silent indefinitely. `fatal()` parks the task. | `fw-tag/src/radio.rs` `transmit`, `fatal`; lora-phy `iv.rs` | Fixed: TX and prepare limits, re-init after 3 errors, radio-progress watchdog |
+| 3 | **An SOS press can be dropped.** Button events go through `try_send` into the 16-slot `APP_EVENTS`. Hold3s is sent once per press, so a full queue loses the SOS with no feedback beep. The queue fills while the app is blocked (finding 2) or flooded (finding 6). | `fw-tag/src/io.rs`, `shared.rs` `post` | Fixed (batch 1): own `BUTTON` queue |
+| 4 | **The seq reservation counts before it is durable.** `seq_reserved` advances in RAM, and after 3 failed writes TX continues (ADR 0033). After the next reboot the tag restarts up to 1023 seqs below what the station has seen, and the station's window (64 behind, kept in SQLite) rejects every frame as `TooOld`: up to about 85 min of SOS at 5 s. A 40 s watchdog reset loop burns 1024 seqs per boot and exhausts 2^24 in about 7.6 days, and `SeqExhausted` silences the tag even in SOS. | `core/src/tag.rs` `transmit`; `fw-tag/src/app.rs` `persist` | Fixed: re-request before every TX, step 64 (ADR 0033 amendment) |
+| 5 | **A non-operational tag is silent.** Any load failure (no storage, unreadable config or seq, not provisioned) leaves the tag in `Loaded::Idle` until a console RELOAD, with only a defmt log. A rider can go out with a dead tag. | `fw-tag/src/app.rs` `load` | Fixed: `Pattern::NotReady` |
+| 6 | **A latched IMU interrupt can storm.** LIR is on; if the INT1_SRC read fails, the result is discarded and INT1 stays high. The task then posts `Impact` every 200 ms: false PRE_ALERT and ALERT, and a full event queue (finding 3). | `fw-tag/src/sensors.rs` `imu_task` | Fixed (batch 1) |
+| 7 | **Panic and watchdog.** A panic before the watchdog starts hangs forever. `Watchdog::try_new` failing is not logged. There is no flip-link, so a stack overflow corrupts `.bss` silently. The watchdog allows up to 40 s (`APP_ALIVE_MAX_AGE_S` 30 plus 10), against 10 s in spec 10.6. | `fw-tag/src/main.rs` | Fixed: log, 10 s watchdog, panic resets, flip-link |
+| 8 | **The M10 configuration is never re-applied.** `configure()` runs once, into RAM and BBR. If the receiver resets without V_BCKP it falls back to NMEA, which `M10::push` ignores, so the tag has no fix and SOS frames carry no position. | `fw-tag/src/sensors.rs` `gnss_task` | Fixed: configuration re-sent after 4 silent periods |
+| 9 | **NMEA speed overflow.** `fixed(s, 3)? * 1852` is unchecked. A knots field of 13 or more digits with a valid checksum panics on the host and wraps in firmware to a plausible wrong speed. | `core/src/nmea.rs` `parse_rmc` | Fixed (batch 1), with `arithmetic_side_effects` denied in core |
+| 10 | **Modem.** A `prepare_for_rx` error retries every 100 ms with the heartbeat fed and a LOG per pass, so the modem is deaf and the watchdog never fires (ADR 0034 knew the heartbeat proves only the loop). CONFIG is dropped with a LOG when `RADIO_CMD` is full, and the host re-sends CONFIG only on HELLO. | `fw-modem/src/radio.rs` `run`, `usb.rs` | Fixed: heartbeat on radio progress, re-init after 3 errors |
 
 Questions about behaviour rather than defects, for Giorgio:
 
@@ -64,11 +64,14 @@ Checked and fine:
 
 ## Decision
 
-Fix in batches, one rule per module, each with a failing test where a host test can reach the code. Firmware-only fixes are marked "builds, unverified on hardware" and get a procedure step.
+Every finding is fixed in code and builds, with host tests where a host test can reach it; the table's Status column says how. The owner decisions below hold. The R2 deviations are in the code, the modem's `run` is split, and the tag's `main` carries an R4 deviation.
 
-1. **Batch 1, no owner decision:** 3, 6, 9 (with the lint), and the watchdog error log from 7.
-2. **After the owner decides:** 1, then the assertion policy and the panic handler, then 2 and 10, then 4, 5 and 8.
-3. **Last:** the deviations and the R4 splits.
+Still open:
+
+- **Hardware.** Every firmware fix is unverified on hardware until procedure 05 steps 1, 2, 4, 5 and 6 run.
+- **Known ceilings.** A brownout while STOPPED comes back IDLE. A flash that fails every write until a reset still costs, after it, as many rejected frames as the tag sent while it failed.
+- **R4.** Of the other functions the classification listed for a deviation (tag `handle` and `transmit`, ubx `push`, the modem protocol, the console, the power self-test, the modem's `main`, `gnss_task`), none carries one yet.
+- **R5.** The assertion policy beyond `Effects::emit`'s `debug_assert!` is not written down.
 
 ### Owner decisions (2026-10-11)
 
@@ -89,9 +92,9 @@ Giorgio took the proposed defaults. Two changed on contact with the code, as not
   - **Motion no longer clears ALERT;** `t_alert_clear` and `ClearedByMotion` are gone.
   - **The battery.** A reading below 2500 mV is sent as unknown (255). No new on-air fault flag: 255 already means unknown, and a flag would bump the frame version.
 
-## Consequences
+## History
 
-Spec 19 lists the open items and the owner questions. The improvement log below is filled in as batches land.
+The plan as reviewed (2026-10-11): batch 1 without an owner decision (3, 6, 9 with the lint, and the watchdog error log from 7); after the owner decided, 1, then the assertion policy and the panic handler, then 2 and 10, then 4, 5 and 8; the deviations and the R4 splits last. Firmware-only fixes are marked "builds, unverified on hardware" and get a procedure step. The log records each batch as it landed.
 
 ### Improvement log
 
