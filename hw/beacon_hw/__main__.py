@@ -124,7 +124,7 @@ def cmd_enclosure() -> int:
 
     from build123d import export_step, export_stl
 
-    from beacon_hw import enclosure
+    from beacon_hw import drawing, enclosure
 
     out = env.OUT_DIR / "enclosure"
     shutil.rmtree(out, ignore_errors=True)
@@ -136,6 +136,9 @@ def cmd_enclosure() -> int:
     enclosure.render(tag, out / "iso.png", explode=25)
     enclosure.render(tag, out / "top.png", view="top")
     enclosure.render(tag, out / "section.png", view="front", section=tag.report["section_y"])
+    enclosure.render(tag, out / "under.png", view="under")
+    enclosure.render(tag, out / "socket.png", view="front", section=tag.report["socket_y"])
+    (out / "drawing.svg").write_text(drawing.build(tag))
     clashes = enclosure.interference(tag)
     report = {
         **tag.report,
