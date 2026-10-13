@@ -2,11 +2,12 @@
 sealed tag floats lid up, alone and with a mount left on its socket."""
 
 import functools
+import xml.etree.ElementTree as ET
 
 import pytest
 from build123d import Box, Pos
 
-from beacon_hw import enclosure
+from beacon_hw import drawing, enclosure
 
 
 @functools.cache
@@ -59,12 +60,18 @@ def test_parts_closer_than_the_gap_are_caught():
     assert any("a is 0.30 mm from b" in f for f in found), found
 
 
-def test_socket_stays_outside_the_seal():
+def test_socket_and_strap_bars_stay_outside_the_seal():
     t = _tag()
-    assert t.report["socket_wall_mm"] >= 1.5, t.report  # spec 23.2's local wall minimum, so no screw reaches the cavity
+    assert t.report["seal_wall_mm"] >= 1.5, t.report  # spec 23.2's local wall minimum: no leak path into the cavity
     assert t.report["socket_depth_mm"] >= enclosure.load()["parts"]["socket"]["screw_reach"], t.report
 
 
-def test_socket_face_is_the_lowest():
-    t = _tag()
-    assert abs(t.base.bounding_box().min.Z + t.report["socket_depth_mm"]) < 1e-6  # nothing hangs below the plate
+def test_bottom_is_flat():
+    assert abs(_tag().base.bounding_box().min.Z) < 1e-6  # nothing hangs below the outer bottom
+
+
+def test_drawing_is_an_svg_with_every_view():
+    svg = drawing.build(_tag())
+    ET.fromstring(svg)  # well-formed
+    for label in ("BOTTOM", "FRONT", "TOP", "END", "SECTION A–A", "SECTION B–B", "DETAIL C", "DETAIL D"):
+        assert label in svg, label
