@@ -69,11 +69,6 @@ def load() -> dict:
     return tomllib.loads(CFG.read_text())
 
 
-def _cyl_x(x0, x1, y, z, d) -> Solid:
-    """A cylinder along x."""
-    return Pos(x0, y, z) * Rot(0, 90, 0) * Cylinder(d / 2, x1 - x0, align=(Align.CENTER, Align.CENTER, Align.MIN))
-
-
 def _cyl_y(x, y0, y1, z, d) -> Solid:
     """A cylinder along y."""
     return Pos(x, y0, z) * Rot(-90, 0, 0) * Cylinder(d / 2, y1 - y0, align=(Align.CENTER, Align.CENTER, Align.MIN))
@@ -236,15 +231,24 @@ def build(cfg: dict | None = None) -> Tag:
         base += _cyl(px, py, e["floor"] - 0.1, bz1 - u["board_t"], u["standoff_d"])
         base -= _cyl(px, py, e["floor"] + 0.6, bz1, u["pilot_d"])
 
-    # GoPro fingers under the middle of the base (hinge axis along x), and a tether lug at the +x end.
-    gp = p["gopro"]
-    for sx in (-1, 1):
-        f0 = mx + sx * gp["gap"] / 2 + (0 if sx > 0 else -gp["finger_t"])
-        f1 = f0 + gp["finger_t"]
-        finger = _box(f0, f1, my - gp["end_r"], my + gp["end_r"], -gp["axis"], 0.5) + _cyl_x(
-            f0, f1, my, -gp["axis"], 2 * gp["end_r"]
-        )
-        base += finger - _cyl_x(f0 - 1, f1 + 1, my, -gp["axis"], gp["hole_d"])
+    # Camera-style 1/4"-20 socket in a block under the middle of the base, outside the seal. From the plate
+    # face up: a shelf the nut bears on when the screw pulls, the nut's pocket (loaded from the -x end), and a
+    # strap tunnel across the width that is also the screw tip's room. The tunnel's roof is the sealed floor.
+    sk = p["socket"]
+    bw, by2 = sk["tunnel_w"] + 2 * sk["side"], sk["block_y"] / 2
+    depth = sk["shelf"] + sk["pocket_h"] + sk["tunnel_h"]
+    block = _box(mx - bw / 2, mx + bw / 2, my - by2, my + by2, -depth, 0.5)
+    base += fillet(block.edges().filter_by(Axis.Z), sk["edge_r"])
+    pz = -depth + sk["shelf"]  # pocket floor: the nut sits here
+    cuts = _box(mx - sk["tunnel_w"] / 2, mx + sk["tunnel_w"] / 2, my - by2 - 1, my + by2 + 1, -sk["tunnel_h"], 0)
+    cuts += Pos(mx, my, pz) * extrude(RegularPolygon(sk["pocket_af"] / math.sqrt(3), 6), sk["pocket_h"])
+    cuts += _box(mx - bw / 2 - 1, mx, my - sk["pocket_af"] / 2, my + sk["pocket_af"] / 2, pz, pz + sk["pocket_h"])
+    cuts += _cyl(mx, my, -depth - 1, pz + 0.1, sk["bore_d"])
+    base -= cuts
+    nut = Pos(mx, my, pz) * extrude(RegularPolygon(sk["nut_af"] / math.sqrt(3), 6), sk["nut_h"])
+    items.append(Item("socket_nut", nut, sk["nut_mass"]))
+
+    # Rope loop: a tether lug at the +x end, its bottom above the socket face so a plate still seats.
     t = p["tether"]
     lx0 = mx + L / 2 - e["corner_r"] - t["lug"][0]
     lug = _box(lx0, lx0 + t["lug"][0], my - t["lug"][1] / 2, my + t["lug"][1] / 2, -t["lug"][2], 0.5)
@@ -265,7 +269,7 @@ def build(cfg: dict | None = None) -> Tag:
     lid -= _cyl(vx, vy, roof - 1, H + 1, v["hole_d"])
 
     envelope = outer - _cyl(bx, by, panel, H + 1, b["recess_d"])
-    envelope = envelope + [s for s in base.solids()]  # fingers and lug
+    envelope = envelope + [s for s in base.solids()]  # socket block and lug
     stretch = e["o_ring_stretch"]
     inner_len = groove_in.faces()[0].outer_wire().length
     report = {
@@ -273,6 +277,8 @@ def build(cfg: dict | None = None) -> Tag:
         "section_y": round(by, 1),
         "seal_path_mm": round(path.faces()[0].outer_wire().length, 1),
         "o_ring_id_mm": round(inner_len / math.pi / (1 + stretch), 1),
+        "socket_depth_mm": round(depth, 2),  # plate face to the sealed floor: the longest screw that fits
+        "socket_wall_mm": round(cuts.distance_to(base_void), 2),  # the socket's cuts to the sealed cavity
     }
     return Tag(base, lid, envelope, items, report)
 
@@ -361,7 +367,7 @@ def mass_model(tag: Tag, cfg: dict | None = None) -> tuple[float, tuple[float, f
 
 
 def float_check(tag: Tag, cfg: dict | None = None, extra: float = 0.0, pitch: float = 1.0) -> dict:
-    """Where the sealed tag floats (spec 23.1, E2). `extra` adds a mass (g) at the bottom centre: a GoPro buckle."""
+    """Where the sealed tag floats (spec 23.1, E2). `extra` adds a mass (g) below the socket: what stays on it."""
     import numpy as np
 
     from beacon_hw import hydro

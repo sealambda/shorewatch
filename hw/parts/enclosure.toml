@@ -139,19 +139,30 @@ x = 25.0
 y = 0.0
 mass = 1.0
 
-[parts.gopro]          # two fingers on the base (parts note, 11)
-finger_t = 3.0
-gap = 3.3
-end_r = 7.5
-hole_d = 5.4
-axis = 9.5             # below the base bottom
+[parts.socket]          # camera-style 1/4"-20 socket in a block under the base, outside the seal (spec 23.8)
+nut_af = 10.87         # ASME B18.2.2 finished hex nut 1/4"-20: 7/16" AF, min 0.428", A4 (316) stocked by several vendors (parts note, 15)
+nut_h = 5.56           # 7/32" nominal
+nut_mass = 2.4         # ESTIMATE: weigh one
+pocket_af = 11.1       # light press fit over the nut's 11.13 mm max AF; tune on the fit coupon. UNVERIFIED
+pocket_h = 5.8         # nut + 0.25
+bore_d = 6.8           # 1/4" screw clearance
+shelf = 2.0            # resin between the nut and the plate: the clamping face. Screw pull bears here
+tunnel_w = 26.0        # strap tunnel across the width, for a 25 mm (1") hook-and-loop arm strap
+tunnel_h = 3.0         # one strap layer; also the screw tip's room above the nut
+side = 3.5             # tunnel side walls
+block_y = 24.0         # block length along the strap: nut pocket plus walls, and the face a plate seats on
+edge_r = 3.0           # E4: vertical edges
+screw_reach = 9.5      # longest screw tip above the plate face the block must swallow: a 3/8" plate screw (parts note, 15)
 
-[parts.tether]
+[parts.tether]          # rope loop: lark's head through the lug (parts note, 12)
 hole_d = 4.0
-lug = [8.0, 10.0, 6.0] # x, y, z
+lug = [9.0, 10.0, 9.0] # x, y, z: 2.5 mm of resin around the hole, and no lower than the socket face
 
-[parts.gopro_buckle]   # buckle + thumbscrew left on the tag if the adhesive base lets go, ESTIMATE: weigh one
-mass = 12.0
+[parts.mount_left_on]  # gated: a plastic 1/4"-to-GoPro adapter and its thumbscrew left on the socket (Hero Gear ABS kit: 11 g listed)
+mass = 12.0            # 15 g still leaves the 10 % reserve (spec 23.8)
+
+[parts.gopro_chain]    # reported, not gated: adapter + thumbscrew + 3-prong buckle when a GoPro adhesive base lets go. ESTIMATE:
+mass = 21.0            # aluminium finger adapter about 9 g (Froggi 9 g; FotodioX 23 g) + the old 12 g buckle and thumbscrew
 
 [parts.loose]          # masses without a placed body, g
 screws = 6.5           # 4 x M3 A4 screws and nuts, 3 x M2 board screws, 2 x M2 USB-C screws (parts note, 10, calc.)

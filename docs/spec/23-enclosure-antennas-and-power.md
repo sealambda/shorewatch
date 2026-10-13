@@ -12,7 +12,7 @@ Values marked *initial guess* are parameters to revise after the first prints an
 | --- | --- | --- |
 | E1 | Water and dust | IP68: declared for 2 m and 1 h (IEC 60529 leaves the depth to the manufacturer), plus a 1 bar pressure-pot test (about 10 m). A crash at 15 m/s (about 30 kn) briefly loads the shell with ½ρv² ≈ 112 kPa, about 11 m of water. Dust-tight because of beach sand. *Initial guess* |
 | E2 | Buoyancy | A tag that comes off its mount floats, antenna side up: the cell sits low as ballast |
-| E3 | Size and mass | At most 85 × 55 × 25 mm and 100 g with the mount (*initial guess*). The first model is 95.8 × 57.5 × 26 mm and about 108 g (23.12). The LoRa antenna sets the length and the SOS button the height. E2 bounds it: a sealed tag floats only if its mass in grams is below its outside volume in cm³ (fresh water). For example, an 80 × 50 × 22 mm shell with 4 mm rounded edges displaces 86 cm³, so a 100 g tag in it sinks. The float check (23.2) decides |
+| E3 | Size and mass | At most 85 × 55 × 25 mm and 100 g with the mount (*initial guess*). The first model is 95.8 × 57.5 × 26 mm and about 116 g (23.12). The LoRa antenna sets the length and the SOS button the height. E2 bounds it: a sealed tag floats only if its mass in grams is below its outside volume in cm³ (fresh water). For example, an 80 × 50 × 22 mm shell with 4 mm rounded edges displaces 86 cm³, so a 100 g tag in it sinks. The float check (23.2) decides |
 | E4 | Snag-free | No external antenna, no protrusion, edges rounded to a radius of at least 3 mm, so nothing a kite line can hook |
 | E5 | Visibility | A high-visibility colour, in a translucent material so the status LED shows through without a window |
 | E6 | Temperature | Operates from −10 to 50 °C (*initial guess*). Charges from 0 to 50 °C (the board's NTC, 21.4) |
@@ -213,15 +213,28 @@ All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two o
 
 ### 23.8 Mounting (ADR 0083)
 
-- **The mount is the GoPro-style two-prong mount, tightened by an M5 thumbscrew**, printed on the base.
-  - The fingers are 2 × 3.0 mm with a 3.3 mm gap, R7.5 ends, a Ø5.4 mm hole, and the axis 9.5 mm below the base. GoPro publishes no drawing; the values agree across three open CAD libraries (`hw/research/2026-10-08-enclosure-parts.md`, 11).
-  - The hinge axis runs along the tag's length.
-  - It is the de-facto standard for wearable cameras in board sports.
-  - Helmet adhesive mounts, chest and shoulder harnesses, strap mounts and board mounts are sold by many makers.
-  - The tag has no strap slots of its own; a strap adapter is one of those accessories.
-- **A tether eyelet:** a Ø4 mm hole in a lug at one end of the base. It takes a leash, so a broken mount does not lose the tag. A lost tag floats anyway (E2).
-- **The fingers' orientation** relative to the LoRa antenna sets the polarisation once worn (23.4). It is fixed after M8.
-- **No weak link** (Giorgio, 2026-10-08). The tag is as flat as it can be, and a GoPro has none either.
+Three attachment points, all outside the seal, so any of them can be used alone or together.
+
+- **A camera-style 1/4"-20 UNC socket** (ISO 1222, the tripod thread) in a block under the middle of the base, with the hole on the tag's centre line.
+  - The thread is a **captive A4 (316) hex nut**: ASME B18.2.2, 7/16" (11.1 mm) across flats, 7/32" (5.6 mm) thick, sold by several fastener vendors (`hw/research/2026-10-08-enclosure-parts.md`, 15).
+  - From the plate face up: a 2.0 mm shelf with a Ø6.8 mm hole, the nut in a hex pocket, a 3.0 mm strap tunnel, then the 2.0 mm sealed floor.
+    - The shelf is the clamping face. A tightened screw pulls the nut onto the shelf, never out of its pocket.
+    - The tunnel is also the room for the screw tip. The socket swallows a screw tip 10.8 mm proud of the plate before it touches the floor. A 3/8" (9.5 mm) plate screw fits, and the usual tripod screws are 4.5–6.5 mm. `just hw-check` keeps that depth at least `screw_reach` and the socket at least 1.5 mm from the sealed cavity, so a screw can never become a leak path.
+  - The nut slides in from the block's −x end, its flats against the slot walls, so it cannot turn. A light press fit holds it when no screw is in. The fit is a parameter (`pocket_af`), set on the fit coupon (23.9). An A4 nut that galls or wears out is replaced, as E8 asks.
+  - The block's bottom face is the lowest face of the tag, 10.8 mm below the base, so a plate seats flat on it. Its vertical edges are rounded to 3 mm (E4).
+  - **Ecosystem:** tripod and phone clamps, suction cups, ball heads, board and kayak track mounts, and 1/4"-to-GoPro adapters. The adapter keeps every GoPro-style helmet, chest and board mount usable.
+  - **One screw does not stop rotation.** Only the clamping friction resists a twist, as on any camera. The rope loop is the backup for that failure. A mount that must hold the tag's attitude (the dinghy hull, spec 24.4) needs a plate that keys against the block's flats, or a second fixing. That is a decision for M8 and the hull float test.
+  - **Floating with a mount left on (E2).**
+    - `just hw-check` gates on 12 g below the socket: a plastic 1/4"-to-GoPro adapter and its thumbscrew, which keeps a 12 % reserve. 15 g still leaves the 10 % margin.
+    - On a GoPro helmet mount, an adhesive base that lets go leaves the adapter, the thumbscrew and the 3-prong buckle on the tag: about 21 g (estimate). The float report gives that case on its own line. It floats lid up, but with only about 6 % reserve, against 15 % with the old buckle on the fingers.
+    - **Open (Giorgio):** accept the thinner margin; allow only plastic adapters; add sealed volume; or put a float on the rope loop. External solid resin is nearly neutral (1.15 g/cm³), so trimming the block does not buy margin back.
+- **A strap tunnel across the width** for a 25 mm (1") hook-and-loop arm strap. It is 26 × 3.0 mm, through the block above the nut.
+  - The strap runs round the forearm, so the tag's long side lies along the arm and does not rock.
+  - The tunnel lies under the tag, between it and the mount or the arm. Its openings are 3 mm high and face sideways. Whether a kite line can slip into an empty tunnel on a helmet is an M8 check (23.9, 11), with E4 in mind.
+- **A rope loop:** a Ø4 mm hole through a 9 × 10 × 9 mm lug at the +x end of the base, with 2.5 mm of resin round the hole (parts note, 12). It takes a lark's-headed cord loop or a stainless camera tether, so a broken mount does not lose the tag. A lost tag floats anyway (E2). The lug ends 1.8 mm above the socket face.
+  - The bar under the strap tunnel takes a lark's head too, when no strap is fitted.
+- **The tag can be set at any angle** round the socket's axis. That turns the LoRa antenna's polarisation, once worn, into a setting chosen per mount (23.4), not a fixed property of the shell. M8 measures it.
+- **No weak link** (Giorgio, 2026-10-08). The tag is as flat as it can be, and a camera has none either.
 - **Open:** the mount location (M8).
 
 ### 23.9 Checks \[HW\]
@@ -250,6 +263,12 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
    - Can be pressed with cold, wet hands and with gloves.
    - Cannot be held down by a harness strap.
 10. **Barometer under water (ADR 0119).** Log the SPA06-003 at its fastest rate while the closed tag is dipped to 10 cm and to 50 cm for 30 s each, and lifted out. Record the pressure step and its time constant. A step of at least 0.5 kPa at 10 cm within 2 s means the vent-coupled barometer can drive the `submersion` detector. Otherwise rev C needs a sealed gel sensor on its own port, a fourth opening.
+11. **Socket, strap and rope loop** (23.8), first on a fit coupon of the block, then on the shell.
+    - The A4 nut presses into its slot by hand and stays there with the tag shaken upside down. Record the slot width that works and set `pocket_af` to it.
+    - A tripod screw tightened by hand, then to 2 N·m (*initial guess*): no crack in the shelf or the block, and the tag does not turn on the plate under a firm twist by hand.
+    - Pull test: hang 10 kg (*initial guess*) from a 1/4"-20 eye screw in the socket for 1 min, then from a cord through the rope-loop lug, then from a 25 mm strap through the tunnel. Nothing cracks.
+    - After all three, repeat the 1 m seal test (check 3).
+    - Kite line: drag a kite line across a helmet-mounted tag with the tunnel empty, in every direction. Record whether it can enter the tunnel.
 
 ### 23.10 Board changes
 
@@ -270,7 +289,8 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 - **Form factor and mount location:** a flat tag or an upright one; helmet, vest shoulder or board (M8, 23.4).
 - **LoRa antenna part:** after the M8 comparison.
 - **Mechanical details:** shell material and colour, the O-ring's squeeze on real prints, the USB-C gasket's outline (USBTJ-04, not read yet) and the wall thickness at the port. Initial guesses until the first prints.
-- **Mass:** about 108 g against E3's 100 g. The shell is about 48 g of it (41 cm³ of SLA at 1.15 g/cm³). MJF PA12 at about 1.01 g/cm³ would save about 6 g but fails E5 (23.2).
+- **Mass:** about 116 g against E3's 100 g, about 7 g of it the socket block and the nut.
+- **Float margin with a GoPro chain left on the socket** (23.8): about 6 % reserve. The shell is about 48 g of it (41 cm³ of SLA at 1.15 g/cm³). MJF PA12 at about 1.01 g/cm³ would save about 6 g but fails E5 (23.2).
 - **Owner-signed firmware.** Giorgio leans towards yes (2026-10-08). Deferred, and decided with the licence (ADR 0002).
 
 ### 23.12 First model (2026-10-08)
@@ -291,12 +311,13 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 
 | Quantity | Value |
 | --- | --- |
-| Outside | 95.8 × 57.5 × 26.0 mm, plus the GoPro fingers 17 mm below |
+| Outside | 95.8 × 57.5 × 26.0 mm, plus the socket block 10.8 mm below (23.8) |
 | Shell | base 21.6 cm³, lid 19.8 cm³ |
-| Mass | 108 g alone, 120 g with a GoPro buckle (estimates: weigh the parts) |
+| Mass | 116 g alone, 128 g with a 12 g mount adapter left on (estimates: weigh the parts) |
 | O-ring | 2.0 mm EPDM, inside diameter about 81 mm (2 % stretch on a 275.7 mm seal path) |
-| Float, alone | floats, 23 % reserve buoyancy, lid up and tilted 13° |
-| Float, with buckle | floats, 15 % reserve, lid up and tilted 13° |
+| Float, alone | floats, 20 % reserve buoyancy, lid up and tilted 13° |
+| Float, with a 12 g adapter on the socket | floats, 12 % reserve, lid up and tilted 13° |
+| Float, with a 21 g GoPro chain on the socket | floats, 6 % reserve, lid up and tilted 23° (reported, not gated: 23.8) |
 | Interference | none: no part overlaps a shell, and every part keeps 0.5 mm from every other part and from the board |
 
 **Bill of materials (prototype)**
@@ -313,6 +334,7 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 | Vibration motor | LEADER LCM1027A2445F (C2759984) | LCSC |
 | O-ring | EPDM 70, 2.0 mm, inside diameter about 81 mm | O-ring stockists |
 | Screws | 4 × M3 × 8 ISO 7380 A4, 4 × M3 ISO 4032 A4 nuts; M2 thread-forming screws for the board and the port board | Fastener stockists |
+| Socket nut | 1/4"-20 UNC finished hex nut, 316 stainless, ASME B18.2.2 (7/16" AF, 7/32" thick) | Fastener stockists |
 | Shell | lid and base, JLC3DP SLA (23.2) | JLC3DP |
 
 **Known limits of the model**
@@ -320,3 +342,4 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 - The cell and antenna leads are not modelled.
 - The USB-C gasket's outline and the 1.0 mm wall at the port are unverified; the fit print checks both.
 - The corner counterbores break through the lid's top edge rounding (cosmetic).
+- The rope-loop lug and the socket block's bottom edges are sharp, against E4. Rounding the lug eats into the 2.5 mm round its hole, so it waits for the fit coupon.
