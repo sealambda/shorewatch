@@ -233,11 +233,13 @@ Each of these changes a frame byte or a frozen rule, and is free only until the 
 
 1. The "resolved remotely" flag (I13, F8).
 2. The extension type 0xF (I15).
-3. A layout for manufacturer ID blocks in 0x100000–0xEFFFFF that keeps the kind of device derivable from the ID, or leaving the range unassigned (25.6, tension 3).
-4. Whether to reserve a message type for a distress frame that receivers without the key can read (25.6, tensions 1 and 2).
 
 These change the tag's behaviour, not its bytes, but are cheapest before M6:
 
-5. Sending the first distress frame twice (I4).
-6. Congestion back-off (I5).
-7. Boosted RX gain (I2).
+3. Sending the first distress frame twice (I4).
+4. Congestion back-off (I5).
+5. Boosted RX gain (I2).
+
+**Not frame bytes, so they can wait:**
+- **Manufacturer ID blocks (25.6, tension 3).** What a range means is a table in the receivers (`IdKind`), not a byte on air. Tag firmware updates carry a new table (ADR 0053). Decide the layout when a second maker appears.
+- **A type for distress that receivers without the key can read (25.6, tensions 1 and 2).** Types 0x6–0xE are free and nothing competes for them, and a new type is additive. Decide it with the v1 key scheme (ADR 0051), which must already let an offline station decode an SOS from a tag it has never seen.
