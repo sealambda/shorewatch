@@ -109,7 +109,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 
-- [ ] Before the first M6 flash: the "resolved remotely" flag, the extension type 0xF, a layout for manufacturer ID blocks that keeps the device kind derivable, a reserved type for keyless distress (25.7)
+- [ ] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (25.7)
 - [ ] Before M6: send the first distress frame twice, congestion back-off, boosted RX gain on tags (25.7)
 - [ ] Station TX power: stay at 14 dBm inside the module's assessment, or 22 dBm with the station's own EN 300 220 test? The downlink is about 10 dB weaker than the uplink (25.2 F1)
 - [ ] An open protocol in the spirit of FANET: the specification under an open licence while the firmware stays closed, who keeps the ID and type registry, and whether distress becomes readable without the key (25.6, ADR 0002)
