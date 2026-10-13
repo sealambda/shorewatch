@@ -32,7 +32,7 @@ The enclosure is made at JLCPCB (JLC3DP) or PCBWay, which both take STEP and STL
 - **`just hw-check` runs the tests:**
   - no board keep-out or purchased part intersects the shell;
   - the tag floats with the lid within 45° of up, both alone and with a mount adapter left on its socket (spec 23.8);
-  - the 1/4"-20 socket stays at least 1.5 mm from the sealed cavity and is deep enough for the longest plate screw;
+  - the bottom is flat, and the 1/4"-20 socket and the strap bars stay at least 1.5 mm from the sealed cavity; the socket is deep enough for a camera-length screw;
   - the float routine reproduces a known case.
 - **FreeCAD is for review only.** It opens the STEP files, and changes come back as code.
 

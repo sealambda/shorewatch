@@ -909,10 +909,10 @@ No 316 jam nut (5/32") was found. The finished nut gives about 4.4 engaged threa
 **Screw reach.**
 - Camera sockets are about 6 mm deep: 6 mm on Sony consumer cameras (same forum post) and 6.7 mm on the Ricoh Theta X (<https://support.ricoh360.com/faq/x-specification-002>).
 - A retailer review says ISO 1222:2010 sets tripod screws at 4.5 mm long (<https://www.thomann.se/km_21920_reviews.htm?rating=3>). This is **UNVERIFIED**.
-- Plate screws reach 3/8" (9.5 mm), for example RRS HBH188SS25C28 (<https://reallyrightstuff.com/hbh188ss25c28-1-4-20-x-3-8-screw>).
-- The CAD's `screw_reach` is therefore 9.5 mm, the worst case.
+- Plate screws are up to 3/8" (9.5 mm) long, for example RRS HBH188SS25C28 (<https://reallyrightstuff.com/hbh188ss25c28-1-4-20-x-3-8-screw>), less the plate they pass through.
+- Since camera sockets stop at about 6.5 mm, the CAD's `screw_reach` is 6.5 mm. The socket is 7.8 mm deep to its cap, and 23.9 checks a longer screw against the cap.
 
-**Retention.** SLA is ±0.3 mm, so the press fit cannot be set from the drawing. The fit coupon sets `pocket_af` (spec 23.9, 11).
+**Retention.** The nut drops in through a hex opening beside the socket and slides over a 0.3 mm detent onto its shelf. SLA is ±0.3 mm, so the fit cannot be set from the drawing: the fit coupon sets `pocket_af` and `detent` (spec 23.9, 11). For the vacuum-cast pilot, a knurled 316 1/4"-20 insert is cast in instead (insert supplier not yet searched).
 
 **Adapter mass** (what stays on the socket when a mount lets go; spec 23.8):
 - Hero Gear ABS tripod adapter with thumbscrew: 11 g (<https://herogear.com.au/tripod-adapter-for-gopro-hero-cameras-thumbscrew>).

@@ -1,6 +1,6 @@
 # 0083 — Enclosure: a screwed shell with an O-ring, three standard openings, a 1/4"-20 camera socket, CAD as code
 
-Date: 2026-10-08, amended 2026-10-13 · Status: Accepted in part: no weak link (Giorgio, 2026-10-08); a captive A4 1/4"-20 nut outside the O-ring, a rope loop and, if possible, an arm strap (Giorgio, 2026-10-13). The rest, the socket's geometry and the strap tunnel included, is Proposed
+Date: 2026-10-08, amended 2026-10-13 · Status: Accepted in part: no weak link (Giorgio, 2026-10-08); a captive A4 1/4"-20 nut outside the O-ring, a rope loop, an arm strap if possible, the loops on the sides and a flat shell with no bumps, a little thicker if need be (Giorgio, 2026-10-13). The rest, the plinth, the nut pocket and the strap bars' geometry included, is Proposed
 
 ## Context
 
@@ -19,10 +19,10 @@ Giorgio wants the tag mounted on a helmet or a vest, fully waterproof, and easy 
 
   The LED shows through a translucent, high-visibility shell.
 - **Mount** (spec 23.8).
-  - A camera-style 1/4"-20 socket: a captive A4 hex nut in a block under the base, outside the seal. It is loaded from the side and bears on a 2 mm shelf, so a screw pulls it against resin, never out of its pocket. The socket stays 2 mm from the sealed cavity, and it swallows a 3/8" plate screw.
-  - A strap tunnel through the block, above the nut, for a 25 mm arm strap round the forearm. It is also the screw tip's room.
-  - A rope-loop lug at the +x end, with 2.5 mm of resin round its Ø4 mm hole.
-  - A tag that comes off its mount floats, antenna side up, with up to 15 g of accessory left on the socket.
+  - A flat tag with nothing hanging below it. A 7 mm plinth lifts everything but the cell, and the band it frees over the floor holds the attachment points.
+  - A camera-style 1/4"-20 socket, flush in the bottom: a captive A4 hex nut, outside the seal. It drops in through a hex opening beside the socket and slides over a detent onto a 2 mm shelf, so a screw pulls it against resin, never out of its pocket. The pilot and production cast a 316 insert in instead. Housings keep it 2 mm from the sealed cavity.
+  - A strap bar at the bottom edge of each long side, for a 25 mm arm strap round the forearm or a lark's-headed rope loop.
+  - A tag that comes off its mount floats lid up, also with a GoPro adapter chain left on the socket. A flat tag also has a stable lid-down attitude, which the float test checks (spec 23.8).
 - **CAD as code.**
   - Parametric, in `hw/enclosure/` (build123d, pinned), exported to STEP and STL by `just`.
   - Board geometry is read from rev B's board file (ADR 0061).
@@ -40,4 +40,4 @@ Giorgio wants the tag mounted on a helmet or a vest, fully waterproof, and easy 
 ## History
 
 - 2026-10-08: accepted with the GoPro-style two-prong mount (2 × 3.0 mm fingers, a 3.3 mm gap, an M5 thumbscrew, the axis 9.5 mm below the base) and a 6 mm tether lug.
-- 2026-10-13: Giorgio replaced it with a 1/4"-20 socket on a captive A4 nut, so the tag fits camera mounts as well as GoPro ones (through a 1/4"-to-GoPro adapter), and asked for a rope loop and an arm strap. The fingers stood 17 mm proud and the block stands 10.8 mm. The old lug left 1 mm of resin round its hole, under the 2.5 mm that parts note 12 asks for, and the new lug fixes that.
+- 2026-10-13: Giorgio replaced it with a 1/4"-20 socket on a captive A4 nut, so the tag fits camera mounts as well as GoPro ones (through a 1/4"-to-GoPro adapter), and asked for a rope loop and an arm strap. A first draft hung the socket in a 10.8 mm block under the base, with a strap tunnel through it and a deeper tether lug. Giorgio rejected the bumps: the tag stays flat and grows 7 mm instead, which also raises the reserve buoyancy from 20 % to 32 %. The cost is a stable lid-down attitude, which the fingers and the block had prevented. The nut first went in through a 41 mm channel from the −x end face. It became a 13.8 mm drop-and-slide pocket in the bottom face: a shorter crevice that drains, a clean end face, and a detent that keeps the nut captive.

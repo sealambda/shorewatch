@@ -17,8 +17,10 @@ J5 = 3.0
 
 [enclosure]
 # Shell (spec 23.2). Initial guesses unless a source is given.
-height = 26.0          # outer; set by the SOS button: 3 mm recess + 18 mm body + wires above the floor
-parting = 13.5         # z of the seal face, above every board part near the walls
+height = 26.0          # outer, before the plinth; set by the SOS button: 3 mm recess + 18 mm body + wires above the floor
+parting = 13.5         # z of the seal face before the plinth, above every board part near the walls
+plinth = 7.0           # everything but the cell sits this much higher, leaving a band over the floor for the flush socket
+                       # channel (2 + 5.8 + 2 mm) and the strap bars, under the board's bottom keep-outs (spec 23.8)
 wall = 2.0             # JLC3DP / PCBWay minimum wall (hw/research/2026-10-08-enclosure-manufacturing.md)
 floor = 2.0
 roof = 2.0
@@ -29,7 +31,7 @@ fillet_bottom = 2.0
 clearance = 0.5        # contents to walls; JLC assembled clearance >= 0.4, PCBWay board to wall >= 0.5
 part_gap = 0.5         # between placed parts, the board included: prints vary by +-0.3 mm
 plug_gap = 14.0        # board edge to cell: J2's plug, the cell leads, the USB-C body and the button column
-board_z = 4.0          # board bottom above the outer bottom: floor + room for wire-pad fillets
+board_z = 4.0          # board bottom above the outer bottom, before the plinth: floor + room for wire-pad fillets
 standoff_d = 5.0
 standoff_pilot_d = 1.7 # M2 thread-forming screw for plastic (inside the seal, so not A4); drill after printing
 rim_band = 3.0         # height of the base's rim band, the seal land below the parting plane
@@ -52,7 +54,7 @@ screw_clear_d = 3.4
 head_d = 5.7           # ISO 7380-1 M3 dk max (parts note, 10)
 counterbore_clear = 0.4
 lid_under_head = 3.0
-usb_z = 6.5            # USB-C axis height above the outer bottom
+usb_z = 6.5            # USB-C axis height above the outer bottom, before the plinth
 shell_density = 1.15   # g/cm³, SLA resin (JLC 8001), UNVERIFIED: weigh a print
 
 [parts.board]
@@ -139,24 +141,25 @@ x = 25.0
 y = 0.0
 mass = 1.0
 
-[parts.socket]          # camera-style 1/4"-20 socket in a block under the base, outside the seal (spec 23.8)
+[parts.socket]          # camera-style 1/4"-20 socket, flush in the flat bottom, outside the seal (spec 23.8)
+x = 32.0               # board frame; y is the tag's centre line. Clear of JP1 and of the button column above it
 nut_af = 10.87         # ASME B18.2.2 finished hex nut 1/4"-20: 7/16" AF, min 0.428", A4 (316) stocked by several vendors (parts note, 15)
 nut_h = 5.56           # 7/32" nominal
 nut_mass = 2.4         # ESTIMATE: weigh one
-pocket_af = 11.1       # light press fit over the nut's 11.13 mm max AF; tune on the fit coupon. UNVERIFIED
-pocket_h = 5.8         # nut + 0.25
+pocket_af = 11.2       # pocket width: the nut's 11.13 mm max AF slides in. UNVERIFIED: fit coupon
+pocket_h = 6.1         # nut + 0.25 + the detent it rides over
+slide = 13.8           # entry opening to the socket axis: two pocket corner radii + 1 mm for the detent
+detent = 0.3           # ridge across the pocket floor between the entry and the seat: the nut snaps over it and
+                       # stays put without a screw. UNVERIFIED: tune on the fit coupon (spec 23.9)
 bore_d = 6.8           # 1/4" screw clearance
 shelf = 2.0            # resin between the nut and the plate: the clamping face. Screw pull bears here
-tunnel_w = 26.0        # strap tunnel across the width, for a 25 mm (1") hook-and-loop arm strap
-tunnel_h = 3.0         # one strap layer; also the screw tip's room above the nut
-side = 3.5             # tunnel side walls
-block_y = 24.0         # block length along the strap: nut pocket plus walls, and the face a plate seats on
-edge_r = 3.0           # E4: vertical edges
-screw_reach = 9.5      # longest screw tip above the plate face the block must swallow: a 3/8" plate screw (parts note, 15)
+cap = 2.0              # sealed wall above the pocket
+screw_reach = 6.5      # screw tip above the plate face: camera sockets are 6-6.7 mm deep, so mount screws stop there (parts note, 15)
 
-[parts.tether]          # rope loop: lark's head through the lug (parts note, 12)
-hole_d = 4.0
-lug = [9.0, 10.0, 9.0] # x, y, z: 2.5 mm of resin around the hole, and no lower than the socket face
+[parts.strap_bar]       # a flush bar at the bottom edge of each long side, for a 25 mm arm strap or a lark's-headed rope loop
+w = 26.0               # slot width along x, for a 25 mm (1") hook-and-loop strap; centred on the socket's x
+bar = 3.0              # bar section, inward and up from the outer bottom edge
+gap = 3.0              # strap path behind and above the bar: one strap layer
 
 [parts.mount_left_on]  # gated: a plastic 1/4"-to-GoPro adapter and its thumbscrew left on the socket (Hero Gear ABS kit: 11 g listed)
 mass = 12.0            # 15 g still leaves the 10 % reserve (spec 23.8)

@@ -24,7 +24,6 @@ from build123d import (
     Pos,
     RectangleRounded,
     RegularPolygon,
-    Rot,
     Solid,
     extrude,
     fillet,
@@ -69,17 +68,14 @@ def load() -> dict:
     return tomllib.loads(CFG.read_text())
 
 
-def _cyl_y(x, y0, y1, z, d) -> Solid:
-    """A cylinder along y."""
-    return Pos(x, y0, z) * Rot(-90, 0, 0) * Cylinder(d / 2, y1 - y0, align=(Align.CENTER, Align.CENTER, Align.MIN))
-
-
 def build(cfg: dict | None = None) -> Tag:
     cfg = cfg or load()
     e, p = cfg["enclosure"], cfg["parts"]
     brd = board3d.read()
-    c, w, H, zp = e["clearance"], e["wall"], e["height"], e["parting"]
-    zb = e["board_z"]  # board bottom face
+    # The plinth lifts everything but the cell, leaving a band over the floor for the socket and the strap bars.
+    pl = e["plinth"]
+    c, w, H, zp = e["clearance"], e["wall"], e["height"] + pl, e["parting"] + pl
+    zb = e["board_z"] + pl  # board bottom face
     roof = H - e["roof"]  # the roof's inner face
     items: list[Item] = []
 
@@ -163,7 +159,7 @@ def build(cfg: dict | None = None) -> Tag:
 
     # --- USB-C: GCT USB4730 on a port board in the gap, its gasket against the -y wall --------------
     u = p["usb_c"]
-    uz = e["usb_z"]
+    uz = e["usb_z"] + pl
     fy = y0 + u["gasket"]  # receptacle front face
     bz1 = uz - u["rec_h"] / 2  # port board top
     usb = _box(gx - u["rec_w"] / 2, gx + u["rec_w"] / 2, fy, fy + u["rec_l"], bz1, bz1 + u["rec_h"])
@@ -231,28 +227,41 @@ def build(cfg: dict | None = None) -> Tag:
         base += _cyl(px, py, e["floor"] - 0.1, bz1 - u["board_t"], u["standoff_d"])
         base -= _cyl(px, py, e["floor"] + 0.6, bz1, u["pilot_d"])
 
-    # Camera-style 1/4"-20 socket in a block under the middle of the base, outside the seal. From the plate
-    # face up: a shelf the nut bears on when the screw pulls, the nut's pocket (loaded from the -x end), and a
-    # strap tunnel across the width that is also the screw tip's room. The tunnel's roof is the sealed floor.
+    # Camera-style 1/4"-20 socket, flush in the flat bottom, outside the seal. From the plate face up: a shelf
+    # the nut bears on when the screw pulls, then the nut's pocket. The nut goes in through a hex opening in the
+    # bottom face beside the socket and slides along -x -> +x over a detent onto the shelf. A housing walls the
+    # pocket off from the cavity.
     sk = p["socket"]
-    bw, by2 = sk["tunnel_w"] + 2 * sk["side"], sk["block_y"] / 2
-    depth = sk["shelf"] + sk["pocket_h"] + sk["tunnel_h"]
-    block = _box(mx - bw / 2, mx + bw / 2, my - by2, my + by2, -depth, 0.5)
-    base += fillet(block.edges().filter_by(Axis.Z), sk["edge_r"])
-    pz = -depth + sk["shelf"]  # pocket floor: the nut sits here
-    cuts = _box(mx - sk["tunnel_w"] / 2, mx + sk["tunnel_w"] / 2, my - by2 - 1, my + by2 + 1, -sk["tunnel_h"], 0)
-    cuts += Pos(mx, my, pz) * extrude(RegularPolygon(sk["pocket_af"] / math.sqrt(3), 6), sk["pocket_h"])
-    cuts += _box(mx - bw / 2 - 1, mx, my - sk["pocket_af"] / 2, my + sk["pocket_af"] / 2, pz, pz + sk["pocket_h"])
-    cuts += _cyl(mx, my, -depth - 1, pz + 0.1, sk["bore_d"])
-    base -= cuts
-    nut = Pos(mx, my, pz) * extrude(RegularPolygon(sk["nut_af"] / math.sqrt(3), 6), sk["nut_h"])
+    sx, pz = sk["x"], sk["shelf"]  # pz: the pocket floor, where the nut sits
+    ex = sx - sk["slide"]  # the entry opening's axis
+    ac = sk["pocket_af"] / math.sqrt(3)  # the pocket's corner radius: the nut's corners point along x
+    af2 = sk["pocket_af"] / 2
+    hex_ = RegularPolygon(ac, 6)
+    housings = [_box(ex - ac - w, sx + ac + w, my - af2 - w, my + af2 + w, 0, pz + sk["pocket_h"] + sk["cap"])]
+    cuts = _box(ex, sx, my - af2, my + af2, pz, pz + sk["pocket_h"])
+    cuts += [Pos(x, my, pz) * extrude(hex_, sk["pocket_h"]) for x in (ex, sx)]
+    cuts += Pos(ex, my, -1) * extrude(hex_, pz + 1.1)  # the entry, through the shelf
+    cuts += _cyl(sx, my, -1, pz + 0.1, sk["bore_d"])
+    rx = (ex + ac + sx - ac) / 2  # the detent, between the entry and the seat
+    detent = _box(rx - 0.3, rx + 0.3, my - af2, my + af2, pz, pz + sk["detent"])
+    nut = Pos(sx, my, pz) * extrude(RegularPolygon(sk["nut_af"] / math.sqrt(3), 6), sk["nut_h"])
     items.append(Item("socket_nut", nut, sk["nut_mass"]))
 
-    # Rope loop: a tether lug at the +x end, its bottom above the socket face so a plate still seats.
-    t = p["tether"]
-    lx0 = mx + L / 2 - e["corner_r"] - t["lug"][0]
-    lug = _box(lx0, lx0 + t["lug"][0], my - t["lug"][1] / 2, my + t["lug"][1] / 2, -t["lug"][2], 0.5)
-    base += lug - _cyl_y(lx0 + t["lug"][0] / 2, my - t["lug"][1], my + t["lug"][1], -t["lug"][2] / 2, t["hole_d"])
+    # Strap bars: at each long side's bottom edge the strap (or a lark's-headed rope loop) goes up behind a
+    # bar and out through a window in the side wall. Housings wall both paths off from the cavity.
+    sb = p["strap_bar"]
+    t, g, hw_ = sb["bar"], sb["gap"], sb["w"] / 2
+    for s in (-1, 1):
+        face = my + s * W / 2
+
+        def band(u0, u1, z0, z1, x=hw_, _face=face, _s=s):  # a box u0..u1 in from this side's outer face
+            ya, yb = _face - _s * u0, _face - _s * u1
+            return _box(sx - x, sx + x, min(ya, yb), max(ya, yb), z0, z1)
+
+        housings.append(band(0, t + g + w, 0, t + g + w, hw_ + w))
+        cuts += band(t, t + g, -1, t + g) + band(-1, t + g, t, t + g)
+    housings = [h & outer for h in housings]
+    base = base + housings - cuts + detent
 
     # --- Lid ---------------------------------------------------------------------------------------------
     lid_void = Plane.XY.offset(zp - 1) * extrude(rim_inner, e["lid_band"] + 1)
@@ -268,17 +277,17 @@ def build(cfg: dict | None = None) -> Tag:
     lid -= _cyl(bx, by, panel - e["roof"] - 1, panel + 1, b["cutout_d"])
     lid -= _cyl(vx, vy, roof - 1, H + 1, v["hole_d"])
 
-    envelope = outer - _cyl(bx, by, panel, H + 1, b["recess_d"])
-    envelope = envelope + [s for s in base.solids()]  # socket block and lug
+    envelope = outer - _cyl(bx, by, panel, H + 1, b["recess_d"]) - cuts  # the socket and the bars flood
     stretch = e["o_ring_stretch"]
     inner_len = groove_in.faces()[0].outer_wire().length
     report = {
         "outer_mm": (round(L, 1), round(W, 1), H),
         "section_y": round(by, 1),
+        "socket_y": round(my, 1),
         "seal_path_mm": round(path.faces()[0].outer_wire().length, 1),
         "o_ring_id_mm": round(inner_len / math.pi / (1 + stretch), 1),
-        "socket_depth_mm": round(depth, 2),  # plate face to the sealed floor: the longest screw that fits
-        "socket_wall_mm": round(cuts.distance_to(base_void), 2),  # the socket's cuts to the sealed cavity
+        "socket_depth_mm": round(pz + sk["pocket_h"], 2),  # plate face to the cap: the longest screw that fits
+        "seal_wall_mm": round(cuts.distance_to(base_void - housings), 2),  # outside cuts to the sealed cavity
     }
     return Tag(base, lid, envelope, items, report)
 
@@ -316,6 +325,8 @@ def render(tag: Tag, path, view: str = "iso", explode: float = 0.0, section: flo
         pl.view_xy()
     elif view == "front":
         pl.view_xz()
+    elif view == "under":
+        pl.view_vector((-1, -1.2, -1.1), viewup=(0, 0, 1))
     else:
         pl.view_isometric()
     pl.camera.zoom(1.3)
