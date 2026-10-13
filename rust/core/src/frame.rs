@@ -120,8 +120,10 @@ impl Flags {
     pub const SEEN_RECEIVED: u8 = 1 << 3;
     pub const RESPONDER_COMING: u8 = 1 << 4;
     pub const TEST_MODE: u8 = 1 << 5;
-    /// Bits 6–7 must be zero in v0.
-    pub const DEFINED: u8 = 0x3F;
+    /// A SEEN level 3 ended the last SOS or ALERT (ADR 0122).
+    pub const RESOLVED_REMOTELY: u8 = 1 << 6;
+    /// Bit 7 must be zero in v0.
+    pub const DEFINED: u8 = 0x7F;
 
     #[must_use]
     pub const fn has(self, bit: u8) -> bool {
@@ -159,6 +161,10 @@ impl Flags {
     #[must_use]
     pub const fn test_mode(self) -> bool {
         self.has(Self::TEST_MODE)
+    }
+    #[must_use]
+    pub const fn resolved_remotely(self) -> bool {
+        self.has(Self::RESOLVED_REMOTELY)
     }
 }
 
@@ -968,7 +974,7 @@ mod tests {
 
     #[test]
     fn flag_accessors_read_their_own_bit() {
-        // Spec 6.2: bit0 fix_valid … bit5 test_mode.
+        // Spec 6.2: bit0 fix_valid … bit6 resolved_remotely.
         type Accessor = (u8, fn(Flags) -> bool);
         let none = Flags(0);
         assert!(!none.fix_valid());
@@ -977,13 +983,15 @@ mod tests {
         assert!(!none.seen_received());
         assert!(!none.responder_coming());
         assert!(!none.test_mode());
-        let accessors: [Accessor; 6] = [
+        assert!(!none.resolved_remotely());
+        let accessors: [Accessor; 7] = [
             (0x01, Flags::fix_valid),
             (0x02, Flags::low_battery),
             (0x04, Flags::impact_detected),
             (0x08, Flags::seen_received),
             (0x10, Flags::responder_coming),
             (0x20, Flags::test_mode),
+            (0x40, Flags::resolved_remotely),
         ];
         for (bit, _) in accessors {
             let f = Flags(bit);
@@ -1006,7 +1014,7 @@ mod tests {
 
     #[test]
     fn undefined_flag_bits_are_zero_on_air() {
-        // Spec 6.2: bits 6–7 are zero in v0.
+        // Spec 6.2: bit 7 is zero in v0.
         let k = keys();
         let mut p = pos();
         p.flags = Flags(0xFF);

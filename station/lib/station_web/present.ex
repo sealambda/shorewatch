@@ -413,6 +413,7 @@ defmodule StationWeb.Present do
     "low_battery" => "Low battery",
     "ashore" => "Ashore",
     "ashore_away" => "Ashore away from launch",
+    "remote_resolution" => "Resolved by another device: confirm",
     "radio_down" => "Radio down: the station cannot hear",
     "storage_down" => "Storage down: the station cannot save"
   }
@@ -508,6 +509,7 @@ defmodule StationWeb.Present do
     "low_battery" => "battery",
     "ashore" => "pin",
     "ashore_away" => "pin",
+    "remote_resolution" => "exclaim",
     "radio_down" => "signal_off"
   }
 

@@ -148,6 +148,9 @@ pub struct FirmwareParams {
     pub gnss_reconfigure_after_silences: u8,
     /// "Not ready" beep period while the tag cannot beacon.
     pub not_ready_beep_period: Duration,
+    /// SX1262 boosted RX gain: about 3 dB of downlink for its current,
+    /// measured in procedure 06 (ADR 0122).
+    pub rx_boost: bool,
 }
 
 impl FirmwareParams {
@@ -160,6 +163,7 @@ impl FirmwareParams {
             stall_limit: Duration::from_secs(5),
             gnss_reconfigure_after_silences: 4,
             not_ready_beep_period: Duration::from_secs(10),
+            rx_boost: true,
         }
     }
 
@@ -223,6 +227,9 @@ pub struct SchedParams {
     pub slot_jitter: Duration,
     /// A SEEN may acknowledge any of the last this-many frames.
     pub seen_seq_window: u32,
+    /// The repeat of the first emergency frame waits for that frame's RX
+    /// window to close, then a uniform delay below this (ADR 0122).
+    pub emergency_repeat_spread: Duration,
 }
 
 impl SchedParams {
@@ -250,6 +257,7 @@ impl SchedParams {
             mobile_slot: Duration::from_millis(900),
             slot_jitter: Duration::from_millis(50),
             seen_seq_window: 64,
+            emergency_repeat_spread: Duration::from_secs(1),
         }
     }
 }

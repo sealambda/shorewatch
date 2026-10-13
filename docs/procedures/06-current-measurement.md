@@ -23,6 +23,8 @@ Record the average current over each window:
 
 Also capture the peak current during one TX (expect roughly 110–120 mA at 22 dBm for ~62 ms) and the sleep floor between frames.
 
+**Boosted RX gain (ADR 0122).** The tag receives with the SX1262's boosted gain (`FirmwareParams::rx_boost`, true). In case 3, zoom the PPK2 on one RX window after an SOS frame (about 1.3 s, starting 200 ms after the TX peak) and record the plateau current there, not the window average. Then set `rx_boost: false` in `rust/core/src/params.rs` (`FirmwareParams::v0`), rebuild and flash `fw-tag`, and record the same plateau again. Flash the default build back afterwards. Keep boosted gain unless it costs more than about 1 mA.
+
 **Hardware fact H9 (RAK15001 in slot B).** Repeat case 1 with the RAK15001 removed from slot B, then compare it with the fitted reading. v0 firmware never drives the flash, so the two should match within measurement noise.
 
 ## Paste back
@@ -30,6 +32,7 @@ Also capture the peak current during one TX (expect roughly 110–120 mA at 22 d
 - The table of averages.
 - The TX peak and the floor.
 - Case 1 with and without the RAK15001 (H9).
+- The RX-window plateau with boosted gain on and off.
 - PPK2 screenshots or exported CSVs.
 
 If case 2 is above 40 mA, also note whether the GNSS was in continuous mode (it is, in v0). Power-save modes come after this measurement (spec 7.6).

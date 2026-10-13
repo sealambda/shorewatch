@@ -121,7 +121,7 @@ defmodule Station.CodecParityTest do
         speed: -1,
         course: 300,
         state: 6,
-        flags: 0x40,
+        flags: 0x80,
         flags: 0xFF,
         battery: 101,
         battery: 254,
@@ -135,7 +135,7 @@ defmodule Station.CodecParityTest do
         lat: -0x800000,
         lon: 0x7FFFFF,
         state: 5,
-        flags: 0x3F,
+        flags: 0x7F,
         battery: 100,
         battery: 255,
         battery: 0

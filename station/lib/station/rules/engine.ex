@@ -15,6 +15,7 @@ defmodule Station.Rules.Engine do
   | `:weak_link`      | not IDLE, outside launch zones: median margin low, or half the frames lost | INFO |
   | `:ashore`         | not IDLE; in a launch zone, speed < 1 m/s for 2 min         | INFO, suppresses lost contact, drifting, boundary, low battery |
   | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
+  | `:remote_resolution` | another device ended the emergency episode with SEEN level 3; latched by the Tracker until a new episode (ADR 0122) | ALERT |
 
   The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
   owns the radio health and deaf time (ADR 0025).
@@ -51,6 +52,7 @@ defmodule Station.Rules.Engine do
       |> put_if(f.type == :sos or f.state == :sos, :sos, :sos)
       |> put_if(f.state == :alert, :tag_alert, :alert)
       |> put_if(f.state == :pre_alert, :tag_pre_alert, :watch)
+      |> put_if(tag.remote_resolution, :remote_resolution, :alert)
 
     auto =
       cond do

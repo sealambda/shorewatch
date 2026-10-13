@@ -107,5 +107,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0119](0119-one-board-variants-and-capabilities.md) | One board assembled as variants; capabilities found at boot; submersion sensing decided by M8 data; sealed charging stays USB-C (0080) | Proposed |
 | [0120](0120-land-air-and-snow-are-non-goals.md) | Mountain and forest sports, paragliding and avalanche rescue are non-goals | Proposed |
 | [0121](0121-rev-b-as-a-modem.md) | Rev B runs as a modem too: image target 4, a rev B bootloader that takes both roles, the key wiped on conversion (amends 0102) | Proposed |
+| [0122](0122-radio-review-pre-freeze-amendments.md) | Before the freeze: a `resolved_remotely` flag latched by the station, type 0xF reserved for extension, the first emergency frame repeated after the RX window, boosted RX on the tag; no congestion back-off yet, station stays 14 dBm | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

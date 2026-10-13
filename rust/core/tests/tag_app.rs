@@ -285,6 +285,78 @@ fn seen_level_3_resolves_sos() {
     let bytes = seen_frame(1, seq, 3);
     r.handle(rx(&bytes)).unwrap();
     assert_eq!(r.app.state(), State::Stopped);
+    // The next frames tell the station who ended it (ADR 0122).
+    r.run(20, Some(0));
+    assert!(
+        r.last_tx()
+            .1
+            .position_body()
+            .unwrap()
+            .flags
+            .resolved_remotely()
+    );
+}
+
+fn sos_times(r: &Rig) -> Vec<Instant> {
+    r.tx.iter()
+        .filter(|x| x.2 == MsgType::Sos)
+        .map(|x| x.0)
+        .collect()
+}
+
+fn gap_ms(a: Instant, b: Instant) -> u64 {
+    b.saturating_since(a).as_millis()
+}
+
+#[test]
+fn the_first_sos_frame_repeats_once_after_its_rx_window() {
+    // ADR 0122: start + 62 ms airtime + 1500 ms window + up to 1 s, then the
+    // 5 s interval.
+    let mut r = Rig::new();
+    r.run(3, Some(0));
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(12, Some(0));
+    let sos = sos_times(&r);
+    assert!((1562..=2562).contains(&gap_ms(sos[0], sos[1])), "{sos:?}");
+    assert!((4500..=5500).contains(&gap_ms(sos[1], sos[2])), "{sos:?}");
+}
+
+#[test]
+fn without_spread_the_repeat_starts_as_the_rx_window_closes() {
+    // 62 ms of airtime plus the 1500 ms window, to the millisecond.
+    let mut cfg = TagConfig::new(TAG, SportProfile::Wing);
+    cfg.sched.emergency_repeat_spread = Duration::ZERO;
+    let mut r = Rig::with(cfg, 0);
+    r.run(3, Some(0));
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(4, Some(0));
+    let sos = sos_times(&r);
+    assert_eq!(gap_ms(sos[0], sos[1]), 1562, "{sos:?}");
+}
+
+#[test]
+fn an_acknowledged_first_sos_frame_is_not_repeated() {
+    let mut r = Rig::new();
+    r.run(3, Some(0));
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    let seq = r.last_tx().1.header.seq;
+    r.handle(rx(&seen_frame(1, seq, 1))).unwrap();
+    r.run(8, Some(0));
+    let sos = sos_times(&r);
+    assert!((4500..=5500).contains(&gap_ms(sos[0], sos[1])), "{sos:?}");
+}
+
+#[test]
+fn a_cancel_frame_is_not_repeated() {
+    let mut r = Rig::new();
+    r.run(3, Some(0));
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    r.run(11, Some(0));
+    r.handle(Event::Button(Press::Hold10s)).unwrap();
+    let (cancel, _, ty) = *r.last_tx();
+    assert_eq!((cancel, ty), (r.now, MsgType::Beacon));
+    r.run(10, Some(0));
+    assert_eq!(r.last_tx().0, cancel, "STOPPED waits its 15 s interval");
 }
 
 #[test]

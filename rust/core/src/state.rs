@@ -235,6 +235,8 @@ pub struct Machine {
     impact_armed_until: Option<Instant>,
     impact_flag: bool,
     seen_level: u8,
+    /// A SEEN level 3 ended the last emergency (ADR 0122).
+    resolved_remotely: bool,
     next_prealert_buzz: Instant,
 }
 
@@ -250,6 +252,7 @@ impl Machine {
             impact_armed_until: None,
             impact_flag: false,
             seen_level: 0,
+            resolved_remotely: false,
             next_prealert_buzz: now,
         }
     }
@@ -286,6 +289,14 @@ impl Machine {
     #[must_use]
     pub fn responder_coming(&self) -> bool {
         self.seen_level >= 2
+    }
+
+    /// `resolved_remotely` flag (ADR 0122): a SEEN level 3 ended the last
+    /// SOS or ALERT. Cleared on entering ALERT, SOS or IDLE, so it outlives
+    /// the RIDING or STOPPED the resolution lands in; not retained.
+    #[must_use]
+    pub fn resolved_remotely(&self) -> bool {
+        self.resolved_remotely
     }
 
     /// Cancel window of the current `PRE_ALERT`.
@@ -344,6 +355,9 @@ impl Machine {
             State::Idle | State::Stopped => self.seen_level = 0,
             State::PreAlert => self.next_prealert_buzz = now,
             State::Alert | State::Sos => {}
+        }
+        if matches!(to, State::Idle | State::Alert | State::Sos) {
+            self.resolved_remotely = false;
         }
         if !matches!(to, State::Riding | State::Stopped) {
             self.impact_armed_until = None;
@@ -461,6 +475,7 @@ impl Machine {
             SeenLevel::Resolved => {
                 let to = Self::by_speed(inp.speed_mmps, p);
                 self.enter(to, Cause::Resolved, inp.now, fx);
+                self.resolved_remotely = true;
                 emit(fx, Effect::Buzz(Pattern::Chirp));
                 true
             }

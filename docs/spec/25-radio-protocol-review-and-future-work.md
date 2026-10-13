@@ -1,6 +1,6 @@
 ## 25. Radio protocol: review findings and future work
 
-A review of the radio protocol (2026-10-13): how well it uses LoRa, the alternatives, capacity, range, how to stress-test it, and what an open protocol would take. **Nothing here is decided.** An idea becomes a decision through an ADR and a change to the section it touches. Until then this section is the backlog, and section 19 points here.
+A review of the radio protocol (2026-10-13): how well it uses LoRa, the alternatives, capacity, range, how to stress-test it, and what an open protocol would take. **Only what an ADR adopts is decided.** ADR 0122 adopted I2, I4, I13 and I15, and decided against I5 and I3 for now (marked below). The rest is the backlog, and section 19 points here.
 
 Every number carries its source:
 - **[sim]**: `beacon-sim` with its initial guesses (ADR 0010, 0013);
@@ -89,7 +89,7 @@ The wearable's total loss (body, enclosure, polarisation) is the largest unknown
 
 The three relay rows of spec 16 cannot run yet.
 
-**F8. A forged SEEN level 3 cancels a real SOS.**
+**F8. A forged SEEN level 3 cancels a real SOS.** Answered by ADR 0122: the `resolved_remotely` flag and a latched station alert.
 - Any holder of the community key can send one. Until access-port protection is on (20.8), that includes anyone with a lost tag.
 - The tag then leaves SOS or ALERT (7.2).
 - The station cannot tell that resolution from the rider's own cancel.
@@ -108,10 +108,10 @@ Ordered by cost. None of them changes a frame byte, except I13 and I15.
 | # | Idea | Gain | Cost |
 | --- | --- | --- | --- |
 | I1 | Station antenna: higher gain, higher mast, the modem at the mast top on USB or Ethernet (no coax) | Both directions. About +6 dB per doubling of mast height [calc]; 1–4 dB of cable loss saved | Hardware. A higher-gain antenna can leave the module's assessment (22.2) |
-| I2 | Boosted RX gain on the tag | About +3 dB downlink | +0.7 to +2 mA (check the datasheet) |
-| I3 | Station TX power 14 → 22 dBm | +8 dB downlink. ERP stays ≤ 27 dBm with a 3 dBi antenna | The station needs its own EN 300 220 test (22.2) |
-| I4 | Send the first frame of SOS or ALERT twice, 0.5–1.5 s apart | First-frame miss at 30 riders falls from about 22 % to about 5 % [calc], and the copies land at different wave phases | One parameter, one frame per episode |
-| I5 | Congestion back-off: tags measure how busy the channel is, and stretch non-distress intervals when it is congested | Breaks the F2 feedback loop. Local and deterministic | `core::sched`; needs continuous RX (ADR 0112) |
+| I2 | Boosted RX gain on the tag. **Adopted (ADR 0122)** | About +3 dB downlink | +0.7 to +2 mA (check the datasheet) |
+| I3 | Station TX power 14 → 22 dBm. **Not for v0 (ADR 0122):** only with the station's own test, if M8 shows unacknowledged riders | +8 dB downlink. ERP stays ≤ 27 dBm with a 3 dBi antenna | The station needs its own EN 300 220 test (22.2) |
+| I4 | Send the first frame of SOS or ALERT twice, the repeat after the first frame's RX window (0.5–1.5 s apart would overlap the mobile and relay slots). **Adopted (ADR 0122, 7.6)** | First-frame miss at 30 riders falls from about 22 % to about 5 % [calc], and the copies land at different wave phases | One parameter, one frame per episode |
+| I5 | Congestion back-off: tags measure how busy the channel is, and stretch non-distress intervals when it is congested. **Not yet (ADR 0122):** in the 30-rider wind drop, about 27 tags per run reach ALERT and positions stay fresher than 30 s for 96.9 % of rider time [sim] | Breaks the F2 feedback loop. Local and deterministic | `core::sched`; needs continuous RX (ADR 0112) |
 | I6 | Listen before talk: defer a transmission while a preamble is on air | Fewer collisions between riders within about 1–1.5 km of each other | Free once tags receive continuously. No duty-cycle exemption is assumed |
 | I7 | Noise-floor and channel-busy reporting in STATUS, and a station alert "channel jammed or congested" | Answers F9 | Modem `GetRssiInst` sampling; a station rule |
 | I8 | A second station modem: space or polarisation diversity (ADR 0082) | Answers F10 and part of F1. A natural home for I10 or I11 | One more RAK4631 or rev B (ADR 0121) |
@@ -120,9 +120,9 @@ Ordered by cost. None of them changes a frame byte, except I13 and I15.
 | I10 | A second 125 kHz channel: 869.4625 and 869.5875 MHz both fit the sub-band | ×2 capacity | Two station modems or an SX1302 concentrator; the RIB needs two radios too |
 | I11 | A calling channel and a working channel, as on marine VHF (Ch16): distress, SEEN, SHORE and relays on one, routine beacons on the other. Tags listen only on the calling channel | Mass-event beacons never collide with an SOS. The calling channel can run a slower SF for range at little capacity cost | The largest change: tag radio config per frame type, two station radios. Simulate first: the simulator already separates frequencies |
 | I12 | A long preamble on distress and SEEN frames only, with tags sniffing (SX126x duty-cycled RX) | Could bring the relay's 5–7 mA of RX current down to about 1 mA [unmeasured] | ADR 0112 rejected sniffing because every frame would grow. Only the rare frames would. Check that a receiver set for 8 symbols takes a longer preamble |
-| I13 | A "resolved remotely" flag (flags bit 6) | Answers F8: the station sees a resolution it did not send | A frame-byte change, free while v0 is open |
+| I13 | A "resolved remotely" flag (flags bit 6). **Adopted (ADR 0122, 6.2, 14.2)** | Answers F8: the station sees a resolution it did not send | A frame-byte change, free while v0 is open |
 | I14 | Faster beacons: SF6/BW125 (36 ms) or SF7/BW250 (31 ms) | ×1.7–2 capacity, for 2.5–3 dB of sensitivity [calc] | The SX1302 datasheet lists SF5–SF12 demodulators (how they are split is unclear); BW250 fills the whole sub-band and overlaps Meshtastic fully |
-| I15 | An extension message type: 0xF means "the next byte is the type" | The 4-bit type space never runs out (25.6) | A frame-byte rule, free while v0 is open |
+| I15 | An extension message type: 0xF means "the next byte is the type". **Adopted (ADR 0122, 6.1)** | The 4-bit type space never runs out (25.6) | A frame-byte rule, free while v0 is open |
 | I16 | Transmit on surfacing: with the barometer (ADR 0119), hold a distress frame until the antenna is out of the water, within a bound | More frames survive a crash in waves | A detector on hardware; M8 data first |
 | I17 | An 869 MHz SAW or cavity filter in front of the station modem | Protects against nearby LTE-800 handsets and other blockers [unmeasured risk] | €20–60 |
 | I18 | An SX1302 concentrator at the station (RAK2287 or RAK5146 on the Pi) | Eight channels and every SF at once: the clean route to I10, I11 and I14 | A C HAL under Nerves; a new modem behind the section 8 protocol |
@@ -227,7 +227,7 @@ The aim: other makers' devices could send and receive this protocol, and any rec
    - Do better than FANET: state the licence, the registry and the version rule.
 8. **Neighbours.** A station could listen to FANET on a second modem (20.6, ADR 0120). FANET's Ground Tracking messages carry status codes, distress among them, so a pilot down in the lake could appear on the map. Tags never speak FANET (ADR 0120).
 
-### 25.7 Before v0 freezes
+### 25.7 Before v0 freezes (settled by ADR 0122)
 
 Each of these changes a frame byte or a frozen rule, and is free only until the first M6 flash (ADR 0111):
 
@@ -237,7 +237,7 @@ Each of these changes a frame byte or a frozen rule, and is free only until the 
 These change the tag's behaviour, not its bytes, but are cheapest before M6:
 
 3. Sending the first distress frame twice (I4).
-4. Congestion back-off (I5).
+4. Congestion back-off (I5): not yet, see I5.
 5. Boosted RX gain (I2).
 
 **Not frame bytes, so they can wait:**

@@ -212,6 +212,38 @@
       "type": "BEACON"
     },
     {
+      "description": "STOPPED after a SEEN level 3 ended the SOS (ADR 0122)",
+      "fields": {
+        "battery": 61,
+        "course": 128,
+        "fix_age": 0,
+        "flags": 65,
+        "h_acc": 3,
+        "lat": 4301958,
+        "lon": 435276,
+        "speed": 4,
+        "state": 2,
+        "state_age": 2
+      },
+      "frame_hex": "01230100b90b00c75a92acae93257779b2f2ba4c02c4c9c1bf",
+      "input": {
+        "battery": 61,
+        "course_deg": 180.0,
+        "fix_age_s": 0,
+        "flags": 65,
+        "h_acc_m": 3,
+        "lat_deg": 46.155,
+        "lon_deg": 9.34,
+        "speed_mps": 0.4,
+        "state": 2,
+        "state_age_s": 20
+      },
+      "name": "stopped_resolved_remotely",
+      "seq": 3001,
+      "src_id": 291,
+      "type": "BEACON"
+    },
+    {
       "description": "lat = lon = 0",
       "fields": {
         "battery": 50,

@@ -56,7 +56,11 @@ pub async fn radio_task(hw: RadioHw) -> ! {
         Ok(iv) => iv,
         Err(e) => fatal("radio interface", e).await,
     };
-    let kind = Sx126x::new(spi, iv, lora_cfg::sx1262_config(false));
+    let kind = Sx126x::new(
+        spi,
+        iv,
+        lora_cfg::sx1262_config(FirmwareParams::v0().rx_boost),
+    );
     shared::radio_busy();
     let mut lora: Radio<'_> = match LoRa::new(kind, PUBLIC_NETWORK, Delay).await {
         Ok(l) => l,
