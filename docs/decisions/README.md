@@ -78,7 +78,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0080](0080-sealed-usb-c.md) | Sealed USB-C for charging and data | Accepted; amendment (port board) proposed |
 | [0081](0081-battery.md) | A standard 1000–1100 mAh LiPo pouch, replaceable by the end user | Accepted |
 | [0082](0082-antennas.md) | Internal antennas on U.FL: a flexible LoRa dipole, a BLE flex antenna, a passive GNSS patch | Partly accepted; final LoRa antenna open until M8 |
-| [0083](0083-enclosure-and-mount.md) | Enclosure: a screwed shell with an O-ring, three standard openings, a 1/4"-20 camera socket, CAD as code | Accepted in part; amended 2026-10-13 (socket, strap tunnel, rope loop) |
+| [0083](0083-enclosure-and-mount.md) | Enclosure: a screwed shell with an O-ring, three standard openings, a 1/4"-20 camera socket, CAD as code | Accepted in part; amended 2026-10-13 (flat shell, socket, strap bars) |
 | [0084](0084-enclosure-cad-as-code.md) | Enclosure CAD as code: build123d, a board read from the KiCad file, and a float check | Accepted |
 | [0085](0085-repeating-browser-alarm.md) | The browser repeats the alarm until it is acknowledged | Accepted |
 | [0086](0086-shore-and-traffic-on-the-map.md) | Shore and traffic on the map: ferry routes, marinas, slipways, ferry piers | Accepted |
