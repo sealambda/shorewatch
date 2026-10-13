@@ -179,6 +179,9 @@ pub struct TagApp {
     /// The next transmission is waiting for duty-cycle budget.
     duty_deferred: bool,
     last_tx_emergency: bool,
+    /// The repeat of the first emergency frame, while it is scheduled
+    /// (ADR 0122).
+    repeat_at: Option<Instant>,
     next_low_battery_beep: Option<Instant>,
     replay: ReplayTable<4>,
     stats: TagStats,
@@ -220,6 +223,7 @@ impl TagApp {
             pending_now: false,
             duty_deferred: false,
             last_tx_emergency: false,
+            repeat_at: None,
             next_low_battery_beep: None,
             replay: ReplayTable::default(),
             stats: TagStats::default(),
@@ -388,6 +392,7 @@ impl TagApp {
         if changed && !self.pending_now {
             self.reschedule_after_state_change(now, rng);
         }
+        self.drop_acknowledged_repeat(rng);
         self.retain(out)?;
         self.low_battery_beep(now, out)?;
         self.maybe_transmit(now, rng, out)
@@ -470,6 +475,18 @@ impl TagApp {
         let candidate = self.last_tx_at.map_or(now + iv, |t| (t + iv).max(now));
         if self.next_tx_at.is_none_or(|t| candidate < t) {
             self.next_tx_at = Some(candidate);
+        }
+    }
+
+    /// A first emergency frame that was acknowledged needs no repeat: the
+    /// normal interval takes over (ADR 0122).
+    fn drop_acknowledged_repeat(&mut self, rng: &mut impl Rng) {
+        if self.repeat_at.is_some() && self.machine.seen_received() {
+            self.repeat_at = None;
+            if let Some(t) = self.last_tx_at {
+                let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
+                self.next_tx_at = Some(t + iv);
+            }
         }
     }
 
@@ -564,10 +581,20 @@ impl TagApp {
         self.seq = self.seq.saturating_add(1);
         self.last_tx_at = Some(now);
         self.last_tx_emergency = state.is_emergency();
+        // A frame sent at once on entering or resuming SOS or ALERT is sent
+        // again once its RX window has closed, so a SEEN in any responder
+        // slot is never cut off (7.6, ADR 0122).
+        let repeat = self.pending_now && state.is_emergency() && !self.machine.seen_received();
         self.pending_now = false;
         self.duty_deferred = false;
+        self.repeat_at = repeat.then(|| {
+            let s = &self.cfg.sched;
+            now + Duration::from_millis(u64::from(airtime_us).div_ceil(1000))
+                + s.rx_close_after
+                + sched::uniform(s.emergency_repeat_spread, rng)
+        });
         let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
-        self.next_tx_at = Some(now + iv);
+        self.next_tx_at = Some(self.repeat_at.unwrap_or(now + iv));
         Ok(())
     }
 
@@ -595,6 +622,7 @@ impl TagApp {
         flags.set(Flags::SEEN_RECEIVED, self.machine.seen_received());
         flags.set(Flags::RESPONDER_COMING, self.machine.responder_coming());
         flags.set(Flags::TEST_MODE, self.cfg.test_mode);
+        flags.set(Flags::RESOLVED_REMOTELY, self.machine.resolved_remotely());
         Position {
             lat,
             lon,

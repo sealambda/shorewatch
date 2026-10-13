@@ -16,7 +16,8 @@ defmodule Station.Frame do
     impact_detected: 0x04,
     seen_received: 0x08,
     responder_coming: 0x10,
-    test_mode: 0x20
+    test_mode: 0x20,
+    resolved_remotely: 0x40
   ]
 
   @type t :: %__MODULE__{}

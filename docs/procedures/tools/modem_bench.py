@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives import cmac
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 STATES = ["IDLE", "RIDING", "STOPPED", "PRE_ALERT", "ALERT", "SOS"]
-FLAGS = ["fix_valid", "low_battery", "impact", "seen", "responder_coming", "test_mode"]
+FLAGS = ["fix_valid", "low_battery", "impact", "seen", "responder_coming", "test_mode", "resolved_remotely"]
 REJECT = {1: "duty cycle", 2: "too late", 3: "busy", 4: "bad config"}
 STATION_ID = 0xF0000F  # bench responder ID, distinct from real stations
 

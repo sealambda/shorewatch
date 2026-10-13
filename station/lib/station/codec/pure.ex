@@ -99,8 +99,8 @@ defmodule Station.Codec.Pure do
     course: @u8,
     # spec 7 states IDLE … SOS
     state: 0..5,
-    # bits 6–7 zero (6.2)
-    flags: 0..0x3F,
+    # bit 7 zero (6.2, ADR 0122)
+    flags: 0..0x7F,
     # percent, or 255 = unknown
     battery: Enum.to_list(0..100) ++ [255],
     fix_age: @u8,

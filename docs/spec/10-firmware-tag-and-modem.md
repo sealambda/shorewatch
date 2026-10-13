@@ -100,6 +100,7 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 | Antenna-switch power (`ANT_SW`) | P1.05, driven high | same (`SX126X_POWER_EN 37`) |
 | RF switch | SX1262 DIO2; P1.07 left untouched | same |
 | TCXO | 1.8 V on DIO3; SX1262 DC-DC on | same |
+| RX gain | Boosted on the modem; on the tag from `FirmwareParams::rx_boost` (true, initial guess: about 3 dB of downlink, its current measured in procedure 06; ADR 0122) | Semtech SX1261/2 datasheet |
 | I2C1 SDA / SCL (all sensor slots) | P0.13 / P0.14 | RAK nRF52 BSP `variant.h` |
 | 3V3_S rail enable (WB_IO2) | P1.02 | RAK19007 datasheet; BSP |
 | LEDs green / blue | P1.03 / P1.04, active high | BSP |

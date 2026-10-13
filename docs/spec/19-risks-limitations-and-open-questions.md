@@ -109,8 +109,8 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 
-- [ ] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (25.7)
-- [ ] Before M6: send the first distress frame twice, congestion back-off, boosted RX gain on tags (25.7)
-- [ ] Station TX power: stay at 14 dBm inside the module's assessment, or 22 dBm with the station's own EN 300 220 test? The downlink is about 10 dB weaker than the uplink (25.2 F1)
-- [ ] An open protocol in the spirit of FANET: the specification under an open licence while the firmware stays closed, who keeps the ID and type registry, and whether distress becomes readable without the key (25.6, ADR 0002)
+- [x] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF, both adopted. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (Giorgio took the recommendations, 2026-10-13; 25.7, ADR 0122)
+- [x] Before M6: the first distress frame repeated after its RX window, and boosted RX gain on tags, adopted; congestion back-off not yet, because the 30-rider wind drop holds without it (2026-10-13; ADR 0122)
+- [x] Station TX power: 14 dBm for v0 and the pilot, the downlink recovered with boosted RX, a mast-top modem and mast height; 22 dBm only with the station's own EN 300 220 test, if M8 shows unacknowledged riders (2026-10-13; ADR 0122)
+- [ ] An open protocol in the spirit of FANET: the specification's licence is decided with ADR 0002's licence, before any paid pilot; the manufacturer keeps the registry until a second maker appears (ADR 0051); keyless distress is decided with the v1 key scheme (25.6, ADR 0122)
 

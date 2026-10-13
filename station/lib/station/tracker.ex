@@ -42,7 +42,10 @@ defmodule Station.Tracker do
               # (ADR 0091). `missed` is the seq gap before it (ADR 0092).
               link: [],
               # Emergency episode counter (ADR 0071): see `next_episode/3`.
-              episode: 0
+              episode: 0,
+              # Another device ended an emergency episode with SEEN level 3
+              # (ADR 0122): see `remote_resolution/3`.
+              remote_resolution: false
 
     def delivery_ratio(%__MODULE__{window: w, first_seq: f}),
       do: Station.ReplayWindow.recent_delivery(w, f)
@@ -386,7 +389,8 @@ defmodule Station.Tracker do
   @impl true
   def handle_cast({:seen_sent, id, level}, state) do
     if tag = get(id) do
-      :ets.insert(@table, {id, %{tag | seen_sent: %{level: level, t_ms: Clock.now_ms()}}})
+      sent = %{level: level, t_ms: Clock.now_ms(), episode: tag.episode}
+      :ets.insert(@table, {id, %{tag | seen_sent: sent}})
     end
 
     {:noreply, state}
@@ -402,6 +406,7 @@ defmodule Station.Tracker do
     # A late frame from the replay window's past (spec 6.5) still counts as heard,
     # but the tag's last frame, which the rules read, only moves forward.
     newest? = window.highest == frame.seq
+    episode = next_episode(tag, frame, window)
 
     %{
       tag
@@ -427,9 +432,26 @@ defmodule Station.Tracker do
         gaps: tag.gaps + gap,
         # A new emergency starts with a clean slate of third-party SEENs.
         seen_by: if(Frame.emergency?(frame), do: tag.seen_by, else: %{}),
-        episode: next_episode(tag, frame, window)
+        episode: episode,
+        remote_resolution: remote_resolution(tag, frame, episode)
     }
   end
+
+  # Latched per emergency episode (ADR 0122): a frame carrying
+  # `resolved_remotely` after an episode this station did not answer with SEEN
+  # level 3 sets it, and only a new episode clears it, so the alert never
+  # clears itself. Episodes count from this start, so after a restart a tag
+  # still carrying the flag from an earlier rescue raises nothing.
+  defp remote_resolution(%Tag{episode: n}, _frame, episode) when episode != n, do: false
+  defp remote_resolution(%Tag{remote_resolution: true}, _frame, _episode), do: true
+
+  defp remote_resolution(%Tag{episode: n} = tag, frame, _episode) do
+    n > 0 and frame.flags.resolved_remotely and not Frame.emergency?(frame) and
+      not resolved_here?(tag)
+  end
+
+  defp resolved_here?(%Tag{seen_sent: %{level: 3, episode: n}, episode: n}), do: true
+  defp resolved_here?(_tag), do: false
 
   # An emergency episode (ADR 0071) is one stretch of SOS or ALERT frames. A
   # new one starts when an emergency frame follows a non-emergency one, when

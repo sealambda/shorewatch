@@ -265,6 +265,39 @@ fn row03_seen_level3_ignored_outside_emergency() {
     assert_eq!(r.state(), State::PreAlert);
 }
 
+#[test]
+fn row03_seen_level3_sets_resolved_remotely_until_alert_sos_or_idle() {
+    // ADR 0122: the flag outlives the RIDING or STOPPED the resolution lands
+    // in, and clears on entering ALERT, SOS or IDLE.
+    let mut r = Rig::new();
+    r.sos(STILL);
+    assert!(!r.m.resolved_remotely());
+    r.seen(STILL, SeenLevel::Resolved);
+    assert!(r.m.resolved_remotely());
+    r.riding();
+    assert!(r.m.resolved_remotely(), "survives STOPPED → RIDING");
+    r.sos(RIDE);
+    assert!(!r.m.resolved_remotely(), "cleared by a new SOS");
+    r.seen(STILL, SeenLevel::Resolved);
+    r.in_zone(STILL);
+    assert_eq!(r.state(), State::Idle);
+    assert!(!r.m.resolved_remotely(), "cleared on the beach");
+}
+
+#[test]
+fn row03_the_riders_own_cancel_never_sets_resolved_remotely() {
+    let mut r = Rig::new();
+    r.sos(STILL);
+    r.hold(STILL, 10);
+    r.press(STILL, Press::Hold10s);
+    assert_eq!(r.state(), State::Stopped);
+    assert!(!r.m.resolved_remotely());
+    r.alert();
+    r.press(STILL, Press::Hold1s);
+    assert_eq!(r.state(), State::Stopped);
+    assert!(!r.m.resolved_remotely());
+}
+
 // --- Row 4: IDLE, STOPPED | speed ≥ v_ride for t_ride_confirm | RIDING
 
 #[test]
