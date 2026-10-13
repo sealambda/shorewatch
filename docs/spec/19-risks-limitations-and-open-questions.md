@@ -7,12 +7,12 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | Antenna at or under the water loses most frames | Core concept | M8 float test as early as possible; compare helmet, vest and board mounts; lost-contact rule as a backstop |
 | Shared community key allows forged frames | False alerts possible | Accepted for v0; per-device keys and a station key table in v1 |
 | Key stored in plain internal flash | Key extractable from a lost tag | Accepted for v0; enable nRF52840 access-port protection before units leave the lab (spec 20.8), a secure element later |
-| One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013). Community growth hits this first | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0 |
+| One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013). Community growth hits this first | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0. A mass event (many tags in ALERT at 5 s) is the dimensioning case; options are sized in 25.2 and 25.3 |
 | Roaming tags reach stations that lack their key or are offline | A visiting rider's SOS goes unheard | v0 is a single deployment. The v1 key scheme must let an offline station decode an SOS from a tag it has never seen (ADR 0051) |
 | Visiting tags lack the spot's launch zones | Pre-alerts on a foreign beach | Before tags roam, zones come from the spot, at check-in or over the downlink (ADR 0051) |
 | Gamification rewards risk-taking | A safety product pushes riders beyond their level | Reward time on the water and progression; no open speed or distance-from-shore rankings (spec 20.7) |
 | Location data of identifiable riders, many of them minors | GDPR and Swiss FADP obligations | Opt-in, retention limits, pseudonymous IDs, aggregate-only public views. Consent and retention are open questions below |
-| Sub-band shared with Meshtastic's EU default | Extra collisions | Background traffic in the simulator; check local traffic during M8 |
+| Sub-band shared with Meshtastic's EU default | Extra collisions | Background traffic in the simulator, which cannot yet represent LongFast (25.2 F6); check local traffic during M8 |
 | Rustler NIF cross-compiling for Nerves | Station build friction | Pure Elixir codec fallback validated by test vectors |
 | BLE maturity in embedded Rust | Delays BLE on tags and the RIB | Choose between S140 (`nrf-softdevice`) and the SoftDevice Controller with TrouBLE (`nrf-sdc`) before the first unit leaves the lab, because the choice fixes the flash layout (ADR 0052, 0053) |
 | Own radio device needs RED conformity before sale, rental or loan | Cannot sell, rent or lend tags; the school pilot is a grey zone | Self-declared CE with harmonised standards on rev B, about €10–30k at a lab pending quotes. The module saves RF design and possibly the BLE test, but not the LoRa test. EN 18031-2 and the CRA are designed into the firmware. Pilot as a supervised pre-production validation, or after CE (section 22, ADR 0058) |
@@ -106,4 +106,11 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Event tracking (ADR 0118): is it wanted, for which events (school regattas, swim races), and who would build and run the separate app? Race data on minors falls under the same consent and retention question as community features
 - [ ] A profile's required sensor missing at boot (ADR 0119): the tag keeps beaconing without that detector. Should it also tell the rider (a distinct beep) and the station (there is no on-air flag for it today)?
 - [ ] Rev B as a modem (ADR 0121): should the rev B board, once through bring-up, replace the reference kit as the station modem? And is a converted tag at the mast top on a USB extension acceptable as the field spare, or should the school keep a dedicated spare modem?
+
+**Open questions from the radio protocol review (2026-10-13, section 25)**
+
+- [ ] Before the first M6 flash: the "resolved remotely" flag, the extension type 0xF, a layout for manufacturer ID blocks that keeps the device kind derivable, a reserved type for keyless distress (25.7)
+- [ ] Before M6: send the first distress frame twice, congestion back-off, boosted RX gain on tags (25.7)
+- [ ] Station TX power: stay at 14 dBm inside the module's assessment, or 22 dBm with the station's own EN 300 220 test? The downlink is about 10 dB weaker than the uplink (25.2 F1)
+- [ ] An open protocol in the spirit of FANET: the specification under an open licence while the firmware stays closed, who keeps the ID and type registry, and whether distress becomes readable without the key (25.6, ADR 0002)
 

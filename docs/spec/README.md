@@ -28,3 +28,4 @@ This directory is the authoritative copy of the spec, split per section (section
 22. [Conformity: CE, RED, CRA and related rules](22-conformity.md)
 23. [Enclosure, antennas, battery and connectors](23-enclosure-antennas-and-power.md)
 24. [Sport profiles](24-sport-profiles.md)
+25. [Radio protocol: review findings and future work](25-radio-protocol-review-and-future-work.md)

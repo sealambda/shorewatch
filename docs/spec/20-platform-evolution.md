@@ -105,7 +105,9 @@ The downlink takes a reserved message type, so it needs a protocol version bump,
 
 **Interoperability (not planned, ADR 0120).** Paragliders from the slopes above the lake sometimes land in it. A station could one day listen to FANET on a second modem and show a pilot down in the water. That would be a station feature only: a tag's one radio would have to time-share reception, taken from relay listening (ADR 0112).
 
-**Capacity.** Growth hits the one-channel limit first. Section 19 lists the options.
+**Capacity.** Growth hits the one-channel limit first. Section 19 lists the options, and section 25 sizes them.
+
+**An open protocol.** Other makers' devices speaking this protocol, in the spirit of FANET. Section 25.6 lists what that takes.
 
 ### 20.7 Guardrails
 
