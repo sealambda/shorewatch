@@ -1,5 +1,5 @@
 """Enclosure checks (spec 23, ADR 0084): the shells are valid solids, nothing inside them collides, and the
-sealed tag floats lid up, alone and with a GoPro buckle attached."""
+sealed tag floats lid up, alone and with a mount left on its socket."""
 
 import functools
 
@@ -33,9 +33,9 @@ def test_a_planted_collision_is_caught():
     assert any("stray overlaps the base" in f for f in found)
 
 
-@pytest.mark.parametrize("buckle", [False, True])
-def test_floats_lid_up(buckle):
-    extra = enclosure.load()["parts"]["gopro_buckle"]["mass"] if buckle else 0.0
+@pytest.mark.parametrize("mount", [False, True])
+def test_floats_lid_up(mount):
+    extra = enclosure.load()["parts"]["mount_left_on"]["mass"] if mount else 0.0
     r = enclosure.float_check(_tag(), extra=extra)
     assert r["floats"] and r["reserve"] >= 0.1, r  # E2, with margin for the model's estimates
     assert r["lid_tilt_deg"] <= 45, r
@@ -57,3 +57,14 @@ def test_parts_closer_than_the_gap_are_caught():
     t = _tag()
     found = enclosure.interference(enclosure.Tag(t.base, t.lid, t.outer, [a, b]), gap=0.5)
     assert any("a is 0.30 mm from b" in f for f in found), found
+
+
+def test_socket_stays_outside_the_seal():
+    t = _tag()
+    assert t.report["socket_wall_mm"] >= 1.5, t.report  # spec 23.2's local wall minimum, so no screw reaches the cavity
+    assert t.report["socket_depth_mm"] >= enclosure.load()["parts"]["socket"]["screw_reach"], t.report
+
+
+def test_socket_face_is_the_lowest():
+    t = _tag()
+    assert abs(t.base.bounding_box().min.Z + t.report["socket_depth_mm"]) < 1e-6  # nothing hangs below the plate

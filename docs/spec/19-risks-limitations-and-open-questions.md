@@ -72,7 +72,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [x] Battery? A standard 1000–1100 mAh LiPo pouch (503450 or 603450), replaceable by the end user with one common tool (Giorgio, 2026-10-08; ADR 0081)
 - [ ] Shore places on the map: should the spot file have a casualty handover point (where the ambulance meets the RIB) and, where the law sets them, swimming or no-wake bands along the shore? Both are specific to the site and not in OpenStreetMap (ADR 0086)
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
-- [x] Mount? GoPro-style, with no weak link against kite lines: the tag is as flat as possible, as a GoPro is (Giorgio, 2026-10-08; spec 23.8)
+- [x] Mount? A camera-style 1/4"-20 socket on a captive A4 nut, outside the seal, plus a strap tunnel and a rope loop, with no weak link against kite lines: the tag is as flat as possible, as a camera is (Giorgio, 2026-10-08, socket 2026-10-13; spec 23.8)
 - [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
 - [ ] Production image-signing key: who holds it, where (an offline machine or a hardware token), and a second key for rotation (ADR 0102)
 - [ ] Flash layout: 448 KiB for the application, with a swap of every page on each update and revert (ADR 0102). Confirm, or trade application space for swap time, once procedure 11 has measured it

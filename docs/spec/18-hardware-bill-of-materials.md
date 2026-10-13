@@ -18,8 +18,8 @@ The M6 bench is about €650–750: five assembled tags with their off-board par
 | SOS button: E-Switch PV0H240SS, 12 mm stainless, M12 × 0.75 | 5 | SOS (spec 23.3) | €8 |
 | Coin vibration motor: LEADER LCM1027A2445F, Ø10 × 2.7 mm (LCSC C2759984) | 5 | Evaluation: haptic feedback against the buzzer in wind | USD 0.60 |
 | IP67 enclosure, about 100 × 70 × 40 mm | 5 | Bench housing until the printed shell exists | €15 |
-| Printed shell, JLC3DP SLA (8001 translucent, dyed, for M8), moulded EPDM 70 O-ring 2.0 mm × about 81 mm ID, 4 × M3 × 8 ISO 7380 A4 screws and 4 × M3 A4 nuts | 5 sets | Tag enclosure prototypes (spec 23.2, 23.12, ADR 0083) | €20–35 |
-| GoPro-style mounts: helmet adhesive, chest/shoulder harness, board | 1 set | M8 float test (spec 23.8) | €25 |
+| Printed shell, JLC3DP SLA (8001 translucent, dyed, for M8), moulded EPDM 70 O-ring 2.0 mm × about 81 mm ID, 4 × M3 × 8 ISO 7380 A4 screws, 4 × M3 A4 nuts and a 1/4"-20 316 hex nut | 5 sets | Tag enclosure prototypes (spec 23.2, 23.12, ADR 0083) | €20–35 |
+| 1/4"-20 mounts: 1/4"-to-GoPro adapters with GoPro-style helmet adhesive, chest/shoulder harness and board mounts, a 25 mm hook-and-loop arm strap, camera tethers | 1 set | M8 float test (spec 23.8) | €35 |
 | Adhesive ePTFE vent: Gore VE70308 (prototypes; Gore GAW331 by sample later) | 5 | Pressure equalisation for the barometer and the seal, and the buzzer's sound (spec 23.3) | about €4 |
 | USB-C: GCT USB4730-GF-A-KIT (receptacle and gasket) on a 1.2 mm port board carrying the CC1/CC2 5.1 kΩ (design pending) | 5 | Charge, provision, update and upload without opening the tag (ADR 0080, spec 23.6) | about €2 + board |
 | NanoVNA | 1 | LoRa antenna tuning inside the enclosure and worn (spec 23.9) | €60 |

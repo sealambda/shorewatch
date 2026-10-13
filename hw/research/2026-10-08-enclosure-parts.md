@@ -883,8 +883,41 @@ Phone and camera wrist lanyards attach with a thin string loop tied as a lark's 
 | Vibration motor | LEADER LCM1027A2445F (LCSC C2759984) | Ø10 × 2.7 mm, 27 mm leads | ≈ 1 g (estimate) | USD 0.57, LCSC/JLC, qty 1 |
 | SOS button | E-Switch PV0H240SS (alt.: Onpow GQ12-AF-10/J/S plus an M12-12F boot) | Cutout Ø12.0 +0.2; M12 × 0.75; flange Ø14 × 1.5; actuator Ø9, +1.5 proud; 18.0 behind the flange; 1.5 mm at 4 N | ≈6 g (gross 6.2, **UNVERIFIED** net) | ¥1,542 @1 DigiKey JP; €8.23 @1 DigiKey ES snapshot |
 | Vent / buzzer port | Gore GAW331 (GAW3310204) by sample request; VE70308 for prototypes | GAW331: ID 1.6 / OD 4.2 × 0.28, 30 m / 10 min, < 4 dB at 1 kHz. VE70308: ID 3.3 / OD 7.6 × 0.34, holes ≥ 1 mm | ≈0.05 g (estimate) | GAW331: sample, no price. VE70308: £184.58 per 50, RS UK |
-| GoPro 2-prong (on the base) | Printed per the CAD values | 2 × 3.0 mm fingers, 3.3 gap, R7.5 ends, Ø5.4 hole, axis 9.5 above the base | ≈1.5 g PA12 (estimate) | — (printed) |
-| Thumbscrew plus 3-prong (accessory) | Any GoPro-compatible | M5 × 0.8, about 18 mm of thread protruding; M5 nut 8 AF in the 3-prong | ≈10–15 g (estimate, weigh it) | — |
+| GoPro 2-prong (on the base), superseded by section 15 | Printed per the CAD values | 2 × 3.0 mm fingers, 3.3 gap, R7.5 ends, Ø5.4 hole, axis 9.5 above the base | ≈1.5 g PA12 (estimate) | — (printed) |
+| Thumbscrew plus 3-prong (accessory), with a 1/4"-to-GoPro adapter since section 15 | Any GoPro-compatible | M5 × 0.8, about 18 mm of thread protruding; M5 nut 8 AF in the 3-prong | ≈10–15 g (estimate, weigh it) | — |
 | Tether eyelet | Ø4 mm through-hole outside the seal | Takes a 1.6 mm stainless tether doubled, or 1.18 mm cord | — | — |
 
 Masses marked ≈ or "estimate" are not from a data sheet: weigh the parts. Prices use the vendor's currency and the quantity given in each section.
+
+## 15. Camera socket, 1/4"-20 (2026-10-13)
+
+Replaces the GoPro fingers of section 11 (spec 23.8, ADR 0083 as amended).
+
+**Thread.** 1/4"-20 UNC is the tripod thread of DIN 4503-1 / ISO 1222 (<https://threadingtoolsguide.com/en/blog/tripod-thread-din-4503-1-iso-1222/>). ISO 1222's own text was not read.
+
+**Nut.** ASME B18.2.2 finished hex nut, 1/4"-20, in 316 stainless:
+
+| Dimension | Value | Source |
+| --- | --- | --- |
+| Across flats | 7/16" = 11.11 mm nominal, 0.428–0.438" (10.87–11.13 mm) | Olander 25CHNTS <https://www.olander.com/items/25CHNTS>; Fastener Superstore 170138 <https://www.fastenersuperstore.com/products/170138/finished-hex-nuts> |
+| Thickness | 7/32" = 5.56 mm nominal, 0.212–0.226" | Same |
+| 316 stock | Fastener Superstore, Bolts & Nuts, CDE Fasteners (a 3/16"-thick 316 machine-screw nut also exists) | <https://boltsandnuts.com/products/1-4-20-316-stainless-steel-finished-hex-nuts>, <https://cdefasteners.com/product/145081> |
+| Mass | ≈2.4 g (estimate, **UNVERIFIED**) | — |
+
+No 316 jam nut (5/32") was found. The finished nut gives about 4.4 engaged threads, above the 3 a camera forum post asks for (<https://dvinfo.net/forum/open-dv-discussion/27305-standard-tripod-thread-size.html>).
+
+**Screw reach.**
+- Camera sockets are about 6 mm deep: 6 mm on Sony consumer cameras (same forum post) and 6.7 mm on the Ricoh Theta X (<https://support.ricoh360.com/faq/x-specification-002>).
+- A retailer review says ISO 1222:2010 sets tripod screws at 4.5 mm long (<https://www.thomann.se/km_21920_reviews.htm?rating=3>). This is **UNVERIFIED**.
+- Plate screws reach 3/8" (9.5 mm), for example RRS HBH188SS25C28 (<https://reallyrightstuff.com/hbh188ss25c28-1-4-20-x-3-8-screw>).
+- The CAD's `screw_reach` is therefore 9.5 mm, the worst case.
+
+**Retention.** SLA is ±0.3 mm, so the press fit cannot be set from the drawing. The fit coupon sets `pocket_af` (spec 23.9, 11).
+
+**Adapter mass** (what stays on the socket when a mount lets go; spec 23.8):
+- Hero Gear ABS tripod adapter with thumbscrew: 11 g (<https://herogear.com.au/tripod-adapter-for-gopro-hero-cameras-thumbscrew>).
+- Froggi 1/4"-20 adapter: 9 g (<https://www.adorama.com/fraca1420.html>).
+- FotodioX GoTough aluminium adapter: 0.8 oz, about 23 g (<https://www.bhphotovideo.com/c/product/1065616-REG/fotodiox_gt_tripod_bl_gotough_tripod_adapter_mount.html>).
+- GoPro's own 1/4"-20 Mounting Finger Adapter (ABTFR-001) is aluminium, with no mass published (<https://gopro.com/en/es/shop/mounts-accessories/mounting-finger-adapter/ABTFR-001.html>).
+
+All are listing values, **UNVERIFIED**: weigh them.

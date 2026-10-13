@@ -1,6 +1,6 @@
-# 0083 — Enclosure: a screwed shell with an O-ring, three standard openings, the GoPro-style mount, CAD as code
+# 0083 — Enclosure: a screwed shell with an O-ring, three standard openings, a 1/4"-20 camera socket, CAD as code
 
-Date: 2026-10-08 · Status: Accepted in part (Giorgio, 2026-10-08): the GoPro-style mount, with no weak link. The rest is Proposed
+Date: 2026-10-08, amended 2026-10-13 · Status: Accepted in part: no weak link (Giorgio, 2026-10-08); a captive A4 1/4"-20 nut outside the O-ring, a rope loop and, if possible, an arm strap (Giorgio, 2026-10-13). The rest, the socket's geometry and the strap tunnel included, is Proposed
 
 ## Context
 
@@ -18,10 +18,11 @@ Giorgio wants the tag mounted on a helmet or a vest, fully waterproof, and easy 
   - an ePTFE membrane over the buzzer that also equalises pressure.
 
   The LED shows through a translucent, high-visibility shell.
-- **Mount.**
-  - The GoPro-style two-prong mount with an M5 thumbscrew, the de-facto standard for board-sports wearables. Every location M8 tests already has an off-the-shelf mount.
-  - A tether eyelet.
-  - A tag that comes off its mount floats, antenna side up.
+- **Mount** (spec 23.8).
+  - A camera-style 1/4"-20 socket: a captive A4 hex nut in a block under the base, outside the seal. It is loaded from the side and bears on a 2 mm shelf, so a screw pulls it against resin, never out of its pocket. The socket stays 2 mm from the sealed cavity, and it swallows a 3/8" plate screw.
+  - A strap tunnel through the block, above the nut, for a 25 mm arm strap round the forearm. It is also the screw tip's room.
+  - A rope-loop lug at the +x end, with 2.5 mm of resin round its Ø4 mm hole.
+  - A tag that comes off its mount floats, antenna side up, with up to 15 g of accessory left on the socket.
 - **CAD as code.**
   - Parametric, in `hw/enclosure/` (build123d, pinned), exported to STEP and STL by `just`.
   - Board geometry is read from rev B's board file (ADR 0061).
@@ -31,6 +32,12 @@ Giorgio wants the tag mounted on a helmet or a vest, fully waterproof, and easy 
 ## Consequences
 
 - Each [HW] check in spec 23.9 becomes a procedure once the first prints exist.
-- The form factor waits for M8: a flat or an upright tag, and the orientation of the mount's fingers relative to the LoRa antenna.
-- No weak link in the mount (Giorgio, 2026-10-08). The tag is as flat as it can be, and a GoPro has none either.
+- The form factor waits for M8: a flat or an upright tag. The socket lets the tag sit at any angle on its mount, so the LoRa antenna's orientation is chosen per mount.
+- One screw does not stop rotation. Friction holds the tag, as on a camera, and the rope loop is the backup. A mount that must hold the attitude (a dinghy hull) needs a keyed plate or a second fixing.
+- No weak link in the mount (Giorgio, 2026-10-08). The tag is as flat as it can be, and a camera has none either.
 - The rev B solder pads for the USB-C leads, the button and the motor are the remaining soldered joints. Rev C may replace them with JST-SH connectors.
+
+## History
+
+- 2026-10-08: accepted with the GoPro-style two-prong mount (2 × 3.0 mm fingers, a 3.3 mm gap, an M5 thumbscrew, the axis 9.5 mm below the base) and a 6 mm tether lug.
+- 2026-10-13: Giorgio replaced it with a 1/4"-20 socket on a captive A4 nut, so the tag fits camera mounts as well as GoPro ones (through a 1/4"-to-GoPro adapter), and asked for a rope loop and an arm strap. The fingers stood 17 mm proud and the block stands 10.8 mm. The old lug left 1 mm of resin round its hole, under the 2.5 mm that parts note 12 asks for, and the new lug fixes that.

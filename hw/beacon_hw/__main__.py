@@ -141,7 +141,8 @@ def cmd_enclosure() -> int:
         **tag.report,
         "interference": clashes,
         "float_alone": enclosure.float_check(tag),
-        "float_with_buckle": enclosure.float_check(tag, extra=enclosure.load()["parts"]["gopro_buckle"]["mass"]),
+        "float_with_mount": enclosure.float_check(tag, extra=enclosure.load()["parts"]["mount_left_on"]["mass"]),
+        "float_with_gopro_chain": enclosure.float_check(tag, extra=enclosure.load()["parts"]["gopro_chain"]["mass"]),
     }
     (out / "report.json").write_text(json.dumps(report, indent=2, default=float) + "\n")
     print(json.dumps(report, indent=2, default=float))
