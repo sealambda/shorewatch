@@ -7,7 +7,7 @@ Plan: `PCB_VALIDATION_PLAN.md`, adapted by spec 21.10 (ADR 0123). Board: `hw/tag
 The circuit is sound. Every pin of every part was checked against its datasheet (263 pins), and every land pattern against its package drawing; none is wrong. What stops the order:
 
 - the reflow temperature (a manufacturing choice, not the board);
-- five MAJOR findings, four of them changes to the board or its order files, each small;
+- five MAJOR findings, each a small change to the board or its order files (or an accepted risk);
 - the order gate of ADR 0123: the firmware is not yet tested on the WisBlock reference kit (track A, Giorgio).
 
 The layout measurements (decoupling distance, Tag-Connect keep-out, RF routing, silkscreen) were taken on the board as saved mid-edit on 2026-10-14. They are re-run on the final board (`scripts/layout_checks.py`, `scripts/footprints.py`).
@@ -21,14 +21,18 @@ The layout measurements (decoupling distance, Tag-Connect keep-out, RF routing, 
 | MINOR | 41 (one already fixed: F-048) |
 | QUESTION | 15 |
 
-## 3. Top issues
+## 3. Top issues: the blocker and the five majors
 
 1. **F-001 BLOCKER: reflow peak.** JLC Economic reflows at 255 ± 5 °C. The MAX-M10S allows a 245 °C peak (integration manual Table 46, p. 86) and the U.FL 250 °C (Hirose p. 7). Choose Standard PCBA at 240 °C (panel needed under 70 × 70 mm) or get JLC's written profile.
 2. **F-002 MAJOR: the status LED is assembled backwards.** JLC's footprint for C2286 has pin 1 = anode (`kt-0603r.pdf` p. 2: ① "+"); ours has pad 1 = cathode, and the CPL fit matches pads by number (`jlc_cpl.toml` rot 180). Fix the fit (rot 0), in `fab.py` so `just hw-jlc` does not undo it, with a planted-fault test.
 3. **F-003 MAJOR: 10 Ω in series with the nRF's VBUS.** The nRF52840 allows at most 6 Ω source resistance on VBUS, cable included (PS v1.11 R_SOURCE,VBUS, PDF p. 157). USB carries DFU and the console. Use 2.2 Ω (Nordic's reference value) and re-check the hot-plug filter (ADR 0059).
 4. **F-004 MAJOR: no filter between the GNSS input and the tag's own 22 dBm 869 MHz transmitter.** u-blox: immunity is reduced in the 800 MHz range and an external SAW filter protects the LNA (integration manual §4.3.2, p. 78; Table 43). Add a SAW footprint in the RF line (fitted, or bridged with 0 Ω), or prove coexistence on the bench before relying on it.
-5. **F-005 MAJOR: charging continues up to 47–56 °C, the cell is rated to 45 °C, and the firmware cannot stop it** (CE tied to GND). TI: resistors only widen the TS window (SLUS810N p. 30). Route CE to a GPIO.
-6. **F-006 MAJOR: two 3.3 V domains.** The nRF's I/O runs from REG0 (−10/+5 %, PS PDF p. 155); the SX1262 I/O, I2C pull-ups, sensors, flash and GNSS run from the RT9080 (±2 %). At the tolerance corner, 3.37 V reaches pins rated VDD + 0.3 = 3.27 V (PS p. 972); at low battery REG0 needs VDDH ≥ VDD + 0.3 V and VDD sags first. Measure TP VDD_NRF against TP 3V3 at bring-up; the clean fix is a 3.0 V RT9080 (RT9080-30), which every part on 3V3 accepts. Decide before ordering.
+5. **F-005 MAJOR: charging continues up to 47–56 °C, the cell is rated to 45 °C, and the firmware cannot stop it** (CE tied to GND). TI: resistors only widen the TS window (SLUS810N p. 30). No GPIO pad is free: the only unconnected ones are P0.09/P0.10, the NFC pins spec 21.4 keeps unused. Either take one (UICR.NFCPINS change, as the WisBlock build already does with `nfc-pins-as-gpio`) or move a net unused in v0 (ACC_INT2 or IMU_INT2). Either way add a 100 kΩ pull-down on CE so charging still works while the nRF is in reset, erased or in soft off on the dock.
+6. **F-006 MAJOR: two 3.3 V domains.** The nRF's I/O runs from REG0 (−10/+5 %, PS PDF p. 155); the SX1262 I/O, I2C pull-ups, sensors, flash and GNSS run from the RT9080 (±2 %). At the tolerance corner, 3.37 V reaches pins rated VDD + 0.3 = 3.27 V (PS p. 972); at low battery REG0 needs VDDH ≥ VDD + 0.3 V and VDD sags first. No option is free:
+   - **measure and accept:** nominal values are inside the limit; measure TP VDD_NRF against TP 3V3 at bring-up;
+   - **RAK's own note** (datasheet p. 10): tie VBAT_IO_SX (pad 21) to VDD_NRF. Fixes the SX1262's lines only, and costs REG0 external-current budget (PS p. 155);
+   - **RT9080-30 (3.0 V rail):** fixes every line, but the SX1262 holds +22 dBm only for VBAT 3.3–3.7 V and loses about 2 dB at 2.7 V (`sx1262.pdf` Table 3-9 TXDRP, p. 21, and the PA summary, p. 31), so the beacon would lose about 1–2 dB against spec 5. The MAX-M10S accepts it (V_IO ≥ 2.7 V, Table 13).
+   Recommended for rev B: measure and accept, plus RAK's tie if Giorgio wants the radio lines inside the limit.
 
 ## 4. UNVERIFIED (what closes each)
 
@@ -53,9 +57,9 @@ The layout measurements (decoupling distance, Tag-Connect keep-out, RF routing, 
 
 ## 5. Questions for Giorgio
 
-- **Q1 (F-006):** keep 3.3 V on the RT9080 and measure, or change to RT9080-30?
+- **Q1 (F-006):** measure and accept (recommended), add RAK's VBAT_IO_SX-to-VDD_NRF tie, or RT9080-30 at the cost of 1–2 dB TX power?
 - **Q2 (F-004):** add a GNSS SAW footprint now, or rely on a bench coexistence test?
-- **Q3 (F-005):** route CE to a GPIO (and accept the charger's 51 °C nominal hot trip with firmware stopping charge above 45 °C)?
+- **Q3 (F-005):** CE to a GPIO with a pull-down: on an NFC pin (P0.09/P0.10, UICR change) or by moving ACC_INT2 or IMU_INT2? The firmware then stops charging above 45 °C.
 - **Q4 (F-001):** Standard PCBA with a panel, or JLC's written reflow profile for Economic?
 - **Q5 (F-015):** QSPI on Nordic's low-frequency pins: accept with a slow clock and standard drive (RAK's own module does the same with the SX1262 SPI), or remap?
 - **Q-R1:** which vibration motor (REQUIREMENTS.md; the LCM1027A in the enclosure notes was assumed)?
@@ -71,8 +75,8 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-002 | MAJOR | 8 | D5, `jlc_cpl.toml` [C2286] | LED assembled reversed (JLC pin 1 = A, ours = K) | review/io-connectors.md F1; checked: `kt-0603r.pdf` p. 2 drawing | Rot 0 via a per-part override or a fit by pin name in `fab.py`; planted-fault test | OPEN |
 | F-003 | MAJOR | 3 | R6, U3.1 | 10 Ω exceeds R_SOURCE,VBUS 6 Ω | review/u3-rak4630.md F1; checked: PS PDF p. 157 | 2.2 Ω; re-check hot-plug filter | OPEN |
 | F-004 | MAJOR | 3/5 | U4.11 RF_IN | No GNSS band-pass against the on-board 22 dBm 869 MHz TX | review/u4-gnss.md F2; checked: integration manual §4.3.2 p. 78 | SAW footprint (fit or 0 Ω), or a bench coexistence test | OPEN |
-| F-005 | MAJOR | 3 | U1 TS, CE | Charge window to 47–56 °C vs cell 45 °C; CE tied low | review/power.md F1 | CE to a GPIO; firmware stops charge above 45 °C | OPEN |
-| F-006 | MAJOR | 3 | 3V3 vs VDD_NRF | I/O above VDD + 0.3 V at tolerance corners and low battery | review/u3-rak4630.md F2, u4-gnss.md F8, power.md F13; checked: PS PDF p. 155 (REG0 −10/+5 %) | RT9080-30, or measure and accept | OPEN |
+| F-005 | MAJOR | 3 | U1 TS, CE | Charge window to 47–56 °C vs cell 45 °C; CE tied low | review/power.md F1 | CE to P0.09/P0.10 (NFC, UICR) or a moved v0-unused net, with a 100 kΩ pull-down; firmware stops charge above 45 °C | OPEN |
+| F-006 | MAJOR | 3 | 3V3 vs VDD_NRF | I/O above VDD + 0.3 V at tolerance corners and low battery | review/u3-rak4630.md F2, u4-gnss.md F8, power.md F13; checked: PS PDF p. 155 (REG0 −10/+5 %) | Measure and accept; or RAK's VBAT_IO_SX tie; or RT9080-30 (−1 to −2 dB TX, `sx1262.pdf` p. 21) | OPEN |
 | F-007 | MINOR | 5 | GNSS_RF | 3.3 mm open stub (0.2 mm wide) to the unfitted L1 | review/u4-gnss.md F4; `out/layout.md` | Put L1's pad on the RF line | OPEN |
 | F-008 | MINOR | 3 | Bias-T R10, L1, C15 (DNP) | Topology and ratings differ from u-blox Fig. 28; short-circuit current too high | review/u4-gnss.md F3 | Redraw per Fig. 28 before fitting | OPEN |
 | F-009 | MINOR | 5 | Under U4 | Signal track and five vias under the module edge; top not grounded under it | review/u4-gnss.md F5 | Re-check on the final board; move ACC_INT2 | OPEN |
