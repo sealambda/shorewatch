@@ -10,7 +10,7 @@ The circuit is sound. Every pin of every part was checked against its datasheet 
 - five MAJOR findings, each a small change to the board or its order files (or an accepted risk);
 - the order gate of ADR 0123: the firmware is not yet tested on the WisBlock reference kit (track A, Giorgio).
 
-The layout measurements (decoupling distance, Tag-Connect keep-out, RF routing, silkscreen) were taken on the board as saved mid-edit on 2026-10-14. They are re-run on the final board (`scripts/layout_checks.py`, `scripts/footprints.py`).
+Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SHA-256 `f2d318db9c993ea3…`), with Giorgio's edits of that evening, not yet committed. Every board check was re-run on it after KiCad was closed (2026-10-15): DRC 0, parity unchanged, layout measurements identical. Any later edit needs `scripts/footprints.py`, `scripts/layout_checks.py` and `just hw-check` again.
 
 ## 2. Findings by severity
 
@@ -156,7 +156,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 3.7 | Battery divider | N/A | VDDH/5 |
 | 4 | Footprints vs land patterns | PASS, two UNVERIFIED | F-052, F-060 |
 | 4 | Assembly orientation | FAIL | F-002 |
-| 4 | 1:1 paper test | UNVERIFIED | Giorgio, on the final board |
+| 4 | 1:1 paper test | UNVERIFIED | `out/top_1to1.pdf` (A4, scale 1, F.Cu, paste, silkscreen, courtyard, fab with pad numbers, outline): print at 100 % and place the parts (Giorgio) |
 | 5.1 | Stack-up, ground, return paths | PASS | 4 layers; `out/layout.md`: every track has its plane underneath (0 gaps) |
 | 5.2 | RF | PASS with findings | 52 Ω GCPW / 49 Ω microstrip (UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
 | 5.3 | Decoupling, track widths | PASS with findings | `out/layout.md`; F-046 |
@@ -168,7 +168,9 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 6.1 | Battery divider, CC | N/A | |
 | 6.2 | Firmware pins | PASS | review/firmware-pins.md; F-047 |
 | 7 | Test points, isolation jumpers, SWD | PASS with findings | TP1–TP6, JP1–JP3, J6; F-011, F-013 |
-| 8 | Fab outputs | Pending | `just hw-fab` on the final board after the fixes |
+| 5 | Visual inspection of renders | PASS | Top and bottom renders (`kicad-cli pcb render`): no silkscreen over pads; bottom labels read correctly from below; J2's "+" sits by pad 1 (BATT_CONN) |
+| 8 | Fab outputs | PASS with findings | `just hw-fab` on the validated board: 10 Gerber layers, drill and map, job file; BOM 30 lines, all with LCSC numbers; CPL 57 placements, all Top. The job file carries "HAL lead-free" (F-014) and the CPL carries D5 at 180° (F-002); regenerate after the fixes |
+| 8 | Gerber viewer inspection, fab DFM upload | UNVERIFIED | Giorgio (procedure 09 step 4) |
 
 ## 8. Human-only checks
 
