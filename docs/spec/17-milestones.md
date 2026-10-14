@@ -66,8 +66,9 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
 
 - [x] `hw/` toolchain and the rev B netlist, with the design rules and the GNSS soft-start simulation green (`just hw-check`)
 - [x] Layout in KiCad 10: DRC clean, netlist parity, JLCPCB Gerbers, BOM and corrected pick-and-place (`just hw-fab`, ADR 0062); rev B laid out by hand and ordered instead (ADRs 0066, 0067), rev A's board retired (ADR 0104), and the firmware's names follow (ADR 0105)
+- [ ] Pre-order validation of rev B's schematic and PCB against the datasheets (spec 21.10, ADR 0123): `hw/validation/REPORT.md` says ready to order, or Giorgio accepts its open findings
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
-- [ ] Order (Giorgio): 5 rev B boards, once the reflow question in section 19 is settled, plus the reference kit
+- [ ] Order (Giorgio): 5 rev B boards, once the firmware is tested on the reference kit, the validation report is accepted and the reflow question in section 19 is settled (ADR 0123); the reference kit comes first
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
 - [ ] `fw-tag` continuous reception and relay (7.9, 10.6, ADR 0112). This adds scope to the bench: a three-tag relay check (one tag shielded from the station) and the receive current in procedure 06
 - [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, `gnss-m10`, ADR 0036); builds, unverified on hardware

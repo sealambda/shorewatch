@@ -273,3 +273,31 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 **Order files (ADR 0067).** Rev B is the board that gets ordered. `just hw-fab` exports `hw/tag/tag-rev-b.kicad_pcb` into a fresh `hw/out/fab/`: `tag-rev-b-gerbers.zip`, `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv`, with 21.8's export options and CPL corrections.
 - It refuses to write anything unless rev B has no DRC errors or warnings, no netlist-parity problems, every assembled part has a JLC offset that lands, and every assembled part sits on the top (the CPL is top-only, as Economic PCBA is).
 - Ordering procedure: 09.
+
+### 21.10 Pre-order validation (ADR 0123)
+
+Rev B is ordered only when the firmware is tested on the WisBlock reference kit and a datasheet-backed validation of the schematic and the PCB says it is ready, or Giorgio accepts its open findings. The plan is `PCB_VALIDATION_PLAN.md`; this section says where this repository differs. The rest of the toolchain stays as 21.2–21.9 describe it. The survey behind that choice is `hw/research/2026-10-14-ai-native-hardware-stack.md`.
+
+**Independent of `hw/parts/`.** Pinouts, pin functions, land patterns, electrical limits and support circuitry are checked against the datasheet PDFs, each finding citing page and table. The part tables are what is under review, not the evidence. The PDFs are fetched into `hw/validation/datasheets/` (not committed) and listed with their URLs and SHA-256 in `hw/validation/parts.md`.
+
+**Part numbers resolve.** `metadata` only checks that an LCSC number is present, and `just hw-jlc` fits footprints by pad number. A real C-number for the wrong part in the same package (another 0402 value, another SOT-23-5 LDO) passes both. Every LCSC number is looked up online and must resolve to the table's MPN, value and package.
+
+**Where the plan differs:**
+
+| Plan | Here |
+| --- | --- |
+| Output in `review/` | `hw/validation/`, on a `review/validation` branch. The design files are never edited; fixes go through `tag.py` and the board afterwards |
+| nRF reference schematic, crystals, DC/DC | Inside the RAK4630: checked against RAK's module datasheet and schematic. Only the module's pads and REG0 mode (ADR 0035) are on our board |
+| LoRa and BLE RF layout, matching | N/A: both leave the module on IPEX pigtails. The only RF trace is the GNSS feed (21.8) |
+| USB-C CC, D+/D− orientation (3.6) | N/A on rev B; it applies to the USB-C port board (ADR 0080). Rev B checks the dock pads' TVS and ESD |
+| Battery divider into AIN (3.7, 6.1) | N/A: VDDH/5 inside the nRF |
+| Zephyr board and devicetree pin checker (6.2) | The generated `tag_rev_b.rs` and `just fw-build`. Two peripherals on one pin is a compile error in Embassy, whose pins are singletons; nothing in `fw-tag` calls `steal()` to get around that. Special and reserved pins, analog use, and pads missing from the RAK4630 map become netlist rules in `checks.py` |
+| `BRINGUP.md` (7) | Procedure 07, amended with the findings |
+| Fab readiness (8) | `just hw-fab` and procedure 09 |
+| "Ask before installing large toolchains" | The nRF Connect SDK is not needed. KiCad, ngspice and Java are pinned as spec 4 says |
+
+**Findings that a script can check** move into `just hw-check` as rules, each with a planted-fault test (21.3). Two are known up front:
+- reserved and special pins, through the RAK4630 pad map;
+- decoupling capacitors near their pin on the board (21.9 targets 1 mm). The metric and the threshold are set when the script first runs on rev B. A capacitor that cannot meet it goes on an accepted list with its reason, as `schematic.ERC_ACCEPTED` does, so `just hw-check` stays green.
+
+**[HW] items stay UNVERIFIED** until Giorgio runs them: battery polarity against the real cell, the 1:1 print with real parts, the fab's impedance calculator and DFM upload, and enclosure fit.

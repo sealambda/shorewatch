@@ -28,6 +28,7 @@ __pycache__/
 /hw/*.erc
 /hw/*.log
 /hw/.cache/
+/hw/validation/datasheets/
 /hw/tag/*.kicad_prl
 /hw/tag/*-backups/
 /hw/tag/fp-info-cache

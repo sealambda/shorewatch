@@ -4,6 +4,7 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
 
 ## Before ordering
 
+0. **Gate** (spec 21.10, ADR 0123). The firmware is tested on the WisBlock reference kit, and `hw/validation/REPORT.md` says "ready to order" for the schematic and the PCB, or Giorgio has accepted every open finding.
 1. **Settle the open items** (spec 19), unchanged from procedure 08:
    - **Reflow.** JLCPCB Economic reflows at 255 ± 5 °C; u-blox recommends a 245 °C peak for the MAX-M10S. Ask JLCPCB support, or choose Standard PCBA at 240 °C. Standard needs a board of at least 70 × 70 mm or a panel (spec 21.6), and rev B is 42 × 43 mm: ask JLCPCB for a panel quote.
    - **Charger thermal vias (informational).** U1's exposed pad has four 0.3 mm vias inside the paste opening, tented on the bottom (ADR 0059). If JLCPCB asks for them plugged, or for the paste aperture split, tell Claude: the footprint changes, not the order.
