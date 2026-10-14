@@ -1,0 +1,1793 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-10-14T23:08:46",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.6",
+    "schematic_parity": [
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2312041000_hongjiacheng-SMF5-0A_C19077497.pdf')",
+            "items": [
+                {
+                    "description": "Footprint D1",
+                    "pos": {
+                        "x": 34.25,
+                        "y": 4.5
+                    },
+                    "uuid": "95061eaa-6b19-43a4-8b22-1dcdf5d5e8e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2401261524_hongjiacheng-H5VU13U_C20615795.pdf')",
+            "items": [
+                {
+                    "description": "Footprint D2",
+                    "pos": {
+                        "x": 24.4,
+                        "y": 7.0
+                    },
+                    "uuid": "93ac6b9b-96f4-4b6f-aebb-f0ac9b504cbd"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2102031704_JST-S2B-PH-SM4-TB-LF-SN_C295747.pdf')",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 36.75,
+                        "y": 16.5
+                    },
+                    "uuid": "e6eae2e7-2426-4f83-a6fd-d961917d79e3"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BATT_CONN) doesn't match net given by schematic (Net-(J2-BAT+))",
+            "items": [
+                {
+                    "description": "Pad 1 [BATT_CONN] of J2 on F.Cu",
+                    "pos": {
+                        "x": 33.9,
+                        "y": 17.5
+                    },
+                    "uuid": "f6dfb872-d0b1-4626-87e7-79e66e30a6ef"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(J2-PadMP))",
+            "items": [
+                {
+                    "description": "Pad MP [<no net>] of J2 on F.Cu",
+                    "pos": {
+                        "x": 39.65,
+                        "y": 19.85
+                    },
+                    "uuid": "a7737568-298a-4b23-9130-9e437e8da734"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(J2-PadMP))",
+            "items": [
+                {
+                    "description": "Pad MP [<no net>] of J2 on F.Cu",
+                    "pos": {
+                        "x": 39.65,
+                        "y": 13.15
+                    },
+                    "uuid": "757ec5f3-6209-4459-ae45-d2061395f5a9"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (BATT_CONN) doesn't match net given by schematic (Net-(J2-BAT+))",
+            "items": [
+                {
+                    "description": "Pad 1 [BATT_CONN] of JP1 on B.Cu",
+                    "pos": {
+                        "x": 34.0,
+                        "y": 20.1
+                    },
+                    "uuid": "81504739-47e3-443c-a3c2-97b4eb77b17e"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (BATT_MEAS) doesn't match net given by schematic (/Power: dock, charger, battery and 3.3 V/BATT_MEAS)",
+            "items": [
+                {
+                    "description": "Pad 2 [BATT_MEAS] of JP1 on B.Cu",
+                    "pos": {
+                        "x": 34.0,
+                        "y": 21.4
+                    },
+                    "uuid": "0bee493d-9e34-4dda-8d0a-a5e0be7a876c"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2412061733_Alpha---Omega-Semicon-AO3401A_C15127.pdf')",
+            "items": [
+                {
+                    "description": "Footprint Q1",
+                    "pos": {
+                        "x": 33.5,
+                        "y": 24.25
+                    },
+                    "uuid": "7bb2627b-d371-4fbc-80e5-2c3216156555"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BATT_MEAS) doesn't match net given by schematic (/Power: dock, charger, battery and 3.3 V/BATT_MEAS)",
+            "items": [
+                {
+                    "description": "Pad 3 [BATT_MEAS] of Q1 on F.Cu",
+                    "pos": {
+                        "x": 34.4375,
+                        "y": 24.25
+                    },
+                    "uuid": "92f4afda-7a3e-4bf0-86bb-d50517cfd5f5"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_TS) doesn't match net given by schematic (Net-(U1-TS))",
+            "items": [
+                {
+                    "description": "Pad 1 [CHG_TS] of R1 on F.Cu",
+                    "pos": {
+                        "x": 32.99,
+                        "y": 26.75
+                    },
+                    "uuid": "fe5446dd-e5f4-49f1-839f-d143520c4f0f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_ISET) doesn't match net given by schematic (Net-(U1-ISET))",
+            "items": [
+                {
+                    "description": "Pad 1 [CHG_ISET] of R2 on F.Cu",
+                    "pos": {
+                        "x": 34.01,
+                        "y": 6.25
+                    },
+                    "uuid": "b66a2402-0cf0-450c-bc8b-66403d83b0cf"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_ILIM) doesn't match net given by schematic (Net-(U1-ILIM))",
+            "items": [
+                {
+                    "description": "Pad 1 [CHG_ILIM] of R3 on F.Cu",
+                    "pos": {
+                        "x": 37.74,
+                        "y": 7.5
+                    },
+                    "uuid": "c72fc276-1048-450c-869f-521ae5955d4a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_EN1) doesn't match net given by schematic (Net-(U1-EN1))",
+            "items": [
+                {
+                    "description": "Pad 2 [CHG_EN1] of R4 on F.Cu",
+                    "pos": {
+                        "x": 30.0,
+                        "y": 7.26
+                    },
+                    "uuid": "f56e040d-659c-41cc-98f4-46cddbd827bb"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.ti.com/lit/ds/symlink/bq24073.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U1",
+                    "pos": {
+                        "x": 35.0,
+                        "y": 9.0
+                    },
+                    "uuid": "97c9c980-b592-4d75-8665-904b84fcece2"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (CHG_TS) doesn't match net given by schematic (Net-(U1-TS))",
+            "items": [
+                {
+                    "description": "Pad 1 [CHG_TS] of U1 on F.Cu",
+                    "pos": {
+                        "x": 33.54375,
+                        "y": 8.25
+                    },
+                    "uuid": "565ba059-0480-493a-9e76-23347836bc5f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_EN1) doesn't match net given by schematic (Net-(U1-EN1))",
+            "items": [
+                {
+                    "description": "Pad 6 [CHG_EN1] of U1 on F.Cu",
+                    "pos": {
+                        "x": 34.75,
+                        "y": 10.45625
+                    },
+                    "uuid": "ac386ec1-91fa-430d-bb03-fbc7439afe5c"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_ILIM) doesn't match net given by schematic (Net-(U1-ILIM))",
+            "items": [
+                {
+                    "description": "Pad 12 [CHG_ILIM] of U1 on F.Cu",
+                    "pos": {
+                        "x": 36.45625,
+                        "y": 8.25
+                    },
+                    "uuid": "0fac2ab9-bf8d-4c53-b441-d65d935b3b63"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U1-TMR-Pad14))",
+            "items": [
+                {
+                    "description": "Pad 14 [<no net>] of U1 on F.Cu",
+                    "pos": {
+                        "x": 35.25,
+                        "y": 7.54375
+                    },
+                    "uuid": "f403dc59-b05d-432f-8b17-3bb76e595326"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (CHG_ISET) doesn't match net given by schematic (Net-(U1-ISET))",
+            "items": [
+                {
+                    "description": "Pad 16 [CHG_ISET] of U1 on F.Cu",
+                    "pos": {
+                        "x": 34.25,
+                        "y": 7.54375
+                    },
+                    "uuid": "d962d2d0-1cb5-4f3d-9d7f-e50676b25d9f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2009192305_Richtek-Tech-RT9080-33GJ5_C841192.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U2",
+                    "pos": {
+                        "x": 38.0,
+                        "y": 24.25
+                    },
+                    "uuid": "bf3418dd-5060-44f1-b756-ffebd2d850e2"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U2-NC-Pad4))",
+            "items": [
+                {
+                    "description": "Pad 4 [<no net>] of U2 on F.Cu",
+                    "pos": {
+                        "x": 39.1375,
+                        "y": 25.2
+                    },
+                    "uuid": "cf1cf0d7-4d86-4f8f-9537-5f1ade274085"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_GATE] of C10 on F.Cu",
+                    "pos": {
+                        "x": 25.5,
+                        "y": 39.48
+                    },
+                    "uuid": "b13a8ae1-2ed4-484b-8003-c3dce3214113"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_SW) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_SW)",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_SW] of C10 on F.Cu",
+                    "pos": {
+                        "x": 25.5,
+                        "y": 38.52
+                    },
+                    "uuid": "5b67e2aa-4b93-45dd-bed1-82f84dba60af"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_GATE] of C11 on F.Cu",
+                    "pos": {
+                        "x": 23.0,
+                        "y": 39.48
+                    },
+                    "uuid": "618fa68b-bcc1-40e2-a494-b359f3c2962e"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ",
+            "items": [
+                {
+                    "description": "Footprint C15",
+                    "pos": {
+                        "x": 1.5,
+                        "y": 34.0
+                    },
+                    "uuid": "5122840a-2d76-4b5e-8445-48d27ba2d96b"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_VCC_RF] of C15 on F.Cu",
+                    "pos": {
+                        "x": 1.5,
+                        "y": 34.48
+                    },
+                    "uuid": "b693024f-1984-49a7-a2f1-63481cc926d9"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose-U-FL-R-SMT-1-80_C88374.pdf')",
+            "items": [
+                {
+                    "description": "Footprint J3",
+                    "pos": {
+                        "x": 2.25,
+                        "y": 30.25
+                    },
+                    "uuid": "61d5e9c6-a04f-44d7-97d0-6a119c45d627"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_RF] of J3 on F.Cu",
+                    "pos": {
+                        "x": 3.775,
+                        "y": 30.25
+                    },
+                    "uuid": "d428c8f9-c6ea-4a4f-ba47-ceaa6e394821"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SWDIO) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/SWDIO)",
+            "items": [
+                {
+                    "description": "Pad 2 [SWDIO] of J6 on F.Cu",
+                    "pos": {
+                        "x": 2.865,
+                        "y": 17.77
+                    },
+                    "uuid": "66cfa1b7-59c7-4b63-b308-1e49f3491e69"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (NRF_RESET) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/NRF_RESET)",
+            "items": [
+                {
+                    "description": "Pad 3 [NRF_RESET] of J6 on F.Cu",
+                    "pos": {
+                        "x": 4.135,
+                        "y": 16.5
+                    },
+                    "uuid": "e3525a89-3f7e-410f-b7a9-3f48b87a786c"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SWCLK) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/SWCLK)",
+            "items": [
+                {
+                    "description": "Pad 4 [SWCLK] of J6 on F.Cu",
+                    "pos": {
+                        "x": 2.865,
+                        "y": 16.5
+                    },
+                    "uuid": "95bbb835-79a0-4c00-b060-15a3dbf69715"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(J6-SWO-Pad6))",
+            "items": [
+                {
+                    "description": "Pad 6 [<no net>] of J6 on F.Cu",
+                    "pos": {
+                        "x": 2.865,
+                        "y": 15.23
+                    },
+                    "uuid": "3912b56b-dc60-426e-bdf8-9a54a96d9f3c"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_SW) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_SW)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_SW] of JP3 on B.Cu",
+                    "pos": {
+                        "x": 25.35,
+                        "y": 37.25
+                    },
+                    "uuid": "1b53f4e6-7ea0-4428-b8ab-f593a97ca114"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ",
+            "items": [
+                {
+                    "description": "Footprint L1",
+                    "pos": {
+                        "x": 4.0,
+                        "y": 34.0
+                    },
+                    "uuid": "1876137e-2f5f-40be-9e32-bb4d15557529"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (Net-(L1-Pad1))",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_BIAS] of L1 on F.Cu",
+                    "pos": {
+                        "x": 4.0,
+                        "y": 34.485
+                    },
+                    "uuid": "a8ba0467-0bdb-441f-97e0-b416ddbd2f9d"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_RF] of L1 on F.Cu",
+                    "pos": {
+                        "x": 4.0,
+                        "y": 33.515
+                    },
+                    "uuid": "371a98f6-89a0-4652-a5dc-9b59e128ea86"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2412061733_Alpha---Omega-Semicon-AO3401A_C15127.pdf')",
+            "items": [
+                {
+                    "description": "Footprint Q2",
+                    "pos": {
+                        "x": 23.5,
+                        "y": 36.25
+                    },
+                    "uuid": "d746c243-00fa-418f-ad5e-1553bf6a77d4"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_GATE] of Q2 on F.Cu",
+                    "pos": {
+                        "x": 22.5625,
+                        "y": 35.3
+                    },
+                    "uuid": "26ae58fd-42f6-4230-930b-6c75efab517c"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_SW) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_SW)",
+            "items": [
+                {
+                    "description": "Pad 3 [GNSS_SW] of Q2 on F.Cu",
+                    "pos": {
+                        "x": 24.4375,
+                        "y": 36.25
+                    },
+                    "uuid": "7a1e4071-fbbb-40fa-a815-3c3bb04d47af"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_GATE] of R7 on F.Cu",
+                    "pos": {
+                        "x": 21.75,
+                        "y": 39.51
+                    },
+                    "uuid": "a6e92411-bbcb-4bb2-b011-926fe679cb2f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_EN_N) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_EN_N)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_EN_N] of R8 on F.Cu",
+                    "pos": {
+                        "x": 24.25,
+                        "y": 39.51
+                    },
+                    "uuid": "052e961f-be51-48e5-8bb7-1115d68325c5"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_GATE] of R8 on F.Cu",
+                    "pos": {
+                        "x": 24.25,
+                        "y": 38.49
+                    },
+                    "uuid": "16b32cfa-e636-41ff-8198-b3d97f648103"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RXD_MCU) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RXD_MCU)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_RXD_MCU] of R9 on F.Cu",
+                    "pos": {
+                        "x": 17.5,
+                        "y": 36.26
+                    },
+                    "uuid": "58df197f-5650-48d5-b439-a743fe545fe0"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RXD) doesn't match net given by schematic (Net-(U4-RXD))",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_RXD] of R9 on F.Cu",
+                    "pos": {
+                        "x": 17.5,
+                        "y": 35.24
+                    },
+                    "uuid": "f3855337-25eb-4abb-ab80-b5ddb4757986"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ",
+            "items": [
+                {
+                    "description": "Footprint R10",
+                    "pos": {
+                        "x": 2.75,
+                        "y": 34.0
+                    },
+                    "uuid": "75763801-1975-4f7d-9edc-c2e09964c992"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_VCC_RF] of R10 on F.Cu",
+                    "pos": {
+                        "x": 2.75,
+                        "y": 34.51
+                    },
+                    "uuid": "1e942ff2-d178-4a77-8f65-724c9952ea7e"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (Net-(L1-Pad1))",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_BIAS] of R10 on F.Cu",
+                    "pos": {
+                        "x": 2.75,
+                        "y": 33.49
+                    },
+                    "uuid": "e19a2f6d-96ea-47f0-a9e5-7dd31d9a85e0"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_CS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_CS)",
+            "items": [
+                {
+                    "description": "Pad 1 [QSPI_CS] of R14 on F.Cu",
+                    "pos": {
+                        "x": 26.5,
+                        "y": 35.26
+                    },
+                    "uuid": "8ae3a98d-74c3-4969-9011-35c047bf4018"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://docs.rakwireless.com/product-categories/wisduo/rak4630-module/datasheet/')",
+            "items": [
+                {
+                    "description": "Footprint U3",
+                    "pos": {
+                        "x": 18.0,
+                        "y": 19.5
+                    },
+                    "uuid": "f3c11800-ad55-479a-b086-ecad9c96a32e"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_TXD) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_TXD)",
+            "items": [
+                {
+                    "description": "Pad 6 [GNSS_TXD] of U3 on F.Cu",
+                    "pos": {
+                        "x": 20.2,
+                        "y": 12.13
+                    },
+                    "uuid": "7545f040-a45d-4b2a-b08c-ab4fe9bbfb52"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RXD_MCU) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RXD_MCU)",
+            "items": [
+                {
+                    "description": "Pad 7 [GNSS_RXD_MCU] of U3 on F.Cu",
+                    "pos": {
+                        "x": 19.0,
+                        "y": 12.13
+                    },
+                    "uuid": "dd74f39a-4006-4ff1-8d11-da4dbb21b29a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U3-P0.10-Pad12))",
+            "items": [
+                {
+                    "description": "Pad 12 [<no net>] of U3 on F.Cu",
+                    "pos": {
+                        "x": 13.0,
+                        "y": 12.13
+                    },
+                    "uuid": "690453a1-0b76-4ca3-a8c2-cf861fb12bf2"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U3-P0.09-Pad13))",
+            "items": [
+                {
+                    "description": "Pad 13 [<no net>] of U3 on F.Cu",
+                    "pos": {
+                        "x": 11.8,
+                        "y": 12.13
+                    },
+                    "uuid": "51626e4e-89b0-410f-a292-7f164b372c19"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U3-RF_BT-Pad15))",
+            "items": [
+                {
+                    "description": "Pad 15 [<no net>] of U3 on F.Cu",
+                    "pos": {
+                        "x": 6.63,
+                        "y": 15.29
+                    },
+                    "uuid": "195fce59-928b-4b52-a4ab-9c96c41ca2cd"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (NRF_RESET) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/NRF_RESET)",
+            "items": [
+                {
+                    "description": "Pad 17 [NRF_RESET] of U3 on F.Cu",
+                    "pos": {
+                        "x": 6.63,
+                        "y": 18.89
+                    },
+                    "uuid": "c2982786-59a4-4492-b13d-ff78a3a406b3"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SWCLK) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/SWCLK)",
+            "items": [
+                {
+                    "description": "Pad 18 [SWCLK] of U3 on F.Cu",
+                    "pos": {
+                        "x": 6.63,
+                        "y": 20.09
+                    },
+                    "uuid": "404b6dae-46ab-4117-9885-2cd772127666"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SWDIO) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/SWDIO)",
+            "items": [
+                {
+                    "description": "Pad 19 [SWDIO] of U3 on F.Cu",
+                    "pos": {
+                        "x": 6.63,
+                        "y": 21.29
+                    },
+                    "uuid": "dfce235d-2b50-496b-af86-98a20a2b9438"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_EN_N) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_EN_N)",
+            "items": [
+                {
+                    "description": "Pad 26 [GNSS_EN_N] of U3 on F.Cu",
+                    "pos": {
+                        "x": 12.9,
+                        "y": 26.87
+                    },
+                    "uuid": "b5313c4e-89b4-4173-8349-70aa19f6b2e3"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_SCK) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_SCK)",
+            "items": [
+                {
+                    "description": "Pad 29 [QSPI_SCK] of U3 on F.Cu",
+                    "pos": {
+                        "x": 16.5,
+                        "y": 26.87
+                    },
+                    "uuid": "ba840a7d-f436-44cf-a21e-c24eaa22d22b"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO3) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO3)",
+            "items": [
+                {
+                    "description": "Pad 30 [QSPI_IO3] of U3 on F.Cu",
+                    "pos": {
+                        "x": 17.7,
+                        "y": 26.87
+                    },
+                    "uuid": "2b50433a-1ef3-4278-bf6a-c1c7a2b39c23"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO2) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO2)",
+            "items": [
+                {
+                    "description": "Pad 31 [QSPI_IO2] of U3 on F.Cu",
+                    "pos": {
+                        "x": 18.9,
+                        "y": 26.87
+                    },
+                    "uuid": "b9adceb2-3d43-4976-8f3c-6621b2aa647a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO1) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO1)",
+            "items": [
+                {
+                    "description": "Pad 32 [QSPI_IO1] of U3 on F.Cu",
+                    "pos": {
+                        "x": 20.1,
+                        "y": 26.87
+                    },
+                    "uuid": "0806f648-17b1-448b-a40c-2c3c392ddbaa"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO0) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO0)",
+            "items": [
+                {
+                    "description": "Pad 33 [QSPI_IO0] of U3 on F.Cu",
+                    "pos": {
+                        "x": 21.3,
+                        "y": 26.87
+                    },
+                    "uuid": "92b32880-4d2b-42e8-ba93-08bd7cd0fba7"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_CS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_CS)",
+            "items": [
+                {
+                    "description": "Pad 34 [QSPI_CS] of U3 on F.Cu",
+                    "pos": {
+                        "x": 22.5,
+                        "y": 26.87
+                    },
+                    "uuid": "06a3076d-ccee-4947-ac24-d7b3a7db9143"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U3-RF_LoRa-Pad37))",
+            "items": [
+                {
+                    "description": "Pad 37 [<no net>] of U3 on F.Cu",
+                    "pos": {
+                        "x": 29.37,
+                        "y": 23.75
+                    },
+                    "uuid": "47ff80e3-a768-4a5e-85c6-88ce409eb090"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_EXTINT) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_EXTINT)",
+            "items": [
+                {
+                    "description": "Pad 40 [GNSS_EXTINT] of U3 on F.Cu",
+                    "pos": {
+                        "x": 29.37,
+                        "y": 18.95
+                    },
+                    "uuid": "7bd1e883-ed9d-4d2b-951f-67a1aa5f7c15"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.u-blox.com/sites/default/files/MAX-M10S_DataSheet_UBX-20035208.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U4",
+                    "pos": {
+                        "x": 11.0,
+                        "y": 33.55
+                    },
+                    "uuid": "b7cebdb8-62ed-46fa-a2d1-03ea93f52354"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_TXD) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_TXD)",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_TXD] of U4 on F.Cu",
+                    "pos": {
+                        "x": 15.75,
+                        "y": 36.85
+                    },
+                    "uuid": "cc854e24-ddd4-4416-90a5-603fd7ac304f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RXD) doesn't match net given by schematic (Net-(U4-RXD))",
+            "items": [
+                {
+                    "description": "Pad 3 [GNSS_RXD] of U4 on F.Cu",
+                    "pos": {
+                        "x": 15.75,
+                        "y": 35.75
+                    },
+                    "uuid": "b45bae59-58e2-483b-9876-1e49369dae33"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-TIMEPULSE-Pad4))",
+            "items": [
+                {
+                    "description": "Pad 4 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 15.75,
+                        "y": 34.65
+                    },
+                    "uuid": "634be661-e2b0-4000-a20c-6ccec6d64bc8"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_EXTINT) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_EXTINT)",
+            "items": [
+                {
+                    "description": "Pad 5 [GNSS_EXTINT] of U4 on F.Cu",
+                    "pos": {
+                        "x": 15.75,
+                        "y": 33.55
+                    },
+                    "uuid": "44fa1439-bc8f-464e-99f5-0f2eb24f4cbb"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-RESET_N-Pad9))",
+            "items": [
+                {
+                    "description": "Pad 9 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 15.75,
+                        "y": 29.15
+                    },
+                    "uuid": "d87cc284-6752-4691-8fe5-cc5e68398506"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "items": [
+                {
+                    "description": "Pad 11 [GNSS_RF] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 30.25
+                    },
+                    "uuid": "47f78306-c39e-48cf-8abc-e1b912e8bfd9"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-LNA_EN-Pad13))",
+            "items": [
+                {
+                    "description": "Pad 13 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 32.45
+                    },
+                    "uuid": "28445f00-5ecf-450d-ad32-7189b9b5b92b"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "items": [
+                {
+                    "description": "Pad 14 [GNSS_VCC_RF] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 33.55
+                    },
+                    "uuid": "3e82a596-d43e-4fba-8f4e-2c8ebf440228"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-VIO_SEL-Pad15))",
+            "items": [
+                {
+                    "description": "Pad 15 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 34.65
+                    },
+                    "uuid": "eed19786-e483-4c1c-b6c5-be7b65f871c5"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-SDA-Pad16))",
+            "items": [
+                {
+                    "description": "Pad 16 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 35.75
+                    },
+                    "uuid": "6d84e960-c99d-429a-81fa-657479dee45a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-SCL-Pad17))",
+            "items": [
+                {
+                    "description": "Pad 17 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 36.85
+                    },
+                    "uuid": "9ec3b6f9-5ac7-498a-856a-6e1d4f09269a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-SAFEBOOT_N-Pad18))",
+            "items": [
+                {
+                    "description": "Pad 18 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 6.25,
+                        "y": 37.95
+                    },
+                    "uuid": "a44bbc87-9521-4107-b558-23f09e62ea04"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2105241444_PUYA--P25Q32SH-SSH-IT_C2833294.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U8",
+                    "pos": {
+                        "x": 23.25,
+                        "y": 30.75
+                    },
+                    "uuid": "bda28890-f4c5-44f3-a58a-9309594c4a20"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (QSPI_CS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_CS)",
+            "items": [
+                {
+                    "description": "Pad 1 [QSPI_CS] of U8 on F.Cu",
+                    "pos": {
+                        "x": 25.725,
+                        "y": 32.655
+                    },
+                    "uuid": "ff076a18-6469-42a7-bed2-b99f397dd45d"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO1) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO1)",
+            "items": [
+                {
+                    "description": "Pad 2 [QSPI_IO1] of U8 on F.Cu",
+                    "pos": {
+                        "x": 25.725,
+                        "y": 31.385
+                    },
+                    "uuid": "7e3c4515-b498-47d1-ad3d-d7406250f8c2"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO2) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO2)",
+            "items": [
+                {
+                    "description": "Pad 3 [QSPI_IO2] of U8 on F.Cu",
+                    "pos": {
+                        "x": 25.725,
+                        "y": 30.115
+                    },
+                    "uuid": "06ec99fb-ebc5-4821-b520-7b4d30cffed4"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO0) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO0)",
+            "items": [
+                {
+                    "description": "Pad 5 [QSPI_IO0] of U8 on F.Cu",
+                    "pos": {
+                        "x": 20.775,
+                        "y": 28.845
+                    },
+                    "uuid": "9a7a4619-de2e-48b8-8492-10c0e322a132"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_SCK) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_SCK)",
+            "items": [
+                {
+                    "description": "Pad 6 [QSPI_SCK] of U8 on F.Cu",
+                    "pos": {
+                        "x": 20.775,
+                        "y": 30.115
+                    },
+                    "uuid": "e58a5e33-908c-400e-bd50-5965bc1046c8"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (QSPI_IO3) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_IO3)",
+            "items": [
+                {
+                    "description": "Pad 7 [QSPI_IO3] of U8 on F.Cu",
+                    "pos": {
+                        "x": 20.775,
+                        "y": 31.385
+                    },
+                    "uuid": "5c781ac4-c69e-40af-9166-13dc42076f66"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811141116_Jiangsu-Huaneng-Elec-MLT-8540H_C95298.pdf')",
+            "items": [
+                {
+                    "description": "Footprint BZ1",
+                    "pos": {
+                        "x": 36.5,
+                        "y": 35.75
+                    },
+                    "uuid": "1a3fd169-988a-472f-ba6d-e1551c816d6e"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BUZZER_NEG) doesn't match net given by schematic (/Sensors and rider interface/BUZZER_NEG)",
+            "items": [
+                {
+                    "description": "Pad 2 [BUZZER_NEG] of BZ1 on F.Cu",
+                    "pos": {
+                        "x": 32.9,
+                        "y": 32.15
+                    },
+                    "uuid": "e9ebba84-107d-4004-8614-8a52c8588c78"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811061725_ST-Semtech-1N4148W_C81598.pdf')",
+            "items": [
+                {
+                    "description": "Footprint D3",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 35.25
+                    },
+                    "uuid": "18576f7c-087b-43df-91e1-27bf6836ff41"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BUZZER_NEG) doesn't match net given by schematic (/Sensors and rider interface/BUZZER_NEG)",
+            "items": [
+                {
+                    "description": "Pad 2 [BUZZER_NEG] of D3 on F.Cu",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 33.6
+                    },
+                    "uuid": "5dcb74ca-50f1-4283-a842-3f9e7da67681"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811061725_ST-Semtech-1N4148W_C81598.pdf')",
+            "items": [
+                {
+                    "description": "Footprint D4",
+                    "pos": {
+                        "x": 14.25,
+                        "y": 41.25
+                    },
+                    "uuid": "2004b932-8d1a-4ed9-bf34-510c55ba581a"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (VIB_NEG) doesn't match net given by schematic (/Sensors and rider interface/VIB_NEG)",
+            "items": [
+                {
+                    "description": "Pad 2 [VIB_NEG] of D4 on F.Cu",
+                    "pos": {
+                        "x": 12.6,
+                        "y": 41.25
+                    },
+                    "uuid": "41e499e8-a178-423b-85e5-2f9fcbc5f257"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/product-detail/C2286.html')",
+            "items": [
+                {
+                    "description": "Footprint D5",
+                    "pos": {
+                        "x": 19.0,
+                        "y": 41.5
+                    },
+                    "uuid": "6d31fc47-e4ca-4afb-b36d-b285dcc91490"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (LED_A) doesn't match net given by schematic (Net-(D5-A))",
+            "items": [
+                {
+                    "description": "Pad 2 [LED_A] of D5 on F.Cu",
+                    "pos": {
+                        "x": 19.7875,
+                        "y": 41.5
+                    },
+                    "uuid": "cadca4a8-be1f-4adb-94f0-0e0ed5349417"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2401261524_hongjiacheng-H5VU13U_C20615795.pdf')",
+            "items": [
+                {
+                    "description": "Footprint D6",
+                    "pos": {
+                        "x": 34.25,
+                        "y": 29.0
+                    },
+                    "uuid": "f9ec0c31-d249-44c4-b786-a6da803252f5"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (SOS_WIRE) doesn't match net given by schematic (/Sensors and rider interface/SOS_WIRE)",
+            "items": [
+                {
+                    "description": "Pad 1 [SOS_WIRE] of D6 on F.Cu",
+                    "pos": {
+                        "x": 34.6,
+                        "y": 29.23
+                    },
+                    "uuid": "bc4352f7-9ec6-447f-8cd7-3cc631e92595"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SOS_WIRE) doesn't match net given by schematic (/Sensors and rider interface/SOS_WIRE)",
+            "items": [
+                {
+                    "description": "Pad 2 [SOS_WIRE] of D6 on F.Cu",
+                    "pos": {
+                        "x": 34.6,
+                        "y": 28.77
+                    },
+                    "uuid": "ce0b405d-0e0a-4652-a40c-37b3dd2cc609"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SOS_WIRE) doesn't match net given by schematic (/Sensors and rider interface/SOS_WIRE)",
+            "items": [
+                {
+                    "description": "PTH pad 1 [SOS_WIRE] of J4",
+                    "pos": {
+                        "x": 36.5,
+                        "y": 29.0
+                    },
+                    "uuid": "e394f404-7e54-485c-ab52-a744b9533c3f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (VIB_NEG) doesn't match net given by schematic (/Sensors and rider interface/VIB_NEG)",
+            "items": [
+                {
+                    "description": "PTH pad 2 [VIB_NEG] of J5",
+                    "pos": {
+                        "x": 10.45,
+                        "y": 41.25
+                    },
+                    "uuid": "931015db-a067-4280-b119-4ae621f5520d"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811081213_Alpha---Omega-Semicon-AO3400A_C20917.pdf')",
+            "items": [
+                {
+                    "description": "Footprint Q3",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 29.75
+                    },
+                    "uuid": "a8f004fb-8480-4a44-9805-48e614e28374"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BUZZER_NEG) doesn't match net given by schematic (/Sensors and rider interface/BUZZER_NEG)",
+            "items": [
+                {
+                    "description": "Pad 3 [BUZZER_NEG] of Q3 on F.Cu",
+                    "pos": {
+                        "x": 30.1875,
+                        "y": 29.75
+                    },
+                    "uuid": "fea3c1de-fbe0-44db-935a-489b1eb4ff06"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811081213_Alpha---Omega-Semicon-AO3400A_C20917.pdf')",
+            "items": [
+                {
+                    "description": "Footprint Q4",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 39.75
+                    },
+                    "uuid": "8c65ee22-da54-40ae-88ae-be67f18b3b02"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (VIB_NEG) doesn't match net given by schematic (/Sensors and rider interface/VIB_NEG)",
+            "items": [
+                {
+                    "description": "Pad 3 [VIB_NEG] of Q4 on F.Cu",
+                    "pos": {
+                        "x": 30.1875,
+                        "y": 39.75
+                    },
+                    "uuid": "cfae8ddc-28c7-48c3-a3ee-5c76e2a3521e"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (BARO_SDO) doesn't match net given by schematic (Net-(U7-SDO))",
+            "items": [
+                {
+                    "description": "Pad 1 [BARO_SDO] of R13 on F.Cu",
+                    "pos": {
+                        "x": 17.74,
+                        "y": 9.5
+                    },
+                    "uuid": "1a0bb51f-bc2b-412d-885f-401206d824e4"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (LED_A) doesn't match net given by schematic (Net-(D5-A))",
+            "items": [
+                {
+                    "description": "Pad 2 [LED_A] of R17 on F.Cu",
+                    "pos": {
+                        "x": 22.26,
+                        "y": 41.5
+                    },
+                    "uuid": "091ddb89-5279-4837-800e-542628068f53"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (SOS_WIRE) doesn't match net given by schematic (/Sensors and rider interface/SOS_WIRE)",
+            "items": [
+                {
+                    "description": "Pad 1 [SOS_WIRE] of R18 on F.Cu",
+                    "pos": {
+                        "x": 31.99,
+                        "y": 29.0
+                    },
+                    "uuid": "e0e5a928-e6cc-4280-951e-aa4b727fa65b"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.st.com/resource/en/datasheet/lis2dh12.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U5",
+                    "pos": {
+                        "x": 16.5,
+                        "y": 7.0
+                    },
+                    "uuid": "489c9320-8e67-4d24-bac2-2c052f9c41e4"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.st.com/resource/en/datasheet/lsm6dsv32x.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U6",
+                    "pos": {
+                        "x": 11.5,
+                        "y": 7.0
+                    },
+                    "uuid": "c5073370-6c03-48c2-9613-10c284289a0f"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U6-OCS_AUX-Pad10))",
+            "items": [
+                {
+                    "description": "Pad 10 [<no net>] of U6 on F.Cu",
+                    "pos": {
+                        "x": 12.6625,
+                        "y": 6.75
+                    },
+                    "uuid": "0f9585b4-6110-4ab1-99ac-45497012ebc0"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U6-SDO_AUX-Pad11))",
+            "items": [
+                {
+                    "description": "Pad 11 [<no net>] of U6 on F.Cu",
+                    "pos": {
+                        "x": 12.6625,
+                        "y": 6.25
+                    },
+                    "uuid": "99854140-244d-4cde-8d26-0b7ace184817"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Value (U7) doesn't match symbol value (LGA-8_L2.5-W2.0-P0.65_SPA06-003)",
+            "items": [
+                {
+                    "description": "Footprint U7",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 7.0
+                    },
+                    "uuid": "036d15c2-a733-4cc1-b453-57be83d275d3"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_mismatch"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2412121208_Goertek-SPA06-003_C30589048.pdf')",
+            "items": [
+                {
+                    "description": "Footprint U7",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 7.0
+                    },
+                    "uuid": "036d15c2-a733-4cc1-b453-57be83d275d3"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (BARO_SDO) doesn't match net given by schematic (Net-(U7-SDO))",
+            "items": [
+                {
+                    "description": "Pad 5 [BARO_SDO] of U7 on F.Cu",
+                    "pos": {
+                        "x": 19.28,
+                        "y": 7.98
+                    },
+                    "uuid": "2850bb8e-86ca-4685-b34c-52237a53c01f"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Extra footprint",
+            "items": [
+                {
+                    "description": "Footprint H1",
+                    "pos": {
+                        "x": 2.75,
+                        "y": 2.75
+                    },
+                    "uuid": "16b57c7f-cb64-47d6-8c3d-026863e5fe2e"
+                }
+            ],
+            "severity": "warning",
+            "type": "extra_footprint"
+        },
+        {
+            "description": "Extra footprint",
+            "items": [
+                {
+                    "description": "Footprint H3",
+                    "pos": {
+                        "x": 2.5,
+                        "y": 40.5
+                    },
+                    "uuid": "580eb7b2-1304-4863-8e07-9795267f8cfe"
+                }
+            ],
+            "severity": "warning",
+            "type": "extra_footprint"
+        },
+        {
+            "description": "Extra footprint",
+            "items": [
+                {
+                    "description": "Footprint H2",
+                    "pos": {
+                        "x": 39.25,
+                        "y": 2.75
+                    },
+                    "uuid": "f3782837-5fe3-4fc8-ab71-7ef26dfa39d7"
+                }
+            ],
+            "severity": "warning",
+            "type": "extra_footprint"
+        }
+    ],
+    "source": "tag-rev-b.kicad_pcb",
+    "unconnected_items": [],
+    "violations": []
+}

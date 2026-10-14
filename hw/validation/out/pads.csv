@@ -1,0 +1,275 @@
+ref,lib_id,side,pad,kind,shape,x,y,rot,w,h,drill,layers,net
+U7,beacon:SPA06-003,F,1,smd,rect,0.7200,-0.9800,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,GND
+U7,beacon:SPA06-003,F,2,smd,rect,0.7200,-0.3200,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,3V3
+U7,beacon:SPA06-003,F,3,smd,rect,0.7200,0.3200,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,I2C_SDA
+U7,beacon:SPA06-003,F,4,smd,rect,0.7200,0.9800,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,I2C_SCL
+U7,beacon:SPA06-003,F,5,smd,rect,-0.7200,0.9800,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,BARO_SDO
+U7,beacon:SPA06-003,F,6,smd,rect,-0.7200,0.3200,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,3V3
+U7,beacon:SPA06-003,F,7,smd,rect,-0.7200,-0.3200,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,GND
+U7,beacon:SPA06-003,F,8,smd,rect,-0.7200,-0.9800,0.0,0.6,0.4,,F.Cu F.Mask F.Paste,3V3
+C20,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C20,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+R18,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,SOS_WIRE
+R18,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,SOS_BTN
+R4,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,VBUS
+R4,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_EN1
+C14,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C14,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+C7,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C7,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+H1,MountingHole:MountingHole_2.2mm_M2,F,,np_thru_hole,circle,0.0000,0.0000,0.0,2.2,2.2,2.2,*.Cu *.Mask,
+D3,Diode_SMD:D_SOD-123,F,1,smd,roundrect,-1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask F.Paste,VSYS
+D3,Diode_SMD:D_SOD-123,F,2,smd,roundrect,1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask F.Paste,BUZZER_NEG
+L1,Inductor_SMD:L_0402_1005Metric,F,1,smd,roundrect,-0.4850,0.0000,0.0,0.59,0.64,,F.Cu F.Mask F.Paste,GNSS_BIAS
+L1,Inductor_SMD:L_0402_1005Metric,F,2,smd,roundrect,0.4850,0.0000,0.0,0.59,0.64,,F.Cu F.Mask F.Paste,GNSS_RF
+BZ1,beacon:MLT-8540H,F,,smd,rect,-3.6000,-3.6000,0.0,2.4,2.4,,F.Cu F.Mask F.Paste,
+BZ1,beacon:MLT-8540H,F,,smd,rect,3.6000,-3.6000,0.0,2.4,2.4,,F.Cu F.Mask F.Paste,
+BZ1,beacon:MLT-8540H,F,1,smd,rect,-3.6000,3.6000,0.0,2.4,2.4,,F.Cu F.Mask F.Paste,VSYS
+BZ1,beacon:MLT-8540H,F,2,smd,rect,3.6000,3.6000,0.0,2.4,2.4,,F.Cu F.Mask F.Paste,BUZZER_NEG
+D4,Diode_SMD:D_SOD-123,F,1,smd,roundrect,-1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask F.Paste,3V3
+D4,Diode_SMD:D_SOD-123,F,2,smd,roundrect,1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask F.Paste,VIB_NEG
+R12,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,I2C_SCL
+R12,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+C1,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,VBUS
+C1,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+J1,Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm,F,1,thru_hole,roundrect,0.0000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,VBUS
+J1,Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm,F,2,thru_hole,circle,3.7000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,USB_DN
+J1,Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm,F,3,thru_hole,circle,7.4000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,USB_DP
+J1,Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm,F,4,thru_hole,circle,11.1000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,GND
+C11,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_GATE
+C11,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C5,Capacitor_SMD:C_0603_1608Metric,F,1,smd,roundrect,-0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,3V3_LDO
+C5,Capacitor_SMD:C_0603_1608Metric,F,2,smd,roundrect,0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,GND
+C10,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_GATE
+C10,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_SW
+R15,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,BUZZER_DRV
+R15,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+C4,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,VSYS
+C4,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+R8,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_EN_N
+R8,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_GATE
+C16,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C16,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,1,smd,rect,-0.7625,-0.7500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,I2C_SCL
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,2,smd,rect,-0.7625,-0.2500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,3V3
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,3,smd,rect,-0.7625,0.2500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,3V3
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,4,smd,rect,-0.7625,0.7500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,I2C_SDA
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,5,smd,rect,-0.2500,0.7625,90.0,0.375,0.35,,F.Cu F.Mask F.Paste,GND
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,6,smd,rect,0.2500,0.7625,90.0,0.375,0.35,,F.Cu F.Mask F.Paste,GND
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,7,smd,rect,0.7625,0.7500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,GND
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,8,smd,rect,0.7625,0.2500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,GND
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,9,smd,rect,0.7625,-0.2500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,3V3
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,10,smd,rect,0.7625,-0.7500,0.0,0.375,0.35,,F.Cu F.Mask F.Paste,3V3
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,11,smd,rect,0.2500,-0.7625,90.0,0.375,0.35,,F.Cu F.Mask F.Paste,ACC_INT2
+U5,Package_LGA:LGA-12_2x2mm_P0.5mm,F,12,smd,rect,-0.2500,-0.7625,90.0,0.375,0.35,,F.Cu F.Mask F.Paste,ACC_INT1
+C15,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_VCC_RF
+C15,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+R17,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+R17,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,LED_A
+H3,MountingHole:MountingHole_2.2mm_M2,F,,np_thru_hole,circle,0.0000,0.0000,0.0,2.2,2.2,2.2,*.Cu *.Mask,
+J3,Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical,F,1,smd,roundrect,-1.5250,0.0000,0.0,1.05,1.0,,F.Cu F.Mask F.Paste,GNSS_RF
+J3,Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical,F,2,smd,roundrect,0.0000,-1.4750,0.0,2.2,1.05,,F.Cu F.Mask F.Paste,GND
+J3,Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical,F,2,smd,roundrect,0.0000,1.4750,0.0,2.2,1.05,,F.Cu F.Mask F.Paste,GND
+C2,Capacitor_SMD:C_0603_1608Metric,F,1,smd,roundrect,-0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,VSYS
+C2,Capacitor_SMD:C_0603_1608Metric,F,2,smd,roundrect,0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,GND
+C6,Capacitor_SMD:C_0603_1608Metric,F,1,smd,roundrect,-0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,3V3
+C6,Capacitor_SMD:C_0603_1608Metric,F,2,smd,roundrect,0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,GND
+C19,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C19,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+C12,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_3V3
+C12,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+D5,LED_SMD:LED_0603_1608Metric,F,1,smd,roundrect,-0.7875,0.0000,0.0,0.875,0.95,,F.Cu F.Mask F.Paste,LED_K
+D5,LED_SMD:LED_0603_1608Metric,F,2,smd,roundrect,0.7875,0.0000,0.0,0.875,0.95,,F.Cu F.Mask F.Paste,LED_A
+R10,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_VCC_RF
+R10,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_BIAS
+R3,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_ILIM
+R3,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+J5,Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm,F,1,thru_hole,roundrect,0.0000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,3V3
+J5,Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm,F,2,thru_hole,circle,3.7000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,VIB_NEG
+Q1,Package_TO_SOT_SMD:SOT-23,F,1,smd,roundrect,-0.9375,-0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GND
+Q1,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,VBAT
+Q1,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,BATT_MEAS
+J4,Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm,F,1,thru_hole,roundrect,0.0000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,SOS_WIRE
+J4,Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm,F,2,thru_hole,circle,3.7000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,GND
+R7,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_GATE
+R7,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+C3,Capacitor_SMD:C_0603_1608Metric,F,1,smd,roundrect,-0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,VBAT
+C3,Capacitor_SMD:C_0603_1608Metric,F,2,smd,roundrect,0.7750,0.0000,0.0,0.9,0.95,,F.Cu F.Mask F.Paste,GND
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,,np_thru_hole,circle,-2.5400,0.0000,0.0,0.9906,0.9906,0.9906,*.Cu *.Mask,
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,,np_thru_hole,circle,2.5400,-1.0160,0.0,0.9906,0.9906,0.9906,*.Cu *.Mask,
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,,np_thru_hole,circle,2.5400,1.0160,0.0,0.9906,0.9906,0.9906,*.Cu *.Mask,
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,1,connect,circle,-1.2700,0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,VDD_NRF
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,2,connect,circle,-1.2700,-0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,SWDIO
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,3,connect,circle,0.0000,0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,NRF_RESET
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,4,connect,circle,0.0000,-0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,SWCLK
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,5,connect,circle,1.2700,0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,GND
+J6,Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical,F,6,connect,circle,1.2700,-0.6350,0.0,0.7874,0.7874,,F.Cu F.Mask,
+Q4,Package_TO_SOT_SMD:SOT-23,F,1,smd,roundrect,-0.9375,-0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,VIB_DRV
+Q4,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GND
+Q4,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,VIB_NEG
+R14,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,QSPI_CS
+R14,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+D2,beacon:DFN1006-3L_H5VU13U,F,1,smd,rect,0.3500,0.2300,0.0,0.45,0.25,,F.Cu F.Mask F.Paste,USB_DN
+D2,beacon:DFN1006-3L_H5VU13U,F,2,smd,rect,0.3500,-0.2300,0.0,0.45,0.25,,F.Cu F.Mask F.Paste,USB_DP
+D2,beacon:DFN1006-3L_H5VU13U,F,3,smd,rect,-0.3500,0.0000,180.0,0.45,0.7,,F.Cu F.Mask F.Paste,GND
+D1,Diode_SMD:D_SOD-123F,F,1,smd,roundrect,-1.4000,0.0000,0.0,1.1,1.1,,F.Cu F.Mask F.Paste,VBUS
+D1,Diode_SMD:D_SOD-123F,F,2,smd,roundrect,1.4000,0.0000,0.0,1.1,1.1,,F.Cu F.Mask F.Paste,GND
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,,smd,roundrect,0.0000,0.0000,0.0,1.35,1.35,,F.Paste,
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,1,smd,roundrect,-1.4563,-0.7500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,CHG_TS
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,2,smd,roundrect,-1.4563,-0.2500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,VBAT
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,3,smd,roundrect,-1.4563,0.2500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,VBAT
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,4,smd,roundrect,-1.4563,0.7500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,GND
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,5,smd,roundrect,-0.7500,1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,GND
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,6,smd,roundrect,-0.2500,1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,CHG_EN1
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,7,smd,roundrect,0.2500,1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,PGOOD_N
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,8,smd,roundrect,0.7500,1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,GND
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,9,smd,roundrect,1.4563,0.7500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,CHG_N
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,10,smd,roundrect,1.4563,0.2500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,VSYS
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,11,smd,roundrect,1.4563,-0.2500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,VSYS
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,12,smd,roundrect,1.4563,-0.7500,0.0,0.8375,0.25,,F.Cu F.Mask F.Paste,CHG_ILIM
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,13,smd,roundrect,0.7500,-1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,VBUS
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,14,smd,roundrect,0.2500,-1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,15,smd,roundrect,-0.2500,-1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,GND
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,16,smd,roundrect,-0.7500,-1.4563,0.0,0.25,0.8375,,F.Cu F.Mask F.Paste,CHG_ISET
+U1,Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm,F,17,smd,rect,0.0000,0.0000,0.0,1.675,1.675,,F.Cu F.Mask,GND
+R16,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,VIB_DRV
+R16,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+Q3,Package_TO_SOT_SMD:SOT-23,F,1,smd,roundrect,-0.9375,-0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,BUZZER_DRV
+Q3,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GND
+Q3,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,BUZZER_NEG
+R5,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,EN_3V3
+R5,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+C9,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,VBUS_NRF
+C9,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+R9,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_RXD_MCU
+R9,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_RXD
+U4,RF_GPS:ublox_MAX,F,1,smd,roundrect,-4.7500,-4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GND
+U4,RF_GPS:ublox_MAX,F,2,smd,roundrect,-4.7500,-3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_TXD
+U4,RF_GPS:ublox_MAX,F,3,smd,roundrect,-4.7500,-2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_RXD
+U4,RF_GPS:ublox_MAX,F,4,smd,roundrect,-4.7500,-1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,5,smd,roundrect,-4.7500,0.0000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_EXTINT
+U4,RF_GPS:ublox_MAX,F,6,smd,roundrect,-4.7500,1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,3V3
+U4,RF_GPS:ublox_MAX,F,7,smd,roundrect,-4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_3V3
+U4,RF_GPS:ublox_MAX,F,8,smd,roundrect,-4.7500,3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_3V3
+U4,RF_GPS:ublox_MAX,F,9,smd,roundrect,-4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,10,smd,roundrect,4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GND
+U4,RF_GPS:ublox_MAX,F,11,smd,roundrect,4.7500,3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_RF
+U4,RF_GPS:ublox_MAX,F,12,smd,roundrect,4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GND
+U4,RF_GPS:ublox_MAX,F,13,smd,roundrect,4.7500,1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,14,smd,roundrect,4.7500,0.0000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_VCC_RF
+U4,RF_GPS:ublox_MAX,F,15,smd,roundrect,4.7500,-1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,16,smd,roundrect,4.7500,-2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,17,smd,roundrect,4.7500,-3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,18,smd,roundrect,4.7500,-4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,
+R1,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_TS
+R1,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,1,smd,roundrect,-2.4750,-1.9050,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_CS
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,2,smd,roundrect,-2.4750,-0.6350,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_IO1
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,3,smd,roundrect,-2.4750,0.6350,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_IO2
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,4,smd,roundrect,-2.4750,1.9050,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,GND
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,5,smd,roundrect,2.4750,1.9050,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_IO0
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,6,smd,roundrect,2.4750,0.6350,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_SCK
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,7,smd,roundrect,2.4750,-0.6350,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_IO3
+U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,8,smd,roundrect,2.4750,-1.9050,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,3V3
+U2,Package_TO_SOT_SMD:TSOT-23-5,F,1,smd,roundrect,-1.1375,-0.9500,0.0,1.325,0.6,,F.Cu F.Mask F.Paste,VSYS
+U2,Package_TO_SOT_SMD:TSOT-23-5,F,2,smd,roundrect,-1.1375,0.0000,0.0,1.325,0.6,,F.Cu F.Mask F.Paste,GND
+U2,Package_TO_SOT_SMD:TSOT-23-5,F,3,smd,roundrect,-1.1375,0.9500,0.0,1.325,0.6,,F.Cu F.Mask F.Paste,EN_3V3
+U2,Package_TO_SOT_SMD:TSOT-23-5,F,4,smd,roundrect,1.1375,0.9500,0.0,1.325,0.6,,F.Cu F.Mask F.Paste,
+U2,Package_TO_SOT_SMD:TSOT-23-5,F,5,smd,roundrect,1.1375,-0.9500,0.0,1.325,0.6,,F.Cu F.Mask F.Paste,3V3_LDO
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,1,smd,roundrect,-1.1625,-0.7500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,GND
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,2,smd,roundrect,-1.1625,-0.2500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,GND
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,3,smd,roundrect,-1.1625,0.2500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,GND
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,4,smd,roundrect,-1.1625,0.7500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,IMU_INT1
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,5,smd,roundrect,-0.5000,0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,3V3
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,6,smd,roundrect,0.0000,0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,GND
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,7,smd,roundrect,0.5000,0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,GND
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,8,smd,roundrect,1.1625,0.7500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,3V3
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,9,smd,roundrect,1.1625,0.2500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,IMU_INT2
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,10,smd,roundrect,1.1625,-0.2500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,11,smd,roundrect,1.1625,-0.7500,0.0,0.625,0.35,,F.Cu F.Mask F.Paste,
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,12,smd,roundrect,0.5000,-0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,3V3
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,13,smd,roundrect,0.0000,-0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,I2C_SCL
+U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,14,smd,roundrect,-0.5000,-0.9125,0.0,0.35,0.625,,F.Cu F.Mask F.Paste,I2C_SDA
+Q2,Package_TO_SOT_SMD:SOT-23,F,1,smd,roundrect,-0.9375,-0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GNSS_GATE
+Q2,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,3V3
+Q2,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GNSS_SW
+C13,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_3V3
+C13,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+C18,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C18,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+C8,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,VSYS
+C8,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+R2,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_ISET
+R2,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
+R6,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,VBUS
+R6,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,VBUS_NRF
+C17,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C17,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+J2,Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal,F,1,smd,roundrect,-1.0000,-2.8500,0.0,1.0,3.5,,F.Cu F.Mask F.Paste,BATT_CONN
+J2,Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal,F,2,smd,roundrect,1.0000,-2.8500,0.0,1.0,3.5,,F.Cu F.Mask F.Paste,GND
+J2,Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal,F,MP,smd,roundrect,-3.3500,2.9000,0.0,1.5,3.4,,F.Cu F.Mask F.Paste,
+J2,Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal,F,MP,smd,roundrect,3.3500,2.9000,0.0,1.5,3.4,,F.Cu F.Mask F.Paste,
+R13,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,BARO_SDO
+R13,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+H2,MountingHole:MountingHole_2.2mm_M2,F,,np_thru_hole,circle,0.0000,0.0000,0.0,2.2,2.2,2.2,*.Cu *.Mask,
+U3,beacon:RAK4630,F,1,smd,rect,8.2000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,VBUS_NRF
+U3,beacon:RAK4630,F,2,smd,rect,7.0000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,USB_DN
+U3,beacon:RAK4630,F,3,smd,rect,5.8000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,USB_DP
+U3,beacon:RAK4630,F,4,smd,rect,4.6000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,I2C_SDA
+U3,beacon:RAK4630,F,5,smd,rect,3.4000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,I2C_SCL
+U3,beacon:RAK4630,F,6,smd,rect,2.2000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,GNSS_TXD
+U3,beacon:RAK4630,F,7,smd,rect,1.0000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,GNSS_RXD_MCU
+U3,beacon:RAK4630,F,8,smd,rect,-0.2000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,ACC_INT1
+U3,beacon:RAK4630,F,9,smd,rect,-1.4000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,IMU_INT2
+U3,beacon:RAK4630,F,10,smd,rect,-2.6000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,EN_3V3
+U3,beacon:RAK4630,F,11,smd,rect,-3.8000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,IMU_INT1
+U3,beacon:RAK4630,F,12,smd,rect,-5.0000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,
+U3,beacon:RAK4630,F,13,smd,rect,-6.2000,-7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,
+U3,beacon:RAK4630,F,14,smd,rect,-11.3700,-5.4100,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,15,smd,rect,-11.3700,-4.2100,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,
+U3,beacon:RAK4630,F,16,smd,rect,-11.3700,-1.8100,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,17,smd,rect,-11.3700,-0.6100,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,NRF_RESET
+U3,beacon:RAK4630,F,18,smd,rect,-11.3700,0.5900,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,SWCLK
+U3,beacon:RAK4630,F,19,smd,rect,-11.3700,1.7900,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,SWDIO
+U3,beacon:RAK4630,F,20,smd,rect,-11.3700,2.9900,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,3V3
+U3,beacon:RAK4630,F,21,smd,rect,-11.3700,4.1900,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,3V3
+U3,beacon:RAK4630,F,22,smd,rect,-11.3700,5.3900,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,23,smd,rect,-8.7000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,CHG_N
+U3,beacon:RAK4630,F,24,smd,rect,-7.5000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,PGOOD_N
+U3,beacon:RAK4630,F,25,smd,rect,-6.3000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,ACC_INT2
+U3,beacon:RAK4630,F,26,smd,rect,-5.1000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,GNSS_EN_N
+U3,beacon:RAK4630,F,27,smd,rect,-3.9000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,LED_K
+U3,beacon:RAK4630,F,28,smd,rect,-2.7000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,VIB_DRV
+U3,beacon:RAK4630,F,29,smd,rect,-1.5000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_SCK
+U3,beacon:RAK4630,F,30,smd,rect,-0.3000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_IO3
+U3,beacon:RAK4630,F,31,smd,rect,0.9000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_IO2
+U3,beacon:RAK4630,F,32,smd,rect,2.1000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_IO1
+U3,beacon:RAK4630,F,33,smd,rect,3.3000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_IO0
+U3,beacon:RAK4630,F,34,smd,rect,4.5000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,QSPI_CS
+U3,beacon:RAK4630,F,35,smd,rect,5.7000,7.3700,0.0,0.9,1.3,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,36,smd,rect,11.3700,5.4500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,37,smd,rect,11.3700,4.2500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,
+U3,beacon:RAK4630,F,38,smd,rect,11.3700,1.8500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,39,smd,rect,11.3700,0.6500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,SOS_BTN
+U3,beacon:RAK4630,F,40,smd,rect,11.3700,-0.5500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GNSS_EXTINT
+U3,beacon:RAK4630,F,41,smd,rect,11.3700,-1.7500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,BUZZER_DRV
+U3,beacon:RAK4630,F,42,smd,rect,11.3700,-2.9500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,GND
+U3,beacon:RAK4630,F,43,smd,rect,11.3700,-4.1500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,VDD_NRF
+U3,beacon:RAK4630,F,44,smd,rect,11.3700,-5.3500,0.0,1.3,0.9,,F.Cu F.Mask F.Paste,VSYS
+D6,beacon:DFN1006-3L_H5VU13U,F,1,smd,rect,0.3500,0.2300,0.0,0.45,0.25,,F.Cu F.Mask F.Paste,SOS_WIRE
+D6,beacon:DFN1006-3L_H5VU13U,F,2,smd,rect,0.3500,-0.2300,0.0,0.45,0.25,,F.Cu F.Mask F.Paste,SOS_WIRE
+D6,beacon:DFN1006-3L_H5VU13U,F,3,smd,rect,-0.3500,0.0000,180.0,0.45,0.7,,F.Cu F.Mask F.Paste,GND
+R11,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,I2C_SDA
+R11,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+TP2,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,VBAT
+TP3,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,3V3
+JP1,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,1,smd,custom,-0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,BATT_CONN
+JP1,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,2,smd,custom,0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,BATT_MEAS
+TP6,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GND
+TP4,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GNSS_3V3
+JP3,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,1,smd,custom,-0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,GNSS_SW
+JP3,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,2,smd,custom,0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,GNSS_3V3
+TP5,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,VDD_NRF
+TP1,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,VSYS
+JP2,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,1,smd,custom,-0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,3V3_LDO
+JP2,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,2,smd,custom,0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,3V3

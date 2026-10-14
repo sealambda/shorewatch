@@ -1,0 +1,52 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-10-14T23:08:43",
+    "ignored_checks": [
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.6",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7",
+            "violations": []
+        },
+        {
+            "path": "/Power: dock, charger, battery and 3.3 V/",
+            "uuid_path": "/7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7/81f62257-c330-568d-a138-8494d9e5d0c3",
+            "violations": []
+        },
+        {
+            "path": "/RAK4630, GNSS, flash and debug/",
+            "uuid_path": "/7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7/7207cebf-8ddc-50a6-a281-79ffcc1450a5",
+            "violations": []
+        },
+        {
+            "path": "/Sensors and rider interface/",
+            "uuid_path": "/7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7/e3cca874-d520-591a-8cf0-e5aef7130f18",
+            "violations": []
+        }
+    ],
+    "source": "tag-rev-b.kicad_sch"
+}
