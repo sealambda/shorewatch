@@ -1,0 +1,180 @@
+# Rev B validation report
+
+Plan: `PCB_VALIDATION_PLAN.md`, adapted by spec 21.10 (ADR 0123). Board: `hw/tag/tag-rev-b.kicad_pcb`. Schematic: the generated `hw/tag/tag-rev-b.kicad_sch`. Run 2026-10-14 on branch `review/validation`. No design file was changed.
+
+## 1. Verdict: **not ready to order**
+
+The circuit is sound. Every pin of every part was checked against its datasheet (263 pins), and every land pattern against its package drawing; none is wrong. What stops the order:
+
+- the reflow temperature (a manufacturing choice, not the board);
+- five MAJOR findings, four of them changes to the board or its order files, each small;
+- the order gate of ADR 0123: the firmware is not yet tested on the WisBlock reference kit (track A, Giorgio).
+
+The layout measurements (decoupling distance, Tag-Connect keep-out, RF routing, silkscreen) were taken on the board as saved mid-edit on 2026-10-14. They are re-run on the final board (`scripts/layout_checks.py`, `scripts/footprints.py`).
+
+## 2. Findings by severity
+
+| Severity | Count |
+| --- | --- |
+| BLOCKER | 1 |
+| MAJOR | 5 |
+| MINOR | 41 (one already fixed: F-048) |
+| QUESTION | 15 |
+
+## 3. Top issues
+
+1. **F-001 BLOCKER: reflow peak.** JLC Economic reflows at 255 ± 5 °C. The MAX-M10S allows a 245 °C peak (integration manual Table 46, p. 86) and the U.FL 250 °C (Hirose p. 7). Choose Standard PCBA at 240 °C (panel needed under 70 × 70 mm) or get JLC's written profile.
+2. **F-002 MAJOR: the status LED is assembled backwards.** JLC's footprint for C2286 has pin 1 = anode (`kt-0603r.pdf` p. 2: ① "+"); ours has pad 1 = cathode, and the CPL fit matches pads by number (`jlc_cpl.toml` rot 180). Fix the fit (rot 0), in `fab.py` so `just hw-jlc` does not undo it, with a planted-fault test.
+3. **F-003 MAJOR: 10 Ω in series with the nRF's VBUS.** The nRF52840 allows at most 6 Ω source resistance on VBUS, cable included (PS v1.11 R_SOURCE,VBUS, PDF p. 157). USB carries DFU and the console. Use 2.2 Ω (Nordic's reference value) and re-check the hot-plug filter (ADR 0059).
+4. **F-004 MAJOR: no filter between the GNSS input and the tag's own 22 dBm 869 MHz transmitter.** u-blox: immunity is reduced in the 800 MHz range and an external SAW filter protects the LNA (integration manual §4.3.2, p. 78; Table 43). Add a SAW footprint in the RF line (fitted, or bridged with 0 Ω), or prove coexistence on the bench before relying on it.
+5. **F-005 MAJOR: charging continues up to 47–56 °C, the cell is rated to 45 °C, and the firmware cannot stop it** (CE tied to GND). TI: resistors only widen the TS window (SLUS810N p. 30). Route CE to a GPIO.
+6. **F-006 MAJOR: two 3.3 V domains.** The nRF's I/O runs from REG0 (−10/+5 %, PS PDF p. 155); the SX1262 I/O, I2C pull-ups, sensors, flash and GNSS run from the RT9080 (±2 %). At the tolerance corner, 3.37 V reaches pins rated VDD + 0.3 = 3.27 V (PS p. 972); at low battery REG0 needs VDDH ≥ VDD + 0.3 V and VDD sags first. Measure TP VDD_NRF against TP 3V3 at bring-up; the clean fix is a 3.0 V RT9080 (RT9080-30), which every part on 3V3 accepts. Decide before ordering.
+
+## 4. UNVERIFIED (what closes each)
+
+| Item | Needed |
+| --- | --- |
+| Battery polarity on J2 against the real cell | Giorgio, with a meter (procedure 07) |
+| 1:1 print with the real parts placed (`out/top_1to1.pdf`, to export on the final board) | Giorgio |
+| RF feed impedance on JLC04161H-7628 (script: 52 Ω as grounded CPW, 49 Ω as microstrip) | JLC's impedance calculator |
+| JLC's online DFM check, part stock, reflow profile, stencil thickness | Giorgio at order time |
+| Enclosure fit | M8 fit print (spec 23) |
+| LoRa-to-GNSS coexistence, antenna feed and GNSS sensitivity on the real ground plane | Bench, M6 |
+| BQ24073 package RGT0016B land pattern (datasheet only shows RGT0016C) | TI's RGT0016B drawing |
+| MLT-8540H land pattern (datasheet has none; ours copies EasyEDA) | A measured sample or Huaneng's land pattern |
+| ST TN0018 (vias under LGA packages) | st.com, which timed out |
+| SPA06 address latching with the SDO strap | Goertek, or the bench |
+| RAK4630 internal C42/C39, L10 fitted, factory REGOUT0, TCXO current | RAK, or the bench |
+| The Raspberry Pi Debug Probe's SWD level, VTref behaviour and TC2030 adapter | Its documentation (F-024) |
+| Soft-start ramp on real hardware, 3V3 rise and fall times, GNSS_3V3 when off | Scope at bring-up (procedure 07) |
+| AO3400A, AO3401A, H5VU13U pin numbers (drawings carry none; inferred from the pin-1 mark, EasyEDA agrees) | Accepted as inferred |
+| LIS2DH12 reel genuine (C110926 resolves to ST) | Top marking at incoming inspection |
+| Nordic Online Power Profiler and Semtech LoRa calculator | Giorgio, parameters in `POWER_BUDGET.md` |
+
+## 5. Questions for Giorgio
+
+- **Q1 (F-006):** keep 3.3 V on the RT9080 and measure, or change to RT9080-30?
+- **Q2 (F-004):** add a GNSS SAW footprint now, or rely on a bench coexistence test?
+- **Q3 (F-005):** route CE to a GPIO (and accept the charger's 51 °C nominal hot trip with firmware stopping charge above 45 °C)?
+- **Q4 (F-001):** Standard PCBA with a panel, or JLC's written reflow profile for Economic?
+- **Q5 (F-015):** QSPI on Nordic's low-frequency pins: accept with a slow clock and standard drive (RAK's own module does the same with the SX1262 SPI), or remap?
+- **Q-R1:** which vibration motor (REQUIREMENTS.md; the LCM1027A in the enclosure notes was assumed)?
+- The QUESTION rows below.
+
+## 6. All findings
+
+Evidence: the review file and finding cited, which give the datasheet file, page and table.
+
+| ID | Severity | Phase | Location | Finding | Evidence | Recommendation | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| F-001 | BLOCKER | 8 | Order: U4, J3 | Economic reflow 255 ± 5 °C exceeds MAX-M10S 245 °C and U.FL 250 °C | review/u4-gnss.md F1 | Standard PCBA at 240 °C, or JLC's profile in writing; add the U.FL to spec 21.6 | OPEN |
+| F-002 | MAJOR | 8 | D5, `jlc_cpl.toml` [C2286] | LED assembled reversed (JLC pin 1 = A, ours = K) | review/io-connectors.md F1; checked: `kt-0603r.pdf` p. 2 drawing | Rot 0 via a per-part override or a fit by pin name in `fab.py`; planted-fault test | OPEN |
+| F-003 | MAJOR | 3 | R6, U3.1 | 10 Ω exceeds R_SOURCE,VBUS 6 Ω | review/u3-rak4630.md F1; checked: PS PDF p. 157 | 2.2 Ω; re-check hot-plug filter | OPEN |
+| F-004 | MAJOR | 3/5 | U4.11 RF_IN | No GNSS band-pass against the on-board 22 dBm 869 MHz TX | review/u4-gnss.md F2; checked: integration manual §4.3.2 p. 78 | SAW footprint (fit or 0 Ω), or a bench coexistence test | OPEN |
+| F-005 | MAJOR | 3 | U1 TS, CE | Charge window to 47–56 °C vs cell 45 °C; CE tied low | review/power.md F1 | CE to a GPIO; firmware stops charge above 45 °C | OPEN |
+| F-006 | MAJOR | 3 | 3V3 vs VDD_NRF | I/O above VDD + 0.3 V at tolerance corners and low battery | review/u3-rak4630.md F2, u4-gnss.md F8, power.md F13; checked: PS PDF p. 155 (REG0 −10/+5 %) | RT9080-30, or measure and accept | OPEN |
+| F-007 | MINOR | 5 | GNSS_RF | 3.3 mm open stub (0.2 mm wide) to the unfitted L1 | review/u4-gnss.md F4; `out/layout.md` | Put L1's pad on the RF line | OPEN |
+| F-008 | MINOR | 3 | Bias-T R10, L1, C15 (DNP) | Topology and ratings differ from u-blox Fig. 28; short-circuit current too high | review/u4-gnss.md F3 | Redraw per Fig. 28 before fitting | OPEN |
+| F-009 | MINOR | 5 | Under U4 | Signal track and five vias under the module edge; top not grounded under it | review/u4-gnss.md F5 | Re-check on the final board; move ACC_INT2 | OPEN |
+| F-010 | MINOR | 8 | U4, J3 paste | Paste 1:1, not u-blox's pattern; stencil 150 µm vs Hirose 0.10–0.12 mm | review/u4-gnss.md F7 | Paste per Table 45; choose 0.12 mm | OPEN |
+| F-011 | MINOR | 3 | U4.9, U4.18 | No access to RESET_N, SAFEBOOT_N | review/u4-gnss.md F9 | Two bottom test pads | OPEN |
+| F-012 | MINOR | 5 | U4, J3 vs U3 | RF parts 2.5–3.3 mm from the RAK4630 (manual: ≥ 5 mm) | review/u4-gnss.md F10 | Accept with the bench check, or move on rev C | OPEN |
+| F-013 | MINOR | 7 | JP3, procedures 06/07 | Cutting JP3 breaks the 0.2 Ω VCC limit; re-bridging bypasses the soft start | review/u4-gnss.md F11 | "GNSS off first" step in 06/07 | OPEN |
+| F-014 | MINOR | 8 | Board setup | Copper finish "HAL lead-free" vs procedure 09 OSP | review/u4-gnss.md F14 | Set OSP in Board Setup | OPEN |
+| F-015 | MINOR | 3 | QSPI P0.02, P0.03, P0.28–P0.30 | Nordic limits these to standard drive, ≤ 10 kHz (PS Table 61, footnote 322); embassy-nrf QSPI uses high drive at 8 MHz | review/u3-rak4630.md F3 (proposed MAJOR; downgraded: the RAK4630 itself runs SX1262 SPI at 8 MHz on the same class of pins, P1.10–P1.15) | Slow clock and standard drive; test BLE during flash traffic | OPEN |
+| F-016 | MINOR | 3 | R6, D1 | TVS does not protect the VBUS pad; only the RC filter does | review/u3-rak4630.md F4, power.md F5 | Correct spec 21.4; accept the risk | OPEN |
+| F-017 | MINOR | docs | `footprints.py`, spec 21.2, ADR 0061 | "EasyEDA RAK4630 pads overlap" is false (only without rotation); the 0.13 mm offset is real | review/u3-rak4630.md F5 | Correct the three texts | OPEN |
+| F-018 | MINOR | docs | RAK datasheet | "Supply 2.0–3.6 V" conflicts with VBAT_NRF 2.5–5.5 V | review/u3-rak4630.md F8 | Cite p. 9 | OPEN |
+| F-019 | MINOR | 3 | C2, C3 | 10 µF 0603 keep ~3.4 µF at 4.2–4.4 V, under TI's 4.7 µF; ADR 0059's reasoning wrong | review/power.md F2 | 22 µF or 0805 | OPEN |
+| F-020 | MINOR | 3 | C1 | IN capacitor ~0.39 µF effective at 5 V | review/power.md F3 | 2.2 µF 0603 25 V | OPEN |
+| F-021 | MINOR | 3/5 | C4 | LDO input capacitor small, bulk 14.5 mm away | review/power.md F4 | Larger C4 at U2 | OPEN |
+| F-022 | MINOR | 3 | D1 | Standoff 5.0 V below USB 5.25–5.5 V | review/power.md F6 | Accept; measure leakage | OPEN |
+| F-023 | MINOR | 3 | R4, EN1 | EN1 near its 7 V abs max at clamp | review/power.md F7 | R4 200 kΩ (BOM only) | OPEN |
+| F-024 | QUESTION | 7 | Procedure 07, J6 | Probe may drive SWD at 3.3 V while VDD is 1.8 V after an erase | review/u3-rak4630.md F7, io-connectors.md F3 | Confirm the probe senses VTref | OPEN |
+| F-025 | MINOR | docs | Spec 21.4 | Docked-with-reversed-cell text wrong (BAT short check 4–11 mA, cell force-discharged) | review/power.md F8; `sim/reverse_polarity.md` | Rewrite the paragraph | OPEN |
+| F-026 | MINOR | 8 | U1 EP | Four open vias under the EP paste; paste ~65 % vs TI 85 % | review/power.md F11 | Plug or tent from below; split aperture | OPEN |
+| F-027 | MINOR | 3 | `tag.py` NET_VMAX | VSYS 4.4 → 4.5 V, VBAT 4.2 → 4.23 V, flyback peaks ignored | review/power.md F12, io-connectors.md F4 | Correct the limits | OPEN |
+| F-028 | MINOR | docs | ADR 0081 | Timer is 4–6 h, not 4–5 h; 1100 mAh near the minimum | review/power.md F15 | Correct; measure in M6 | OPEN |
+| F-029 | MINOR | 3 | U8 | Ships with QE = 0; a 1-byte WRSR clears QE | review/sensors-flash.md F2 | Driver note | OPEN |
+| F-030 | MINOR | 3 | C16 (U5) | LIS2DH12 decoupling below ST's recommendation | review/sensors-flash.md F3 | Add 10 µF + 100 nF Vdd_IO | OPEN |
+| F-031 | MINOR | 3 | C19 (U7) | One 100 nF for SPA06 VDD and VDDIO | review/sensors-flash.md F4 | Second 100 nF at pin 6 | OPEN |
+| F-032 | MINOR | 3 | R11, R12 | 4.7 kΩ under SPA06's 5 kΩ minimum | review/sensors-flash.md F5b | 5.1 kΩ | OPEN |
+| F-033 | MINOR | 8 | U7 | Vent hole must stay open | review/sensors-flash.md F7 | Assembly note | OPEN |
+| F-034 | MINOR | docs | `p25q32sh.toml`, `rev_b.rs`, research | Built on the wrong document; RDID is 85 60 16 | review/sensors-flash.md F8 | Correct; self-test checks RDID | OPEN |
+| F-035 | MINOR | docs | Spec 21.4 | Flash DPD 0.3 µA typ, 5 µA max | review/sensors-flash.md F9 | State the maximum | OPEN |
+| F-036 | MINOR | 3 | U8 IO2/IO3 | No board pull-ups | review/sensors-flash.md F10 | Optional 100 kΩ | OPEN |
+| F-037 | MINOR | 3 | BZ1 | Polarity rests on JLC's library | review/io-connectors.md F2 | Reword the procedure 09 check | OPEN |
+| F-038 | MINOR | 3/fw | Q3, BZ1 | Gate stuck high: 158–346 mA DC vs 100 mA rated | review/io-connectors.md F5 | Firmware disconnects before System OFF (spec 21.7); fix procedure 07 figures | OPEN |
+| F-039 | MINOR | 4 | BZ1 silkscreen | Polarity dot hidden under the body | review/io-connectors.md F8 | "+" outside the body | OPEN |
+| F-040 | MINOR | 5 | J6 | Tracks inside the Tag-Connect keep-out | review/io-connectors.md F9 | Rule area on J6; re-route | OPEN |
+| F-041 | MINOR | 3 | J5 | Motor rated 2.7–3.3 V, 3V3 is 3.23–3.37 V | review/io-connectors.md F10 | Accept, or PWM | OPEN |
+| F-042 | MINOR | 5 | D2 | ESD 6.6/8.7 mm of trace from the dock pads | review/io-connectors.md F11 | Within 2–3 mm | OPEN |
+| F-043 | MINOR | 4 | D2, D6 footprint | Pads larger than vendor layout; J4 GND unlabelled | review/io-connectors.md F12 | Vendor pads; label | OPEN |
+| F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | OPEN |
+| F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN |
+| F-046 | MINOR | 5 | C6, C12 | Decoupling 2.3 mm and 1.8 mm from their pins (spec 21.9: 1 mm) | `out/layout.md` | Move, or accept (C12 is bulk) | OPEN |
+| F-047 | MINOR | 6.2 | `fw-tag` main.rs | Pins are literals, not tied to the generated `tag_rev_b.rs` (all match today) | review/firmware-pins.md | A check in `fw-tag` or `hw-check` | OPEN |
+| F-048 | MINOR | 0 | `scripts/fetch_datasheets.sh` | Fetched "similar product" datasheets for four parts | review/sensors-flash.md F1, power.md F10 | Fixed: pdfUrl from LCSC's API; all re-checked | FIXED |
+| F-049 | QUESTION | 7 | Procedure 07 | Factory RUI3 drives EN_3V3 at first power with REGOUT0 unknown | review/u3-rak4630.md F6 | Keep the exposure short, or open JP2 | OPEN |
+| F-050 | QUESTION | 3 | GNSS_3V3 | Level when switched off (no bleed) | review/u4-gnss.md F12 | Measure TP4 | OPEN |
+| F-051 | QUESTION | 3 | J3 | No ESD on RF_IN | review/u4-gnss.md F15 | Decide by enclosure | OPEN |
+| F-052 | QUESTION | 4 | U1 | Package RGT0016B land pattern unconfirmed | review/power.md F9 | TI drawing | OPEN |
+| F-053 | QUESTION | 3 | EN1/EN2 | USB500 hard-wired before enumeration | review/power.md F14 | Accept for chargers | OPEN |
+| F-054 | QUESTION | 5 | R1 NTC | Measures board heat, not the cell | review/power.md F16 | Move near J2 / cell | OPEN |
+| F-055 | QUESTION | 3 | U2 | VOUT may exceed VIN + 0.3 V at unplug with no cell | review/power.md F17 | Scope; optional Schottky | OPEN |
+| F-056 | QUESTION | 5 | U5, U6 | Vias under the LGA centres | review/sensors-flash.md F5 | Tent; check TN0018 | OPEN |
+| F-057 | QUESTION | 3 | R13, U7 SDO | Address may move if the interrupt asserts; interrupt unusable anyway | review/sensors-flash.md F6 | Poll; 47 kΩ | OPEN |
+| F-058 | QUESTION | 7 | 3V3 | Ramp and power-cycle timing for SPA06 and flash POR | review/sensors-flash.md F11 | Scope at bring-up | OPEN |
+| F-059 | QUESTION | 3 | J5, 3V3 | Motor surge and noise on the SX1262's rail; no bulk cap | review/io-connectors.md F6 | Series R or VSYS feed | OPEN |
+| F-060 | QUESTION | 4 | BZ1 | Land pattern unverified (copy of EasyEDA) | review/io-connectors.md F7 | Measure a sample | OPEN |
+| F-061 | QUESTION | 3 | — | No reset button, no spare UART | review/io-connectors.md F13 | Accept | OPEN |
+| F-062 | QUESTION | 3 | BZ1 | No continuous-duty rating for a long alarm | review/io-connectors.md F14 | Ask Huaneng; bench | OPEN |
+
+## 7. Status per phase
+
+| Phase | Check | Status | Evidence |
+| --- | --- | --- | --- |
+| 0.1 | Tools | PASS | kicad-cli 10.0.6, ngspice 47, Java 25.0.4.1, uv 0.12.22; no nRF Connect SDK (Embassy) |
+| 0.2 | Project files and schematic | PASS | `hw/tag/`: one `.kicad_pro`, four `.kicad_sch`, the `.kicad_pcb`; no `.kicad_dru` (F-045) |
+| 0.3 | Parts list and datasheets | PASS after F-048 | `datasheets.sha256`, `scripts/fetch_datasheets.sh`; MPNs in `out/lcsc.md` |
+| 0.4 | Requirements | PASS, one question | `REQUIREMENTS.md` |
+| 1 | ERC / DRC / unconnected | PASS | `out/erc.json` 0, `out/drc.json` 0 violations, 0 unconnected |
+| 1 | Schematic parity | PASS | 117 warnings, all naming (sheet paths, `Net-(…)`, `unconnected-…`), DNP BOM flags, mounting holes; hw-check's own parity is exact |
+| 1 | Fab rules | FAIL (MINOR) | F-045 |
+| 1 | Footprint and symbol provenance | PASS | `out/footprints.md`: every board footprint equals its library copy; generated: RAK4630, MLT-8540H; EasyEDA: SPA06, H5VU13U; symbols generated from part tables (ADR 0065) |
+| 1 | LCSC numbers resolve | PASS | `out/lcsc.md`: 31 of 31 match MPN, value and package |
+| 2 | Architecture | PASS | `ARCHITECTURE.md` |
+| 2 | Power budget | PASS | `POWER_BUDGET.md`: peak 3V3 ≈ 346 mA of 600, session ≈ 19 mA vs 46, soft off ≈ 5.4 µA |
+| 3 | Pin map, every pin | PASS | `out/pinmap.md`, review/*.md (263 pins) |
+| 3 | Power, charging, regulators | FAIL | F-003, F-005, F-006, F-019–F-023 |
+| 3 | MCU, GNSS, LoRa, sensors, rider I/O | PASS with findings | review/*.md |
+| 3.6 | USB-C CC | N/A | Port board (ADR 0080) |
+| 3.7 | Battery divider | N/A | VDDH/5 |
+| 4 | Footprints vs land patterns | PASS, two UNVERIFIED | F-052, F-060 |
+| 4 | Assembly orientation | FAIL | F-002 |
+| 4 | 1:1 paper test | UNVERIFIED | Giorgio, on the final board |
+| 5.1 | Stack-up, ground, return paths | PASS | 4 layers; `out/layout.md`: every track has its plane underneath (0 gaps) |
+| 5.2 | RF | PASS with findings | 52 Ω GCPW / 49 Ω microstrip (UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
+| 5.3 | Decoupling, track widths | PASS with findings | `out/layout.md`; F-046 |
+| 5.4 | USB, SPI, UART, net classes | PASS | USB pair short (spec 21.8); net classes power and rf set |
+| 5.5 | Mechanical, silkscreen, DFM | PASS with findings | F-014, F-040, F-044 |
+| 6.1 | Reverse polarity | PASS | `sim/reverse_polarity.md`: 25–39 mV at 600 mA; blocks undocked |
+| 6.1 | GNSS soft start | PASS | `just hw-check` (spec 21.3), re-run in review/u4-gnss.md |
+| 6.1 | Buzzer driver | PASS (analytical) | review/io-connectors.md 2.2–2.6; coil inductance unpublished, so no SPICE model |
+| 6.1 | Battery divider, CC | N/A | |
+| 6.2 | Firmware pins | PASS | review/firmware-pins.md; F-047 |
+| 7 | Test points, isolation jumpers, SWD | PASS with findings | TP1–TP6, JP1–JP3, J6; F-011, F-013 |
+| 8 | Fab outputs | Pending | `just hw-fab` on the final board after the fixes |
+
+## 8. Human-only checks
+
+Before ordering:
+- battery polarity against the real cell;
+- the 1:1 print with the real parts;
+- RF geometry in JLC's impedance calculator;
+- JLC's DFM upload and stock;
+- enclosure fit;
+- the Nordic and Semtech calculators (`POWER_BUDGET.md`);
+- an independent review (for example r/PrintedCircuitBoard).
+
+At bring-up: VNA where there is matching (none on rev B: both radios leave the module on IPEX); the scope checks in sections 4–5.
