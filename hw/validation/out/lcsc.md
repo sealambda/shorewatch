@@ -3,6 +3,7 @@
 | LCSC | Refs | Our MPN | LCSC brand and MPN | LCSC package | LCSC parameters | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | C1525 | C7,C8,C9,C11,C13,C14,C20,C16,C17,C18,C19 | CL05B104KO5NNNC | Samsung Electro-Mechanics CL05B104KO5NNNC | 0402 | Capacitance 100nF; Voltage Rating 16V; Tolerance ±10%; Temperature Coefficient X7R | PASS |
+| C1567 | C21 | 0402CG470J500NT | FH 0402CG470J500NT | 0402 | Capacitance 47pF; Voltage Rating 50V; Tolerance ±5%; Temperature Coefficient C0G | PASS |
 | C2286 | D5 | KT-0603R | Hubei KENTO Elec KT-0603R | 0603 |  | PASS |
 | C11702 | R9,R17,R18 | 0402WGF1001TCE | UNI-ROYAL 0402WGF1001TCE | 0402 | Resistance 1kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
 | C12669 | L1 | LQG15HS27NJ02D | muRata LQG15HS27NJ02D | 0402 | Inductance 27nH; Tolerance ±5% | PASS |
@@ -12,8 +13,9 @@
 | C19702 | C2,C3,C5,C6 | CL10A106KP8NNNC | Samsung Electro-Mechanics CL10A106KP8NNNC | 0603 | Capacitance 10uF; Voltage Rating 10V; Tolerance ±10%; Temperature Coefficient X5R | PASS |
 | C20917 | Q3,Q4 | AO3400A | AOS AO3400A | SOT-23 |  | PASS |
 | C23733 | C12 | CL05A475MP5NRNC | Samsung Electro-Mechanics CL05A475MP5NRNC | 0402 | Capacitance 4.7uF; Voltage Rating 10V; Tolerance ±20%; Temperature Coefficient X5R | PASS |
-| C25077 | R6,R10 | 0402WGF100JTCE | UNI-ROYAL 0402WGF100JTCE | 0402 | Resistance 10Ω; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±200ppm/℃ | PASS |
-| C25741 | R4,R8,R14,R13,R15,R16 | 0402WGF1003TCE | UNI-ROYAL 0402WGF1003TCE | 0402 | Resistance 100kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
+| C25077 | R10 | 0402WGF100JTCE | UNI-ROYAL 0402WGF100JTCE | 0402 | Resistance 10Ω; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±200ppm/℃ | PASS |
+| C25101 | R6 | 0402WGF220KTCE | UNI-ROYAL 0402WGF220KTCE | 0402 | Resistance 2.2Ω; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±200ppm/℃ | PASS |
+| C25741 | R4,R19,R8,R14,R13,R15,R16 | 0402WGF1003TCE | UNI-ROYAL 0402WGF1003TCE | 0402 | Resistance 100kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
 | C25879 | R2 | 0402WGF2201TCE | UNI-ROYAL 0402WGF2201TCE | 0402 | Resistance 2.2kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
 | C25890 | R3 | 0402WGF3301TCE | UNI-ROYAL 0402WGF3301TCE | 0402 | Resistance 3.3kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
 | C25900 | R11,R12 | 0402WGF4701TCE | UNI-ROYAL 0402WGF4701TCE | 0402 | Resistance 4.7kΩ; Voltage Rating 50V; Tolerance ±1%; Temperature Coefficient ±100ppm/℃ | PASS |
@@ -26,6 +28,7 @@
 | C110926 | U5 | LIS2DH12TR | ST LIS2DH12TR | LGA-12(2x2) |  | PASS |
 | C295747 | J2 | S2B-PH-SM4-TB(LF)(SN) | JST S2B-PH-SM4-TB(LF)(SN) | SMD,P=2mm,Surface Mount,Right Angle |  | PASS |
 | C841192 | U2 | RT9080-33GJ5 | RICHTEK RT9080-33GJ5 | TSOT-23-5 |  | PASS |
+| C2650962 | FL1 | B39162B4300F210 | Qualcomm B39162B4300F210 | SMD1411-5P |  | PASS |
 | C2833294 | U8 | P25Q32SH-SSH-IT | PUYA P25Q32SH-SSH-IT | SOP-8 |  | PASS |
 | C4153167 | U4 | MAX-M10S-00B | U-BLOX MAX-M10S-00B | LCC-18(9.7x10.1) |  | PASS |
 | C19077497 | D1 | SMF5.0A | R+O SMF5.0A | SOD-123FL |  | PASS |

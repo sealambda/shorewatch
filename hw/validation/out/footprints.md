@@ -23,12 +23,14 @@
 | C18 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C19 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C20 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
+| C21 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | D1 | Diode_SMD:D_SOD-123F | F | 2 | 2.800 × 0.000 |
 | D2 | beacon:DFN1006-3L_H5VU13U | F | 3 | 0.700 × 0.460 |
 | D3 | Diode_SMD:D_SOD-123 | F | 2 | 3.300 × 0.000 |
 | D4 | Diode_SMD:D_SOD-123 | F | 2 | 3.300 × 0.000 |
 | D5 | LED_SMD:LED_0603_1608Metric | F | 2 | 1.575 × 0.000 |
 | D6 | beacon:DFN1006-3L_H5VU13U | F | 3 | 0.700 × 0.460 |
+| FL1 | Filter:Filter_1411-5_1.4x1.1mm | F | 5 | 1.000 × 0.575 |
 | H1 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
 | H2 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
 | H3 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
@@ -64,6 +66,7 @@
 | R16 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R17 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R18 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
+| R19 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | TP1 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP2 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP3 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |

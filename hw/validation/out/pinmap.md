@@ -51,6 +51,16 @@
 | 2 | IO2_2 | passive | /Sensors and rider interface/SOS_WIRE | D6.1 J4.1 R18.1 |
 | 3 | GND_3 | power_in | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
 
+## FL1: B39162B4300F210 (Filter:Filter_1411-5_1.4x1.1mm)
+
+| Pin | Symbol name | Type | Net | Other members |
+| --- | --- | --- | --- | --- |
+| 1 | IN_1 | passive | Net-(FL1-IN) | C21.2 |
+| 2 | GND_2 | power_in | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
+| 3 | GND_3 | passive | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
+| 4 | OUT_4 | passive | /RAK4630, GNSS, flash and debug/GNSS_RF | U4.11 |
+| 5 | GND_5 | passive | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
+
 ## J1: Dock (Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm)
 
 | Pin | Symbol name | Type | Net | Other members |
@@ -72,7 +82,7 @@
 
 | Pin | Symbol name | Type | Net | Other members |
 | --- | --- | --- | --- | --- |
-| 1 | SIG_1 | passive | /RAK4630, GNSS, flash and debug/GNSS_RF | L1.2 U4.11 |
+| 1 | SIG_1 | passive | /RAK4630, GNSS, flash and debug/GNSS_ANT | C21.1 L1.2 |
 | 2 | GND_2 | power_in | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
 
 ## J4: Button (Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm)
@@ -139,7 +149,7 @@
 | 1 | TS_1 | passive | Net-(U1-TS) | R1.1 |
 | 2 | BAT_2 | power_out | VBAT | C3.1 Q1.2 TP2.1 U1.3 |
 | 3 | BAT_3 | passive | VBAT | C3.1 Q1.2 TP2.1 U1.2 |
-| 4 | CE_4 | input | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
+| 4 | CE_4 | input | CHG_CE | R19.1 U3.13 |
 | 5 | EN2_5 | input | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
 | 6 | EN1_6 | input | Net-(U1-EN1) | R4.2 |
 | 7 | PGOOD_7 | open_collector | PGOOD_N | U3.24 |
@@ -180,7 +190,7 @@
 | 10 | P0.20_10 | bidirectional | EN_3V3 | R5.1 U2.3 |
 | 11 | P0.21_11 | bidirectional | IMU_INT1 | U6.4 |
 | 12 | P0.10_12 | bidirectional+no_connect | unconnected-(U3-P0.10-Pad12) |  |
-| 13 | P0.09_13 | bidirectional+no_connect | unconnected-(U3-P0.09-Pad13) |  |
+| 13 | P0.09_13 | bidirectional | CHG_CE | R19.1 U1.4 |
 | 14 | GND_14 | power_in | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
 | 15 | RF_BT_15 | no_connect | unconnected-(U3-RF_BT-Pad15) |  |
 | 16 | GND_16 | passive | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
@@ -227,10 +237,10 @@
 | 8 | VCC_8 | power_in | GNSS_3V3 | C12.1 C13.1 JP3.2 TP4.1 U4.7 |
 | 9 | RESET_N_9 | input+no_connect | unconnected-(U4-RESET_N-Pad9) |  |
 | 10 | GND_10 | passive | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
-| 11 | RF_IN_11 | passive | /RAK4630, GNSS, flash and debug/GNSS_RF | J3.1 L1.2 |
+| 11 | RF_IN_11 | passive | /RAK4630, GNSS, flash and debug/GNSS_RF | FL1.4 |
 | 12 | GND_12 | passive | GND | C1.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 C18.2 C19.2 C2.2 C20.2 C3.2 C4.2 C5.2 C6.2 C7.... |
 | 13 | LNA_EN_13 | output+no_connect | unconnected-(U4-LNA_EN-Pad13) |  |
-| 14 | VCC_RF_14 | power_out | /RAK4630, GNSS, flash and debug/GNSS_VCC_RF | C15.1 R10.1 |
+| 14 | VCC_RF_14 | power_out | Net-(U4-VCC_RF) | R10.1 |
 | 15 | VIO_SEL_15 | no_connect | unconnected-(U4-VIO_SEL-Pad15) |  |
 | 16 | SDA_16 | no_connect | unconnected-(U4-SDA-Pad16) |  |
 | 17 | SCL_17 | no_connect | unconnected-(U4-SCL-Pad17) |  |

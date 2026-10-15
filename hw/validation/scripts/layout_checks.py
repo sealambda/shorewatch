@@ -26,8 +26,8 @@ from footprints import BOARD, OUT, find, one, parse  # noqa: E402
 GND = "GND"
 # Supply nets and the peak current each carries (mA), from validation/POWER_BUDGET.md.
 SUPPLY_PEAK_MA = {"VBUS": 500, "VSYS": 600, "VBAT": 600, "BATT_CONN": 600, "BATT_MEAS": 600, "3V3_LDO": 350,
-                  "3V3": 350, "GNSS_3V3": 110, "GNSS_SW": 110, "VDD_NRF": 30, "VBUS_NRF": 10, "GNSS_VCC_RF": 50}
-RF_NETS = ("GNSS_RF",)
+                  "3V3": 350, "GNSS_3V3": 110, "GNSS_SW": 110, "VDD_NRF": 30, "VBUS_NRF": 10, "GNSS_VCC_RF": 50, "CHG_CE": 1}
+RF_NETS = ("GNSS_ANT", "GNSS_SAW", "GNSS_RF")  # U.FL -> 47 pF -> SAW -> RF_IN (ADR 0124)
 STACKUP = {"h_prepreg": 0.2104, "er": 4.4, "t": 0.035}  # JLC04161H-7628 (spec 21.8)
 PASSIVE = ("R", "C", "L", "JP", "TP", "H", "D")
 

@@ -15,9 +15,21 @@ Giorgio's decisions and the fixes made since the run, in the netlist and spec (`
 - **F-025, F-027, F-035 fixed.**
 - **F-001:** Standard PCBA proposed.
 
+**Layout session (2026-10-15)**, through Konnect while KiCad was open and KiCad's Python once it was closed:
+- the netlist was imported, matching by reference;
+- FL1, C21 and R19 were placed and routed, and J3 turned to 270° at (2.4, 33.38), clear of the enclosure's lower-left boss;
+- the bias-T taps the antenna node directly, and VCC_RF runs on B.Cu;
+- CHG_CE runs from U1.4 to U3.13, mostly on B.Cu, with R19 at the module end;
+- the fabrication attributes cleared by the import were restored, and FL1's library mismatch was fixed;
+- the `rf` class covers GNSS_ANT, GNSS_SAW and GNSS_RF.
+
+Results: `just hw-check` is green (DRC 0 errors and 0 warnings, netlist parity, JLC offsets), and the tests pass, the enclosure collision test included. In `out/`: ERC 0; `lcsc.md` 34 of 34; `footprints.md` 79 footprints, 0 problems; `layout.md` 0 plane gaps. GNSS chain: 52–54 Ω as grounded CPW, 48.9 Ω as microstrip.
+
 Still open before the order:
-- the layout session: Import Netlist, place and route FL1, C21 and R19, then F-007, F-009, F-014, F-040, F-042, F-044 and F-046;
-- re-running this validation's scripts on the new board.
+- F-014 (OSP in Board Setup), F-009, F-044;
+- the order gate of ADR 0123: the firmware tested on the WisBlock reference kit (Giorgio);
+- Standard PCBA with JLC's measured reflow profile (F-001, ADR 0124);
+- the human checks of section 8 (battery polarity, the 1:1 print `out/top_1to1.pdf`, the impedance calculator, JLC's DFM upload).
 
 ## 1. Verdict: **not ready to order**
 
@@ -89,19 +101,19 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | ID | Severity | Phase | Location | Finding | Evidence | Recommendation | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | F-001 | BLOCKER | 8 | Order: U4, J3 | Economic reflow 255 ± 5 °C exceeds MAX-M10S 245 °C and U.FL 250 °C | review/u4-gnss.md F1 | Standard PCBA at 240 °C, or JLC's profile in writing; add the U.FL to spec 21.6 | STANDARD PCBA PROPOSED |
-| F-002 | MAJOR | 8 | D5, `jlc_cpl.toml` [C2286] | LED assembled reversed (JLC pin 1 = A, ours = K) | review/io-connectors.md F1; checked: `kt-0603r.pdf` p. 2 drawing | Rot 0 via a per-part override or a fit by pin name in `fab.py`; planted-fault test | FIXED |
+| F-002 | MAJOR | 8 | D5, `jlc_cpl.toml` [C2286] | LED assembled reversed (JLC pin 1 = A, ours = K) | review/io-connectors.md F1; checked: `kt-0603r.pdf` p. 2 drawing | Rot 0 via a per-part override or a fit by pin name in `fab.py`; planted-fault test | FIXED (CPL rot 0, checked in hw-fab) |
 | F-003 | MAJOR | 3 | R6, U3.1 | 10 Ω exceeds R_SOURCE,VBUS 6 Ω | review/u3-rak4630.md F1; checked: PS PDF p. 157 | 2.2 Ω; re-check hot-plug filter | FIXED |
-| F-004 | MAJOR | 3/5 | U4.11 RF_IN | No GNSS band-pass against the on-board 22 dBm 869 MHz TX | review/u4-gnss.md F2; checked: integration manual §4.3.2 p. 78 | SAW footprint (fit or 0 Ω), or a bench coexistence test | NETLIST DONE, LAYOUT PENDING |
-| F-005 | MAJOR | 3 | U1 TS, CE | Charge window to 47–56 °C vs cell 45 °C; CE tied low | review/power.md F1 | CE to P0.09/P0.10 (NFC, UICR) or a moved v0-unused net, with a 100 kΩ pull-down; firmware stops charge above 45 °C | NETLIST DONE, LAYOUT PENDING |
+| F-004 | MAJOR | 3/5 | U4.11 RF_IN | No GNSS band-pass against the on-board 22 dBm 869 MHz TX | review/u4-gnss.md F2; checked: integration manual §4.3.2 p. 78 | SAW footprint (fit or 0 Ω), or a bench coexistence test | FIXED (FL1, C21 placed and routed) |
+| F-005 | MAJOR | 3 | U1 TS, CE | Charge window to 47–56 °C vs cell 45 °C; CE tied low | review/power.md F1 | CE to P0.09/P0.10 (NFC, UICR) or a moved v0-unused net, with a 100 kΩ pull-down; firmware stops charge above 45 °C | FIXED IN HARDWARE; firmware with ADR 0125 |
 | F-006 | MAJOR | 3 | 3V3 vs VDD_NRF | I/O above VDD + 0.3 V at tolerance corners and low battery | review/u3-rak4630.md F2, u4-gnss.md F8, power.md F13; checked: PS PDF p. 155 (REG0 −10/+5 %) | Keep 3.3 V and measure (procedure 07 step 4); RAK's tie and a 3.0 V rail each break another limit (ADR 0124); one domain is a rev C candidate | ACCEPTED (PROPOSED): MEASURE |
-| F-007 | MINOR | 5 | GNSS_RF | 3.3 mm open stub (0.2 mm wide) to the unfitted L1 | review/u4-gnss.md F4; `out/layout.md` | Put L1's pad on the RF line | OPEN |
+| F-007 | MINOR | 5 | GNSS_RF | 3.3 mm open stub (0.2 mm wide) to the unfitted L1 | review/u4-gnss.md F4; `out/layout.md` | Put L1's pad on the RF line | FIXED (no stub: L1 taps C21's pad) |
 | F-008 | MINOR | 3 | Bias-T R10, L1, C15 (DNP) | Topology and ratings differ from u-blox Fig. 28; short-circuit current too high | review/u4-gnss.md F3 | Redraw per Fig. 28 before fitting | FIXED |
 | F-009 | MINOR | 5 | Under U4 | Signal track and five vias under the module edge; top not grounded under it | review/u4-gnss.md F5 | Re-check on the final board; move ACC_INT2 | OPEN |
 | F-010 | MINOR | 8 | U4, J3 paste | Paste 1:1, not u-blox's pattern; stencil 150 µm vs Hirose 0.10–0.12 mm | review/u4-gnss.md F7 | Paste per Table 45; choose 0.12 mm | OPEN |
 | F-011 | MINOR | 3 | U4.9, U4.18 | No access to RESET_N, SAFEBOOT_N | review/u4-gnss.md F9 | Two bottom test pads | OPEN |
 | F-012 | MINOR | 5 | U4, J3 vs U3 | RF parts 2.5–3.3 mm from the RAK4630 (manual: ≥ 5 mm) | review/u4-gnss.md F10 | Accept with the bench check, or move on rev C | OPEN |
 | F-013 | MINOR | 7 | JP3, procedures 06/07 | Cutting JP3 breaks the 0.2 Ω VCC limit; re-bridging bypasses the soft start | review/u4-gnss.md F11 | "GNSS off first" step in 06/07 | OPEN |
-| F-014 | MINOR | 8 | Board setup | Copper finish "HAL lead-free" vs procedure 09 OSP | review/u4-gnss.md F14 | Set OSP in Board Setup | OPEN |
+| F-014 | MINOR | 8 | Board setup | Copper finish "HAL lead-free" vs procedure 09 OSP | review/u4-gnss.md F14 | Set OSP in Board Setup | OPEN: set OSP in Board Setup (the APIs cannot write the stack-up) |
 | F-015 | MINOR | 3 | QSPI P0.02, P0.03, P0.28–P0.30 | Nordic limits these to standard drive, ≤ 10 kHz (PS Table 61, footnote 322); embassy-nrf QSPI uses high drive at 8 MHz | review/u3-rak4630.md F3 (proposed MAJOR; downgraded: the RAK4630 itself runs SX1262 SPI at 8 MHz on the same class of pins, P1.10–P1.15) | Slow clock and standard drive; test BLE during flash traffic | ACCEPTED |
 | F-016 | MINOR | 3 | R6, D1 | TVS does not protect the VBUS pad; only the RC filter does | review/u3-rak4630.md F4, power.md F5 | Correct spec 21.4; accept the risk | OPEN |
 | F-017 | MINOR | docs | `footprints.py`, spec 21.2, ADR 0061 | "EasyEDA RAK4630 pads overlap" is false (only without rotation); the 0.13 mm offset is real | review/u3-rak4630.md F5 | Correct the three texts | OPEN |
@@ -127,13 +139,13 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-037 | MINOR | 3 | BZ1 | Polarity rests on JLC's library | review/io-connectors.md F2 | Reword the procedure 09 check | OPEN |
 | F-038 | MINOR | 3/fw | Q3, BZ1 | Gate stuck high: 158–346 mA DC vs 100 mA rated | review/io-connectors.md F5 | Firmware disconnects before System OFF (spec 21.7); fix procedure 07 figures | OPEN |
 | F-039 | MINOR | 4 | BZ1 silkscreen | Polarity dot hidden under the body | review/io-connectors.md F8 | "+" outside the body | OPEN |
-| F-040 | MINOR | 5 | J6 | Tracks inside the Tag-Connect keep-out | review/io-connectors.md F9 | Rule area on J6; re-route | OPEN |
+| F-040 | MINOR | 5 | J6 | Tracks inside the Tag-Connect keep-out | review/io-connectors.md F9 | Rule area on J6; re-route | ACCEPTED: tracks under solder mask, 0.15 mm clearance kept |
 | F-041 | MINOR | 3 | J5 | Motor rated 2.7–3.3 V, 3V3 is 3.23–3.37 V | review/io-connectors.md F10 | Accept, or PWM | OPEN |
-| F-042 | MINOR | 5 | D2 | ESD 6.6/8.7 mm of trace from the dock pads | review/io-connectors.md F11 | Within 2–3 mm | OPEN |
+| F-042 | MINOR | 5 | D2 | ESD 6.6/8.7 mm of trace from the dock pads | review/io-connectors.md F11 | Within 2–3 mm | ACCEPTED: ESD at the receptacle belongs on the USB-C port board (ADR 0080) |
 | F-043 | MINOR | 4 | D2, D6 footprint | Pads larger than vendor layout; J4 GND unlabelled | review/io-connectors.md F12 | Vendor pads; label | OPEN |
 | F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | OPEN |
 | F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN |
-| F-046 | MINOR | 5 | C6, C12 | Decoupling 2.3 mm and 1.8 mm from their pins (spec 21.9: 1 mm) | `out/layout.md` | Move, or accept (C12 is bulk) | OPEN |
+| F-046 | MINOR | 5 | C6, C12 | Decoupling 2.3 mm and 1.8 mm from their pins (spec 21.9: 1 mm) | `out/layout.md` | Move, or accept (C12 is bulk) | ACCEPTED: C6 and C12 are bulk; the 100 nF parts are within 1 mm |
 | F-047 | MINOR | 6.2 | `fw-tag` main.rs | Pins are literals, not tied to the generated `tag_rev_b.rs` (all match today) | review/firmware-pins.md | A check in `fw-tag` or `hw-check` | OPEN |
 | F-048 | MINOR | 0 | `scripts/fetch_datasheets.sh` | Fetched "similar product" datasheets for four parts | review/sensors-flash.md F1, power.md F10 | Fixed: pdfUrl from LCSC's API; all re-checked | FIXED |
 | F-049 | QUESTION | 7 | Procedure 07 | Factory RUI3 drives EN_3V3 at first power with REGOUT0 unknown | review/u3-rak4630.md F6 | Keep the exposure short, or open JP2 | OPEN |

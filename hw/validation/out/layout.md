@@ -4,7 +4,7 @@ Board: `hw/tag/tag-rev-b.kicad_pcb`
 
 ## Coordinate check
 
-264 of 1136 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
+273 of 1180 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
 
 ## Decoupling
 
@@ -24,7 +24,7 @@ Edge = pad edge to pad edge. GND via = centre of the capacitor's GND pad to the 
 | C12 | GNSS_3V3 | U4.7 | 1.79 | 3.00 | 0.86 |
 | C13 | GNSS_3V3 | U4.7 | 0.54 | 1.75 | 0.86 |
 | C14 | 3V3 | U4.6 | 0.54 | 1.75 | 4.07 |
-| C15 | GNSS_VCC_RF | U4.14 | 3.55 | 4.84 | 0.86 |
+| C15 | GNSS_BIAS | none (no IC pad on the net) | | | |
 | C16 | 3V3 | U5.9 | 0.74 | 1.26 | 0.86 |
 | C17 | 3V3 | U6.5 | 0.96 | 1.59 | 0.73 |
 | C18 | 3V3 | U6.8 | 0.76 | 1.30 | 0.86 |
@@ -48,14 +48,25 @@ IPC-2221, 1 oz outer / 0.5 oz inner, 10 °C rise. A first estimate.
 | GNSS_SW | 110 | 0.25 | F.Cu | 875 | 4 | 1 |
 | VDD_NRF | 30 | 0.127 | F.Cu | 536 | 17 | 2 |
 | VBUS_NRF | 10 | 0.25 | F.Cu | 875 | 3 | 0 |
-| GNSS_VCC_RF | 50 | 0.127 | F.Cu | 536 | 6 | 0 |
+| GNSS_VCC_RF | 50 | 0.127 | F.Cu | 536 | 7 | 2 |
+| CHG_CE | 1 | 0.127 | F.Cu | 536 | 15 | 2 |
 
 ## RF feeds
 
-- **GNSS_RF**: 2 segments, 5.74 mm, widths [0.2, 0.36] mm, layers ['F.Cu'], 0 vias.
-  - segment (4.0, 33.515)→(4.0, 30.25) w 0.2 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 64.3 Ω, as grounded CPW 70.9 Ω (εeff 3.06)
-  - segment (3.775, 30.25)→(6.25, 30.25) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
-  - GND vias within 1 mm of the feed: 1
+- **GNSS_ANT**: 4 segments, 2.94 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (1.87, 30.6)→(2.4, 31.13) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
+  - segment (2.4, 31.13)→(2.4, 31.855) w 0.36 mm on F.Cu: nearest other copper 0.311 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.2 Ω (εeff 3.25)
+  - segment (1.87, 30.1)→(1.87, 30.6) w 0.36 mm on F.Cu: nearest other copper 0.340 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.5 Ω (εeff 3.27)
+  - segment (1.87, 29.135)→(1.87, 30.1) w 0.36 mm on F.Cu: nearest other copper 0.365 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.8 Ω (εeff 3.28)
+  - GND vias within 1 mm of the feed: 0
+- **GNSS_SAW**: 1 segments, 0.85 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (2.83, 30.1)→(3.68, 30.1) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
+  - GND vias within 1 mm of the feed: 0
+- **GNSS_RF**: 3 segments, 1.70 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (5.05, 29.8125)→(5.4875, 30.25) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
+  - segment (4.73, 29.8125)→(5.05, 29.8125) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
+  - segment (5.4875, 30.25)→(6.25, 30.25) w 0.36 mm on F.Cu: nearest other copper 0.450 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 54.5 Ω (εeff 3.32)
+  - GND vias within 1 mm of the feed: 0
 
 ## Reference planes under tracks
 
@@ -63,9 +74,9 @@ Samples every 0.2 mm along each track, skipping each via's and hole's own cleara
 
 | Track layer | Plane | Tracks | Samples | Uncovered samples | Nets with uncovered samples |
 | --- | --- | --- | --- | --- | --- |
-| F.Cu | GND on In1.Cu | 441 | 2259 | 0 |  |
-| B.Cu | 3V3 on In2.Cu | 127 | 2060 | 0 |  |
-| B.Cu | GND on In1.Cu | 127 | 2060 | 0 |  |
+| F.Cu | GND on In1.Cu | 455 | 2308 | 0 |  |
+| B.Cu | 3V3 on In2.Cu | 135 | 2208 | 0 |  |
+| B.Cu | GND on In1.Cu | 135 | 2208 | 0 |  |
 
 ## Keep-out rule areas
 
