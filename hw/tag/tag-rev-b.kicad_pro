@@ -611,6 +611,14 @@
       {
         "netclass": "rf",
         "pattern": "GNSS_RF"
+      },
+      {
+        "netclass": "rf",
+        "pattern": "GNSS_ANT"
+      },
+      {
+        "netclass": "rf",
+        "pattern": "GNSS_SAW"
       }
     ]
   },
