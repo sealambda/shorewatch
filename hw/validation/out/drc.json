@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-10-15T00:02:10",
+    "date": "2026-10-15T10:01:05",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -31,6 +31,81 @@
     ],
     "kicad_version": "10.0.6",
     "schematic_parity": [
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C1",
+                    "pos": {
+                        "x": 36.75,
+                        "y": 6.25
+                    },
+                    "uuid": "2f246724-d3ad-46f7-abee-84d0df319d1b"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C2",
+                    "pos": {
+                        "x": 38.25,
+                        "y": 9.75
+                    },
+                    "uuid": "61e3d772-7519-4aaf-997e-1c79e4fd1ed1"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C3",
+                    "pos": {
+                        "x": 31.25,
+                        "y": 9.25
+                    },
+                    "uuid": "87f5c6da-9dbf-4636-88f8-e684cd31d9db"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C4",
+                    "pos": {
+                        "x": 37.25,
+                        "y": 22.0
+                    },
+                    "uuid": "40369cc8-26ea-463e-a1a1-2d158e3eee45"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C5",
+                    "pos": {
+                        "x": 41.0,
+                        "y": 24.25
+                    },
+                    "uuid": "34f29be9-36b4-4f24-9d70-082e24fcd6ce"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
         {
             "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2312041000_hongjiacheng-SMF5-0A_C19077497.pdf')",
             "items": [
@@ -182,6 +257,21 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R1",
+                    "pos": {
+                        "x": 33.5,
+                        "y": 26.75
+                    },
+                    "uuid": "bb420bf8-aa0c-4602-a872-c2b0bcad2035"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (CHG_TS) doesn't match net given by schematic (Net-(U1-TS))",
             "items": [
                 {
@@ -195,6 +285,21 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R2",
+                    "pos": {
+                        "x": 33.5,
+                        "y": 6.25
+                    },
+                    "uuid": "e1c43467-6481-4171-9b09-5ceb47b002b4"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad net (CHG_ISET) doesn't match net given by schematic (Net-(U1-ISET))",
@@ -212,6 +317,21 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R3",
+                    "pos": {
+                        "x": 38.25,
+                        "y": 7.5
+                    },
+                    "uuid": "77d5bb93-5c6b-489b-b9f2-a6256bf9bb2b"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (CHG_ILIM) doesn't match net given by schematic (Net-(U1-ILIM))",
             "items": [
                 {
@@ -227,6 +347,21 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R4",
+                    "pos": {
+                        "x": 30.0,
+                        "y": 6.75
+                    },
+                    "uuid": "1067fd86-f9e9-4de6-964b-26421b8dc3bc"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (CHG_EN1) doesn't match net given by schematic (Net-(U1-EN1))",
             "items": [
                 {
@@ -240,6 +375,36 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R5",
+                    "pos": {
+                        "x": 39.25,
+                        "y": 26.75
+                    },
+                    "uuid": "a9a37b8f-3ac8-4e14-8cff-ef848ddf6fc6"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R19",
+                    "pos": {
+                        "x": 11.49,
+                        "y": 10.5
+                    },
+                    "uuid": "5fd944b8-6518-4aee-8de7-1bcf004faf08"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.ti.com/lit/ds/symlink/bq24073.pdf')",
@@ -362,6 +527,81 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C6",
+                    "pos": {
+                        "x": 3.25,
+                        "y": 23.0
+                    },
+                    "uuid": "62863aa8-5a00-4730-b72b-eaafa0231813"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C7",
+                    "pos": {
+                        "x": 4.75,
+                        "y": 22.5
+                    },
+                    "uuid": "1667a5fb-c922-4766-9d57-3f6e3afeed23"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C8",
+                    "pos": {
+                        "x": 31.0,
+                        "y": 14.5
+                    },
+                    "uuid": "db99aa6b-d4df-447f-9edb-9659d82318a0"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C9",
+                    "pos": {
+                        "x": 27.5,
+                        "y": 10.0
+                    },
+                    "uuid": "ace7ea71-a844-4815-9bc6-def7416572fe"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C10",
+                    "pos": {
+                        "x": 25.5,
+                        "y": 39.0
+                    },
+                    "uuid": "36b9d7ec-9af1-43f8-9a40-3e88046b9708"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
             "items": [
                 {
@@ -392,6 +632,21 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C11",
+                    "pos": {
+                        "x": 23.0,
+                        "y": 39.0
+                    },
+                    "uuid": "337d7f91-d0dd-48a4-967a-5475aef43af7"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
             "items": [
                 {
@@ -407,13 +662,58 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C12",
+                    "pos": {
+                        "x": 18.75,
+                        "y": 30.75
+                    },
+                    "uuid": "64eda613-af04-48cc-8dca-7527ee21d444"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C13",
+                    "pos": {
+                        "x": 17.5,
+                        "y": 30.75
+                    },
+                    "uuid": "d959520c-a24d-45ea-9750-7b2dc6ea68d6"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C14",
+                    "pos": {
+                        "x": 17.5,
+                        "y": 33.0
+                    },
+                    "uuid": "1224d168-836b-44fb-922c-ef9dada6a4e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ",
             "items": [
                 {
                     "description": "Footprint C15",
                     "pos": {
-                        "x": 1.5,
-                        "y": 34.0
+                        "x": 3.3,
+                        "y": 28.165
                     },
                     "uuid": "5122840a-2d76-4b5e-8445-48d27ba2d96b"
                 }
@@ -422,15 +722,135 @@
             "type": "footprint_symbol_mismatch"
         },
         {
-            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
             "items": [
                 {
-                    "description": "Pad 1 [GNSS_VCC_RF] of C15 on F.Cu",
+                    "description": "Footprint C15",
                     "pos": {
-                        "x": 1.5,
-                        "y": 34.48
+                        "x": 3.3,
+                        "y": 28.165
+                    },
+                    "uuid": "5122840a-2d76-4b5e-8445-48d27ba2d96b"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_BIAS)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_BIAS] of C15 on F.Cu",
+                    "pos": {
+                        "x": 2.82,
+                        "y": 28.165
                     },
                     "uuid": "b693024f-1984-49a7-a2f1-63481cc926d9"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C20",
+                    "pos": {
+                        "x": 20.5,
+                        "y": 34.25
+                    },
+                    "uuid": "04ea08a0-1b20-45fe-8d59-56dff0687e9f"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C21",
+                    "pos": {
+                        "x": 2.35,
+                        "y": 30.1
+                    },
+                    "uuid": "bfb486b6-3299-4eb8-9050-641b60f4b8a9"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_ANT) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_ANT)",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_ANT] of C21 on F.Cu",
+                    "pos": {
+                        "x": 1.87,
+                        "y": 30.1
+                    },
+                    "uuid": "a584d1be-3a78-45e8-9480-bffaada17847"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_SAW) doesn't match net given by schematic (Net-(FL1-IN))",
+            "items": [
+                {
+                    "description": "Pad 2 [GNSS_SAW] of C21 on F.Cu",
+                    "pos": {
+                        "x": 2.83,
+                        "y": 30.1
+                    },
+                    "uuid": "5622ab8c-a61b-480a-a610-a2abbe5d0d1d"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962')",
+            "items": [
+                {
+                    "description": "Footprint FL1",
+                    "pos": {
+                        "x": 4.179999,
+                        "y": 30.1
+                    },
+                    "uuid": "a0384155-3251-46d1-8e18-aeb189f4bfc9"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_SAW) doesn't match net given by schematic (Net-(FL1-IN))",
+            "items": [
+                {
+                    "description": "Pad 1 [GNSS_SAW] of FL1 on F.Cu",
+                    "pos": {
+                        "x": 3.679999,
+                        "y": 30.1
+                    },
+                    "uuid": "f3926d9f-ac1e-44c7-8cdd-d430cccc9100"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "items": [
+                {
+                    "description": "Pad 4 [GNSS_RF] of FL1 on F.Cu",
+                    "pos": {
+                        "x": 4.679999,
+                        "y": 29.8125
+                    },
+                    "uuid": "f43fa9a7-3e1b-49ff-97ec-6acdb4a8cbf1"
                 }
             ],
             "severity": "warning",
@@ -442,8 +862,8 @@
                 {
                     "description": "Footprint J3",
                     "pos": {
-                        "x": 2.25,
-                        "y": 30.25
+                        "x": 2.4,
+                        "y": 33.38
                     },
                     "uuid": "61d5e9c6-a04f-44d7-97d0-6a119c45d627"
                 }
@@ -452,13 +872,13 @@
             "type": "footprint_symbol_field_mismatch"
         },
         {
-            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "description": "Pad net (GNSS_ANT) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_ANT)",
             "items": [
                 {
-                    "description": "Pad 1 [GNSS_RF] of J3 on F.Cu",
+                    "description": "Pad 1 [GNSS_ANT] of J3 on F.Cu",
                     "pos": {
-                        "x": 3.775,
-                        "y": 30.25
+                        "x": 2.4,
+                        "y": 31.855
                     },
                     "uuid": "d428c8f9-c6ea-4a4f-ba47-ceaa6e394821"
                 }
@@ -547,8 +967,8 @@
                 {
                     "description": "Footprint L1",
                     "pos": {
-                        "x": 4.0,
-                        "y": 34.0
+                        "x": 1.87,
+                        "y": 28.65
                     },
                     "uuid": "1876137e-2f5f-40be-9e32-bb4d15557529"
                 }
@@ -557,13 +977,28 @@
             "type": "footprint_symbol_mismatch"
         },
         {
-            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (Net-(L1-Pad1))",
+            "description": "Field 'Description' differs (PCB: 'Inductor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint L1",
+                    "pos": {
+                        "x": 1.87,
+                        "y": 28.65
+                    },
+                    "uuid": "1876137e-2f5f-40be-9e32-bb4d15557529"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_BIAS)",
             "items": [
                 {
                     "description": "Pad 1 [GNSS_BIAS] of L1 on F.Cu",
                     "pos": {
-                        "x": 4.0,
-                        "y": 34.485
+                        "x": 1.87,
+                        "y": 28.165
                     },
                     "uuid": "a8ba0467-0bdb-441f-97e0-b416ddbd2f9d"
                 }
@@ -572,13 +1007,13 @@
             "type": "net_conflict"
         },
         {
-            "description": "Pad net (GNSS_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RF)",
+            "description": "Pad net (GNSS_ANT) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_ANT)",
             "items": [
                 {
-                    "description": "Pad 2 [GNSS_RF] of L1 on F.Cu",
+                    "description": "Pad 2 [GNSS_ANT] of L1 on F.Cu",
                     "pos": {
-                        "x": 4.0,
-                        "y": 33.515
+                        "x": 1.87,
+                        "y": 29.135
                     },
                     "uuid": "371a98f6-89a0-4652-a5dc-9b59e128ea86"
                 }
@@ -632,6 +1067,36 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R6",
+                    "pos": {
+                        "x": 26.25,
+                        "y": 9.5
+                    },
+                    "uuid": "e4253b3a-6336-495d-86ac-5f074dad4e23"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R7",
+                    "pos": {
+                        "x": 21.75,
+                        "y": 39.0
+                    },
+                    "uuid": "80436267-6dd8-425a-b4a7-82ca8bdabd59"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (GNSS_GATE) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_GATE)",
             "items": [
                 {
@@ -645,6 +1110,21 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R8",
+                    "pos": {
+                        "x": 24.25,
+                        "y": 39.0
+                    },
+                    "uuid": "46a43cbb-e8bb-448b-8434-f24f1e8fa1b7"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad net (GNSS_EN_N) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_EN_N)",
@@ -675,6 +1155,21 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R9",
+                    "pos": {
+                        "x": 17.5,
+                        "y": 35.75
+                    },
+                    "uuid": "b2089baa-ce05-4ec2-9c80-05101290ef24"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad net (GNSS_RXD_MCU) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_RXD_MCU)",
@@ -712,8 +1207,8 @@
                 {
                     "description": "Footprint R10",
                     "pos": {
-                        "x": 2.75,
-                        "y": 34.0
+                        "x": 0.9,
+                        "y": 28.55
                     },
                     "uuid": "75763801-1975-4f7d-9edc-c2e09964c992"
                 }
@@ -722,13 +1217,28 @@
             "type": "footprint_symbol_mismatch"
         },
         {
-            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R10",
+                    "pos": {
+                        "x": 0.9,
+                        "y": 28.55
+                    },
+                    "uuid": "75763801-1975-4f7d-9edc-c2e09964c992"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (Net-(U4-VCC_RF))",
             "items": [
                 {
                     "description": "Pad 1 [GNSS_VCC_RF] of R10 on F.Cu",
                     "pos": {
-                        "x": 2.75,
-                        "y": 34.51
+                        "x": 0.9,
+                        "y": 29.06
                     },
                     "uuid": "1e942ff2-d178-4a77-8f65-724c9952ea7e"
                 }
@@ -737,19 +1247,34 @@
             "type": "net_conflict"
         },
         {
-            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (Net-(L1-Pad1))",
+            "description": "Pad net (GNSS_BIAS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_BIAS)",
             "items": [
                 {
                     "description": "Pad 2 [GNSS_BIAS] of R10 on F.Cu",
                     "pos": {
-                        "x": 2.75,
-                        "y": 33.49
+                        "x": 0.9,
+                        "y": 28.04
                     },
                     "uuid": "e19a2f6d-96ea-47f0-a9e5-7dd31d9a85e0"
                 }
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R14",
+                    "pos": {
+                        "x": 26.5,
+                        "y": 34.75
+                    },
+                    "uuid": "8d43c8b2-6936-41c9-a8f8-d507e2dfe9ab"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad net (QSPI_CS) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/QSPI_CS)",
@@ -821,21 +1346,6 @@
                         "y": 12.13
                     },
                     "uuid": "690453a1-0b76-4ca3-a8c2-cf861fb12bf2"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Pad missing net given by schematic (unconnected-(U3-P0.09-Pad13))",
-            "items": [
-                {
-                    "description": "Pad 13 [<no net>] of U3 on F.Cu",
-                    "pos": {
-                        "x": 11.8,
-                        "y": 12.13
-                    },
-                    "uuid": "51626e4e-89b0-410f-a292-7f164b372c19"
                 }
             ],
             "severity": "warning",
@@ -1157,7 +1667,7 @@
             "type": "net_conflict"
         },
         {
-            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (/RAK4630, GNSS, flash and debug/GNSS_VCC_RF)",
+            "description": "Pad net (GNSS_VCC_RF) doesn't match net given by schematic (Net-(U4-VCC_RF))",
             "items": [
                 {
                     "description": "Pad 14 [GNSS_VCC_RF] of U4 on F.Cu",
@@ -1365,6 +1875,66 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C16",
+                    "pos": {
+                        "x": 14.5,
+                        "y": 7.0
+                    },
+                    "uuid": "4868afdf-b2f4-4d6e-8804-51b069bb18c4"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C17",
+                    "pos": {
+                        "x": 11.5,
+                        "y": 9.5
+                    },
+                    "uuid": "e68f8f48-06ee-4542-96b4-bd6a358b8563"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C18",
+                    "pos": {
+                        "x": 13.5,
+                        "y": 9.0
+                    },
+                    "uuid": "da571116-e3ba-4e88-a05d-1716e6a78c2d"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Unpolarized capacitor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint C19",
+                    "pos": {
+                        "x": 19.5,
+                        "y": 4.75
+                    },
+                    "uuid": "6400b2ff-e2f5-4509-b488-df6c8009fad8"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_1811061725_ST-Semtech-1N4148W_C81598.pdf')",
@@ -1592,6 +2162,51 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R11",
+                    "pos": {
+                        "x": 22.5,
+                        "y": 6.5
+                    },
+                    "uuid": "fe92ad06-15ae-41d2-b1b5-8790340b9682"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R12",
+                    "pos": {
+                        "x": 22.5,
+                        "y": 7.75
+                    },
+                    "uuid": "277fb25b-f483-4cac-a34e-196caab0f9c4"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R13",
+                    "pos": {
+                        "x": 18.25,
+                        "y": 9.5
+                    },
+                    "uuid": "f204c283-1c4b-4e66-b14d-7eb070fc6c88"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (BARO_SDO) doesn't match net given by schematic (Net-(U7-SDO))",
             "items": [
                 {
@@ -1607,6 +2222,51 @@
             "type": "net_conflict"
         },
         {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R15",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 32.25
+                    },
+                    "uuid": "383d873e-d6cd-45cb-b637-4cfbf946dbf8"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R16",
+                    "pos": {
+                        "x": 29.25,
+                        "y": 42.25
+                    },
+                    "uuid": "a42db738-51dd-413b-8779-1267f5a5f4cd"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R17",
+                    "pos": {
+                        "x": 21.75,
+                        "y": 41.5
+                    },
+                    "uuid": "52c73097-6a24-484e-8c8c-3ad8077a5047"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
+        },
+        {
             "description": "Pad net (LED_A) doesn't match net given by schematic (Net-(D5-A))",
             "items": [
                 {
@@ -1620,6 +2280,21 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
+        },
+        {
+            "description": "Field 'Description' differs (PCB: 'Resistor', Schematic: '')",
+            "items": [
+                {
+                    "description": "Footprint R18",
+                    "pos": {
+                        "x": 32.5,
+                        "y": 29.0
+                    },
+                    "uuid": "0acbbde3-70a2-4a82-a306-298803e9af74"
+                }
+            ],
+            "severity": "warning",
+            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad net (SOS_WIRE) doesn't match net given by schematic (/Sensors and rider interface/SOS_WIRE)",
@@ -1695,21 +2370,6 @@
             ],
             "severity": "warning",
             "type": "net_conflict"
-        },
-        {
-            "description": "Value (U7) doesn't match symbol value (LGA-8_L2.5-W2.0-P0.65_SPA06-003)",
-            "items": [
-                {
-                    "description": "Footprint U7",
-                    "pos": {
-                        "x": 20.0,
-                        "y": 7.0
-                    },
-                    "uuid": "036d15c2-a733-4cc1-b453-57be83d275d3"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_mismatch"
         },
         {
             "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.lcsc.com/datasheet/lcsc_datasheet_2412121208_Goertek-SPA06-003_C30589048.pdf')",

@@ -221,7 +221,7 @@ The board is rev B, `hw/tag/tag-rev-b.kicad_pcb`. The board file is the source o
 | Supply tracks | 0.25 mm | About 0.8 A at a 10 °C rise |
 | Vias | 0.3 mm drill, 0.6 mm diameter | |
 | Copper to edge | 0.3 mm | |
-| GNSS RF feed | 0.36 mm | 50.0 Ω microstrip over the In1 ground plane (prepreg 0.2104 mm, Er 4.4; `layout.microstrip_z0`). About 3 mm long, which is electrically short at 1575 MHz |
+| GNSS RF chain (net class `rf`: GNSS_ANT, GNSS_SAW, GNSS_RF; 0.2 mm clearance) | 0.36 mm | 50 Ω over the In1 ground plane: 48.9 Ω as microstrip (prepreg 0.2104 mm, Er 4.4; `layout.microstrip_z0`), 52–54 Ω as grounded coplanar waveguide with the 0.25 mm gap to the top pour (`hw/validation/scripts/layout_checks.py`). J3 → C21 → FL1 → RF_IN, about 5.5 mm in all, electrically short at 1575 MHz. The unfitted bias-T taps the antenna node at C21's pad, with no stub (ADR 0124) |
 
 **Layers.**
 - In1 is a solid ground plane: the reference under the RF feed and the F.Cu routes.

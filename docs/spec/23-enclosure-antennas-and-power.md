@@ -72,7 +72,7 @@ The status LED (D5, bottom edge) shows through the translucent shell (E5).
 
 ### 23.4 Antennas (ADR 0082)
 
-All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two on the RAK4630 (LoRa and BLE) and J3 for GNSS on rev B's left edge (2.25, 30.25 mm). Any antenna with that plug fits.
+All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two on the RAK4630 (LoRa and BLE) and J3 for GNSS near rev B's left edge (2.4, 33.38 mm, turned 270°, clear of the lower-left corner boss; ADR 0124). Any antenna with that plug fits.
 - U.FL is rated for about 30 matings, enough for service but not for daily plugging.
 - Cables are held with Kapton tape, not glue, so they come off.
 
