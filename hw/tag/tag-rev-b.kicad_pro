@@ -617,7 +617,7 @@
   "pcbnew": {
     "last_paths": {
       "idf": "",
-      "netlist": "",
+      "netlist": "../out/tag-rev-b.net",
       "plot": "",
       "specctra_dsn": "",
       "step": "",
