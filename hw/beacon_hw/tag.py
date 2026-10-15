@@ -55,12 +55,13 @@ NET_VMAX = {
     "VBUS_NRF": 5.5,
     # EN1 = VBUS x 285 kOhm / (100 kOhm + 285 kOhm) against its internal pull-down; at most VBUS.
     "CHG_EN1": 5.5,
-    # BQ24073 OUT regulates to 4.4 V on USB, else follows the battery.
-    "VSYS": 4.4,
-    "VBAT": 4.2,
-    "BATT_CONN": 4.2,
-    "BATT_MEAS": 4.2,
-    "BUZZER_NEG": 4.4,
+    # BQ24073 OUT regulates to 4.4 V on USB (4.5 V max, SLUS810N p. 12), else follows the battery.
+    "VSYS": 4.5,
+    # Charge regulation 4.2 V +/- 0.5 % (SLUS810N VBAT(REG)).
+    "VBAT": 4.23,
+    "BATT_CONN": 4.23,
+    "BATT_MEAS": 4.23,
+    "BUZZER_NEG": 4.5,
 }
 # Every other net is a 3.3 V logic, supply or analog net.
 DEFAULT_VMAX = 3.4
@@ -144,7 +145,10 @@ def build() -> Board:
         chg[2, 3] += n["VBAT"]
         chg[10, 11] += n["VSYS"]
         chg[8, 17] += gnd
-        chg[4] += gnd  # CE low: charging enabled
+        # CE from the nRF (P0.09), pulled low so charging works while the nRF is in reset, erased or
+        # off; the firmware drives it high to stop charging above the cell's 45 C (ADR 0124). TS alone
+        # lets the charge run to about 51 C, and resistors can only widen that window (SLUS810N p. 30).
+        chg[4] += n["CHG_CE"]
         chg[5] += gnd  # EN2 = 0, EN1 = 1: USB500 input limit (Table 7-2)
         chg[6] += n["CHG_EN1"]
         chg[15] += gnd  # TD low: termination enabled
@@ -208,6 +212,7 @@ def build() -> Board:
             9: "IMU_INT2",
             10: "EN_3V3",
             11: "IMU_INT1",
+            13: "CHG_CE",  # P0.09, NFC1: UICR.NFCPINS set to GPIO (ADR 0124)
             17: "NRF_RESET",
             18: "SWCLK",
             19: "SWDIO",
@@ -234,15 +239,16 @@ def build() -> Board:
         for pad, net in mcu_pins.items():
             mcu[pad] += n[net]
         mcu[14, 16, 22, 35, 36, 38, 42] += gnd
-        mcu[12, 13] += nc  # P0.10/P0.09 are the NFC pins; left unused, so UICR.NFCPINS can stay
+        mcu[12] += nc  # P0.10 (NFC2) unused and undriven: 1-10 uA flow between NFC pads driven apart
         mcu[15, 37] += nc  # RF pads disconnected on the IPEX build
         cap("10u", "0603", "3V3", "c_sx_bulk")
         cap("100n", "0402", "3V3", "c_sx")
         cap("100n", "0402", "VSYS", "c_vddh")
-        # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. 10 Ohm
-        # into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's ringing; the
-        # nRF's few mA from VBUS drop tens of mV (ADR 0059).
-        res("10R", "VBUS", "VBUS_NRF", "r_vbus_nrf")
+        # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. A series
+        # resistor into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's
+        # ringing (ADR 0059). 2.2 Ohm, Nordic's reference value: the nRF allows at most 6 Ohm on VBUS,
+        # cable included (PS v1.11 R_SOURCE,VBUS), so 10 Ohm was too much (ADR 0124).
+        res("2.2R", "VBUS", "VBUS_NRF", "r_vbus_nrf")
         cap("100n", "0402", "VBUS_NRF", "c_vbus_nrf")
 
     # --- GNSS: MAX-M10S on UART, soft-start supply, u.FL antenna ----------------------------
@@ -279,18 +285,26 @@ def build() -> Board:
         cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk")
         cap("100n", "0402", "GNSS_3V3", "c_gnss")
         cap("100n", "0402", "3V3", "c_gnss_bckp")
+        # Antenna -> bias-T tap -> 47 pF DC block -> SAW -> RF_IN: the SAW-LNA-SAW front end of the
+        # integration manual's Fig. 37, against the tag's own 869 MHz transmitter (ADR 0124). The SAW
+        # takes no DC (B4300 data sheet: VDC 0 V), hence the block; RF_IN is DC-blocked inside.
         ufl = parts.make("ufl", "j_gnss_antenna")
-        ufl[1] += n["GNSS_RF"]
+        ufl[1] += n["GNSS_ANT"]
         ufl[2] += gnd
-        # Active-antenna bias-T, not fitted (integration manual 4.3.4, Tables 52-54).
+        saw = parts.make("b39162b4300", "fl_gnss_saw")
+        saw[1] += n["GNSS_SAW"]
+        saw[4] += n["GNSS_RF"]
+        saw[2, 3, 5] += gnd
+        # Active-antenna bias-T on the antenna side, not fitted: VCC_RF -> R -> node -> L -> antenna, the
+        # capacitor from the node to GND (integration manual Fig. 28, p. 80).
         r_bias = parts.passive("R", "10R", "0402", "r_gnss_bias", dnp=True)
         r_bias[1] += n["GNSS_VCC_RF"]
         r_bias[2] += n["GNSS_BIAS"]
         l_bias = parts.passive("L", "27n", "0402", "l_gnss_bias", dnp=True)
         l_bias[1] += n["GNSS_BIAS"]
-        l_bias[2] += n["GNSS_RF"]
+        l_bias[2] += n["GNSS_ANT"]
         c_bias = parts.passive("C", "10n", "0402", "c_gnss_bias", dnp=True)
-        c_bias[1] += n["GNSS_VCC_RF"]
+        c_bias[1] += n["GNSS_BIAS"]
         c_bias[2] += gnd
 
     # --- Sensors on I2C ---------------------------------------------------------------------
@@ -405,6 +419,17 @@ def build() -> Board:
         for net in ("VSYS", "VBAT", "3V3", "GNSS_3V3", "VDD_NRF", "GND"):
             testpoint(net, f"tp_{net.lower()}")
 
+    # --- Added after the rev B layout (ADR 0124) ----------------------------------------------
+    # SKiDL numbers parts in creation order, and the board takes netlist changes by reference
+    # (Import Netlist, spec 21.9). Parts added later are created here, last, so every earlier
+    # reference stays put; the schematic still draws each in its block (`schematic._blocks`).
+    with Group("usb_charger"):
+        res("100k", "CHG_CE", "GND", "r_chg_ce")  # CE pull-down: charging enabled by default
+    with Group("gnss"):
+        c_block = parts.passive("C", "47p", "0402", "c_gnss_dc_block")  # DC block ahead of the SAW
+        c_block[1] += n["GNSS_ANT"]
+        c_block[2] += n["GNSS_SAW"]
+
     return Board(circuit=circuit, mcu=mcu)
 
 
@@ -424,6 +449,7 @@ _NET_NAMES = (
     "CHG_ISET",
     "CHG_ILIM",
     "CHG_EN1",
+    "CHG_CE",
     "EN_3V3",
     "3V3_LDO",
     "3V3",
@@ -442,6 +468,8 @@ _NET_NAMES = (
     "GNSS_SW",
     "GNSS_3V3",
     "GNSS_RF",
+    "GNSS_ANT",
+    "GNSS_SAW",
     "GNSS_VCC_RF",
     "GNSS_BIAS",
     "ACC_INT1",

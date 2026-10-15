@@ -141,6 +141,19 @@ def test_fit_recovers_a_rotation_and_shift():
     assert fab.lands(ours, theirs, theta, dx, dy)
 
 
+def test_renumber_turns_a_swapped_part_the_right_way_round():
+    # Ours: pad 1 = cathode on the left. JLC's: the same copper, but its pad 1 is the anode (right).
+    ours = [footprints.Pad("1", -0.8, 0.0, 0.8, 0.8), footprints.Pad("2", 0.8, 0.0, 0.8, 0.8)]
+    theirs = [footprints.Pad("1", 0.8, 0.0, 0.8, 0.8), footprints.Pad("2", -0.8, 0.0, 0.8, 0.8)]
+    # Matching by number alone turns it round: placed reversed (validation F-002).
+    assert fab.fit(ours, theirs)[0] == 180
+    assert fab.fit(ours, fab.renumber(theirs, {"1": "2", "2": "1"}))[0] == 0
+
+
+def test_the_led_table_maps_jlc_pads():
+    assert parts.load("led_red").extra["jlc_pads"] == {"1": "2", "2": "1"}
+
+
 def test_lands_rejects_pads_that_miss():
     ours = [footprints.Pad("1", -1.0, 0.0, 0.4, 0.4), footprints.Pad("2", 1.0, 0.0, 0.4, 0.4)]
     theirs = [footprints.Pad("1", -1.5, 0.0, 0.4, 0.4), footprints.Pad("2", 1.5, 0.0, 0.4, 0.4)]

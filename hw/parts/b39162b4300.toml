@@ -1,0 +1,24 @@
+# EPCOS (Qualcomm/RF360) B39162B4300F210: SAW filter for GPS L1 (1575.42 MHz) with Galileo E1 specified,
+# 50 Ohm in and out without matching, 1.4 x 1.1 mm QCS5P. Ahead of the MAX-M10S's RF_IN against the tag's own
+# 869 MHz LoRa transmitter (MAX-M10S integration manual 4.3.2 and Fig. 37; ADR 0124).
+# Source: B4300 data sheet (LCSC C2650962, August 25, 2011): pin configuration p. 2 (1 input, 4 output,
+# 2, 3, 5 to ground); maximum ratings p. 4: DC voltage 0 V, so a series capacitor blocks DC on the antenna
+# side and the MAX-M10S's RF_IN is DC-blocked inside; source power 10 dBm (50 Ohm). The voltage check
+# treats 0 as "not checked", so the 0 V limit is kept by the 47 pF DC block in tag.py, not by checks.py.
+# Footprint: KiCad Filter_1411-5, the data sheet's bottom view mirrored (pin 1 alone in the middle row).
+
+key = "b39162b4300"
+mpn = "B39162B4300F210"
+lcsc = "C2650962"
+jlc = "extended"
+prefix = "FL"
+footprint = "Filter:Filter_1411-5_1.4x1.1mm"
+datasheet = "https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962"
+
+pins = [
+  [1, "IN",  "rf",  "", 0],
+  [2, "GND", "gnd", "", 0],
+  [3, "GND", "gnd", "", 0],
+  [4, "OUT", "rf",  "", 0],
+  [5, "GND", "gnd", "", 0],
+]

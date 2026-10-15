@@ -12,6 +12,8 @@ pub const ACC_INT1: Gpio = Gpio::new(0, 17);
 pub const ACC_INT2: Gpio = Gpio::new(1, 1);
 /// Net `BUZZER_DRV`.
 pub const BUZZER_DRV: Gpio = Gpio::new(0, 4);
+/// Net `CHG_CE`.
+pub const CHG_CE: Gpio = Gpio::new(0, 9);
 /// Net `CHG_N`.
 pub const CHG_N: Gpio = Gpio::new(0, 24);
 /// Net `EN_3V3`.

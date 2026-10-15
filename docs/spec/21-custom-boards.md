@@ -80,7 +80,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 **Power (ADR 0056)**
 
 ```
-dock VBUS ─ TVS ─┬─ 10 Ω ─ RAK4630 VBUS (USB, VBUS detect; 100 nF at the pad)
+dock VBUS ─ TVS ─┬─ 2.2 Ω ─ RAK4630 VBUS (USB, VBUS detect; 100 nF at the pad)
                  ├─ 100 kΩ ─ BQ24073 EN1 (USB500 while docked)
                  └─ BQ24073 IN ─ OUT = VSYS (4.4 V on USB, else the battery)
 LiPo ─ JP1 ─ reverse-polarity P-FET ─ VBAT ─ BQ24073 BAT
@@ -97,13 +97,15 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
   - Fast charge 405 mA (R_ISET 2.2 kΩ, an initial guess for a ~1000 mAh cell).
   - Default safety timers, termination enabled.
   - 10 µF on OUT and on BAT. TI asks for 4.7–47 µF, and a 4.7 µF 0402 keeps only about half its capacitance at 4.2 V.
-  - A 10 kΩ NTC on the board stops charging outside 0–50 °C. It sits mid-board below the battery connector, away from the charger's own heat.
+  - A 10 kΩ NTC on the board stops charging outside about 0–51 °C nominal (47–56 °C at the tolerances; SLUS810N p. 13 with the NCP15XH103's curve). It sits mid-board below the battery connector, away from the charger's own heat. Resistors can only widen the TS window (SLUS810N p. 30).
+  - CE goes to the nRF's P0.09 with a 100 kΩ pull-down: charging is enabled whenever the nRF is in reset, erased or off, and the firmware drives CE high to stop it above the cell's 45 °C (ADR 0124; when it does so is ADR 0125, proposed).
   - CHG and PGOOD go to the nRF.
-- **Module VBUS.** The RAK4630's VBUS pad (the nRF52840's VBUS) is rated 5.8 V, below the TVS's 6.4 V breakdown. A 10 Ω series resistor, with 100 nF at the pad and the module's own 4.7 µF, filters the ringing of the hot-plugged cable. The nRF's few milliamps of USB current drop only tens of millivolts across it (ADR 0059).
+- **Module VBUS.** The RAK4630's VBUS pad (the nRF52840's VBUS) is rated 5.8 V, below the TVS's 6.4 V breakdown. A 2.2 Ω series resistor, with 100 nF at the pad and the module's own 4.7 µF, filters the ringing of the hot-plugged cable (ADR 0059). It is Nordic's reference value: the nRF allows at most 6 Ω on VBUS, cable included (PS v1.11 R_SOURCE,VBUS), and the 10 Ω first drawn was too much (ADR 0124). Only the filter protects the pad between its 5.8 V rating and the TVS's clamp.
 - **The 3V3 rail is off until the firmware enables it.** That keeps the sensors and the SX1262 unpowered until UICR.REGOUT0 is 3.3 V (ADR 0035), and soft off (ADR 0057) switches it off again.
 - **Battery voltage** is read on the nRF's internal VDDH/5 channel, so there is no divider and no leakage. On USB, VDDH reads VSYS.
 - **Measurement.** Bridged solder jumpers JP1 (battery), JP2 (3V3) and JP3 (GNSS) are cut to insert a meter, then re-bridged. Test pads: VSYS, VBAT, 3V3, GNSS_3V3, VDD_NRF, GND.
-- **Reverse-polarity limit.** The P-FET's gate is tied to GND, so it blocks a reversed cell only while the tag is undocked. Docked with a reversed cell, the charger raises VBAT until the FET conducts. Its 40 mA pre-charge current then flows into the cell, with about 0.2 W in the FET: limited, but not safe for the cell. The bench procedure checks polarity before docking.
+- **Reverse-polarity limit.** The P-FET's gate is tied to GND, so it blocks a reversed cell only while the tag is undocked. Docked with a reversed cell, the charger's battery short check sources 4–11 mA into BAT while VBAT is under 1.6–2.0 V (SLUS810N 9.3.5); the FET conducts and the reversed cell is force-discharged, not charged, with about 40 mW in the FET (up to about 0.25 W with a high-threshold FET; `hw/validation/sim/reverse_polarity.md`). The cell's own protection eventually opens. The bench procedure checks polarity before docking.
+- **Two 3.3 V domains (ADR 0124).** The nRF's I/O runs from REG0 (3.3 V −10/+5 %), everything on 3V3 from the RT9080 (±2 %). Typical parts sit well inside VDD + 0.3 V, but REG0's −10 % corner would put 3.37 V on nRF pins rated 3.27 V. No other fixed rail does better (a 3.0 V rail lets the nRF's outputs overdrive the SX1262 and GNSS inputs), so bring-up measures TP VDD_NRF against TP 3V3 (procedure 07). One domain (RAK's single 3.3 V configuration) is a rev C candidate.
 - **REG0 stays a linear regulator.** The firmware does not enable REG0's DC-DC, so it does not matter whether RAK fits the module's L10 inductor (RAK4630 datasheet schematic note, unresolved).
 
 **MCU: RAK4630-8-SM-I** (EU868, IPEX connectors for LoRa and BLE; its RF pads are disconnected). The LoRa and BLE antennas use pigtails, so the board has no LoRa or BLE RF trace. The pin plan keeps the WisBlock pins the firmware already uses:
@@ -117,9 +119,10 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 | 3V3 enable | P0.20 | 10 | 1 MΩ pull-down |
 | Accelerometer INT1 / INT2 | P0.17 / P1.01 | 8 / 25 | INT1 as on the RAK1904 |
 | IMU INT1 / INT2 | P0.21 / P0.19 | 11 / 9 | |
-| QSPI flash CS, SCK, IO0–IO3 | P0.26, P0.03, P0.30, P0.29, P0.28, P0.02 | 34, 29, 33, 32, 31, 30 | The WisBlock slot SPI pins (ADR 0054) |
+| QSPI flash CS, SCK, IO0–IO3 | P0.26, P0.03, P0.30, P0.29, P0.28, P0.02 | 34, 29, 33, 32, 31, 30 | The WisBlock slot SPI pins (ADR 0054). Nordic limits P0.02, P0.03 and P0.28–P0.30 to standard drive and 10 kHz near its radio (PS Table 61); accepted with the firmware mitigations of 21.7 (ADR 0124) |
 | SOS button | P0.31 | 39 | As on the bench (spec 10); through 1 kΩ, with an ESD array at the pad |
-| Buzzer PWM | P0.04 | 41 | No NFC pins, so UICR.NFCPINS stays at its default |
+| Buzzer PWM | P0.04 | 41 | |
+| Charger CE, active high stops charging | P0.09 (NFC1) | 13 | 100 kΩ pull-down; UICR.NFCPINS set to GPIO once the firmware drives it (ADR 0124). P0.10 (pad 12) stays unused: NFC pads driven apart leak 1–10 µA |
 | Vibration motor | P1.04 | 28 | |
 | Status LED, active low | P1.03 | 27 | |
 | Charger CHG / PGOOD, active low | P0.24 / P0.25 | 23 / 24 | Open drain; nRF pull-ups |
@@ -127,14 +130,14 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 **GNSS (21.5).** MAX-M10S on UART:
 - VCC and V_IO together on GNSS_3V3; V_BCKP on 3V3, for hot starts while GNSS_3V3 is off.
-- RF_IN feeds a U.FL connector for an off-board patch antenna.
-- The active-antenna bias-T (10 Ω, 27 nH, 10 nF from VCC_RF) has footprints but is not fitted.
+- RF chain (ADR 0124): U.FL for an off-board patch antenna → bias-T tap → 47 pF C0G DC block → EPCOS B39162B4300F210 SAW filter → RF_IN. The SAW–LNA–SAW front end of the integration manual's Fig. 37 rejects the tag's own 869 MHz, +22 dBm transmitter (40–45 dB at 810–1453 MHz; rated +20 dBm there). The SAW takes no DC (data sheet: VDC 0 V), hence the block; RF_IN is DC-blocked inside.
+- The active-antenna bias-T (VCC_RF → 10 Ω → node → 27 nH → antenna side, 10 nF from the node to GND; integration manual Fig. 28) has footprints but is not fitted.
 
 **Sensors and storage**
 - **LIS2DH12 accelerometer.** Every register the LIS3DH plan in `fw-board` writes is identical (`hw/research/2026-10-06-parts.md`, section 1.0). SA0 is tied high: address 0x19, and no current through its internal pull-up.
 - **LSM6DSV32X IMU**, ±32 g plus gyroscope. Evaluation part.
 - **SPA06-003 barometer.** Evaluation part. For the submersion test it sits behind the enclosure's pressure vent. SDO sets the address (0x77) and is also the interrupt output, whose polarity follows the strap. So SDO goes to 3V3 through 100 kΩ rather than straight to the rail, and an enabled interrupt cannot drive against it (ADR 0059).
-- **P25Q32SH 4 MB QSPI NOR flash** for session logs (ADR 0050). Deep power-down 0.3 µA.
+- **P25Q32SH 4 MB QSPI NOR flash** for session logs (ADR 0050). Deep power-down 0.3 µA typical, 5 µA maximum.
 
 **Rider interface**
 - **SOS button:** wire pads, nRF pull-up. It is the one input wired off the board, so an H5VU13U ESD array sits at the pad and 1 kΩ in series protects the nRF pin. Pressed, the pin reads 0.24 V against the 13 kΩ pull-up: a solid low, and a valid SENSE wake from System OFF (ADR 0059).
@@ -156,28 +159,27 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 ### 21.6 Manufacturing
 
-**JLCPCB Economic PCBA** (`hw/research/2026-10-06-manufacturing.md`). It takes 4-layer boards, single-sided placement and 2–50 pieces.
+**JLCPCB PCBA** (`hw/research/2026-10-06-manufacturing.md`). Economic takes 4-layer boards, single-sided placement and 2–50 pieces; rev B is proposed for Standard because of the reflow peak (below, ADR 0124).
 
 **Fixed fees per order:**
 - setup $8.18;
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts; rev B's equals rev A's): 30 lines, 12 of them extended, so about $37 in loading fees per order.
+**The BOM** (`just hw-check` prints the counts): 32 lines, 14 of them extended (the SAW filter and the 2.2 Ω resistor added by ADR 0124), so about $43 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
 **Quantity:** 5 boards. That covers the float test (helmet, vest and board at once), a spare and the bench. Rev C follows the float test (21.1), so extra boards would likely be wasted.
 
-**Open item: reflow temperature.** Giorgio is checking with JLCPCB (19).
-- Economic reflows at 255 ± 5 °C.
-- The MAX-M10S integration manual recommends a 245 °C peak and warns against exceeding the recommended profile. Its data sheet only defers to J-STD-020.
-- RAK publishes no reflow limit for the RAK4630.
-- The fallback is Standard PCBA at 240 ± 5 °C: about $55 more per order, and a board of at least 70 × 70 mm or a panel.
+**Reflow temperature: Standard PCBA proposed** (ADR 0124; `hw/research/2026-10-15-jlc-reflow.md`).
+- Economic reflows at a fixed 255 ± 5 °C. The MAX-M10S integration manual recommends a 245 °C peak and warns that exceeding the recommended profile "may permanently damage the device" (Table 46, p. 85); the U.FL allows 250 °C (Hirose). RAK publishes no reflow limit for the RAK4630.
+- JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard".
+- Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
 
 **Other notes:**
 - The MAX-M10S is MSL 4.
-- ENIG became a paid finish at JLCPCB in July 2026; OSP is free and flat enough for the module pads.
+- ENIG became a paid finish at JLCPCB in July 2026; OSP is free and flat enough for the module pads. The board's stack-up must say OSP too, because the Gerber job file carries it (validation F-014).
 - Lead time is about 5–8 working days plus shipping.
 
 ### 21.7 Firmware changes for the custom board (ADRs 0036, 0105)
@@ -198,6 +200,12 @@ Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just 
 - Soft off (ADR 0057). Every EasyDMA peripheral (UARTE0, TWIM0, SPIM2, QSPI, SAADC, PWM0, USBD) is stopped and disabled first: the nRF52840 PS asks that EasyDMA transfers have ended before System OFF.
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
 - The parked flash's inputs are held at the rails: CS high, SCK and IO0–IO1 low, IO2 (WP#) and IO3 (HOLD#) high, by the nRF's pulls. Its 0.3 µA deep power-down figure assumes no input floats, and dropping embassy-nrf's QSPI driver leaves them floating.
+- **The flash driver proper (with the feature that logs, ADR 0124):**
+  - the QSPI pins are set to standard drive after embassy-nrf's init, which selects high drive: Nordic limits P0.02, P0.03 and P0.28–P0.30 to standard drive and 10 kHz near its radio (PS Table 61);
+  - the QSPI clock runs at 4 MHz or less;
+  - no flash write during a BLE connection, and BLE is tested while the flash is busy;
+  - the P25Q32SH ships with QE = 0, so quad mode needs QE written with the 2-byte status write (01h) or 31h; a 1-byte write clears QE, CMP and SRP1 (P25Q32SH data sheet p. 36). Its JEDEC ID is 85 60 16, which the boot self-test checks.
+- **Charger CE (P0.09):** left to its pull-down (charging enabled), so UICR.NFCPINS stays at its default, until ADR 0125 (proposed) adds charge supervision; then the rev B build enables embassy-nrf's `nfc-pins-as-gpio`.
 
 ### 21.8 Layout (ADRs 0062, 0066 and 0104)
 
@@ -238,8 +246,8 @@ The board checks have planted-fault tests on copies of the board: a pad moved to
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
-- All 30 parts land. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs and the LED 180°, the buzzer 90°.
-- **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are checked in JLC's placement preview before paying (procedure 09).
+- Every assembled part lands. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°.
+- **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. A part table maps JLC's pad numbers onto ours where they differ (`jlc_pads`), and the fit applies it: the LED's (C2286: JLC pin 1 = anode, ours = cathode) was placed reversed until ADR 0124. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are still checked in JLC's placement preview before paying (procedure 09).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:
 - the USB pair (short and unmatched, which is acceptable at full speed);
@@ -258,6 +266,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 **How it is edited.**
 - In KiCad, live through Konnect or by hand. KiCad's own Python on the closed board only does what the IPC API cannot: bulk removal, rule areas, the title block, the stack-up and the Specctra session import. Never text edits.
 - Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-b.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
+- SKiDL numbers parts in creation order, so a part added after the layout is created at the end of `tag.build()` (re-entering its block's `Group`); anywhere else it would renumber every later part and the import would scramble the board (ADR 0124).
 - Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (`just hw-route`, 21.8), then cleaned up by hand.
 
 **Targets.**
