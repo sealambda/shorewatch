@@ -35,6 +35,7 @@ pub mod geo;
 pub mod modem_proto;
 pub mod nmea;
 pub mod params;
+pub mod relay;
 pub mod replay;
 pub mod sched;
 pub mod state;

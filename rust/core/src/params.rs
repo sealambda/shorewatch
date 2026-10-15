@@ -268,6 +268,46 @@ impl Default for SchedParams {
     }
 }
 
+/// Relay timing (7.9, 7.5, ADR 0112). Initial guesses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct RelayParams {
+    /// A SEEN heard for X stops relays of X this long (`relay_ack_hold`).
+    pub ack_hold: Duration,
+    /// Backoff after X's RX window, uniform below this (`relay_backoff_max`).
+    pub backoff_max: Duration,
+    /// At most one relay of X per this long (`relay_min_interval`).
+    pub min_interval: Duration,
+    /// The relay slot after X's frame, for a SEEN passed back: after the
+    /// shore (+400 ms) and mobile (+900 ms) slots, inside X's RX window.
+    pub slot: Duration,
+    /// ± jitter on the relay slot.
+    pub slot_jitter: Duration,
+    /// "Rider nearby in distress" repeats at most this often per source (7.5).
+    pub buzz_period: Duration,
+}
+
+impl RelayParams {
+    #[must_use]
+    pub const fn v0() -> Self {
+        Self {
+            ack_hold: Duration::from_secs(30),
+            backoff_max: Duration::from_secs(2),
+            min_interval: Duration::from_secs(15),
+            slot: Duration::from_millis(1300),
+            slot_jitter: Duration::from_millis(50),
+            buzz_period: Duration::from_secs(60),
+        }
+    }
+}
+
+impl Default for RelayParams {
+    fn default() -> Self {
+        Self::v0()
+    }
+}
+
 /// Radio configuration, mirrored by the modem CONFIG message (5, 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -355,6 +395,8 @@ pub struct TagConfig {
     pub profile: SportProfile,
     pub params: Params,
     pub sched: SchedParams,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub relay: RelayParams,
     pub radio: RadioConfig,
     pub zones: [Option<Circle>; MAX_ZONES],
     pub test_mode: bool,
@@ -368,6 +410,7 @@ impl TagConfig {
             profile,
             params: Params::for_profile(profile),
             sched: SchedParams::v0(),
+            relay: RelayParams::v0(),
             radio: RadioConfig::tag_v0(),
             zones: [None; MAX_ZONES],
             test_mode: false,
@@ -516,6 +559,7 @@ mod tests {
         let c = TagConfig::new(7, SportProfile::Kite);
         assert_eq!(c.params, Params::kite());
         assert_eq!(c.sched, SchedParams::v0());
+        assert_eq!(c.relay, RelayParams::v0());
         assert_eq!(c.radio, RadioConfig::tag_v0());
         assert!(!c.test_mode);
         assert_eq!(c.zones().count(), 0);
@@ -529,5 +573,36 @@ mod tests {
         }
         assert!(!c.add_zone(Circle::new(46.0, 9.0, 100.0)));
         assert_eq!(c.zones().count(), MAX_ZONES);
+    }
+
+    #[test]
+    fn relay_slot_fits_between_mobile_slot_and_window_close() {
+        // 7.9: the relay slot follows the shore (+400) and mobile (+900 ms)
+        // slots, and a 33-byte RELAY of a SEEN (71.9 ms at SF7) ends before
+        // X's RX window closes at +1500 ms.
+        let r = RelayParams::v0();
+        let s = SchedParams::v0();
+        let seen_airtime = Duration::from_millis(72);
+        let mobile_seen = Duration::from_millis(
+            u64::from(crate::airtime::airtime_us(
+                &RadioConfig::tag_v0().modulation(),
+                crate::frame::SEEN_FRAME_LEN,
+            )) / 1000
+                + 1,
+        );
+        assert!(
+            (s.mobile_slot + s.slot_jitter + mobile_seen).as_millis()
+                < r.slot.as_millis() - r.slot_jitter.as_millis()
+        );
+        assert!(r.slot + r.slot_jitter + seen_airtime < s.rx_close_after);
+        assert_eq!(
+            (r.ack_hold, r.backoff_max, r.min_interval),
+            (
+                Duration::from_secs(30),
+                Duration::from_secs(2),
+                Duration::from_secs(15)
+            )
+        );
+        assert_eq!(RelayParams::default(), r);
     }
 }

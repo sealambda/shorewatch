@@ -420,7 +420,9 @@ fn seen_for_others_or_stale_frames_is_rejected() {
     .unwrap();
     let acts = r.handle(rx(foreign.as_slice())).unwrap();
     assert!(acts.is_empty(), "{acts:?}");
-    assert_eq!(r.app.stats().rx_rejected, 4);
+    // A SEEN for another tag is not rejected: it acknowledges that tag's
+    // distress for relaying (7.9).
+    assert_eq!(r.app.stats().rx_rejected, 3);
     assert!(!r.app.machine().seen_received());
 }
 
@@ -1112,4 +1114,89 @@ fn an_unwritten_retained_state_is_requested_before_every_transmission() {
         let n = acts.iter().filter(|a| **a == want).count();
         assert_eq!(n, usize::from(k <= n_failing), "tx {k}: {acts:?}");
     }
+}
+
+/// The alert reason sent in every frame's state byte (ADR 0114).
+fn reasons(r: &Rig) -> Vec<(u8, u8)> {
+    let mut v: Vec<(u8, u8)> =
+        r.tx.iter()
+            .filter_map(|(_, f, _)| f.position_body().map(|p| (p.state, p.reason)))
+            .collect();
+    v.dedup();
+    v
+}
+
+#[test]
+fn stop_timer_escalation_sends_stopped_timeout() {
+    let mut r = Rig::new();
+    r.run(20, Some(8000));
+    r.run(25 + 300 + 60, Some(0));
+    assert_eq!(r.app.state(), State::Alert);
+    assert_eq!(r.app.machine().reason(), Reason::StoppedTimeout);
+    // RIDING and STOPPED send 0; PRE_ALERT sets the reason and ALERT keeps it.
+    let got = reasons(&r);
+    let tail: Vec<_> = got.iter().skip_while(|(s, _)| *s != 3).copied().collect();
+    assert_eq!(tail, [(3, 1), (4, 1)], "{got:?}");
+    assert!(
+        got.iter().all(|&(s, reason)| s >= 3 || reason == 0),
+        "{got:?}"
+    );
+    // The rider's OK clears it.
+    r.handle(Event::Button(Press::Hold1s)).unwrap();
+    assert_eq!(r.last_tx().1.position_body().unwrap().reason, 0);
+    assert_eq!(r.app.machine().reason(), Reason::None);
+}
+
+#[test]
+fn impact_escalation_sends_impact_and_sos_sends_manual() {
+    let mut r = Rig::new();
+    r.run(20, Some(8000));
+    r.handle(Event::Impact { g: 9 }).unwrap();
+    r.run(40, Some(0));
+    assert_eq!(r.app.state(), State::Alert);
+    let got = reasons(&r);
+    assert!(got.contains(&(3, 2)) && got.contains(&(4, 2)), "{got:?}");
+    // ALERT → SOS: SOS always sends manual, even after an impact.
+    r.handle(Event::Button(Press::Hold3s)).unwrap();
+    let p = *r.last_tx().1.position_body().unwrap();
+    assert_eq!((p.state, p.reason), (5, 5));
+    assert!(
+        p.flags.impact_detected(),
+        "impact_detected is separate from the reason"
+    );
+    assert_eq!(r.app.machine().retained().reason, Reason::Manual);
+}
+
+#[test]
+fn a_cancelled_prealert_takes_the_next_cause() {
+    // ADR 0114: a rider who crashed, cancelled and sat still past T_prealert
+    // sends stopped_timeout with impact_detected set.
+    let mut r = Rig::new();
+    r.run(20, Some(8000));
+    r.handle(Event::Impact { g: 9 }).unwrap();
+    r.run(10, Some(0));
+    assert_eq!(r.app.state(), State::PreAlert);
+    assert_eq!(r.app.machine().reason(), Reason::Impact);
+    r.handle(Event::Button(Press::Short)).unwrap();
+    assert_eq!(r.app.state(), State::Stopped);
+    assert_eq!(r.last_tx().1.position_body().unwrap().reason, 0);
+    r.run(301, Some(0));
+    assert_eq!(r.app.state(), State::PreAlert);
+    let p = *r.last_tx().1.position_body().unwrap();
+    assert_eq!((p.state, p.reason), (3, 1));
+    assert!(p.flags.impact_detected());
+}
+
+#[test]
+fn a_resumed_alert_keeps_its_reason() {
+    let mut r = Rig::with(TagConfig::new(TAG, SportProfile::Wing), 64);
+    r.app.resume(Retained {
+        state: State::Alert,
+        seen_level: 0,
+        impact: true,
+        reason: Reason::Impact,
+    });
+    r.handle(Event::NoFix).unwrap();
+    let p = *r.last_tx().1.position_body().unwrap();
+    assert_eq!((p.state, p.reason), (4, 2));
 }

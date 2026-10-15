@@ -6,21 +6,23 @@
 //! `Transmit` that needs it).
 //!
 //! Call [`TagApp::handle`] at least once per second (a GNSS `Fix`/`NoFix`
-//! counts) and at [`TagApp::next_tx_at`].
+//! counts) and at [`TagApp::next_tx_at`], which includes pending relays.
 
 use rand_core::Rng;
 
 use crate::airtime;
 use crate::buf::ArrayVec;
 use crate::crypto::Keys;
+use crate::crypto::MIC_LEN;
 use crate::duty::DutyLedger;
 use crate::error::CoreError;
 use crate::frame::{
-    self, BATTERY_UNKNOWN, Flags, FrameBuf, IdKind, MsgType, POSITION_FRAME_LEN, Position,
-    SEQ_LIMIT, SeenLevel, units,
+    self, BATTERY_UNKNOWN, Body, Flags, Frame, FrameBuf, HEADER_LEN, IdKind, MsgType,
+    POSITION_FRAME_LEN, Position, RELAY_PREFIX_LEN, Relay, SEQ_LIMIT, SeenLevel, units,
 };
 use crate::geo::{self, LatLon};
 use crate::params::TagConfig;
+use crate::relay::{Heard, Me, RELAY_HOP_LIMIT, RelayStats, RelayTx, Relays};
 use crate::replay::ReplayTable;
 use crate::sched;
 use crate::state::{
@@ -55,7 +57,8 @@ impl Fix {
     }
 }
 
-/// A frame received during an RX window.
+/// A received frame. The `handle` call's `now` is taken as its `rx_done`,
+/// which times relays and the relay slot (7.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RxFrame<'a> {
     pub bytes: &'a [u8],
@@ -126,8 +129,10 @@ pub enum Action {
     },
 }
 
-/// Actions produced by one `handle` call.
-pub type ActionBuf = ArrayVec<Action, 12>;
+/// Actions produced by one `handle` call. At most: a transition, a SEEN
+/// accepted, three buzzes, Retain, and two transmissions (the tag's own
+/// frame, then a relay) each with its Persist.
+pub type ActionBuf = ArrayVec<Action, 16>;
 
 /// Counters for diagnostics and simulation metrics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -142,6 +147,20 @@ pub struct TagStats {
     pub rx_rejected: u32,
     pub seen_accepted: u32,
 }
+
+/// The last SHORE heard from a shore station (7.10, ADR 0113).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ShoreHeard {
+    pub at: Instant,
+    pub station_id: u32,
+    pub tx_power_dbm: i8,
+    pub period_s: u8,
+    pub rssi_dbm_x10: i16,
+}
+
+/// A tag stays covered for this many SHORE periods after hearing one (7.10).
+pub const COVERED_PERIODS: u64 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LastFix {
@@ -184,6 +203,8 @@ pub struct TagApp {
     repeat_at: Option<Instant>,
     next_low_battery_beep: Option<Instant>,
     replay: ReplayTable<4>,
+    relays: Relays,
+    shore: Option<ShoreHeard>,
     stats: TagStats,
     /// Whether an event has set the state clock yet (see `handle`).
     clock_started: bool,
@@ -226,6 +247,8 @@ impl TagApp {
             repeat_at: None,
             next_low_battery_beep: None,
             replay: ReplayTable::default(),
+            relays: Relays::default(),
+            shore: None,
             stats: TagStats::default(),
             clock_started: false,
         })
@@ -262,10 +285,51 @@ impl TagApp {
         &self.stats
     }
 
-    /// When the next scheduled transmission is due.
+    /// When the next transmission is due: the tag's own frame or a relay.
     #[must_use]
     pub fn next_tx_at(&self) -> Option<Instant> {
-        self.next_tx_at
+        match (self.next_tx_at, self.relays.next_due()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    #[must_use]
+    pub fn relay_stats(&self) -> &RelayStats {
+        self.relays.stats()
+    }
+
+    /// The tags this one is relaying (11.9).
+    pub fn relaying(&self) -> impl Iterator<Item = u32> + '_ {
+        self.relays.relaying()
+    }
+
+    /// The last SHORE heard, if any (7.10).
+    #[must_use]
+    pub fn shore(&self) -> Option<&ShoreHeard> {
+        self.shore.as_ref()
+    }
+
+    /// Heard a SHORE within 3 × the `period_s` it carried (7.10).
+    #[must_use]
+    pub fn covered(&self, now: Instant) -> bool {
+        self.shore.is_some_and(|s| {
+            now.saturating_since(s.at)
+                <= Duration::from_secs(u64::from(s.period_s).saturating_mul(COVERED_PERIODS))
+        })
+    }
+
+    /// The radio listens whenever it is not transmitting: at or above
+    /// `critical_battery_pct`, or with the battery unknown (7.6, ADR 0112).
+    /// Below it the tag listens only in RX windows, and never relays.
+    #[must_use]
+    pub fn rx_continuous(&self) -> bool {
+        self.battery == BATTERY_UNKNOWN || self.battery >= self.cfg.params.critical_battery_pct
+    }
+
+    /// May relay: not in ALERT or SOS itself, and listening continuously (7.9).
+    fn relay_eligible(&self) -> bool {
+        !self.state().is_emergency() && self.rx_continuous()
     }
 
     /// Starts in `r` instead of IDLE, as after a reset (spec 7.8). Takes effect
@@ -353,13 +417,10 @@ impl TagApp {
             }
             Event::Rx(rx) => {
                 self.stats.rx_frames = self.stats.rx_frames.saturating_add(1);
-                match self.vet_seen(rx.bytes) {
-                    Some((level, from_id)) => {
-                        self.stats.seen_accepted = self.stats.seen_accepted.saturating_add(1);
-                        inp.seen = Some(level);
-                        push(out, Action::SeenAccepted { level, from_id })?;
-                    }
-                    None => self.stats.rx_rejected = self.stats.rx_rejected.saturating_add(1),
+                if let Some((level, from_id)) = self.on_rx(now, rx, rng) {
+                    self.stats.seen_accepted = self.stats.seen_accepted.saturating_add(1);
+                    inp.seen = Some(level);
+                    push(out, Action::SeenAccepted { level, from_id })?;
                 }
             }
             Event::TxDone { end } => {
@@ -395,7 +456,127 @@ impl TagApp {
         self.drop_acknowledged_repeat(rng);
         self.retain(out)?;
         self.low_battery_beep(now, out)?;
-        self.maybe_transmit(now, rng, out)
+        self.maybe_transmit(now, rng, out)?;
+        self.maybe_relay(now, out)
+    }
+
+    /// Dispatches a received frame (7.8, 7.9, 7.10). Returns a SEEN, direct
+    /// or relayed, that the state machine should see.
+    fn on_rx(
+        &mut self,
+        now: Instant,
+        rx: RxFrame<'_>,
+        rng: &mut impl Rng,
+    ) -> Option<(SeenLevel, u32)> {
+        let Ok(d) = frame::decode_relayed(&self.keys, rx.bytes) else {
+            self.stats.rx_rejected = self.stats.rx_rejected.saturating_add(1);
+            return None;
+        };
+        let f = d.frame;
+        let src = f.header.src_id;
+        if src == self.cfg.id {
+            return None;
+        }
+        let rp = self.cfg.relay;
+        match f.body {
+            Body::Seen(_) => return self.on_seen_frame(now, &f, Some(rx.bytes)),
+            Body::Relay(_) => {
+                // The inner frame suppresses and acknowledges, but is never
+                // relayed again: tags relay only what they hear directly
+                // (`relay_hop_limit` 1, 7.9).
+                let inner = d.inner?;
+                self.relays.on_relay(inner.header.src_id, inner.header.seq);
+                if matches!(inner.body, Body::Seen(_)) {
+                    return self.on_seen_frame(now, &inner, None);
+                }
+            }
+            Body::Position(p) => {
+                if IdKind::of(src) == IdKind::Tag {
+                    let me = Me {
+                        eligible: self.relay_eligible(),
+                        covered: self.covered(now),
+                    };
+                    let heard = Heard {
+                        src_id: src,
+                        seq: f.header.seq,
+                        bytes: rx.bytes,
+                        rssi_dbm: units::rssi_dbm_from_x10(rx.rssi_dbm_x10),
+                        snr_db_x4: units::snr_db_x4_from_x10(rx.snr_db_x10),
+                    };
+                    let rx_close = self.cfg.sched.rx_close_after;
+                    let distress = f.header.msg_type == MsgType::Sos || p.is_distress();
+                    let acked = p.flags.seen_received();
+                    self.relays
+                        .on_position(now, heard, distress, acked, me, &rp, rx_close, rng);
+                }
+            }
+            Body::Shore(s) => {
+                // Only from a shore-station ID (6.8).
+                if IdKind::of(src) == IdKind::Station {
+                    self.shore = Some(ShoreHeard {
+                        at: now,
+                        station_id: src,
+                        tx_power_dbm: s.tx_power_dbm,
+                        period_s: s.period_s,
+                        rssi_dbm_x10: rx.rssi_dbm_x10,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// A SEEN heard directly (`bytes` given) or inside a RELAY: for this
+    /// tag, vetted for the state machine; for another tag from a shore
+    /// station or mobile responder, it acknowledges that tag's distress (7.9).
+    fn on_seen_frame(
+        &mut self,
+        now: Instant,
+        f: &Frame,
+        bytes: Option<&[u8]>,
+    ) -> Option<(SeenLevel, u32)> {
+        let seen = f.seen_body()?;
+        if seen.target_id == self.cfg.id {
+            let vetted = self.vet_seen(f);
+            if vetted.is_none() {
+                self.stats.rx_rejected = self.stats.rx_rejected.saturating_add(1);
+            }
+            return vetted;
+        }
+        if matches!(
+            IdKind::of(f.header.src_id),
+            IdKind::Station | IdKind::Mobile
+        ) {
+            let direct = bytes.map(|b| (b, f.header.src_id, f.header.seq));
+            self.relays
+                .on_seen(now, seen.target_id, direct, &self.cfg.relay);
+        }
+        None
+    }
+
+    /// Sends one due relay (7.9). The duty ledger may refuse it: then it is
+    /// dropped, never deferred.
+    fn maybe_relay(&mut self, now: Instant, out: &mut ActionBuf) -> Result<(), CoreError> {
+        let Some(tx) = self.relays.take_due(now, self.relay_eligible()) else {
+            return Ok(());
+        };
+        let len = (HEADER_LEN + RELAY_PREFIX_LEN + MIC_LEN).saturating_add(tx.inner.len());
+        let relay = relay_body(&tx);
+        let sent = self.send(
+            now,
+            len,
+            MsgType::Relay,
+            |seq, id| Frame::relay(id, seq, relay),
+            out,
+        )?;
+        if sent.is_none() {
+            self.relays.refused();
+            return Ok(());
+        }
+        if self.relays.sent(now, &tx, &self.cfg.relay) {
+            push(out, Action::Buzz(Pattern::NearbyDistress))?;
+        }
+        Ok(())
     }
 
     fn resume_at(
@@ -523,9 +704,20 @@ impl TagApp {
             self.next_tx_at = Some(now + self.interval());
             return Err(CoreError::SeqExhausted);
         }
-        let airtime_us = airtime::airtime_us(&self.cfg.radio.modulation(), POSITION_FRAME_LEN);
-        let now_us = now.as_micros();
-        if !self.ledger.can_transmit(now_us, u64::from(airtime_us)) {
+        let state = self.state();
+        let msg_type = if state == State::Sos {
+            MsgType::Sos
+        } else {
+            MsgType::Beacon
+        };
+        let pos = self.position(now);
+        let frame_of = |seq, id| match msg_type {
+            MsgType::Sos => Frame::sos(id, seq, pos),
+            _ => Frame::beacon(id, seq, pos),
+        };
+        let Some(airtime_us) = self.send(now, POSITION_FRAME_LEN, msg_type, frame_of, out)? else {
+            let airtime_us = airtime::airtime_us(&self.cfg.radio.modulation(), POSITION_FRAME_LEN);
+            let now_us = now.as_micros();
             if !self.duty_deferred {
                 self.duty_deferred = true;
                 self.stats.tx_deferred_duty = self.stats.tx_deferred_duty.saturating_add(1);
@@ -536,49 +728,7 @@ impl TagApp {
                 .unwrap_or(now_us.saturating_add(3_600_000_000));
             self.next_tx_at = Some(Instant::from_millis(next_us.div_ceil(1000)));
             return Ok(());
-        }
-        if self.seq >= self.seq_reserved {
-            self.seq_reserved = self.seq.saturating_add(SEQ_RESERVE_STEP).min(SEQ_LIMIT);
-            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
-        } else if self.seq_durable < self.seq_reserved {
-            // The last write failed: ask again, then transmit regardless.
-            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
-        }
-        // Likewise an unwritten retained state, unless this step asked already:
-        // an SOS whose record failed must not be lost to the next brownout.
-        let retain = Action::Retain(self.retained);
-        if !self.retained_durable && !out.contains(&retain) {
-            push(out, retain)?;
-        }
-        let state = self.state();
-        let msg_type = if state == State::Sos {
-            MsgType::Sos
-        } else {
-            MsgType::Beacon
         };
-        let pos = self.position(now);
-        let frame = match msg_type {
-            MsgType::Sos => frame::Frame::sos(self.cfg.id, self.seq, pos),
-            _ => frame::Frame::beacon(self.cfg.id, self.seq, pos),
-        };
-        let buf = frame::encode(&self.keys, &frame)?;
-        push(
-            out,
-            Action::Transmit {
-                frame: buf,
-                at: now,
-                airtime_us,
-                msg_type,
-                seq: self.seq,
-            },
-        )?;
-        self.ledger.record(now_us, u64::from(airtime_us));
-        self.stats.tx_frames = self.stats.tx_frames.saturating_add(1);
-        self.stats.tx_airtime_us = self
-            .stats
-            .tx_airtime_us
-            .saturating_add(u64::from(airtime_us));
-        self.seq = self.seq.saturating_add(1);
         self.last_tx_at = Some(now);
         self.last_tx_emergency = state.is_emergency();
         // A frame sent at once on entering or resuming SOS or ALERT is sent
@@ -596,6 +746,59 @@ impl TagApp {
         let iv = sched::jittered(self.interval(), self.cfg.sched.jitter_permille, rng);
         self.next_tx_at = Some(self.repeat_at.unwrap_or(now + iv));
         Ok(())
+    }
+
+    /// Spends one seq and `len` bytes of airtime on the frame `frame_of`
+    /// builds from (seq, own ID): Persist and Retain first when they are due,
+    /// then Transmit. `None`, with nothing spent, when the duty ledger refuses.
+    fn send(
+        &mut self,
+        now: Instant,
+        len: usize,
+        msg_type: MsgType,
+        frame_of: impl FnOnce(u32, u32) -> Frame,
+        out: &mut ActionBuf,
+    ) -> Result<Option<u32>, CoreError> {
+        if self.seq >= SEQ_LIMIT {
+            return Err(CoreError::SeqExhausted);
+        }
+        let airtime_us = airtime::airtime_us(&self.cfg.radio.modulation(), len);
+        let now_us = now.as_micros();
+        if !self.ledger.can_transmit(now_us, u64::from(airtime_us)) {
+            return Ok(None);
+        }
+        if self.seq >= self.seq_reserved {
+            self.seq_reserved = self.seq.saturating_add(SEQ_RESERVE_STEP).min(SEQ_LIMIT);
+            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
+        } else if self.seq_durable < self.seq_reserved {
+            // The last write failed: ask again, then transmit regardless.
+            push(out, Action::Persist(SeqReserve(self.seq_reserved)))?;
+        }
+        // Likewise an unwritten retained state, unless this step asked already:
+        // an SOS whose record failed must not be lost to the next brownout.
+        let retain = Action::Retain(self.retained);
+        if !self.retained_durable && !out.contains(&retain) {
+            push(out, retain)?;
+        }
+        let buf = frame::encode(&self.keys, &frame_of(self.seq, self.cfg.id))?;
+        push(
+            out,
+            Action::Transmit {
+                frame: buf,
+                at: now,
+                airtime_us,
+                msg_type,
+                seq: self.seq,
+            },
+        )?;
+        self.ledger.record(now_us, u64::from(airtime_us));
+        self.stats.tx_frames = self.stats.tx_frames.saturating_add(1);
+        self.stats.tx_airtime_us = self
+            .stats
+            .tx_airtime_us
+            .saturating_add(u64::from(airtime_us));
+        self.seq = self.seq.saturating_add(1);
+        Ok(Some(airtime_us))
     }
 
     /// The position body the tag would send now.
@@ -640,8 +843,7 @@ impl TagApp {
 
     /// Accepts a SEEN addressed to this tag that acknowledges one of its
     /// recent frames and is not a replay (ADR 0003).
-    fn vet_seen(&mut self, bytes: &[u8]) -> Option<(SeenLevel, u32)> {
-        let f = frame::decode(&self.keys, bytes).ok()?;
+    fn vet_seen(&mut self, f: &Frame) -> Option<(SeenLevel, u32)> {
         let seen = f.seen_body()?;
         if seen.target_id != self.cfg.id {
             return None;
@@ -664,6 +866,15 @@ impl TagApp {
             .accept(f.header.src_id, f.header.seq)
             .is_accept()
             .then_some((level, f.header.src_id))
+    }
+}
+
+fn relay_body(tx: &RelayTx) -> Relay {
+    Relay {
+        hops: RELAY_HOP_LIMIT,
+        rssi_dbm: tx.rssi_dbm,
+        snr_db_x4: tx.snr_db_x4,
+        inner: tx.inner,
     }
 }
 
