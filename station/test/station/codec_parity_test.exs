@@ -14,6 +14,7 @@ defmodule Station.CodecParityTest do
   @key Base.decode16!("000102030405060708090A0B0C0D0E0F")
   @pos Frame.position_fields(lat: 46.15, lon: 9.35, state: :riding)
   @seen %{target_id: 0x10, target_seq: 5, level: 1, responder_kind: 1}
+  @shore %{tx_power_dbm: 14, period_s: 60}
   @config %{
     freq_hz: 869_525_000,
     sf: 7,
@@ -121,6 +122,9 @@ defmodule Station.CodecParityTest do
         speed: -1,
         course: 300,
         state: 6,
+        state: 0x24,
+        reason: 16,
+        reason: -1,
         flags: 0x80,
         flags: 0xFF,
         battery: 101,
@@ -135,6 +139,8 @@ defmodule Station.CodecParityTest do
         lat: -0x800000,
         lon: 0x7FFFFF,
         state: 5,
+        reason: 15,
+        reason: 0,
         flags: 0x7F,
         battery: 100,
         battery: 255,
@@ -152,6 +158,38 @@ defmodule Station.CodecParityTest do
       )
     end
 
+    test "SHORE and RELAY fields (6.7, 6.8)" do
+      {:ok, alert} = Nif.frame_encode(@key, :beacon, 9, 1, %{@pos | state: 4, reason: 2})
+      {:ok, riding} = Nif.frame_encode(@key, :beacon, 9, 2, @pos)
+      relay = %{hops: 1, rssi_dbm: -97, snr_db_x4: -18, inner: alert}
+      bad_mic = binary_part(alert, 0, 24) <> <<Bitwise.bxor(:binary.last(alert), 1)>>
+
+      check([
+        {"shore", enc(:shore, @shore, 0xF00001), :ok},
+        {"shore -128 dBm", enc(:shore, %{@shore | tx_power_dbm: -128}, 0xF00001), :ok},
+        {"shore period 0", enc(:shore, %{@shore | period_s: 0}, 0xF00001), :out_of_range},
+        {"shore period 256", enc(:shore, %{@shore | period_s: 256}, 0xF00001), :out_of_range},
+        {"shore 128 dBm", enc(:shore, %{@shore | tx_power_dbm: 128}, 0xF00001), :out_of_range},
+        {"shore order", enc(:shore, %{tx_power_dbm: 200, period_s: nil}, 0xF00001),
+         :out_of_range},
+        {"shore missing", enc(:shore, %{period_s: 60}, 0xF00001), :bad_term},
+        {"relay", enc(:relay, relay), :ok},
+        {"relay hops 2", enc(:relay, %{relay | hops: 2}), :ok},
+        {"relay hops 0", enc(:relay, %{relay | hops: 0}), :out_of_range},
+        {"relay hops 3", enc(:relay, %{relay | hops: 3}), :out_of_range},
+        {"relay rssi -129", enc(:relay, %{relay | rssi_dbm: -129}), :out_of_range},
+        {"relay snr 128", enc(:relay, %{relay | snr_db_x4: 128}), :out_of_range},
+        {"relay inner atom", enc(:relay, %{relay | inner: :alert}), :bad_term},
+        {"relay no inner", enc(:relay, Map.delete(relay, :inner)), :bad_term},
+        {"relay inner 40 bytes", enc(:relay, %{relay | inner: :binary.copy(<<1>>, 40)}),
+         :out_of_range},
+        {"relay inner riding", enc(:relay, %{relay | inner: riding}), :bad_relay},
+        {"relay inner bad MIC", enc(:relay, %{relay | inner: bad_mic}), :bad_relay},
+        {"relay inner empty", enc(:relay, %{relay | inner: <<>>}), :bad_relay},
+        {"relay hops before inner", enc(:relay, %{relay | hops: 0, inner: riding}), :out_of_range}
+      ])
+    end
+
     test "src_id, seq, type and key" do
       check([
         {"src 0", enc(:beacon, @pos, 0), :reserved_id},
@@ -164,7 +202,7 @@ defmodule Station.CodecParityTest do
         {"seq 2^24", enc(:beacon, @pos, 9, 0x1000000), :out_of_range},
         {"seq 2^64", enc(:beacon, @pos, 9, @big), :out_of_range},
         {"seq float", enc(:beacon, @pos, 9, 1.0), :bad_term},
-        {"relay", enc(:relay, @pos), :unknown_type},
+        {"mesh", enc(:mesh, @pos), :unknown_type},
         {"short key", fn b -> b.frame_encode(<<1, 2, 3>>, :beacon, 9, 1, @pos) end, :bad_key},
         {"atom key", fn b -> b.frame_encode(:key, :beacon, 9, 1, @pos) end, :bad_key}
       ])
@@ -173,7 +211,7 @@ defmodule Station.CodecParityTest do
     test "with several faults, both report the first in a fixed order" do
       check([
         {"bad key and type", fn b -> b.frame_encode(<<1>>, :relay, 0, -1, nil) end, :bad_key},
-        {"type before src", enc(:relay, @pos, 0), :unknown_type},
+        {"type before src", enc(:mesh, @pos, 0), :unknown_type},
         {"src before seq", enc(:beacon, @pos, 0, -1), :reserved_id},
         {"seq before fields", enc(:beacon, %{}, 9, -1), :out_of_range},
         {"wire order", enc(:beacon, %{@pos | lat: @big} |> Map.delete(:speed)), :out_of_range},
@@ -327,6 +365,12 @@ defmodule Station.CodecParityTest do
 
     test "random frame bytes decode identically" do
       {:ok, good} = Nif.frame_encode(@key, :beacon, 9, 1, @pos)
+      {:ok, alert} = Nif.frame_encode(@key, :sos, 9, 2, %{@pos | state: 5, reason: 5})
+
+      {:ok, good_relay} =
+        Nif.frame_encode(@key, :relay, 7, 3, %{hops: 1, rssi_dbm: -97, snr_db_x4: 8, inner: alert})
+
+      {:ok, good_shore} = Nif.frame_encode(@key, :shore, 0xF00001, 4, @shore)
 
       for _ <- 1..1_000 do
         bytes =
@@ -335,10 +379,10 @@ defmodule Station.CodecParityTest do
               :rand.bytes(Enum.random(0..30))
 
             2 ->
-              <<Enum.random(0..0x15)>> <> :rand.bytes(Enum.random([10, 18, 24, 25]))
+              <<Enum.random(0..0x15)>> <> :rand.bytes(Enum.random([10, 12, 18, 24, 25, 32, 38]))
 
             3 ->
-              flip(good)
+              flip(Enum.random([good, good_relay, good_shore]))
           end
 
         both(fn b -> b.frame_decode(@key, bytes) end)
@@ -347,7 +391,8 @@ defmodule Station.CodecParityTest do
 
     test "random, partly invalid fields encode identically" do
       for _ <- 1..2_000 do
-        {type, base} = Enum.random([{:beacon, @pos}, {:sos, @pos}, {:seen, @seen}])
+        {type, base} =
+          Enum.random([{:beacon, @pos}, {:sos, @pos}, {:seen, @seen}, {:shore, @shore}])
 
         fields =
           Map.new(base, fn {k, v} -> {k, maybe_bad(v)} end)

@@ -1,7 +1,8 @@
 defmodule Station.Frame do
   @moduledoc """
-  A decoded over-the-air frame: raw wire fields (spec 6.2, 6.3) plus the
-  derived engineering units the station works with.
+  A decoded over-the-air frame: raw wire fields (spec 6.2, 6.3, 6.7, 6.8)
+  plus the derived engineering units the station works with. A RELAY carries
+  its inner frame, decoded, in `inner` (6.7).
   """
 
   import Bitwise
@@ -9,6 +10,18 @@ defmodule Station.Frame do
 
   @states %{0 => :idle, 1 => :riding, 2 => :stopped, 3 => :pre_alert, 4 => :alert, 5 => :sos}
   @state_codes Map.new(@states, fn {k, v} -> {v, k} end)
+
+  # The high nibble of the state byte (6.2, ADR 0114); 6–15 are reserved and
+  # stay integers, shown as "reason n".
+  @reasons %{
+    0 => :none,
+    1 => :stopped_timeout,
+    2 => :impact,
+    3 => :capsize,
+    4 => :submersion,
+    5 => :manual
+  }
+  @reason_codes Map.new(@reasons, fn {k, v} -> {v, k} end)
 
   @flag_bits [
     fix_valid: 0x01,
@@ -33,6 +46,7 @@ defmodule Station.Frame do
     :speed_mps,
     :course_deg,
     :state,
+    :reason,
     :flags,
     :battery,
     :fix_age_s,
@@ -42,7 +56,15 @@ defmodule Station.Frame do
     :target_id,
     :target_seq,
     :level,
-    :responder_kind
+    :responder_kind,
+    # RELAY frames: how the relayer heard the inner frame, and the inner frame
+    :hops,
+    :rssi_dbm,
+    :snr_db,
+    :inner,
+    # SHORE frames
+    :tx_power_dbm,
+    :period_s
   ]
 
   def new(:seen, src, seq, f) do
@@ -58,6 +80,29 @@ defmodule Station.Frame do
     }
   end
 
+  def new(:relay, src, seq, f) do
+    %__MODULE__{
+      type: :relay,
+      src_id: src,
+      seq: seq,
+      fields: f,
+      hops: f.hops,
+      rssi_dbm: f.rssi_dbm,
+      snr_db: f.snr_db_x4 / 4
+    }
+  end
+
+  def new(:shore, src, seq, f) do
+    %__MODULE__{
+      type: :shore,
+      src_id: src,
+      seq: seq,
+      fields: f,
+      tx_power_dbm: f.tx_power_dbm,
+      period_s: f.period_s
+    }
+  end
+
   def new(type, src, seq, f) when type in [:beacon, :sos] do
     %__MODULE__{
       type: type,
@@ -69,6 +114,7 @@ defmodule Station.Frame do
       speed_mps: f.speed / 10,
       course_deg: f.course * 360 / 256,
       state: state_atom(f.state),
+      reason: reason_atom(f.reason),
       flags: decode_flags(f.flags),
       battery: if(f.battery == 255, do: nil, else: f.battery),
       fix_age_s: f.fix_age,
@@ -80,6 +126,11 @@ defmodule Station.Frame do
   def state_atom(code), do: Map.get(@states, code, :unknown)
   def state_code(atom), do: Map.fetch!(@state_codes, atom)
   def states, do: @states
+
+  @doc "Alert reason (ADR 0114): an atom, or the integer for a reserved value."
+  def reason_atom(code), do: Map.get(@reasons, code, code)
+  def reason_code(atom) when is_atom(atom), do: Map.fetch!(@reason_codes, atom)
+  def reason_code(code) when is_integer(code), do: code
 
   def decode_flags(byte), do: Map.new(@flag_bits, fn {k, bit} -> {k, band(byte, bit) != 0} end)
 
@@ -111,6 +162,7 @@ defmodule Station.Frame do
       speed: Geo.speed_to_wire(Keyword.get(opts, :speed_mps, 0.0)),
       course: Geo.course_to_wire(Keyword.get(opts, :course_deg, 0.0)),
       state: state_code(Keyword.get(opts, :state, :riding)),
+      reason: reason_code(Keyword.get(opts, :reason, :none)),
       flags: encode_flags(Map.new(Keyword.get(opts, :flags, fix_valid: true))),
       battery: Keyword.get(opts, :battery, 80),
       fix_age: min(Keyword.get(opts, :fix_age_s, 0), 255),

@@ -56,7 +56,7 @@ defmodule Station.CodecTest do
       end
 
       test "frames it cannot build" do
-        assert {:error, :unknown_type} = @backend.frame_encode(@key, :relay, 9, 1, @position)
+        assert {:error, :unknown_type} = @backend.frame_encode(@key, :mesh, 9, 1, @position)
 
         assert {:error, :out_of_range} =
                  @backend.frame_encode(@key, :seen, 0xF00001, 1, %{@seen | target_id: 0x1000000})

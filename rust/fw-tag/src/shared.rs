@@ -12,8 +12,9 @@ use embassy_sync::signal::Signal;
 
 use crate::storage::Storage;
 
-/// Largest received frame handed to `TagApp` (SEEN is 19 bytes).
-pub const MAX_RX: usize = 32;
+/// Largest received frame handed to `TagApp`: a RELAY of distress, 39
+/// bytes (6.7). Anything longer is not a v0 frame.
+pub const MAX_RX: usize = beacon_core::frame::MAX_FRAME_LEN;
 
 /// Hardware events for the application task (owned form of `tag::Event`).
 pub enum AppEvent {

@@ -13,7 +13,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use beacon_core::crypto::{Keys, parse_hex_key};
-use beacon_core::frame::{self, Flags, Frame, Header, MsgType, Position, Seen, units};
+use beacon_core::frame::{
+    self, Flags, Frame, FrameBuf, Header, MsgType, Position, Relay, Seen, Shore, units,
+};
 use beacon_core::fwimage::{self, Expect, ImageInfo, Target, layout};
 use beacon_core::geo;
 use beacon_core::modem_proto::{self, HostMsg, ModemMsg, RejectReason, Status};
@@ -31,6 +33,7 @@ struct PosInput {
     speed_mps: f64,
     course_deg: f64,
     state: u8,
+    reason: u8,
     flags: u8,
     battery: u8,
     fix_age_s: u64,
@@ -46,6 +49,7 @@ impl PosInput {
             speed: units::speed_from_mps(self.speed_mps),
             course: units::course_from_deg(self.course_deg),
             state: self.state,
+            reason: self.reason,
             flags: Flags(self.flags),
             battery: self.battery,
             fix_age: units::sat_u8(self.fix_age_s),
@@ -61,6 +65,7 @@ impl PosInput {
             "speed_mps": self.speed_mps,
             "course_deg": self.course_deg,
             "state": self.state,
+            "reason": self.reason,
             "flags": self.flags,
             "battery": self.battery,
             "fix_age_s": self.fix_age_s,
@@ -77,6 +82,7 @@ fn position_fields(p: &Position) -> Value {
         "speed": p.speed,
         "course": p.course,
         "state": p.state,
+        "reason": p.reason,
         "flags": p.flags.0,
         "battery": p.battery,
         "fix_age": p.fix_age,
@@ -91,6 +97,7 @@ fn type_name(t: MsgType) -> &'static str {
         MsgType::Sos => "SOS",
         MsgType::Seen => "SEEN",
         MsgType::Relay => "RELAY",
+        MsgType::Shore => "SHORE",
     }
 }
 
@@ -144,17 +151,88 @@ fn seen_case(keys: &Keys, name: &str, src: u32, seq: u32, s: Seen) -> Value {
 
 fn error_case(keys: &Keys, name: &str, desc: &str, bytes: &[u8], error: &str) -> Value {
     let got = frame::decode(keys, bytes).expect_err("must fail");
-    let expected = match error {
-        "too_short" => frame::FrameError::TooShort,
-        "bad_length" => frame::FrameError::BadLength,
-        "unsupported_version" => frame::FrameError::UnsupportedVersion,
-        "unknown_type" => frame::FrameError::UnknownType,
-        "bad_mic" => frame::FrameError::BadMic,
-        "reserved_id" => frame::FrameError::ReservedId,
-        other => panic!("unknown error name {other}"),
-    };
-    assert_eq!(got, expected, "{name}");
+    assert_eq!(got.as_str(), error, "{name}");
     json!({ "name": name, "description": desc, "frame_hex": hex::encode(bytes), "error": error })
+}
+
+fn shore_case(keys: &Keys, name: &str, src: u32, seq: u32, s: Shore) -> Value {
+    let f = Frame::shore(src, seq, s);
+    let fb = frame::encode(keys, &f).expect("encode");
+    assert_eq!(frame::decode(keys, fb.as_slice()).expect("decode"), f);
+    json!({
+        "name": name,
+        "description": format!("SHORE from {src:#08x}, {} dBm every {} s", s.tx_power_dbm, s.period_s),
+        "type": "SHORE",
+        "src_id": src,
+        "seq": seq,
+        "fields": { "tx_power_dbm": s.tx_power_dbm, "period_s": s.period_s },
+        "frame_hex": hex::encode(fb.as_slice()),
+    })
+}
+
+/// A RELAY of `inner`, a frame case built above; the case carries the inner
+/// frame's own case under `inner` (6.7).
+fn relay_case(
+    keys: &Keys,
+    name: &str,
+    desc: &str,
+    src: u32,
+    seq: u32,
+    hops: u8,
+    inner: &Value,
+) -> Value {
+    let inner_bytes = hex::decode(inner["frame_hex"].as_str().expect("hex")).expect("hex");
+    let relay = Relay {
+        hops,
+        rssi_dbm: -97,
+        snr_db_x4: -18,
+        inner: FrameBuf::from_slice(&inner_bytes).expect("fits"),
+    };
+    let f = Frame::relay(src, seq, relay);
+    let fb = frame::encode(keys, &f).expect("encode");
+    let d = frame::decode_relayed(keys, fb.as_slice()).expect("decode");
+    assert_eq!(d.frame, f);
+    assert_eq!(
+        d.inner,
+        Some(frame::decode(keys, &inner_bytes).expect("inner"))
+    );
+    json!({
+        "name": name,
+        "description": desc,
+        "type": "RELAY",
+        "src_id": src,
+        "seq": seq,
+        "fields": {
+            "hops": hops,
+            "rssi_dbm": relay.rssi_dbm,
+            "snr_db_x4": relay.snr_db_x4,
+            "inner_hex": inner["frame_hex"],
+        },
+        "inner": {
+            "type": inner["type"],
+            "src_id": inner["src_id"],
+            "seq": inner["seq"],
+            "fields": inner["fields"],
+        },
+        "frame_hex": hex::encode(fb.as_slice()),
+    })
+}
+
+fn find_case(frames: &[Value], name: &str) -> Value {
+    frames
+        .iter()
+        .find(|c| c["name"] == name)
+        .cloned()
+        .expect("case")
+}
+
+/// A RELAY body by hand: prefix plus the inner frame.
+fn relay_plain(hops: u8, inner: &[u8]) -> Vec<u8> {
+    [
+        &[hops, (-97i8).to_le_bytes()[0], (-18i8).to_le_bytes()[0]][..],
+        inner,
+    ]
+    .concat()
 }
 
 /// Builds a frame by hand (bypassing encode's checks) with a valid MIC.
@@ -189,6 +267,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 8.54,
                 course_deg: 200.0,
                 state: 1,
+                reason: 0,
                 flags: fix,
                 battery: 87,
                 fix_age_s: 0,
@@ -209,6 +288,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 0.0,
                 course_deg: 0.0,
                 state: 2,
+                reason: 0,
                 flags: 0,
                 battery: 86,
                 fix_age_s: 47,
@@ -229,6 +309,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 0.0,
                 course_deg: 0.0,
                 state: 0,
+                reason: 0,
                 flags: 0,
                 battery: 255,
                 fix_age_s: 255,
@@ -249,6 +330,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 0.3,
                 course_deg: 90.0,
                 state: 5,
+                reason: 0,
                 flags: fix | Flags::SEEN_RECEIVED | Flags::RESPONDER_COMING,
                 battery: 40,
                 fix_age_s: 1,
@@ -269,6 +351,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 0.1,
                 course_deg: 359.9,
                 state: 4,
+                reason: 0,
                 flags: fix | Flags::LOW_BATTERY | Flags::IMPACT_DETECTED | Flags::TEST_MODE,
                 battery: 4,
                 fix_age_s: 2,
@@ -289,6 +372,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 0.4,
                 course_deg: 180.0,
                 state: 2,
+                reason: 0,
                 flags: fix | Flags::RESOLVED_REMOTELY,
                 battery: 61,
                 fix_age_s: 0,
@@ -309,6 +393,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 1.0,
                 course_deg: 45.0,
                 state: 1,
+                reason: 0,
                 flags: fix,
                 battery: 50,
                 fix_age_s: 0,
@@ -329,6 +414,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 1.0,
                 course_deg: 180.0,
                 state: 1,
+                reason: 0,
                 flags: fix,
                 battery: 50,
                 fix_age_s: 0,
@@ -349,6 +435,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 1.0,
                 course_deg: 270.0,
                 state: 1,
+                reason: 0,
                 flags: fix,
                 battery: 50,
                 fix_age_s: 0,
@@ -369,6 +456,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 31.0,
                 course_deg: 10.0,
                 state: 2,
+                reason: 0,
                 flags: 0,
                 battery: 100,
                 fix_age_s: 4000,
@@ -397,6 +485,110 @@ fn ota_vectors() -> Value {
         ));
     }
 
+    // Alert reason in the high nibble of `state` (ADR 0114).
+    let reason_pos = |state: u8, reason: u8, flags: u8| PosInput {
+        lat_deg: 46.1523,
+        lon_deg: 9.3311,
+        speed_mps: 0.2,
+        course_deg: 270.0,
+        state,
+        reason,
+        flags,
+        battery: 72,
+        fix_age_s: 1,
+        h_acc_m: 4,
+        state_age_s: 20,
+    };
+    for (name, desc, t, state, reason, extra) in [
+        (
+            "prealert_stopped_timeout",
+            "PRE_ALERT after the stop timer: state byte 0x13",
+            MsgType::Beacon,
+            3,
+            1,
+            0,
+        ),
+        (
+            "alert_impact",
+            "ALERT after impact then stillness: state byte 0x24",
+            MsgType::Beacon,
+            4,
+            2,
+            Flags::IMPACT_DETECTED,
+        ),
+        (
+            "sos_manual",
+            "Manual SOS: state byte 0x55",
+            MsgType::Sos,
+            5,
+            5,
+            0,
+        ),
+        (
+            "alert_reserved_reason",
+            "ALERT with reserved reason 15: state byte 0xF4, accepted",
+            MsgType::Beacon,
+            4,
+            15,
+            0,
+        ),
+    ] {
+        frames.push(position_case(
+            &keys,
+            name,
+            desc,
+            t,
+            0x00_0789,
+            500 + u32::from(reason),
+            reason_pos(state, reason, fix | extra),
+        ));
+    }
+
+    // SHORE (6.8, ADR 0113).
+    frames.push(shore_case(
+        &keys,
+        "shore",
+        0xF0_0001,
+        77,
+        Shore {
+            tx_power_dbm: 14,
+            period_s: 60,
+        },
+    ));
+
+    // RELAY (6.7, ADR 0112): a tag relays an SOS, an ALERT BEACON and a SEEN.
+    let relayer = 0x00_0456;
+    let relays = [
+        ("sos_manual", "an SOS"),
+        ("alert_impact", "an ALERT BEACON"),
+        ("seen_level_1", "a station's SEEN"),
+    ];
+    let mut seq = 300;
+    for hops in [1u8, 2] {
+        for (inner, what) in relays {
+            let inner = find_case(&frames, inner);
+            let name = format!(
+                "relay_{}_hops_{hops}",
+                inner["type"].as_str().expect("type").to_lowercase()
+            );
+            let name = if inner["type"] == "BEACON" {
+                format!("relay_alert_hops_{hops}")
+            } else {
+                name
+            };
+            frames.push(relay_case(
+                &keys,
+                &name,
+                &format!("RELAY of {what} at hops {hops}"),
+                relayer,
+                seq,
+                hops,
+                &inner,
+            ));
+            seq += 1;
+        }
+    }
+
     let good = frame::encode(
         &keys,
         &Frame::beacon(
@@ -408,6 +600,7 @@ fn ota_vectors() -> Value {
                 speed_mps: 8.54,
                 course_deg: 200.0,
                 state: 1,
+                reason: 0,
                 flags: fix,
                 battery: 87,
                 fix_age_s: 0,
@@ -425,8 +618,8 @@ fn ota_vectors() -> Value {
     bad_body[10] ^= 0x80;
     let mut v1 = g.to_vec();
     v1[0] = 0x11;
-    let mut t5 = g.to_vec();
-    t5[0] = 0x05;
+    let mut t6 = g.to_vec();
+    t6[0] = 0x06;
     let foreign = frame::encode(
         &Keys::derive(&[0xAA; 16]),
         &Frame::beacon(tag, 1000, Position::default()),
@@ -442,6 +635,38 @@ fn ota_vectors() -> Value {
         .to_bytes(),
         &[0u8; 14],
     );
+    let sos_bytes = hex::decode(
+        find_case(&frames, "sos_manual")["frame_hex"]
+            .as_str()
+            .expect("hex"),
+    )
+    .expect("hex");
+    let mut bad_inner = sos_bytes.clone();
+    bad_inner[24] ^= 0x01;
+    let nested = raw_frame(
+        &keys,
+        Header {
+            msg_type: MsgType::Relay,
+            src_id: relayer,
+            seq: 9,
+        }
+        .to_bytes(),
+        &[0u8; 14],
+    );
+    let relay_raw = |hops: u8, inner: &[u8]| {
+        raw_frame(
+            &keys,
+            Header {
+                msg_type: MsgType::Relay,
+                src_id: relayer,
+                seq: 400,
+            }
+            .to_bytes(),
+            &relay_plain(hops, inner),
+        )
+    };
+    let mut state6 = [0u8; 14];
+    state6[8] = 0x06;
     let errors = vec![
         error_case(
             &keys,
@@ -488,9 +713,76 @@ fn ota_vectors() -> Value {
         error_case(
             &keys,
             "unknown_type",
-            "Reserved message type 0x5",
-            &t5,
+            "Reserved message type 0x6",
+            &t6,
             "unknown_type",
+        ),
+        error_case(
+            &keys,
+            "state_6",
+            "BEACON with state 6 and reason 0: no such state (ADR 0114)",
+            &raw_frame(
+                &keys,
+                Header {
+                    msg_type: MsgType::Beacon,
+                    src_id: tag,
+                    seq: 2100,
+                }
+                .to_bytes(),
+                &state6,
+            ),
+            "bad_field",
+        ),
+        error_case(
+            &keys,
+            "shore_period_zero",
+            "SHORE with period_s 0 (6.8)",
+            &raw_frame(
+                &keys,
+                Header {
+                    msg_type: MsgType::Shore,
+                    src_id: 0xF0_0001,
+                    seq: 78,
+                }
+                .to_bytes(),
+                &[14, 0],
+            ),
+            "bad_field",
+        ),
+        error_case(
+            &keys,
+            "relay_bad_inner_mic",
+            "RELAY whose inner SOS fails its own MIC (6.7)",
+            &relay_raw(1, &bad_inner),
+            "bad_relay",
+        ),
+        error_case(
+            &keys,
+            "relay_nested",
+            "RELAY whose inner frame is itself a RELAY header with a valid MIC (6.7)",
+            &relay_raw(1, &nested),
+            "bad_relay",
+        ),
+        error_case(
+            &keys,
+            "relay_riding_beacon",
+            "RELAY of a BEACON in state RIDING: not distress (6.7)",
+            &relay_raw(1, g),
+            "bad_relay",
+        ),
+        error_case(
+            &keys,
+            "relay_hops_0",
+            "RELAY at hops 0 (6.7)",
+            &relay_raw(0, &sos_bytes),
+            "bad_relay",
+        ),
+        error_case(
+            &keys,
+            "relay_hops_3",
+            "RELAY at hops 3 (6.7)",
+            &relay_raw(3, &sos_bytes),
+            "bad_relay",
         ),
         error_case(
             &keys,

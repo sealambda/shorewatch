@@ -7,8 +7,8 @@
 use beacon_core::airtime::{LoraModulation, airtime_us as core_airtime};
 use beacon_core::crypto::{KEY_LEN, Keys};
 use beacon_core::frame::{
-    self, BATTERY_UNKNOWN, Body, Flags, Frame, FrameError, IdKind, MsgType, Position,
-    ResponderKind, Seen, SeenLevel, U24_MAX,
+    self, BATTERY_UNKNOWN, Body, Flags, Frame, FrameBuf, FrameError, IdKind, MAX_REASON, MsgType,
+    Position, RELAY_MAX_HOPS, Relay, ResponderKind, Seen, SeenLevel, Shore, U24_MAX,
 };
 use beacon_core::modem_proto::{
     self, HostMsg, MAX_ENCODED, MAX_RAW, ModemMsg, ProtoError, RejectReason, Status,
@@ -25,13 +25,17 @@ mod atoms {
         beacon,
         sos,
         seen,
+        relay,
+        shore,
         // position fields
-        lat, lon, speed, course, state, flags, battery, fix_age, h_acc, state_age,
+        lat, lon, speed, course, state, reason, flags, battery, fix_age, h_acc, state_age,
         // seen fields
         target_id, target_seq, level, responder_kind,
+        // relay and shore fields (tx_power_dbm is below)
+        hops, rssi_dbm, snr_db_x4, inner, period_s,
         // frame errors
         too_short, bad_length, unsupported_version, unknown_type, bad_mic, reserved_id,
-        out_of_range, body_mismatch, buffer_too_small, bad_key, bad_term,
+        bad_field, bad_relay, out_of_range, body_mismatch, buffer_too_small, bad_key, bad_term,
         // proto errors
         cobs, crc, truncated, too_long, bad_value,
         // modem messages
@@ -51,6 +55,8 @@ fn frame_error(e: FrameError) -> Atom {
         FrameError::UnknownType => atoms::unknown_type(),
         FrameError::BadMic => atoms::bad_mic(),
         FrameError::ReservedId => atoms::reserved_id(),
+        FrameError::BadField => atoms::bad_field(),
+        FrameError::BadRelay => atoms::bad_relay(),
         FrameError::OutOfRange => atoms::out_of_range(),
         FrameError::BodyMismatch => atoms::body_mismatch(),
         FrameError::BufferTooSmall => atoms::buffer_too_small(),
@@ -145,6 +151,7 @@ fn position_map<'a>(env: Env<'a>, p: &Position) -> NifResult<Term<'a>> {
         .map_put(atoms::speed(), p.speed)?
         .map_put(atoms::course(), p.course)?
         .map_put(atoms::state(), p.state)?
+        .map_put(atoms::reason(), p.reason)?
         .map_put(atoms::flags(), p.flags.0)?
         .map_put(atoms::battery(), p.battery)?
         .map_put(atoms::fix_age(), p.fix_age)?
@@ -160,6 +167,21 @@ fn seen_map<'a>(env: Env<'a>, s: &Seen) -> NifResult<Term<'a>> {
         .map_put(atoms::responder_kind(), s.responder_kind)
 }
 
+/// A RELAY's fields: `inner` is the inner frame's bytes, already verified.
+fn relay_map<'a>(env: Env<'a>, r: &Relay) -> NifResult<Term<'a>> {
+    map_new(env)
+        .map_put(atoms::hops(), r.hops)?
+        .map_put(atoms::rssi_dbm(), r.rssi_dbm)?
+        .map_put(atoms::snr_db_x4(), r.snr_db_x4)?
+        .map_put(atoms::inner(), binary(env, r.inner.as_slice()))
+}
+
+fn shore_map<'a>(env: Env<'a>, s: &Shore) -> NifResult<Term<'a>> {
+    map_new(env)
+        .map_put(atoms::tx_power_dbm(), s.tx_power_dbm)?
+        .map_put(atoms::period_s(), s.period_s)
+}
+
 /// `frame_decode(key, bytes)` → `{:ok, {type, src_id, seq, fields}}` | `{:error, reason}`.
 #[rustler::nif]
 fn frame_decode<'a>(env: Env<'a>, key: Binary<'a>, bytes: Binary<'a>) -> NifResult<Term<'a>> {
@@ -173,6 +195,8 @@ fn frame_decode<'a>(env: Env<'a>, key: Binary<'a>, bytes: Binary<'a>) -> NifResu
                 (MsgType::Sos, Body::Position(p)) => (atoms::sos(), position_map(env, p)?),
                 (_, Body::Position(p)) => (atoms::beacon(), position_map(env, p)?),
                 (_, Body::Seen(s)) => (atoms::seen(), seen_map(env, s)?),
+                (_, Body::Relay(r)) => (atoms::relay(), relay_map(env, r)?),
+                (_, Body::Shore(s)) => (atoms::shore(), shore_map(env, s)?),
             };
             Ok(ok(env, (ty, f.header.src_id, f.header.seq, fields)))
         }
@@ -182,9 +206,10 @@ fn frame_decode<'a>(env: Env<'a>, key: Binary<'a>, bytes: Binary<'a>) -> NifResu
 
 /// Builds a frame from raw wire fields. Checks run in a fixed order (type,
 /// `src_id`, `seq`, then the body in wire order), so input with several faults
-/// gets the same atom from both backends. `beacon-core` checks only IDs and
-/// u24 widths; the spec 6 value ranges (SEEN level and responder kind, state,
-/// flags, battery) are checked here.
+/// gets the same atom from both backends. `beacon-core` checks IDs, u24
+/// widths, state, reason, `period_s`, `hops` and the RELAY's inner frame; the
+/// other spec 6 value ranges (SEEN level and responder kind, flags, battery)
+/// are checked here.
 fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<Frame, Atom> {
     let msg_type = if ty == atoms::beacon() {
         MsgType::Beacon
@@ -192,6 +217,10 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         MsgType::Sos
     } else if ty == atoms::seen() {
         MsgType::Seen
+    } else if ty == atoms::relay() {
+        MsgType::Relay
+    } else if ty == atoms::shore() {
+        MsgType::Shore
     } else {
         return Err(atoms::unknown_type());
     };
@@ -219,6 +248,26 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         };
         return Ok(Frame::seen(src_id, seq, s));
     }
+    if msg_type == MsgType::Shore {
+        let s = Shore {
+            tx_power_dbm: get_int(fields, atoms::tx_power_dbm())?,
+            period_s: valid(get_int(fields, atoms::period_s())?, |p: u8| p > 0)?,
+        };
+        return Ok(Frame::shore(src_id, seq, s));
+    }
+    if msg_type == MsgType::Relay {
+        // `beacon-core` drops an inner frame receivers would not accept.
+        let r = Relay {
+            hops: valid(get_int(fields, atoms::hops())?, |h| {
+                (1..=RELAY_MAX_HOPS).contains(&h)
+            })?,
+            rssi_dbm: get_int(fields, atoms::rssi_dbm())?,
+            snr_db_x4: get_int(fields, atoms::snr_db_x4())?,
+            inner: FrameBuf::from_slice(bin(get(fields, atoms::inner())?)?.as_slice())
+                .ok_or_else(atoms::out_of_range)?,
+        };
+        return Ok(Frame::relay(src_id, seq, r));
+    }
     // Struct fields evaluate in source order: wire order.
     let p = Position {
         lat: i24(fields, atoms::lat())?,
@@ -228,6 +277,7 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
         state: valid(get_int(fields, atoms::state())?, |s| {
             State::from_u8(s).is_some()
         })?,
+        reason: valid(get_int(fields, atoms::reason())?, |r| r <= MAX_REASON)?,
         flags: Flags(valid(get_int(fields, atoms::flags())?, |f: u8| {
             f & !Flags::DEFINED == 0
         })?),

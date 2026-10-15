@@ -77,20 +77,41 @@ def s24(b: bytes) -> int:
     return v - (1 << 24) if v & 0x800000 else v
 
 
-TYPES = {"BEACON": 1, "SOS": 2, "SEEN": 3}
+TYPES = {"BEACON": 1, "SOS": 2, "SEEN": 3, "RELAY": 4, "SHORE": 5}
+# Body lengths per type (6.2, 6.3, 6.7, 6.8): a RELAY carries a 19-byte SEEN
+# or a 25-byte SOS / ALERT BEACON after its 3-byte prefix.
+BODY_LENS = {1: (14,), 2: (14,), 3: (8,), 4: (3 + 19, 3 + 25), 5: (2,)}
+ALERT = 4
+
+
+def i8(v: int) -> int:
+    return v - 256 if v > 127 else v
 
 
 def body_bytes(case: dict) -> bytes:
     f = case["fields"]
-    if case["type"] == "SEEN":
+    t = case["type"]
+    if t == "SEEN":
         return u24(f["target_id"]) + u24(f["target_seq"]) + bytes([f["level"], f["responder_kind"]])
+    if t == "SHORE":
+        return bytes([f["tx_power_dbm"] & 0xFF, f["period_s"]])
+    if t == "RELAY":
+        return bytes([f["hops"], f["rssi_dbm"] & 0xFF, f["snr_db_x4"] & 0xFF]) + bytes.fromhex(f["inner_hex"])
+    # State byte = reason × 16 + state (ADR 0114).
+    state_byte = (f["reason"] << 4) | f["state"]
     return (
         u24(f["lat"])
         + u24(f["lon"])
         + bytes(
-            [f["speed"], f["course"], f["state"], f["flags"], f["battery"], f["fix_age"], f["h_acc"], f["state_age"]]
+            [f["speed"], f["course"], state_byte, f["flags"], f["battery"], f["fix_age"], f["h_acc"], f["state_age"]]
         )
     )
+
+
+def encode(k_enc: bytes, k_mic: bytes, case: dict) -> bytes:
+    header = bytes([TYPES[case["type"]]]) + u24(case["src_id"]) + u24(case["seq"])
+    ct = ctr(k_enc, header, body_bytes(case))
+    return header + ct + mic(k_mic, header + ct)
 
 
 def fields_from_input(i: dict) -> dict:
@@ -102,6 +123,7 @@ def fields_from_input(i: dict) -> dict:
         "speed": max(0, min(255, round_half_away(i["speed_mps"] * 10.0))),
         "course": round_half_away(course * 256.0 / 360.0) % 256,
         "state": i["state"],
+        "reason": i["reason"],
         "flags": i["flags"],
         "battery": i["battery"],
         "fix_age": sat(i["fix_age_s"]),
@@ -111,15 +133,16 @@ def fields_from_input(i: dict) -> dict:
 
 
 def decode(k_enc: bytes, k_mic: bytes, b: bytes) -> dict | str:
+    """Fields of a frame, or the name of the error a receiver drops it for."""
     if len(b) < 11:
         return "too_short"
     if b[0] >> 4 != 0:
         return "unsupported_version"
     t = b[0] & 0x0F
-    if t not in (1, 2, 3):
+    if t not in BODY_LENS:
         return "unknown_type"
-    body_len = 8 if t == 3 else 14
-    if len(b) != 7 + body_len + 4:
+    body_len = len(b) - 11
+    if body_len not in BODY_LENS[t]:
         return "bad_length"
     header, ct, tag = b[:7], b[7 : 7 + body_len], b[7 + body_len :]
     if mic(k_mic, header + ct) != tag:
@@ -135,8 +158,31 @@ def decode(k_enc: bytes, k_mic: bytes, b: bytes) -> dict | str:
             "level": pt[6],
             "responder_kind": pt[7],
         }
-    keys = ["speed", "course", "state", "flags", "battery", "fix_age", "h_acc", "state_age"]
-    return {"lat": s24(pt[0:3]), "lon": s24(pt[3:6]), **dict(zip(keys, pt[6:14]))}
+    if t == 5:
+        # 6.8: period_s is never 0.
+        return "bad_field" if pt[1] == 0 else {"tx_power_dbm": i8(pt[0]), "period_s": pt[1]}
+    if t == 4:
+        # 6.7: hops 1 or 2; the inner frame passes its own checks and is an
+        # SOS, an ALERT BEACON or a SEEN, never another RELAY.
+        if pt[0] not in (1, 2):
+            return "bad_relay"
+        got = decode(k_enc, k_mic, pt[3:])
+        it = pt[3] & 0x0F
+        if isinstance(got, str) or not (it in (2, 3) or (it == 1 and got["state"] == ALERT)):
+            return "bad_relay"
+        return {"hops": pt[0], "rssi_dbm": i8(pt[1]), "snr_db_x4": i8(pt[2]), "inner_hex": pt[3:].hex()}
+    # 6.2: the state is the low nibble (0–5), the reason the high nibble (any).
+    if pt[8] & 0x0F > 5:
+        return "bad_field"
+    keys = ["speed", "course", "flags", "battery", "fix_age", "h_acc", "state_age"]
+    rest = [pt[6], pt[7], pt[9], pt[10], pt[11], pt[12], pt[13]]
+    return {
+        "lat": s24(pt[0:3]),
+        "lon": s24(pt[3:6]),
+        "state": pt[8] & 0x0F,
+        "reason": pt[8] >> 4,
+        **dict(zip(keys, rest)),
+    }
 
 
 def crc16(data: bytes) -> int:
@@ -202,16 +248,21 @@ def main() -> int:
 
     for case in v["frames"]:
         name = case["name"]
-        header = bytes([TYPES[case["type"]]]) + u24(case["src_id"]) + u24(case["seq"])
         if "input" in case and fields_from_input(case["input"]) != case["fields"]:
             errors.append(f"{name}: input→fields {fields_from_input(case['input'])} != {case['fields']}")
-        ct = ctr(k_enc, header, body_bytes(case))
-        frame = header + ct + mic(k_mic, header + ct)
+        frame = encode(k_enc, k_mic, case)
         if frame.hex() != case["frame_hex"]:
             errors.append(f"{name}: encode {frame.hex()} != {case['frame_hex']}")
         got = decode(k_enc, k_mic, bytes.fromhex(case["frame_hex"]))
         if got != case["fields"]:
             errors.append(f"{name}: decode {got} != {case['fields']}")
+        if "inner" in case:
+            inner = case["inner"]
+            raw = bytes.fromhex(case["fields"]["inner_hex"])
+            if encode(k_enc, k_mic, inner) != raw:
+                errors.append(f"{name}: inner encode")
+            if decode(k_enc, k_mic, raw) != inner["fields"]:
+                errors.append(f"{name}: inner decode {decode(k_enc, k_mic, raw)} != {inner['fields']}")
 
     for case in v["errors"]:
         got = decode(k_enc, k_mic, bytes.fromhex(case["frame_hex"]))

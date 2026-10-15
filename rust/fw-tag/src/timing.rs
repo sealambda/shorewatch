@@ -31,6 +31,7 @@ pub fn bench_encode() {
         speed: 120,
         course: 64,
         state: 2,
+        reason: 0,
         flags: Flags(Flags::FIX_VALID),
         battery: 80,
         fix_age: 1,

@@ -10,6 +10,10 @@ defmodule Station.Codec.Pure do
 
   @position_body 14
   @seen_body 8
+  @shore_body 2
+  # hops, rssi_dbm, snr_db_x4, then a 19-byte SEEN or a 25-byte distress frame (6.7)
+  @relay_bodies [3 + 19, 3 + 25]
+  @max_frame 39
   @u24_max 0xFFFFFF
 
   # ------------------------------------------------------------------ crypto
@@ -38,8 +42,9 @@ defmodule Station.Codec.Pure do
     with :ok <- min_len(bytes),
          <<ver::4, type::4, src::little-24, seq::little-24, rest::binary>> = bytes,
          :ok <- if(ver == 0, do: :ok, else: {:error, :unsupported_version}),
-         {:ok, type_atom, body_len} <- msg_type(type),
-         :ok <- if(byte_size(rest) == body_len + 4, do: :ok, else: {:error, :bad_length}),
+         {:ok, type_atom, body_lens} <- msg_type(type),
+         body_len = byte_size(rest) - 4,
+         :ok <- if(body_len in body_lens, do: :ok, else: {:error, :bad_length}),
          <<header::binary-7, _::binary>> = bytes,
          <<ct::binary-size(^body_len), tag::binary-4>> = rest,
          {k_enc, k_mic} = derive_keys(key),
@@ -48,8 +53,9 @@ defmodule Station.Codec.Pure do
              do: :ok,
              else: {:error, :bad_mic}
            ),
-         :ok <- if(src in [0, @u24_max], do: {:error, :reserved_id}, else: :ok) do
-      {:ok, {type_atom, src, seq, parse_body(type_atom, ctr(k_enc, header, ct))}}
+         :ok <- if(src in [0, @u24_max], do: {:error, :reserved_id}, else: :ok),
+         {:ok, fields} <- parse_body(type_atom, ctr(k_enc, header, ct), key) do
+      {:ok, {type_atom, src, seq, fields}}
     end
   end
 
@@ -58,32 +64,66 @@ defmodule Station.Codec.Pure do
   defp min_len(b) when byte_size(b) >= 11, do: :ok
   defp min_len(_), do: {:error, :too_short}
 
-  defp msg_type(1), do: {:ok, :beacon, @position_body}
-  defp msg_type(2), do: {:ok, :sos, @position_body}
-  defp msg_type(3), do: {:ok, :seen, @seen_body}
+  defp msg_type(1), do: {:ok, :beacon, [@position_body]}
+  defp msg_type(2), do: {:ok, :sos, [@position_body]}
+  defp msg_type(3), do: {:ok, :seen, [@seen_body]}
+  defp msg_type(4), do: {:ok, :relay, @relay_bodies}
+  defp msg_type(5), do: {:ok, :shore, [@shore_body]}
   defp msg_type(_), do: {:error, :unknown_type}
 
-  defp parse_body(:seen, <<tid::little-24, tseq::little-24, level, kind>>) do
-    %{target_id: tid, target_seq: tseq, level: level, responder_kind: kind}
+  defp parse_body(:seen, <<tid::little-24, tseq::little-24, level, kind>>, _key) do
+    {:ok, %{target_id: tid, target_seq: tseq, level: level, responder_kind: kind}}
   end
+
+  # 6.8: `period_s` is never 0.
+  defp parse_body(:shore, <<_pwr, 0>>, _key), do: {:error, :bad_field}
+
+  defp parse_body(:shore, <<pwr::signed-8, period>>, _key),
+    do: {:ok, %{tx_power_dbm: pwr, period_s: period}}
+
+  defp parse_body(:relay, <<hops, rssi::signed-8, snr::signed-8, inner::binary>>, key) do
+    with :ok <- check_relay(hops, inner, key) do
+      {:ok, %{hops: hops, rssi_dbm: rssi, snr_db_x4: snr, inner: inner}}
+    end
+  end
+
+  # 6.2: the state is the low nibble, 0–5; the reason the high nibble, any value.
+  defp parse_body(_pos, <<_::binary-8, _reason::4, state::4, _::binary>>, _key) when state > 5,
+    do: {:error, :bad_field}
 
   defp parse_body(
          _pos,
-         <<lat::little-signed-24, lon::little-signed-24, speed, course, state, flags, battery,
-           fix_age, h_acc, state_age>>
+         <<lat::little-signed-24, lon::little-signed-24, speed, course, reason::4, state::4,
+           flags, battery, fix_age, h_acc, state_age>>,
+         _key
        ) do
-    %{
-      lat: lat,
-      lon: lon,
-      speed: speed,
-      course: course,
-      state: state,
-      flags: flags,
-      battery: battery,
-      fix_age: fix_age,
-      h_acc: h_acc,
-      state_age: state_age
-    }
+    {:ok,
+     %{
+       lat: lat,
+       lon: lon,
+       speed: speed,
+       course: course,
+       state: state,
+       reason: reason,
+       flags: flags,
+       battery: battery,
+       fix_age: fix_age,
+       h_acc: h_acc,
+       state_age: state_age
+     }}
+  end
+
+  # 6.7: hops 1 or 2, and an inner frame that passes its own checks and is an
+  # SOS, an ALERT BEACON or a SEEN. A nested RELAY never passes: no RELAY is
+  # 19 or 25 bytes long.
+  defp check_relay(hops, _inner, _key) when hops not in 1..2, do: {:error, :bad_relay}
+
+  defp check_relay(_hops, inner, key) do
+    case frame_decode(key, inner) do
+      {:ok, {t, _, _, _}} when t in [:sos, :seen] -> :ok
+      {:ok, {:beacon, _, _, %{state: 4}}} -> :ok
+      _ -> {:error, :bad_relay}
+    end
   end
 
   # Encode checks follow `native/beacon_nif` (ADR 0022 amendment): a fixed
@@ -99,6 +139,8 @@ defmodule Station.Codec.Pure do
     course: @u8,
     # spec 7 states IDLE … SOS
     state: 0..5,
+    # alert reason, the high nibble (ADR 0114)
+    reason: 0..15,
     # bit 7 zero (6.2, ADR 0122)
     flags: 0..0x7F,
     # percent, or 255 = unknown
@@ -113,6 +155,8 @@ defmodule Station.Codec.Pure do
     level: 1..3,
     responder_kind: 1..3
   ]
+  @shore_fields [tx_power_dbm: -128..127, period_s: 1..255]
+  @relay_fields [hops: 1..2, rssi_dbm: -128..127, snr_db_x4: -128..127]
 
   @impl true
   def frame_encode(key, type, src, seq, fields) do
@@ -120,7 +164,7 @@ defmodule Station.Codec.Pure do
          {:ok, code} <- type_code(type),
          :ok <- check_src(src),
          {:ok, seq} <- int(seq, 0..@u24_max),
-         {:ok, body} <- build_body(type, fields) do
+         {:ok, body} <- build_body(type, fields, key) do
       {k_enc, k_mic} = derive_keys(key)
       header = <<0::4, code::4, src::little-24, seq::little-24>>
       ct = ctr(k_enc, header, body)
@@ -134,6 +178,8 @@ defmodule Station.Codec.Pure do
   defp type_code(:beacon), do: {:ok, 1}
   defp type_code(:sos), do: {:ok, 2}
   defp type_code(:seen), do: {:ok, 3}
+  defp type_code(:relay), do: {:ok, 4}
+  defp type_code(:shore), do: {:ok, 5}
   defp type_code(_), do: {:error, :unknown_type}
 
   defp check_src(src) when is_integer(src) and src >= 1 and src < @u24_max, do: :ok
@@ -161,15 +207,33 @@ defmodule Station.Codec.Pure do
 
   defp take(_, _), do: {:error, :bad_term}
 
-  defp build_body(:seen, fields) do
+  defp build_body(:seen, fields, _key) do
     with {:ok, [t, s, l, k]} <- take(fields, @seen_fields) do
       {:ok, <<t::little-24, s::little-24, l, k>>}
     end
   end
 
-  defp build_body(_position, fields) do
-    with {:ok, [lat, lon | bytes]} <- take(fields, @position_fields) do
-      {:ok, <<lat::little-signed-24, lon::little-signed-24>> <> :binary.list_to_bin(bytes)}
+  defp build_body(:shore, fields, _key) do
+    with {:ok, [pwr, period]} <- take(fields, @shore_fields) do
+      {:ok, <<pwr::signed-8, period>>}
+    end
+  end
+
+  defp build_body(:relay, fields, key) do
+    with {:ok, [hops, rssi, snr]} <- take(fields, @relay_fields),
+         {:ok, inner} <- bin(Map.get(fields, :inner)),
+         :ok <- if(byte_size(inner) <= @max_frame, do: :ok, else: {:error, :out_of_range}),
+         :ok <- check_relay(hops, inner, key) do
+      {:ok, <<hops, rssi::signed-8, snr::signed-8, inner::binary>>}
+    end
+  end
+
+  defp build_body(_position, fields, _key) do
+    with {:ok, [lat, lon, speed, course, state, reason | bytes]} <-
+           take(fields, @position_fields) do
+      {:ok,
+       <<lat::little-signed-24, lon::little-signed-24, speed, course, reason::4, state::4>> <>
+         :binary.list_to_bin(bytes)}
     end
   end
 

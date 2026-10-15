@@ -1,10 +1,12 @@
 //! Over-the-air frame codec, protocol v0 (spec section 6).
 //!
 //! `header (7, cleartext) ‖ AES-CTR body ‖ MIC (4)`: 25 bytes for BEACON and
-//! SOS, 19 bytes for SEEN. All integers little-endian.
+//! SOS, 19 for SEEN, 13 for SHORE, and 33 or 39 for a RELAY, which carries a
+//! SEEN or a distress frame verbatim (6.7). All integers little-endian.
 
 use crate::crypto::{Keys, MIC_LEN};
 use crate::geo;
+use crate::state::State;
 
 pub use crate::crypto::HEADER_LEN;
 
@@ -12,10 +14,26 @@ pub use crate::crypto::HEADER_LEN;
 pub const PROTOCOL_VERSION: u8 = 0;
 pub const POSITION_BODY_LEN: usize = 14;
 pub const SEEN_BODY_LEN: usize = 8;
+pub const SHORE_BODY_LEN: usize = 2;
+/// `hops`, `rssi_dbm` and `snr_db_x4` before a RELAY's inner frame (6.7).
+pub const RELAY_PREFIX_LEN: usize = 3;
 pub const POSITION_FRAME_LEN: usize = HEADER_LEN + POSITION_BODY_LEN + MIC_LEN; // 25
 pub const SEEN_FRAME_LEN: usize = HEADER_LEN + SEEN_BODY_LEN + MIC_LEN; // 19
+pub const SHORE_FRAME_LEN: usize = HEADER_LEN + SHORE_BODY_LEN + MIC_LEN; // 13
+/// A RELAY of a SEEN (33 bytes) and of an SOS or ALERT BEACON (39 bytes).
+pub const RELAY_SEEN_FRAME_LEN: usize = HEADER_LEN + RELAY_PREFIX_LEN + SEEN_FRAME_LEN + MIC_LEN;
+pub const RELAY_DISTRESS_FRAME_LEN: usize =
+    HEADER_LEN + RELAY_PREFIX_LEN + POSITION_FRAME_LEN + MIC_LEN;
+/// Largest body: a RELAY of a distress frame.
+pub const MAX_BODY_LEN: usize = RELAY_PREFIX_LEN + POSITION_FRAME_LEN; // 28
 /// Largest frame defined by v0.
-pub const MAX_FRAME_LEN: usize = POSITION_FRAME_LEN;
+pub const MAX_FRAME_LEN: usize = RELAY_DISTRESS_FRAME_LEN; // 39
+/// Highest state value (7.1) in the low nibble of the `state` byte.
+pub const MAX_STATE: u8 = State::Sos as u8;
+/// Highest alert reason, the whole high nibble (6.2, ADR 0114).
+pub const MAX_REASON: u8 = 0x0F;
+/// Receivers accept a RELAY at `hops` 1 and 2 (6.7).
+pub const RELAY_MAX_HOPS: u8 = 2;
 /// Largest u24 value; sequence numbers stop below 2^24.
 pub const U24_MAX: u32 = 0x00FF_FFFF;
 /// Sequence space size (6.5): at 2^24 the sender stops transmitting.
@@ -29,8 +47,10 @@ pub enum MsgType {
     Beacon = 0x1,
     Sos = 0x2,
     Seen = 0x3,
-    /// Reserved for mobile responders (section 15); not specified in v0.
+    /// Another device's frame carried verbatim (6.7, ADR 0112).
     Relay = 0x4,
+    /// The shore station's periodic beacon (6.8, ADR 0113).
+    Shore = 0x5,
 }
 
 impl MsgType {
@@ -41,16 +61,23 @@ impl MsgType {
             0x2 => Some(MsgType::Sos),
             0x3 => Some(MsgType::Seen),
             0x4 => Some(MsgType::Relay),
+            0x5 => Some(MsgType::Shore),
             _ => None,
         }
     }
 
+    /// Whether a body of `len` bytes fits this type: one length per type,
+    /// two for a RELAY (a SEEN or a distress frame inside).
     #[must_use]
-    pub const fn body_len(self) -> Option<usize> {
+    pub const fn body_len_ok(self, len: usize) -> bool {
         match self {
-            MsgType::Beacon | MsgType::Sos => Some(POSITION_BODY_LEN),
-            MsgType::Seen => Some(SEEN_BODY_LEN),
-            MsgType::Relay => None,
+            MsgType::Beacon | MsgType::Sos => len == POSITION_BODY_LEN,
+            MsgType::Seen => len == SEEN_BODY_LEN,
+            MsgType::Shore => len == SHORE_BODY_LEN,
+            MsgType::Relay => {
+                len == RELAY_PREFIX_LEN + SEEN_FRAME_LEN
+                    || len == RELAY_PREFIX_LEN + POSITION_FRAME_LEN
+            }
         }
     }
 }
@@ -180,8 +207,11 @@ pub struct Position {
     pub speed: u8,
     /// degrees × 256 / 360.
     pub course: u8,
-    /// Tag state (section 7), raw.
+    /// Tag state (section 7), 0–5: the low nibble of the `state` byte.
     pub state: u8,
+    /// Alert reason, 0–15: the high nibble of the `state` byte (ADR 0114).
+    /// Receivers accept any value; 6–15 are reserved.
+    pub reason: u8,
     pub flags: Flags,
     /// Percent 0–100, 255 = unknown.
     pub battery: u8,
@@ -228,6 +258,11 @@ impl Position {
     pub fn state_age_s(&self) -> u32 {
         u32::from(self.state_age) * 10
     }
+    /// SOS or ALERT: the frames a tag relays (7.9).
+    #[must_use]
+    pub const fn is_distress(&self) -> bool {
+        self.state == State::Alert as u8 || self.state == State::Sos as u8
+    }
 
     fn to_bytes(self) -> [u8; POSITION_BODY_LEN] {
         let mut b = [0u8; POSITION_BODY_LEN];
@@ -238,7 +273,7 @@ impl Position {
         b[3..6].copy_from_slice(&t);
         b[6] = self.speed;
         b[7] = self.course;
-        b[8] = self.state;
+        b[8] = (self.reason << 4) | (self.state & 0x0F);
         b[9] = self.flags.0 & Flags::DEFINED;
         b[10] = self.battery;
         b[11] = self.fix_age;
@@ -247,23 +282,30 @@ impl Position {
         b
     }
 
-    fn from_bytes(b: &[u8; POSITION_BODY_LEN]) -> Self {
-        Self {
+    /// [`FrameError::BadField`] for a state above 5; any reason is accepted
+    /// (ADR 0114).
+    fn from_bytes(b: &[u8; POSITION_BODY_LEN]) -> Result<Self, FrameError> {
+        let state = b[8] & 0x0F;
+        if state > MAX_STATE {
+            return Err(FrameError::BadField);
+        }
+        Ok(Self {
             lat: geo::read_i24_le(&[b[0], b[1], b[2]]),
             lon: geo::read_i24_le(&[b[3], b[4], b[5]]),
             speed: b[6],
             course: b[7],
-            state: b[8],
+            state,
+            reason: b[8] >> 4,
             flags: Flags(b[9]),
             battery: b[10],
             fix_age: b[11],
             h_acc: b[12],
             state_age: b[13],
-        }
+        })
     }
 }
 
-/// Encoding helpers from engineering units to wire values (6.2).
+/// Encoding helpers from engineering units to wire values (6.2, 6.7).
 pub mod units {
     /// m/s → 0.1 m/s units, saturating at 255; negative or NaN → 0.
     #[allow(
@@ -298,6 +340,30 @@ pub mod units {
     #[must_use]
     pub fn sat_u8(v: u64) -> u8 {
         u8::try_from(v).unwrap_or(u8::MAX)
+    }
+
+    /// `v / div`, rounded half away from zero, saturating to i8.
+    fn div_round_i8(v: i32, div: i32) -> i8 {
+        let half = div.checked_div(2).unwrap_or(0);
+        let biased = if v >= 0 {
+            v.saturating_add(half)
+        } else {
+            v.saturating_sub(half)
+        };
+        let q = biased.checked_div(div).unwrap_or(0);
+        i8::try_from(q).unwrap_or(if q < 0 { i8::MIN } else { i8::MAX })
+    }
+
+    /// RSSI in 0.1 dBm → whole dBm, saturating (RELAY `rssi_dbm`, 6.7).
+    #[must_use]
+    pub fn rssi_dbm_from_x10(rssi_dbm_x10: i16) -> i8 {
+        div_round_i8(i32::from(rssi_dbm_x10), 10)
+    }
+
+    /// SNR in 0.1 dB → 0.25 dB units, saturating (RELAY `snr_db_x4`, 6.7).
+    #[must_use]
+    pub fn snr_db_x4_from_x10(snr_db_x10: i16) -> i8 {
+        div_round_i8(i32::from(snr_db_x10).saturating_mul(2), 5)
     }
 }
 
@@ -391,17 +457,41 @@ impl Seen {
     }
 }
 
+/// SHORE body (6.8, ADR 0113).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Shore {
+    /// The station's conducted TX power.
+    pub tx_power_dbm: i8,
+    /// Seconds until the next SHORE, before jitter; never 0.
+    pub period_s: u8,
+}
+
+/// RELAY body (6.7, ADR 0112): how the relayer heard the inner frame, and
+/// the inner frame byte for byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Relay {
+    /// 1 for a first relay, 2 for a second.
+    pub hops: u8,
+    /// RSSI at which the relayer heard the inner frame, saturating.
+    pub rssi_dbm: i8,
+    /// SNR in 0.25 dB units, saturating.
+    pub snr_db_x4: i8,
+    /// The original SOS, ALERT BEACON or SEEN, with its own header and MIC.
+    pub inner: FrameBuf,
+}
+
 /// A decoded body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Body {
     Position(Position),
     Seen(Seen),
+    Relay(Relay),
+    Shore(Shore),
 }
 
 /// A complete decoded (or to-be-encoded) frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Frame {
     pub header: Header,
     pub body: Body,
@@ -410,34 +500,37 @@ pub struct Frame {
 impl Frame {
     #[must_use]
     pub fn beacon(src_id: u32, seq: u32, pos: Position) -> Self {
-        Self::position(MsgType::Beacon, src_id, seq, pos)
+        Self::with(MsgType::Beacon, src_id, seq, Body::Position(pos))
     }
 
     #[must_use]
     pub fn sos(src_id: u32, seq: u32, pos: Position) -> Self {
-        Self::position(MsgType::Sos, src_id, seq, pos)
+        Self::with(MsgType::Sos, src_id, seq, Body::Position(pos))
     }
 
-    fn position(msg_type: MsgType, src_id: u32, seq: u32, pos: Position) -> Self {
+    #[must_use]
+    pub fn seen(src_id: u32, seq: u32, seen: Seen) -> Self {
+        Self::with(MsgType::Seen, src_id, seq, Body::Seen(seen))
+    }
+
+    #[must_use]
+    pub fn relay(src_id: u32, seq: u32, relay: Relay) -> Self {
+        Self::with(MsgType::Relay, src_id, seq, Body::Relay(relay))
+    }
+
+    #[must_use]
+    pub fn shore(src_id: u32, seq: u32, shore: Shore) -> Self {
+        Self::with(MsgType::Shore, src_id, seq, Body::Shore(shore))
+    }
+
+    const fn with(msg_type: MsgType, src_id: u32, seq: u32, body: Body) -> Self {
         Self {
             header: Header {
                 msg_type,
                 src_id,
                 seq,
             },
-            body: Body::Position(pos),
-        }
-    }
-
-    #[must_use]
-    pub fn seen(src_id: u32, seq: u32, seen: Seen) -> Self {
-        Self {
-            header: Header {
-                msg_type: MsgType::Seen,
-                src_id,
-                seq,
-            },
-            body: Body::Seen(seen),
+            body,
         }
     }
 
@@ -445,7 +538,7 @@ impl Frame {
     pub fn position_body(&self) -> Option<&Position> {
         match &self.body {
             Body::Position(p) => Some(p),
-            Body::Seen(_) => None,
+            _ => None,
         }
     }
 
@@ -453,7 +546,23 @@ impl Frame {
     pub fn seen_body(&self) -> Option<&Seen> {
         match &self.body {
             Body::Seen(s) => Some(s),
-            Body::Position(_) => None,
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn relay_body(&self) -> Option<&Relay> {
+        match &self.body {
+            Body::Relay(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn shore_body(&self) -> Option<&Shore> {
+        match &self.body {
+            Body::Shore(s) => Some(s),
+            _ => None,
         }
     }
 }
@@ -468,18 +577,45 @@ pub enum FrameError {
     BadLength,
     /// Protocol version other than 0.
     UnsupportedVersion,
-    /// Unknown or reserved message type (RELAY included until specified).
+    /// Unknown or reserved message type.
     UnknownType,
     /// MIC verification failed (foreign key or corruption).
     BadMic,
     /// Source ID is reserved (0x000000 / 0xFFFFFF) or out of u24 range.
     ReservedId,
-    /// A u24 field does not fit (encode side).
+    /// An authenticated body field outside its range: a state above 5
+    /// (6.2) or a SHORE `period_s` of 0 (6.8).
+    BadField,
+    /// A RELAY to drop (6.7): `hops` other than 1 or 2, or an inner frame
+    /// that fails its own checks, is a RELAY, or is not an SOS, an ALERT
+    /// BEACON or a SEEN.
+    BadRelay,
+    /// A field does not fit (encode side).
     OutOfRange,
     /// Body does not match the header's message type (encode side).
     BodyMismatch,
     /// Output buffer too small.
     BufferTooSmall,
+}
+
+impl FrameError {
+    /// The name the test vectors use (spec 6.6).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            FrameError::TooShort => "too_short",
+            FrameError::BadLength => "bad_length",
+            FrameError::UnsupportedVersion => "unsupported_version",
+            FrameError::UnknownType => "unknown_type",
+            FrameError::BadMic => "bad_mic",
+            FrameError::ReservedId => "reserved_id",
+            FrameError::BadField => "bad_field",
+            FrameError::BadRelay => "bad_relay",
+            FrameError::OutOfRange => "out_of_range",
+            FrameError::BodyMismatch => "body_mismatch",
+            FrameError::BufferTooSmall => "buffer_too_small",
+        }
+    }
 }
 
 /// A fixed buffer holding one encoded frame.
@@ -534,13 +670,23 @@ impl FrameBuf {
     }
 }
 
+/// Copies `src` to the start of `dst`.
+fn put(dst: &mut [u8], src: &[u8]) -> Result<(), FrameError> {
+    dst.get_mut(..src.len())
+        .ok_or(FrameError::BufferTooSmall)?
+        .copy_from_slice(src);
+    Ok(())
+}
+
 /// Encodes `frame` into `out`, returning the frame length.
 ///
 /// # Errors
 ///
 /// [`FrameError::ReservedId`] for a source in the reserved ID range,
 /// [`FrameError::OutOfRange`] for a sequence number or SEEN target that does not fit in 24
-/// bits, [`FrameError::BodyMismatch`] when the body does not match the message type, and
+/// bits, a state above 5, a reason above 15, a SHORE `period_s` of 0 or RELAY `hops` other
+/// than 1 or 2, [`FrameError::BadRelay`] for a RELAY whose inner frame receivers would drop,
+/// [`FrameError::BodyMismatch`] when the body does not match the message type, and
 /// [`FrameError::BufferTooSmall`] when `out` cannot hold the frame.
 pub fn encode_into(keys: &Keys, frame: &Frame, out: &mut [u8]) -> Result<usize, FrameError> {
     let h = &frame.header;
@@ -551,21 +697,45 @@ pub fn encode_into(keys: &Keys, frame: &Frame, out: &mut [u8]) -> Result<usize, 
         return Err(FrameError::OutOfRange);
     }
     let header = h.to_bytes();
-    let mut body = [0u8; POSITION_BODY_LEN];
+    let mut body = [0u8; MAX_BODY_LEN];
     let body_len = match (&frame.body, h.msg_type) {
         (Body::Position(p), MsgType::Beacon | MsgType::Sos) => {
-            body = p.to_bytes();
+            if p.state > MAX_STATE || p.reason > MAX_REASON {
+                return Err(FrameError::OutOfRange);
+            }
+            put(&mut body, &p.to_bytes())?;
             POSITION_BODY_LEN
         }
         (Body::Seen(s), MsgType::Seen) => {
             if s.target_id > U24_MAX || s.target_seq > U24_MAX {
                 return Err(FrameError::OutOfRange);
             }
-            let sb = s.to_bytes();
-            for (d, s) in body.iter_mut().zip(sb.iter()) {
-                *d = *s;
-            }
+            put(&mut body, &s.to_bytes())?;
             SEEN_BODY_LEN
+        }
+        (Body::Shore(s), MsgType::Shore) => {
+            if s.period_s == 0 {
+                return Err(FrameError::OutOfRange);
+            }
+            put(&mut body, &[s.tx_power_dbm.to_le_bytes()[0], s.period_s])?;
+            SHORE_BODY_LEN
+        }
+        (Body::Relay(r), MsgType::Relay) => {
+            if !(1..=RELAY_MAX_HOPS).contains(&r.hops) {
+                return Err(FrameError::OutOfRange);
+            }
+            check_inner(keys, r.inner.as_slice())?;
+            let prefix = [
+                r.hops,
+                r.rssi_dbm.to_le_bytes()[0],
+                r.snr_db_x4.to_le_bytes()[0],
+            ];
+            put(&mut body, &prefix)?;
+            put(
+                body.get_mut(RELAY_PREFIX_LEN..).unwrap_or(&mut []),
+                r.inner.as_slice(),
+            )?;
+            RELAY_PREFIX_LEN.saturating_add(r.inner.len())
         }
         _ => return Err(FrameError::BodyMismatch),
     };
@@ -617,22 +787,62 @@ pub fn peek_header(bytes: &[u8]) -> Result<Header, FrameError> {
     })
 }
 
+/// A verified frame and, for a RELAY, its verified inner frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Decoded {
+    pub frame: Frame,
+    /// The SOS, ALERT BEACON or SEEN a RELAY carries; `None` for any other type.
+    pub inner: Option<Frame>,
+}
+
 /// Verifies and decodes a received frame. The MIC is checked before
-/// decrypting; failures are returned as errors for the caller to count.
+/// decrypting; failures are returned as errors for the caller to count. A
+/// RELAY's inner frame is verified too (6.7); [`decode_relayed`] returns it.
+///
+/// # Errors
+///
+/// As [`decode_relayed`].
+pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
+    decode_relayed(keys, bytes).map(|d| d.frame)
+}
+
+/// Verifies and decodes a received frame and, for a RELAY, its inner frame:
+/// the RELAY's MIC first, then the inner frame's (6.7).
 ///
 /// # Errors
 ///
 /// [`FrameError::TooShort`] or [`FrameError::BadLength`] when the length does not match the
 /// message type, the header errors of [`peek_header`], [`FrameError::BadMic`] when
-/// authentication fails, [`FrameError::ReservedId`] for a source in the reserved ID range and
-/// [`FrameError::UnknownType`] for a RELAY frame, which this version does not decode.
-pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
-    if bytes.len() < HEADER_LEN + MIC_LEN {
-        return Err(FrameError::TooShort);
+/// authentication fails, [`FrameError::ReservedId`] for a source in the reserved ID range,
+/// [`FrameError::BadField`] for a state above 5 or a SHORE `period_s` of 0, and
+/// [`FrameError::BadRelay`] for a RELAY receivers drop.
+pub fn decode_relayed(keys: &Keys, bytes: &[u8]) -> Result<Decoded, FrameError> {
+    let frame = decode_one(keys, bytes)?;
+    let inner = match &frame.body {
+        Body::Relay(r) => Some(check_inner(keys, r.inner.as_slice())?),
+        _ => None,
+    };
+    Ok(Decoded { frame, inner })
+}
+
+/// The inner frame of a RELAY, if receivers accept it (6.7).
+fn check_inner(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
+    let inner = decode_one(keys, bytes).map_err(|_| FrameError::BadRelay)?;
+    match (inner.header.msg_type, &inner.body) {
+        (MsgType::Sos | MsgType::Seen, _) => Ok(inner),
+        (MsgType::Beacon, Body::Position(p)) if p.state == State::Alert as u8 => Ok(inner),
+        _ => Err(FrameError::BadRelay),
     }
+}
+
+/// One frame, without looking inside a RELAY.
+fn decode_one(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
+    let body_len = bytes
+        .len()
+        .checked_sub(HEADER_LEN + MIC_LEN)
+        .ok_or(FrameError::TooShort)?;
     let header = peek_header(bytes)?;
-    let body_len = header.msg_type.body_len().ok_or(FrameError::UnknownType)?;
-    if bytes.len() != body_len.saturating_add(HEADER_LEN + MIC_LEN) {
+    if !header.msg_type.body_len_ok(body_len) {
         return Err(FrameError::BadLength);
     }
     let (head, rest) = bytes.split_at(HEADER_LEN);
@@ -644,19 +854,56 @@ pub fn decode(keys: &Keys, bytes: &[u8]) -> Result<Frame, FrameError> {
         return Err(FrameError::ReservedId);
     }
     let head: &[u8; HEADER_LEN] = head.try_into().map_err(|_| FrameError::TooShort)?;
-    let mut body = [0u8; POSITION_BODY_LEN];
+    let mut body = [0u8; MAX_BODY_LEN];
     let pt = body.get_mut(..body_len).ok_or(FrameError::BadLength)?;
     pt.copy_from_slice(ct);
     keys.apply_ctr(head, pt);
+    let [
+        b0,
+        b1,
+        b2,
+        b3,
+        b4,
+        b5,
+        b6,
+        b7,
+        b8,
+        b9,
+        b10,
+        b11,
+        b12,
+        b13,
+        ..,
+    ] = body;
     let body = match header.msg_type {
-        MsgType::Beacon | MsgType::Sos => Body::Position(Position::from_bytes(&body)),
-        MsgType::Seen => {
-            let sb: [u8; SEEN_BODY_LEN] = [
-                body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7],
-            ];
-            Body::Seen(Seen::from_bytes(sb))
+        MsgType::Beacon | MsgType::Sos => Body::Position(Position::from_bytes(&[
+            b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13,
+        ])?),
+        MsgType::Seen => Body::Seen(Seen::from_bytes([b0, b1, b2, b3, b4, b5, b6, b7])),
+        MsgType::Shore => {
+            if b1 == 0 {
+                return Err(FrameError::BadField);
+            }
+            Body::Shore(Shore {
+                tx_power_dbm: i8::from_le_bytes([b0]),
+                period_s: b1,
+            })
         }
-        MsgType::Relay => return Err(FrameError::UnknownType),
+        MsgType::Relay => {
+            if !(1..=RELAY_MAX_HOPS).contains(&b0) {
+                return Err(FrameError::BadRelay);
+            }
+            let inner = body
+                .get(RELAY_PREFIX_LEN..body_len)
+                .and_then(FrameBuf::from_slice)
+                .ok_or(FrameError::BadLength)?;
+            Body::Relay(Relay {
+                hops: b0,
+                rssi_dbm: i8::from_le_bytes([b1]),
+                snr_db_x4: i8::from_le_bytes([b2]),
+                inner,
+            })
+        }
     };
     Ok(Frame { header, body })
 }
@@ -676,6 +923,7 @@ mod tests {
             speed: 85,
             course: 200,
             state: 1,
+            reason: 0,
             flags: Flags(Flags::FIX_VALID),
             battery: 87,
             fix_age: 0,
@@ -730,10 +978,15 @@ mod tests {
         v.copy_from_slice(b);
         v[0] = 0x11;
         assert_eq!(decode(&k, &v), Err(FrameError::UnsupportedVersion));
-        v[0] = 0x05;
+        v[0] = 0x06;
         assert_eq!(decode(&k, &v), Err(FrameError::UnknownType));
+        v[0] = 0x0F;
+        assert_eq!(decode(&k, &v), Err(FrameError::UnknownType));
+        // RELAY and SHORE never take a position body's length.
         v[0] = 0x04;
-        assert_eq!(decode(&k, &v), Err(FrameError::UnknownType));
+        assert_eq!(decode(&k, &v), Err(FrameError::BadLength));
+        v[0] = 0x05;
+        assert_eq!(decode(&k, &v), Err(FrameError::BadLength));
     }
 
     #[test]
@@ -780,12 +1033,17 @@ mod tests {
 
     #[test]
     fn frame_lengths_match_spec() {
-        // Spec 6: 25 bytes for BEACON and SOS, 19 bytes for SEEN.
+        // Spec 6: 25 bytes for BEACON and SOS, 19 for SEEN, 13 for SHORE
+        // (6.8), 33 and 39 for a RELAY of a SEEN and of distress (6.7).
         assert_eq!(HEADER_LEN, 7);
         assert_eq!(MIC_LEN, 4);
         assert_eq!(POSITION_FRAME_LEN, 25);
         assert_eq!(SEEN_FRAME_LEN, 19);
-        assert_eq!(MAX_FRAME_LEN, 25);
+        assert_eq!(SHORE_FRAME_LEN, 13);
+        assert_eq!(RELAY_SEEN_FRAME_LEN, 33);
+        assert_eq!(RELAY_DISTRESS_FRAME_LEN, 39);
+        assert_eq!(MAX_BODY_LEN, 28);
+        assert_eq!(MAX_FRAME_LEN, 39);
         let seen = Frame::seen(0xF0_0001, 1, Seen::default());
         assert_eq!(encode(&keys(), &seen).unwrap().len(), SEEN_FRAME_LEN);
         let beacon = Frame::beacon(1, 1, pos());
@@ -794,24 +1052,30 @@ mod tests {
 
     #[test]
     fn message_types_from_low_nibble() {
-        // Spec 6.1: 0x1 BEACON, 0x2 SOS, 0x3 SEEN, 0x4 RELAY (reserved), rest unknown.
+        // Spec 6.1: 0x1 BEACON, 0x2 SOS, 0x3 SEEN, 0x4 RELAY, 0x5 SHORE;
+        // 0x6–0xF reserved (0xF the extension, ADR 0122).
         assert_eq!(MsgType::from_u8(0x1), Some(MsgType::Beacon));
         assert_eq!(MsgType::from_u8(0x2), Some(MsgType::Sos));
         assert_eq!(MsgType::from_u8(0x3), Some(MsgType::Seen));
         assert_eq!(MsgType::from_u8(0x4), Some(MsgType::Relay));
-        for v in [0x0, 0x5, 0x9, 0xF, 0x10, 0xFF] {
+        assert_eq!(MsgType::from_u8(0x5), Some(MsgType::Shore));
+        for v in [0x0, 0x6, 0x9, 0xE, 0xF, 0x10, 0xFF] {
             assert_eq!(MsgType::from_u8(v), None, "{v:#x}");
         }
-        assert_eq!(MsgType::Beacon.body_len(), Some(POSITION_BODY_LEN));
-        assert_eq!(MsgType::Sos.body_len(), Some(POSITION_BODY_LEN));
-        assert_eq!(MsgType::Seen.body_len(), Some(SEEN_BODY_LEN));
-        assert_eq!(MsgType::Relay.body_len(), None);
+        let lens = |t: MsgType| {
+            (0..=40)
+                .filter(|&n| t.body_len_ok(n))
+                .collect::<heapless::Vec<usize, 4>>()
+        };
+        assert_eq!(lens(MsgType::Beacon), [POSITION_BODY_LEN]);
+        assert_eq!(lens(MsgType::Sos), [POSITION_BODY_LEN]);
+        assert_eq!(lens(MsgType::Seen), [SEEN_BODY_LEN]);
+        assert_eq!(lens(MsgType::Shore), [SHORE_BODY_LEN]);
+        assert_eq!(lens(MsgType::Relay), [22, 28]);
     }
 
     #[test]
-    fn peek_header_reads_relay_but_decode_drops_it() {
-        // RELAY is a known, reserved type: its header parses for statistics,
-        // but v0 receivers drop the frame (spec 6.1).
+    fn peek_header_reads_any_known_type() {
         let mut v = [0u8; 25];
         v[0] = 0x04;
         v[1..4].copy_from_slice(&[0x01, 0x00, 0xF1]);
@@ -824,8 +1088,7 @@ mod tests {
                 seq: 9,
             })
         );
-        assert_eq!(decode(&keys(), &v), Err(FrameError::UnknownType));
-        v[0] = 0x05;
+        v[0] = 0x06;
         assert_eq!(peek_header(&v), Err(FrameError::UnknownType));
         assert_eq!(peek_header(&v[..6]), Err(FrameError::TooShort));
     }
@@ -934,7 +1197,7 @@ mod tests {
             encode_into(&k, &f, &mut small),
             Err(FrameError::BufferTooSmall)
         );
-        let mut big = [0xEEu8; 40];
+        let mut big = [0xEEu8; 50];
         assert_eq!(encode_into(&k, &f, &mut big), Ok(POSITION_FRAME_LEN));
         assert_eq!(
             &big[..POSITION_FRAME_LEN],
@@ -1147,5 +1410,300 @@ mod tests {
         assert_eq!(units::course_from_deg(359.9), 0);
         assert_eq!(units::course_from_deg(180.0), 128);
         assert_eq!(units::course_from_deg(-90.0), 192);
+    }
+
+    /// A frame built by hand, bypassing `encode`'s checks, with a valid MIC.
+    fn raw(k: &Keys, msg_type: u8, src: u32, seq: u32, plain: &[u8]) -> heapless::Vec<u8, 64> {
+        let mut header = [msg_type, 0, 0, 0, 0, 0, 0];
+        geo::write_u24_le((&mut header[1..4]).try_into().unwrap(), src);
+        geo::write_u24_le((&mut header[4..7]).try_into().unwrap(), seq);
+        let mut body: heapless::Vec<u8, 64> = heapless::Vec::from_slice(plain).unwrap();
+        k.apply_ctr(&header, &mut body);
+        let mic = k.mic(&header, &body);
+        let mut v = heapless::Vec::new();
+        v.extend_from_slice(&header).unwrap();
+        v.extend_from_slice(&body).unwrap();
+        v.extend_from_slice(&mic).unwrap();
+        v
+    }
+
+    fn alert() -> Position {
+        Position {
+            state: State::Alert as u8,
+            reason: 2,
+            ..pos()
+        }
+    }
+
+    fn relay_of(inner: &[u8], hops: u8) -> Relay {
+        Relay {
+            hops,
+            rssi_dbm: -97,
+            snr_db_x4: -18,
+            inner: FrameBuf::from_slice(inner).unwrap(),
+        }
+    }
+
+    /// A RELAY body by hand: prefix plus inner bytes.
+    fn relay_plain(hops: u8, inner: &[u8]) -> heapless::Vec<u8, 64> {
+        let mut b: heapless::Vec<u8, 64> = heapless::Vec::from_slice(&[hops, 0x9F, 0xEE]).unwrap();
+        b.extend_from_slice(inner).unwrap();
+        b
+    }
+
+    #[test]
+    fn relay_of_each_inner_kind_round_trips() {
+        // Spec 6.7: an SOS, an ALERT BEACON or a SEEN, verbatim, at hops 1 or 2.
+        let k = keys();
+        let sos = encode(
+            &k,
+            &Frame::sos(
+                0x123,
+                40,
+                Position {
+                    state: 5,
+                    reason: 5,
+                    ..pos()
+                },
+            ),
+        )
+        .unwrap();
+        let alert = encode(&k, &Frame::beacon(0x123, 41, alert())).unwrap();
+        let seen = encode(
+            &k,
+            &Frame::seen(
+                0xF0_0001,
+                7,
+                Seen {
+                    target_id: 0x123,
+                    target_seq: 41,
+                    level: 1,
+                    responder_kind: 1,
+                },
+            ),
+        )
+        .unwrap();
+        for (inner, len) in [(sos, 39), (alert, 39), (seen, 33)] {
+            for hops in [1, 2] {
+                let f = Frame::relay(0x456, 900, relay_of(inner.as_slice(), hops));
+                let fb = encode(&k, &f).unwrap();
+                assert_eq!(fb.len(), len);
+                assert_eq!(fb.as_slice()[0], 0x04);
+                let d = decode_relayed(&k, fb.as_slice()).unwrap();
+                assert_eq!(d.frame, f);
+                assert_eq!(d.inner, Some(decode(&k, inner.as_slice()).unwrap()));
+                assert_eq!(d.frame.relay_body().unwrap().inner, inner);
+                // The inner frame stays the original, byte for byte.
+                assert_eq!(
+                    &fb.as_slice()[..7],
+                    &Header {
+                        msg_type: MsgType::Relay,
+                        src_id: 0x456,
+                        seq: 900
+                    }
+                    .to_bytes()
+                );
+            }
+        }
+        // Non-RELAY frames carry no inner frame.
+        let d = decode_relayed(&k, alert.as_slice()).unwrap();
+        assert_eq!(d.inner, None);
+    }
+
+    #[test]
+    fn receivers_drop_bad_relays() {
+        // Spec 6.7: hops out of range, an inner frame failing its MIC, a
+        // nested RELAY, and inner frames that are not distress or SEEN.
+        let k = keys();
+        let alert = encode(&k, &Frame::beacon(0x123, 41, alert())).unwrap();
+        let riding = encode(&k, &Frame::beacon(0x123, 42, pos())).unwrap();
+        let pre = encode(
+            &k,
+            &Frame::beacon(
+                0x123,
+                43,
+                Position {
+                    state: 3,
+                    reason: 1,
+                    ..pos()
+                },
+            ),
+        )
+        .unwrap();
+        let shore = encode(
+            &k,
+            &Frame::shore(
+                0xF0_0001,
+                3,
+                Shore {
+                    tx_power_dbm: 14,
+                    period_s: 60,
+                },
+            ),
+        )
+        .unwrap();
+        let mut bad_inner = alert;
+        bad_inner.buf[24] ^= 1;
+        let seen = Seen {
+            target_id: 1,
+            target_seq: 1,
+            level: 1,
+            responder_kind: 1,
+        };
+        let seen = encode(&k, &Frame::seen(0xF0_0001, 1, seen)).unwrap();
+        let nested_relay =
+            encode(&k, &Frame::relay(0x456, 1, relay_of(seen.as_slice(), 1))).unwrap();
+        for hops in [0, 3, 0xFF] {
+            let v = raw(&k, 0x04, 0x456, 1, &relay_plain(hops, alert.as_slice()));
+            assert_eq!(decode(&k, &v), Err(FrameError::BadRelay), "hops {hops}");
+            let f = Frame::relay(0x456, 1, relay_of(alert.as_slice(), hops));
+            assert_eq!(encode(&k, &f), Err(FrameError::OutOfRange), "hops {hops}");
+        }
+        for inner in [bad_inner, riding, pre] {
+            let v = raw(&k, 0x04, 0x456, 1, &relay_plain(1, inner.as_slice()));
+            assert_eq!(decode(&k, &v), Err(FrameError::BadRelay), "{inner:?}");
+            let f = Frame::relay(0x456, 1, relay_of(inner.as_slice(), 1));
+            assert_eq!(encode(&k, &f), Err(FrameError::BadRelay), "{inner:?}");
+        }
+        // A nested RELAY (33 bytes) or a SHORE (13) never fits a RELAY body.
+        let v = raw(&k, 0x04, 0x456, 1, &relay_plain(1, nested_relay.as_slice()));
+        assert_eq!(decode(&k, &v), Err(FrameError::BadLength));
+        let v = raw(&k, 0x04, 0x456, 1, &relay_plain(1, shore.as_slice()));
+        assert_eq!(decode(&k, &v), Err(FrameError::BadLength));
+        // A 19-byte inner that parses as a RELAY header is still dropped.
+        let mut fake = encode(&k, &Frame::seen(0xF0_0001, 1, Seen::default())).unwrap();
+        fake.buf[0] = 0x04;
+        let v = raw(&k, 0x04, 0x456, 1, &relay_plain(1, fake.as_slice()));
+        assert_eq!(decode(&k, &v), Err(FrameError::BadRelay));
+        // The outer MIC is checked before anything inside.
+        let mut v = raw(&k, 0x04, 0x456, 1, &relay_plain(0, alert.as_slice()));
+        let last = v.len() - 1;
+        v[last] ^= 1;
+        assert_eq!(decode(&k, &v), Err(FrameError::BadMic));
+    }
+
+    #[test]
+    fn shore_round_trip_and_period_zero() {
+        // Spec 6.8: 13 bytes; `period_s` is never 0.
+        let k = keys();
+        let f = Frame::shore(
+            0xF0_0001,
+            12,
+            Shore {
+                tx_power_dbm: -9,
+                period_s: 60,
+            },
+        );
+        let fb = encode(&k, &f).unwrap();
+        assert_eq!(fb.len(), SHORE_FRAME_LEN);
+        assert_eq!(decode(&k, fb.as_slice()).unwrap(), f);
+        assert_eq!(
+            decode(&k, fb.as_slice()).unwrap().shore_body(),
+            Some(&Shore {
+                tx_power_dbm: -9,
+                period_s: 60
+            })
+        );
+        let zero = Frame::shore(
+            0xF0_0001,
+            12,
+            Shore {
+                tx_power_dbm: 14,
+                period_s: 0,
+            },
+        );
+        assert_eq!(encode(&k, &zero), Err(FrameError::OutOfRange));
+        let v = raw(&k, 0x05, 0xF0_0001, 12, &[14, 0]);
+        assert_eq!(decode(&k, &v), Err(FrameError::BadField));
+        let v = raw(&k, 0x05, 0xF0_0001, 12, &[14, 1]);
+        assert_eq!(decode(&k, &v).unwrap().shore_body().unwrap().period_s, 1);
+    }
+
+    #[test]
+    fn reason_rides_in_the_high_nibble() {
+        // ADR 0114: state byte = reason × 16 + state.
+        let k = keys();
+        for (state, reason, byte) in [
+            (3, 1, 0x13),
+            (4, 2, 0x24),
+            (5, 5, 0x55),
+            (4, 15, 0xF4),
+            (0, 0, 0x00),
+        ] {
+            let p = Position {
+                state,
+                reason,
+                ..pos()
+            };
+            let fb = encode(&k, &Frame::beacon(1, 1, p)).unwrap();
+            let mut ct = [fb.as_slice()[15]];
+            // Decrypt only the state byte: CTR is a byte-wise XOR.
+            let mut plain = [0u8; POSITION_BODY_LEN];
+            plain.copy_from_slice(&fb.as_slice()[7..21]);
+            k.apply_ctr(fb.as_slice()[..7].try_into().unwrap(), &mut plain);
+            ct[0] = plain[8];
+            assert_eq!(ct[0], byte);
+            assert_eq!(decode(&k, fb.as_slice()).unwrap().position_body(), Some(&p));
+        }
+        // A state above 5 is rejected whatever the reason; any reason is accepted.
+        let mut b = pos().to_bytes();
+        for byte in [0x06, 0x0F, 0x16, 0xFF] {
+            b[8] = byte;
+            let v = raw(&k, 0x01, 1, 1, &b);
+            assert_eq!(decode(&k, &v), Err(FrameError::BadField), "{byte:#x}");
+        }
+        b[8] = 0xA4;
+        let v = raw(&k, 0x01, 1, 1, &b);
+        assert_eq!(decode(&k, &v).unwrap().position_body().unwrap().reason, 10);
+        for p in [
+            Position { state: 6, ..pos() },
+            Position {
+                reason: 16,
+                ..pos()
+            },
+        ] {
+            assert_eq!(
+                encode(&k, &Frame::beacon(1, 1, p)),
+                Err(FrameError::OutOfRange)
+            );
+        }
+        assert!(alert().is_distress());
+        assert!(Position { state: 5, ..pos() }.is_distress());
+        assert!(!Position { state: 3, ..pos() }.is_distress());
+    }
+
+    #[test]
+    fn relay_link_quality_saturates() {
+        assert_eq!(units::rssi_dbm_from_x10(-974), -97);
+        assert_eq!(units::rssi_dbm_from_x10(-975), -98);
+        assert_eq!(units::rssi_dbm_from_x10(-1300), -128);
+        assert_eq!(units::rssi_dbm_from_x10(-2000), -128);
+        assert_eq!(units::rssi_dbm_from_x10(i16::MAX), 127);
+        assert_eq!(units::snr_db_x4_from_x10(-45), -18);
+        assert_eq!(units::snr_db_x4_from_x10(95), 38);
+        assert_eq!(units::snr_db_x4_from_x10(-400), -128);
+        assert_eq!(units::snr_db_x4_from_x10(0), 0);
+    }
+
+    #[test]
+    fn error_names_are_distinct() {
+        let all = [
+            FrameError::TooShort,
+            FrameError::BadLength,
+            FrameError::UnsupportedVersion,
+            FrameError::UnknownType,
+            FrameError::BadMic,
+            FrameError::ReservedId,
+            FrameError::BadField,
+            FrameError::BadRelay,
+            FrameError::OutOfRange,
+            FrameError::BodyMismatch,
+            FrameError::BufferTooSmall,
+        ];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a.as_str(), b.as_str());
+            }
+        }
     }
 }

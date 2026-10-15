@@ -10,7 +10,7 @@
 
 use beacon_core::crypto::Keys;
 use beacon_core::duty::DutyLedger;
-use beacon_core::frame::{self, Flags, Frame, IdKind, Position, Seen, SeenLevel};
+use beacon_core::frame::{self, Flags, Frame, IdKind, Position, Relay, Seen, SeenLevel, Shore};
 use beacon_core::modem_proto::{self, HostMsg, ModemMsg};
 use beacon_core::params::{Params, SportProfile, TagConfig};
 use beacon_core::replay::{ReplayWindow, Verdict};
@@ -29,20 +29,34 @@ fn arb_position() -> impl Strategy<Value = Position> {
         any::<u8>(),
         any::<u8>(),
         0u8..6,
-        0u8..64,
+        0u8..16,
+        0u8..128,
         any::<u8>(),
         any::<u8>(),
         any::<u8>(),
         any::<u8>(),
     )
         .prop_map(
-            |(lat, lon, speed, course, state, flags, battery, fix_age, h_acc, state_age)| {
+            |(
+                lat,
+                lon,
+                speed,
+                course,
+                state,
+                reason,
+                flags,
+                battery,
+                fix_age,
+                h_acc,
+                state_age,
+            )| {
                 Position {
                     lat,
                     lon,
                     speed,
                     course,
                     state,
+                    reason,
                     flags: Flags(flags),
                     battery,
                     fix_age,
@@ -73,6 +87,39 @@ proptest! {
         let f = Frame::seen(src, seq, Seen { target_id: target, target_seq: tseq, level, responder_kind: kind });
         let fb = frame::encode(&keys, &f).unwrap();
         prop_assert_eq!(fb.len(), 19);
+        prop_assert_eq!(frame::decode(&keys, fb.as_slice()).unwrap(), f);
+    }
+
+    #[test]
+    fn relay_frames_round_trip(key in any::<[u8; 16]>(), src in arb_src(), seq in 0u32..(1 << 24), pos in arb_position(), sos in any::<bool>(), hops in 1u8..=2, rssi_dbm in any::<i8>(), snr_db_x4 in any::<i8>()) {
+        // Spec 6.7: every SOS and ALERT BEACON relays at hops 1 and 2.
+        let keys = Keys::derive(&key);
+        let inner = if sos { Frame::sos(0x123, 7, pos) } else { Frame::beacon(0x123, 7, Position { state: 4, ..pos }) };
+        let inner_fb = frame::encode(&keys, &inner).unwrap();
+        let f = Frame::relay(src, seq, Relay { hops, rssi_dbm, snr_db_x4, inner: inner_fb });
+        let fb = frame::encode(&keys, &f).unwrap();
+        prop_assert_eq!(fb.len(), 39);
+        let d = frame::decode_relayed(&keys, fb.as_slice()).unwrap();
+        prop_assert_eq!(d.frame, f);
+        prop_assert_eq!(d.inner, Some(inner));
+    }
+
+    #[test]
+    fn relay_bit_flips_are_rejected(key in any::<[u8; 16]>(), pos in arb_position(), bit in 0usize..(39 * 8)) {
+        let keys = Keys::derive(&key);
+        let inner = frame::encode(&keys, &Frame::sos(0x123, 7, pos)).unwrap();
+        let fb = frame::encode(&keys, &Frame::relay(0x456, 1, Relay { hops: 1, rssi_dbm: -90, snr_db_x4: 20, inner })).unwrap();
+        let mut b = fb.as_slice().to_vec();
+        b[bit / 8] ^= 1 << (bit % 8);
+        prop_assert!(frame::decode(&keys, &b).is_err());
+    }
+
+    #[test]
+    fn shore_frames_round_trip(key in any::<[u8; 16]>(), src in arb_src(), seq in 0u32..(1 << 24), tx_power_dbm in any::<i8>(), period_s in 1u8..=255) {
+        let keys = Keys::derive(&key);
+        let f = Frame::shore(src, seq, Shore { tx_power_dbm, period_s });
+        let fb = frame::encode(&keys, &f).unwrap();
+        prop_assert_eq!(fb.len(), 13);
         prop_assert_eq!(frame::decode(&keys, fb.as_slice()).unwrap(), f);
     }
 

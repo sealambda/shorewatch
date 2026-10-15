@@ -629,6 +629,7 @@ impl TagApp {
             speed: units::speed_from_mmps(self.speed.current(now, p.fix_timeout)),
             course,
             state: self.state() as u8,
+            reason: self.machine.reason() as u8,
             flags,
             battery: self.battery,
             fix_age,

@@ -3,7 +3,7 @@
 
 use core::cell::Cell;
 
-use beacon_core::frame::POSITION_FRAME_LEN;
+use beacon_core::frame::MAX_FRAME_LEN;
 use beacon_core::params::FirmwareParams;
 use beacon_core::params::RadioConfig;
 use embassy_futures::select::{Either3, select3};
@@ -117,9 +117,10 @@ pub async fn radio_task(hw: RadioHw) -> ! {
     }
 }
 
-/// The TX limit: twice the airtime of a position frame plus the margin.
+/// The TX limit: twice the airtime of the longest frame, a RELAY of
+/// distress (6.7), plus the margin.
 fn tx_timeout(cfg: &RadioConfig) -> Duration {
-    let airtime = beacon_core::airtime::airtime_us(&cfg.modulation(), POSITION_FRAME_LEN);
+    let airtime = beacon_core::airtime::airtime_us(&cfg.modulation(), MAX_FRAME_LEN);
     let limit = FirmwareParams::v0().tx_timeout(airtime);
     Duration::from_millis(limit.as_millis())
 }

@@ -14,6 +14,16 @@ defmodule Station.CodecConformanceTest do
   @key Base.decode16!(@ota["key"], case: :lower)
 
   defp atomize(map), do: Map.new(map, fn {k, v} -> {String.to_atom(k), v} end)
+
+  # A RELAY vector names its inner frame in hex; the backends carry the bytes.
+  defp wire_fields(%{"inner_hex" => hex} = f),
+    do:
+      f
+      |> Map.delete("inner_hex")
+      |> atomize()
+      |> Map.put(:inner, Base.decode16!(hex, case: :lower))
+
+  defp wire_fields(f), do: atomize(f)
   defp type_atom(t), do: t |> String.downcase() |> String.to_atom()
 
   test "key derivation matches k_enc / k_mic" do
@@ -46,13 +56,24 @@ defmodule Station.CodecConformanceTest do
         for c <- @ota["frames"] do
           bytes = Base.decode16!(c["frame_hex"], case: :lower)
           type = type_atom(c["type"])
-          fields = atomize(c["fields"])
+          fields = wire_fields(c["fields"])
           assert {:ok, {^type, src, seq, got}} = @backend.frame_decode(@key, bytes), c["name"]
           assert {src, seq} == {c["src_id"], c["seq"]}, c["name"]
           assert got == fields, c["name"]
 
           assert {:ok, ^bytes} = @backend.frame_encode(@key, type, c["src_id"], c["seq"], fields),
                  c["name"]
+        end
+      end
+
+      test "Station.Codec.decode unwraps every RELAY vector" do
+        for %{"type" => "RELAY", "inner" => inner} = c <- @ota["frames"] do
+          bytes = Base.decode16!(c["frame_hex"], case: :lower)
+          assert {:ok, f} = Station.Codec.decode(bytes, @key, @backend), c["name"]
+          assert {f.type, f.src_id, f.hops} == {:relay, c["src_id"], c["fields"]["hops"]}
+          assert f.inner.type == type_atom(inner["type"]), c["name"]
+          assert {f.inner.src_id, f.inner.seq} == {inner["src_id"], inner["seq"]}, c["name"]
+          assert f.inner.fields == atomize(inner["fields"]), c["name"]
         end
       end
 
@@ -124,7 +145,8 @@ defmodule Station.CodecConformanceTest do
         speed: Enum.random(0..255),
         course: Enum.random(0..255),
         state: Enum.random(0..5),
-        flags: Enum.random(0..63),
+        reason: Enum.random(0..15),
+        flags: Enum.random(0..127),
         # 0–100 %, or 255 = unknown (6.2)
         battery: Enum.random([255 | Enum.to_list(0..100)]),
         fix_age: Enum.random(0..255),

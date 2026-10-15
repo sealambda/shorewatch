@@ -39,10 +39,29 @@ fn ota_frames_decode_and_encode() {
     for case in frames {
         let name = case["name"].as_str().unwrap();
         let bytes = hex::decode(case["frame_hex"].as_str().unwrap()).unwrap();
-        let f = frame::decode(&keys, &bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        assert_eq!(u64::from(f.header.src_id), u(case, "src_id"), "{name}");
-        assert_eq!(u64::from(f.header.seq), u(case, "seq"), "{name}");
-        let fields = &case["fields"];
+        let d = frame::decode_relayed(&keys, &bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        check_case(case, &d.frame);
+        match (&case["inner"], d.inner) {
+            (Value::Null, None) => {}
+            (inner, Some(f)) => check_case(inner, &f),
+            (inner, got) => panic!("{name}: inner {inner} decoded as {got:?}"),
+        }
+        // Re-encoding yields the exact same bytes.
+        assert_eq!(
+            frame::encode(&keys, &d.frame).unwrap().as_slice(),
+            &bytes[..],
+            "{name}"
+        );
+    }
+}
+
+/// A decoded frame against a case's type, header and fields.
+fn check_case(case: &Value, f: &frame::Frame) {
+    let name = case["name"].as_str().unwrap_or("inner");
+    assert_eq!(u64::from(f.header.src_id), u(case, "src_id"), "{name}");
+    assert_eq!(u64::from(f.header.seq), u(case, "seq"), "{name}");
+    let fields = &case["fields"];
+    {
         match (case["type"].as_str().unwrap(), f.body) {
             (t @ ("BEACON" | "SOS"), Body::Position(p)) => {
                 assert_eq!(
@@ -59,6 +78,7 @@ fn ota_frames_decode_and_encode() {
                     ("speed", p.speed),
                     ("course", p.course),
                     ("state", p.state),
+                    ("reason", p.reason),
                     ("flags", p.flags.0),
                     ("battery", p.battery),
                     ("fix_age", p.fix_age),
@@ -96,14 +116,28 @@ fn ota_frames_decode_and_encode() {
                 assert_eq!(u64::from(s.level), u(fields, "level"));
                 assert_eq!(u64::from(s.responder_kind), u(fields, "responder_kind"));
             }
+            ("SHORE", Body::Shore(s)) => {
+                assert_eq!(
+                    i64::from(s.tx_power_dbm),
+                    fields["tx_power_dbm"].as_i64().unwrap()
+                );
+                assert_eq!(u64::from(s.period_s), u(fields, "period_s"));
+            }
+            ("RELAY", Body::Relay(r)) => {
+                assert_eq!(u64::from(r.hops), u(fields, "hops"), "{name}");
+                assert_eq!(i64::from(r.rssi_dbm), fields["rssi_dbm"].as_i64().unwrap());
+                assert_eq!(
+                    i64::from(r.snr_db_x4),
+                    fields["snr_db_x4"].as_i64().unwrap()
+                );
+                assert_eq!(
+                    hex::encode(r.inner.as_slice()),
+                    fields["inner_hex"].as_str().unwrap(),
+                    "{name}"
+                );
+            }
             (t, b) => panic!("{name}: type {t} decoded as {b:?}"),
         }
-        // Re-encoding yields the exact same bytes.
-        assert_eq!(
-            frame::encode(&keys, &f).unwrap().as_slice(),
-            &bytes[..],
-            "{name}"
-        );
     }
 }
 
@@ -113,16 +147,13 @@ fn ota_error_cases() {
     let keys = Keys::derive(&parse_hex_key(v["key"].as_str().unwrap()).unwrap());
     for case in v["errors"].as_array().unwrap() {
         let bytes = hex::decode(case["frame_hex"].as_str().unwrap()).unwrap();
-        let want = match case["error"].as_str().unwrap() {
-            "too_short" => FrameError::TooShort,
-            "bad_length" => FrameError::BadLength,
-            "unsupported_version" => FrameError::UnsupportedVersion,
-            "unknown_type" => FrameError::UnknownType,
-            "bad_mic" => FrameError::BadMic,
-            "reserved_id" => FrameError::ReservedId,
-            e => panic!("unknown error {e}"),
-        };
-        assert_eq!(frame::decode(&keys, &bytes), Err(want), "{}", case["name"]);
+        let want = case["error"].as_str().unwrap();
+        assert_eq!(
+            frame::decode(&keys, &bytes).map_err(FrameError::as_str),
+            Err(want),
+            "{}",
+            case["name"]
+        );
     }
 }
 

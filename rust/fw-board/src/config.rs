@@ -19,7 +19,7 @@ use beacon_core::frame::IdKind;
 use beacon_core::geo::Circle;
 use beacon_core::modem_proto::crc16_ccitt_false;
 use beacon_core::params::{MAX_ZONES, SportProfile, TagConfig};
-use beacon_core::state::{Retained, State};
+use beacon_core::state::{Reason, Retained, State};
 
 pub const RECORD_VERSION: u8 = 1;
 const ZONE_LEN: usize = 10;
@@ -209,18 +209,20 @@ pub fn decode_seq_reserved(b: &[u8]) -> Option<u32> {
     (crc16_ccitt_false(&b[..4]) == crc).then(|| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-/// Encodes/decodes the retained state (spec 7.8, 10.6): state, SEEN level,
-/// impact flag, CRC-16.
+/// Encodes/decodes the retained state (spec 7.8, 10.6): the on-air state
+/// byte with its alert reason (ADR 0114), SEEN level, impact flag, CRC-16.
 #[must_use]
 pub fn encode_retained(r: Retained) -> [u8; 5] {
-    let mut b = [r.state as u8, r.seen_level, u8::from(r.impact), 0, 0];
+    let state = ((r.reason as u8) << 4) | r.state as u8;
+    let mut b = [state, r.seen_level, u8::from(r.impact), 0, 0];
     let crc = crc16_ccitt_false(&b[..3]).to_le_bytes();
     b[3..].copy_from_slice(&crc);
     b
 }
 
 /// `None` for a record that fails its CRC or holds an unknown state; the
-/// caller then starts in IDLE.
+/// caller then starts in IDLE. A record from before the reason reads as
+/// reason 0, and a reserved reason as `None`: neither blocks a resume.
 #[must_use]
 pub fn decode_retained(b: &[u8]) -> Option<Retained> {
     let b: &[u8; 5] = b.get(..5)?.try_into().ok()?;
@@ -228,9 +230,10 @@ pub fn decode_retained(b: &[u8]) -> Option<Retained> {
         return None;
     }
     Some(Retained {
-        state: State::from_u8(b[0])?,
+        state: State::from_u8(b[0] & 0x0F)?,
         seen_level: b[1],
         impact: b[2] != 0,
+        reason: Reason::from_u8(b[0] >> 4).unwrap_or_default(),
     })
 }
 
@@ -296,9 +299,31 @@ mod tests {
             state: State::Sos,
             seen_level: 2,
             impact: true,
+            reason: Reason::Manual,
         };
         let b = encode_retained(r);
+        assert_eq!(b[0], 0x55, "the on-air state byte (ADR 0114)");
         assert_eq!(decode_retained(&b), Some(r));
+        // A record from before the reason resumes with reason 0.
+        let mut old = [State::Alert as u8, 1, 1, 0, 0];
+        let crc = crc16_ccitt_false(&old[..3]).to_le_bytes();
+        old[3..].copy_from_slice(&crc);
+        assert_eq!(
+            decode_retained(&old),
+            Some(Retained {
+                state: State::Alert,
+                seen_level: 1,
+                impact: true,
+                reason: Reason::None,
+            })
+        );
+        let alert = Retained {
+            state: State::Alert,
+            reason: Reason::Impact,
+            ..r
+        };
+        assert_eq!(encode_retained(alert)[0], 0x24);
+        assert_eq!(decode_retained(&encode_retained(alert)), Some(alert));
         for i in 0..5 {
             let mut bad = b;
             bad[i] ^= 1;

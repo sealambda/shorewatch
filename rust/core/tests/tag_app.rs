@@ -12,7 +12,7 @@ use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, Frame, MsgType, SEQ_LIMIT, Seen, SeenLevel};
 use beacon_core::geo::Circle;
 use beacon_core::params::{SportProfile, TagConfig};
-use beacon_core::state::{Cause, Pattern, Press, Retained, Start, State};
+use beacon_core::state::{Cause, Pattern, Press, Reason, Retained, Start, State};
 use beacon_core::tag::{
     Action, ActionBuf, Event, Fix, RxFrame, SEQ_RESERVE_STEP, SeqReserve, TagApp,
 };
@@ -971,6 +971,7 @@ fn retain_precedes_the_transmission_and_tracks_the_emergency() {
         state: State::Sos,
         seen_level: 0,
         impact: false,
+        reason: Reason::Manual,
     };
     let retain = acts.iter().position(|a| *a == Action::Retain(sos)).unwrap();
     let tx = acts
@@ -1015,6 +1016,7 @@ fn riding_and_stopping_do_not_rewrite_the_retained_state() {
             state: State::Stopped,
             seen_level: 0,
             impact: false,
+            reason: Reason::None,
         })],
         "IDLE → session once; RIDING and STOPPED are one retained state"
     );
@@ -1027,6 +1029,7 @@ fn a_resumed_sos_transmits_at_once_with_its_flags() {
         state: State::Sos,
         seen_level: 2,
         impact: true,
+        reason: Reason::Manual,
     };
     r.app.resume(kept);
     r.now = Instant::from_secs(7);
@@ -1059,6 +1062,7 @@ fn a_resumed_session_waits_for_its_slot_in_stopped() {
         state: State::Riding,
         seen_level: 2,
         impact: false,
+        reason: Reason::None,
     });
     let acts = r.handle(Event::NoFix).unwrap();
     assert_eq!(r.app.state(), State::Stopped);
@@ -1073,6 +1077,7 @@ fn retained_after_each_start() {
         state,
         seen_level: 1,
         impact: true,
+        reason: Reason::Impact,
     };
     let idle = Retained::default();
     for s in [State::Alert, State::Sos] {
@@ -1101,6 +1106,7 @@ fn an_unwritten_retained_state_is_requested_before_every_transmission() {
         state: State::Sos,
         seen_level: 0,
         impact: false,
+        reason: Reason::Manual,
     });
     for (k, acts) in before_each_tx(&r.actions).iter().enumerate() {
         let n = acts.iter().filter(|a| **a == want).count();

@@ -38,10 +38,52 @@
       "name": "unsupported_version"
     },
     {
-      "description": "Reserved message type 0x5",
+      "description": "Reserved message type 0x6",
       "error": "unknown_type",
-      "frame_hex": "05230100e80300b9b4efe8ab8d983386a772a2b3c02d31c0be",
+      "frame_hex": "06230100e80300b9b4efe8ab8d983386a772a2b3c02d31c0be",
       "name": "unknown_type"
+    },
+    {
+      "description": "BEACON with state 6 and reason 0: no such state (ADR 0114)",
+      "error": "bad_field",
+      "frame_hex": "01230100340800843e3f9274fb7cbf8b63d4e659aa35fdc54b",
+      "name": "state_6"
+    },
+    {
+      "description": "SHORE with period_s 0 (6.8)",
+      "error": "bad_field",
+      "frame_hex": "050100f04e0000cd5e60d1df31",
+      "name": "shore_period_zero"
+    },
+    {
+      "description": "RELAY whose inner SOS fails its own MIC (6.7)",
+      "error": "bad_relay",
+      "frame_hex": "04560400900100287055c164829184c510ae7b113d6881a33b85ded2ccaf695f2d3f9e8f098669",
+      "name": "relay_bad_inner_mic"
+    },
+    {
+      "description": "RELAY whose inner frame is itself a RELAY header with a valid MIC (6.7)",
+      "error": "bad_relay",
+      "frame_hex": "04560400900100287055c7bb819174c41065f362b5cdca94b5650c663fdc28b28f0d51d77ee66c",
+      "name": "relay_nested"
+    },
+    {
+      "description": "RELAY of a BEACON in state RIDING: not distress (6.7)",
+      "error": "bad_relay",
+      "frame_hex": "04560400900100287055c2ce849195c7106b4d94e973cb7b173d9edbe71c1abbb4c5e06a0e67ca",
+      "name": "relay_riding_beacon"
+    },
+    {
+      "description": "RELAY at hops 0 (6.7)",
+      "error": "bad_relay",
+      "frame_hex": "04560400900100297055c164829184c510ae7b113d6881a33b85ded2ccaf695f2d3f9fa7c8ff04",
+      "name": "relay_hops_0"
+    },
+    {
+      "description": "RELAY at hops 3 (6.7)",
+      "error": "bad_relay",
+      "frame_hex": "045604009001002a7055c164829184c510ae7b113d6881a33b85ded2ccaf695f2d3f9f804e5553",
+      "name": "relay_hops_3"
     },
     {
       "description": "Valid MIC but src_id 0x000000",
@@ -61,6 +103,7 @@
         "h_acc": 3,
         "lat": 4301501,
         "lon": 435751,
+        "reason": 0,
         "speed": 85,
         "state": 1,
         "state_age": 12
@@ -74,6 +117,7 @@
         "h_acc_m": 3,
         "lat_deg": 46.1501,
         "lon_deg": 9.3502,
+        "reason": 0,
         "speed_mps": 8.54,
         "state": 1,
         "state_age_s": 125
@@ -93,6 +137,7 @@
         "h_acc": 3,
         "lat": 4301501,
         "lon": 435751,
+        "reason": 0,
         "speed": 0,
         "state": 2,
         "state_age": 4
@@ -106,6 +151,7 @@
         "h_acc_m": 3,
         "lat_deg": 46.1501,
         "lon_deg": 9.3502,
+        "reason": 0,
         "speed_mps": 0.0,
         "state": 2,
         "state_age_s": 40
@@ -125,6 +171,7 @@
         "h_acc": 255,
         "lat": 0,
         "lon": 0,
+        "reason": 0,
         "speed": 0,
         "state": 0,
         "state_age": 0
@@ -138,6 +185,7 @@
         "h_acc_m": 255,
         "lat_deg": 0.0,
         "lon_deg": 0.0,
+        "reason": 0,
         "speed_mps": 0.0,
         "state": 0,
         "state_age_s": 0
@@ -157,6 +205,7 @@
         "h_acc": 5,
         "lat": 4302424,
         "lon": 434810,
+        "reason": 0,
         "speed": 3,
         "state": 5,
         "state_age": 3
@@ -170,6 +219,7 @@
         "h_acc_m": 5,
         "lat_deg": 46.16,
         "lon_deg": 9.33,
+        "reason": 0,
         "speed_mps": 0.3,
         "state": 5,
         "state_age_s": 30
@@ -189,6 +239,7 @@
         "h_acc": 8,
         "lat": -3159709,
         "lon": 857502,
+        "reason": 0,
         "speed": 1,
         "state": 4,
         "state_age": 60
@@ -202,6 +253,7 @@
         "h_acc_m": 8,
         "lat_deg": -33.9,
         "lon_deg": 18.4,
+        "reason": 0,
         "speed_mps": 0.1,
         "state": 4,
         "state_age_s": 600
@@ -221,6 +273,7 @@
         "h_acc": 3,
         "lat": 4301958,
         "lon": 435276,
+        "reason": 0,
         "speed": 4,
         "state": 2,
         "state_age": 2
@@ -234,6 +287,7 @@
         "h_acc_m": 3,
         "lat_deg": 46.155,
         "lon_deg": 9.34,
+        "reason": 0,
         "speed_mps": 0.4,
         "state": 2,
         "state_age_s": 20
@@ -253,6 +307,7 @@
         "h_acc": 1,
         "lat": 0,
         "lon": 0,
+        "reason": 0,
         "speed": 10,
         "state": 1,
         "state_age": 0
@@ -266,6 +321,7 @@
         "h_acc_m": 1,
         "lat_deg": 0.0,
         "lon_deg": 0.0,
+        "reason": 0,
         "speed_mps": 1.0,
         "state": 1,
         "state_age_s": 0
@@ -285,6 +341,7 @@
         "h_acc": 1,
         "lat": 8388607,
         "lon": 8388607,
+        "reason": 0,
         "speed": 10,
         "state": 1,
         "state_age": 0
@@ -298,6 +355,7 @@
         "h_acc_m": 1,
         "lat_deg": 90.0,
         "lon_deg": 180.0,
+        "reason": 0,
         "speed_mps": 1.0,
         "state": 1,
         "state_age_s": 0
@@ -317,6 +375,7 @@
         "h_acc": 1,
         "lat": -8388608,
         "lon": -8388608,
+        "reason": 0,
         "speed": 10,
         "state": 1,
         "state_age": 0
@@ -330,6 +389,7 @@
         "h_acc_m": 1,
         "lat_deg": -90.0,
         "lon_deg": -180.0,
+        "reason": 0,
         "speed_mps": 1.0,
         "state": 1,
         "state_age_s": 0
@@ -349,6 +409,7 @@
         "h_acc": 255,
         "lat": 4287511,
         "lon": 419430,
+        "reason": 0,
         "speed": 255,
         "state": 2,
         "state_age": 255
@@ -362,6 +423,7 @@
         "h_acc_m": 900,
         "lat_deg": 46.0,
         "lon_deg": 9.0,
+        "reason": 0,
         "speed_mps": 31.0,
         "state": 2,
         "state_age_s": 3000
@@ -412,6 +474,332 @@
       "seq": 43,
       "src_id": 15728641,
       "type": "SEEN"
+    },
+    {
+      "description": "PRE_ALERT after the stop timer: state byte 0x13",
+      "fields": {
+        "battery": 72,
+        "course": 192,
+        "fix_age": 1,
+        "flags": 1,
+        "h_acc": 4,
+        "lat": 4301706,
+        "lon": 434861,
+        "reason": 1,
+        "speed": 2,
+        "state": 3,
+        "state_age": 2
+      },
+      "frame_hex": "01890700f50100a9cd03981f251af4a51419792a51acdabd6e",
+      "input": {
+        "battery": 72,
+        "course_deg": 270.0,
+        "fix_age_s": 1,
+        "flags": 1,
+        "h_acc_m": 4,
+        "lat_deg": 46.1523,
+        "lon_deg": 9.3311,
+        "reason": 1,
+        "speed_mps": 0.2,
+        "state": 3,
+        "state_age_s": 20
+      },
+      "name": "prealert_stopped_timeout",
+      "seq": 501,
+      "src_id": 1929,
+      "type": "BEACON"
+    },
+    {
+      "description": "ALERT after impact then stillness: state byte 0x24",
+      "fields": {
+        "battery": 72,
+        "course": 192,
+        "fix_age": 1,
+        "flags": 5,
+        "h_acc": 4,
+        "lat": 4301706,
+        "lon": 434861,
+        "reason": 2,
+        "speed": 2,
+        "state": 4,
+        "state_age": 2
+      },
+      "frame_hex": "01890700f601001d978ea7cf48555706db5a11f45d4f1a5c85",
+      "input": {
+        "battery": 72,
+        "course_deg": 270.0,
+        "fix_age_s": 1,
+        "flags": 5,
+        "h_acc_m": 4,
+        "lat_deg": 46.1523,
+        "lon_deg": 9.3311,
+        "reason": 2,
+        "speed_mps": 0.2,
+        "state": 4,
+        "state_age_s": 20
+      },
+      "name": "alert_impact",
+      "seq": 502,
+      "src_id": 1929,
+      "type": "BEACON"
+    },
+    {
+      "description": "Manual SOS: state byte 0x55",
+      "fields": {
+        "battery": 72,
+        "course": 192,
+        "fix_age": 1,
+        "flags": 1,
+        "h_acc": 4,
+        "lat": 4301706,
+        "lon": 434861,
+        "reason": 5,
+        "speed": 2,
+        "state": 5,
+        "state_age": 2
+      },
+      "frame_hex": "02890700f901007c826a3cb0c7401f3ee77b8900b3c9a83ac1",
+      "input": {
+        "battery": 72,
+        "course_deg": 270.0,
+        "fix_age_s": 1,
+        "flags": 1,
+        "h_acc_m": 4,
+        "lat_deg": 46.1523,
+        "lon_deg": 9.3311,
+        "reason": 5,
+        "speed_mps": 0.2,
+        "state": 5,
+        "state_age_s": 20
+      },
+      "name": "sos_manual",
+      "seq": 505,
+      "src_id": 1929,
+      "type": "SOS"
+    },
+    {
+      "description": "ALERT with reserved reason 15: state byte 0xF4, accepted",
+      "fields": {
+        "battery": 72,
+        "course": 192,
+        "fix_age": 1,
+        "flags": 1,
+        "h_acc": 4,
+        "lat": 4301706,
+        "lon": 434861,
+        "reason": 15,
+        "speed": 2,
+        "state": 4,
+        "state_age": 2
+      },
+      "frame_hex": "0189070003020097cd0ff7cf07189f4fa58c8d6e6d1be9c4fa",
+      "input": {
+        "battery": 72,
+        "course_deg": 270.0,
+        "fix_age_s": 1,
+        "flags": 1,
+        "h_acc_m": 4,
+        "lat_deg": 46.1523,
+        "lon_deg": 9.3311,
+        "reason": 15,
+        "speed_mps": 0.2,
+        "state": 4,
+        "state_age_s": 20
+      },
+      "name": "alert_reserved_reason",
+      "seq": 515,
+      "src_id": 1929,
+      "type": "BEACON"
+    },
+    {
+      "description": "SHORE from 0xf00001, 14 dBm every 60 s",
+      "fields": {
+        "period_s": 60,
+        "tx_power_dbm": 14
+      },
+      "frame_hex": "050100f04d000044300ee4bca3",
+      "name": "shore",
+      "seq": 77,
+      "src_id": 15728641,
+      "type": "SHORE"
+    },
+    {
+      "description": "RELAY of an SOS at hops 1",
+      "fields": {
+        "hops": 1,
+        "inner_hex": "02890700f901007c826a3cb0c7401f3ee77b8900b3c9a83ac1",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "045604002c010064b6500b6a8ffe62542488a03c2d38761d666886217702cb0270fe6b20a7de0a",
+      "inner": {
+        "fields": {
+          "battery": 72,
+          "course": 192,
+          "fix_age": 1,
+          "flags": 1,
+          "h_acc": 4,
+          "lat": 4301706,
+          "lon": 434861,
+          "reason": 5,
+          "speed": 2,
+          "state": 5,
+          "state_age": 2
+        },
+        "seq": 505,
+        "src_id": 1929,
+        "type": "SOS"
+      },
+      "name": "relay_sos_hops_1",
+      "seq": 300,
+      "src_id": 1110,
+      "type": "RELAY"
+    },
+    {
+      "description": "RELAY of an ALERT BEACON at hops 1",
+      "fields": {
+        "hops": 1,
+        "inner_hex": "01890700f601001d978ea7cf48555706db5a11f45d4f1a5c85",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "045604002d01009556ef97984456e956cc7eaa8191fba64144ebf24c9714afb1c697ac54125089",
+      "inner": {
+        "fields": {
+          "battery": 72,
+          "course": 192,
+          "fix_age": 1,
+          "flags": 5,
+          "h_acc": 4,
+          "lat": 4301706,
+          "lon": 434861,
+          "reason": 2,
+          "speed": 2,
+          "state": 4,
+          "state_age": 2
+        },
+        "seq": 502,
+        "src_id": 1929,
+        "type": "BEACON"
+      },
+      "name": "relay_alert_hops_1",
+      "seq": 301,
+      "src_id": 1110,
+      "type": "RELAY"
+    },
+    {
+      "description": "RELAY of a station's SEEN at hops 1",
+      "fields": {
+        "hops": 1,
+        "inner_hex": "030100f0290000909832f554cb5b476a8d068f",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "045604002e010053189dcc36d864fcea274a7bbe4d7e9841856ef052f932ba0875",
+      "inner": {
+        "fields": {
+          "level": 1,
+          "responder_kind": 1,
+          "target_id": 291,
+          "target_seq": 1000
+        },
+        "seq": 41,
+        "src_id": 15728641,
+        "type": "SEEN"
+      },
+      "name": "relay_seen_hops_1",
+      "seq": 302,
+      "src_id": 1110,
+      "type": "RELAY"
+    },
+    {
+      "description": "RELAY of an SOS at hops 2",
+      "fields": {
+        "hops": 2,
+        "inner_hex": "02890700f901007c826a3cb0c7401f3ee77b8900b3c9a83ac1",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "045604002f010099363a361530c121b951bb2834fdc00a154ccf737892fa918be0f283c44fc976",
+      "inner": {
+        "fields": {
+          "battery": 72,
+          "course": 192,
+          "fix_age": 1,
+          "flags": 1,
+          "h_acc": 4,
+          "lat": 4301706,
+          "lon": 434861,
+          "reason": 5,
+          "speed": 2,
+          "state": 5,
+          "state_age": 2
+        },
+        "seq": 505,
+        "src_id": 1929,
+        "type": "SOS"
+      },
+      "name": "relay_sos_hops_2",
+      "seq": 303,
+      "src_id": 1110,
+      "type": "RELAY"
+    },
+    {
+      "description": "RELAY of an ALERT BEACON at hops 2",
+      "fields": {
+        "hops": 2,
+        "inner_hex": "01890700f601001d978ea7cf48555706db5a11f45d4f1a5c85",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "0456040030010082201a528bef35dd318cdf12bff90eb2005cd6c8dc75db9fc901de29cbd41d62",
+      "inner": {
+        "fields": {
+          "battery": 72,
+          "course": 192,
+          "fix_age": 1,
+          "flags": 5,
+          "h_acc": 4,
+          "lat": 4301706,
+          "lon": 434861,
+          "reason": 2,
+          "speed": 2,
+          "state": 4,
+          "state_age": 2
+        },
+        "seq": 502,
+        "src_id": 1929,
+        "type": "BEACON"
+      },
+      "name": "relay_alert_hops_2",
+      "seq": 304,
+      "src_id": 1110,
+      "type": "RELAY"
+    },
+    {
+      "description": "RELAY of a station's SEEN at hops 2",
+      "fields": {
+        "hops": 2,
+        "inner_hex": "030100f0290000909832f554cb5b476a8d068f",
+        "rssi_dbm": -97,
+        "snr_db_x4": -18
+      },
+      "frame_hex": "045604003101008617be40236bf631435574fc03d1a9c64c181e697d3eb80c1e78",
+      "inner": {
+        "fields": {
+          "level": 1,
+          "responder_kind": 1,
+          "target_id": 291,
+          "target_seq": 1000
+        },
+        "seq": 41,
+        "src_id": 15728641,
+        "type": "SEEN"
+      },
+      "name": "relay_seen_hops_2",
+      "seq": 305,
+      "src_id": 1110,
+      "type": "RELAY"
     }
   ],
   "geo": [

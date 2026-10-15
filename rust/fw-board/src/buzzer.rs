@@ -26,6 +26,7 @@ const RESPONDER_COMING: [Step; 4] = [BEEP, BEEP, BEEP, LAST];
 const CHIRP: [Step; 1] = [s(60, 0)];
 const LOW_BATTERY: [Step; 1] = [LAST];
 const NOT_READY: [Step; 3] = [s(600, 300), s(600, 300), s(600, 0)];
+const NEARBY_DISTRESS: [Step; 2] = [s(800, 300), s(800, 0)];
 
 /// The beep sequence for a pattern. Repetition (pre-alert every 5 s,
 /// low battery every 60 s) is driven by `TagApp`, not here.
@@ -39,6 +40,7 @@ pub fn steps(p: Pattern) -> &'static [Step] {
         Pattern::Chirp => &CHIRP,                      // 1 short chirp
         Pattern::LowBattery => &LOW_BATTERY,           // 1 short beep
         Pattern::NotReady => &NOT_READY,               // 3 long beeps
+        Pattern::NearbyDistress => &NEARBY_DISTRESS,   // 2 long beeps
     }
 }
 
@@ -59,7 +61,8 @@ pub fn priority(p: Pattern) -> u8 {
         Pattern::ResponderComing => 4,
         Pattern::SeenReceived => 3,
         Pattern::PreAlert => 2,
-        Pattern::Chirp => 1,
+        // Another rider's distress never drowns the rider's own warnings.
+        Pattern::Chirp | Pattern::NearbyDistress => 1,
         // NotReady plays only while the app cannot run, so nothing competes.
         Pattern::LowBattery | Pattern::NotReady => 0,
     }
@@ -78,6 +81,14 @@ mod tests {
         assert_eq!(n(Pattern::ResponderComing), 4);
         assert_eq!(n(Pattern::Chirp), 1);
         assert_eq!(n(Pattern::LowBattery), 1);
+        assert_eq!(n(Pattern::NearbyDistress), 2);
+        assert!(
+            steps(Pattern::NearbyDistress)
+                .iter()
+                .all(|st| st.on_ms > 4 * SHORT),
+            "nearby distress beeps are long (7.5)"
+        );
+        assert!(priority(Pattern::NearbyDistress) < priority(Pattern::PreAlert));
     }
 
     #[test]

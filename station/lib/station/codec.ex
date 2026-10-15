@@ -18,17 +18,34 @@ defmodule Station.Codec do
   @doc "Community key (16 bytes) from config / `BEACON_KEY`."
   def key, do: Application.fetch_env!(:station, :community_key)
 
-  @doc "Verify and decode one received frame."
+  @doc """
+  Verify and decode one received frame. A RELAY comes back with its inner
+  frame, verified by the backend, decoded in `inner` (6.7).
+  """
   @spec decode(binary(), binary(), module()) :: {:ok, Frame.t()} | {:error, atom()}
   def decode(bytes, key \\ key(), backend \\ backend()) do
     with {:ok, {type, src, seq, fields}} <- backend.frame_decode(key, bytes) do
-      {:ok, Frame.new(type, src, seq, fields)}
+      frame = Frame.new(type, src, seq, fields)
+
+      case type do
+        :relay ->
+          with {:ok, inner} <- decode(fields.inner, key, backend),
+               do: {:ok, %{frame | inner: inner}}
+
+        _ ->
+          {:ok, frame}
+      end
     end
   end
 
   @doc "Encode a frame from raw wire fields."
   def encode(type, src_id, seq, fields, key \\ key(), backend \\ backend()) do
     backend.frame_encode(key, type, src_id, seq, fields)
+  end
+
+  @doc "Build a SHORE frame (spec 6.8, ADR 0113)."
+  def encode_shore(src_id, seq, tx_power_dbm, period_s) do
+    encode(:shore, src_id, seq, %{tx_power_dbm: tx_power_dbm, period_s: period_s})
   end
 
   @doc "Build a SEEN frame (spec 6.3)."

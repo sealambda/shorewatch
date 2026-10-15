@@ -65,6 +65,55 @@ impl State {
     }
 }
 
+/// What started the current escalation: the high nibble of the on-air
+/// `state` byte (6.2, ADR 0114). 6–15 are reserved; receivers accept them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[repr(u8)]
+pub enum Reason {
+    /// None, or not reported: always outside `PRE_ALERT`, ALERT and SOS.
+    #[default]
+    None = 0,
+    /// The stop timer ran out (`PRE_ALERT`, ALERT).
+    StoppedTimeout = 1,
+    /// Impact then stillness, or impact then loss of fix (ADR 0008).
+    Impact = 2,
+    /// Capsize detector (ADR 0116, M9).
+    Capsize = 3,
+    /// Pressure sensor (ADR 0119, M9).
+    Submersion = 4,
+    /// Manual SOS.
+    Manual = 5,
+}
+
+impl Reason {
+    #[must_use]
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Reason::None),
+            1 => Some(Reason::StoppedTimeout),
+            2 => Some(Reason::Impact),
+            3 => Some(Reason::Capsize),
+            4 => Some(Reason::Submersion),
+            5 => Some(Reason::Manual),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Reason::None => "none",
+            Reason::StoppedTimeout => "stopped_timeout",
+            Reason::Impact => "impact",
+            Reason::Capsize => "capsize",
+            Reason::Submersion => "submersion",
+            Reason::Manual => "manual",
+        }
+    }
+}
+
 /// Classified button press (7.5). The button task emits `Short` and `Hold1s`
 /// on release (under 1 s, and from 1 s to under 3 s), and `Hold3s` once the
 /// button has been held 3 s and `Hold10s` once held 10 s, while still held.
@@ -96,6 +145,8 @@ pub enum Pattern {
     LowBattery,
     /// 3 long beeps, every 10 s while the tag cannot beacon (ADR 0039 #5).
     NotReady,
+    /// 2 long beeps: this tag is relaying a rider in distress (7.5, ADR 0112).
+    NearbyDistress,
 }
 
 /// Why a transition happened: one variant per row of the 7.2 table.
@@ -167,6 +218,8 @@ pub struct Retained {
     /// SEEN level acknowledged in this emergency, 0–2.
     pub seen_level: u8,
     pub impact: bool,
+    /// Why ALERT or SOS started (ADR 0114); `None` in IDLE and STOPPED.
+    pub reason: Reason,
 }
 
 /// A session resumes as STOPPED: its stop timer restarts, the safe side.
@@ -235,6 +288,8 @@ pub struct Machine {
     impact_armed_until: Option<Instant>,
     impact_flag: bool,
     seen_level: u8,
+    /// What started the current escalation (ADR 0114).
+    reason: Reason,
     /// A SEEN level 3 ended the last emergency (ADR 0122).
     resolved_remotely: bool,
     next_prealert_buzz: Instant,
@@ -252,6 +307,7 @@ impl Machine {
             impact_armed_until: None,
             impact_flag: false,
             seen_level: 0,
+            reason: Reason::None,
             resolved_remotely: false,
             next_prealert_buzz: now,
         }
@@ -289,6 +345,13 @@ impl Machine {
     #[must_use]
     pub fn responder_coming(&self) -> bool {
         self.seen_level >= 2
+    }
+
+    /// What started the current escalation (ADR 0114): set on entering
+    /// `PRE_ALERT` or SOS, kept into ALERT, `None` in IDLE, RIDING and STOPPED.
+    #[must_use]
+    pub fn reason(&self) -> Reason {
+        self.reason
     }
 
     /// `resolved_remotely` flag (ADR 0122): a SEEN level 3 ended the last
@@ -329,6 +392,11 @@ impl Machine {
             } else {
                 0
             },
+            reason: if state.is_emergency() {
+                r.reason
+            } else {
+                Reason::None
+            },
             ..Self::new(now)
         }
     }
@@ -336,10 +404,16 @@ impl Machine {
     /// The state to keep across a reset (spec 7.8).
     #[must_use]
     pub fn retained(&self) -> Retained {
+        let state = retained_state(self.state);
         Retained {
-            state: retained_state(self.state),
+            state,
             seen_level: self.seen_level,
             impact: self.impact_flag,
+            reason: if state.is_emergency() {
+                self.reason
+            } else {
+                Reason::None
+            },
         }
     }
 
@@ -354,7 +428,12 @@ impl Machine {
             }
             State::Idle | State::Stopped => self.seen_level = 0,
             State::PreAlert => self.next_prealert_buzz = now,
-            State::Alert | State::Sos => {}
+            State::Sos => self.reason = Reason::Manual,
+            State::Alert => {}
+        }
+        // `enter_prealert` sets the reason first; ALERT keeps it (ADR 0114).
+        if matches!(to, State::Idle | State::Riding | State::Stopped) {
+            self.reason = Reason::None;
         }
         if matches!(to, State::Idle | State::Alert | State::Sos) {
             self.resolved_remotely = false;
@@ -381,6 +460,11 @@ impl Machine {
         if impact {
             self.impact_flag = true;
         }
+        self.reason = if impact {
+            Reason::Impact
+        } else {
+            Reason::StoppedTimeout
+        };
         self.enter(State::PreAlert, cause, now, fx);
     }
 
@@ -677,6 +761,7 @@ mod tests {
             state,
             seen_level: 2,
             impact: true,
+            reason: Reason::Impact,
         };
         let t = Instant::from_secs(5);
         let idle = Machine::resume(t, r(State::Idle));
@@ -686,9 +771,16 @@ mod tests {
         assert_eq!(stopped.state(), State::Stopped);
         assert!(stopped.impact_detected());
         assert!(!stopped.seen_received());
+        assert_eq!(stopped.reason(), Reason::None, "a session has no reason");
         let sos = Machine::resume(t, r(State::Sos));
         assert!(sos.impact_detected() && sos.responder_coming());
         assert_eq!(sos.entered_at(), t);
+        assert_eq!(
+            sos.reason(),
+            Reason::Impact,
+            "the retained reason comes back"
+        );
+        assert_eq!(sos.retained(), r(State::Sos));
     }
 
     #[test]
@@ -698,5 +790,26 @@ mod tests {
         assert_eq!(Machine::by_speed(p.v_ride_mmps, &p), State::Riding);
         assert_eq!(Machine::by_speed(p.v_ride_mmps - 1, &p), State::Stopped);
         assert_eq!(Machine::by_speed(0, &p), State::Stopped);
+    }
+
+    #[test]
+    fn reason_values_match_adr_0114() {
+        let expected = [
+            (0, Reason::None, "none"),
+            (1, Reason::StoppedTimeout, "stopped_timeout"),
+            (2, Reason::Impact, "impact"),
+            (3, Reason::Capsize, "capsize"),
+            (4, Reason::Submersion, "submersion"),
+            (5, Reason::Manual, "manual"),
+        ];
+        for (v, r, name) in expected {
+            assert_eq!(r as u8, v);
+            assert_eq!(Reason::from_u8(v), Some(r));
+            assert_eq!(r.name(), name);
+        }
+        for v in [6, 15, 16, 0xFF] {
+            assert_eq!(Reason::from_u8(v), None);
+        }
+        assert_eq!(Reason::default(), Reason::None);
     }
 }
