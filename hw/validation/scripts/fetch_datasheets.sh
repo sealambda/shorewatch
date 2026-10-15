@@ -41,6 +41,14 @@ rt9080.pdf             LCSC:C841192
 smf5v0a.pdf            LCSC:C19077497
 spa06-003.pdf          LCSC:C30589048
 u.fl-r-smt-1.pdf       LCSC:C88374
+b39162b4300f210-lcsc-C2650962.pdf LCSC:C2650962
+b39162b4327p810-lcsc-C2650956.pdf LCSC:C2650956
+b39162b9621p810-lcsc-C5556163.pdf LCSC:C5556163
+ta0757a-lcsc-C498204.pdf LCSC:C498204
+afs14a04-1575.42-lcsc-C6119261.pdf LCSC:C6119261
+saffb1g56ac0f0a-lcsc-C910729.pdf LCSC:C910729
+saffb1g56kb0f0a-lcsc-C91647.pdf LCSC:C91647
+rt9080-30gj5-lcsc-C965900.pdf LCSC:C965900
 sx1262.pdf             https://cdn.sparkfun.com/assets/6/b/5/1/4/SX1262_datasheet.pdf
 lcm1027a2445f.pdf      https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2103261932_LEADER-LCM1027A2445F_C2759984.pdf
 tagconnect/TC2030-CTX_1.pdf https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/TC2030-CTX_1.pdf

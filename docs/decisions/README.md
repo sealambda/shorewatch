@@ -109,5 +109,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0121](0121-rev-b-as-a-modem.md) | Rev B runs as a modem too: image target 4, a rev B bootloader that takes both roles, the key wiped on conversion (amends 0102) | Proposed |
 | [0122](0122-radio-review-pre-freeze-amendments.md) | Before the freeze: a `resolved_remotely` flag latched by the station, type 0xF reserved for extension, the first emergency frame repeated after the RX window, boosted RX on the tag; no congestion back-off yet, station stays 14 dBm | Accepted |
 | [0123](0123-hardware-stack-review-and-pre-order-validation.md) | Hardware stack review: keep SKiDL, KiCad 10, Konnect and our checks; rev B ordered only after the firmware is tested on WisBlock and the schematic and PCB are validated against datasheets; design blocks and Freerouting 2.5 deferred to rev C; no atopile | Accepted |
+| [0124](0124-rev-b-validation-fixes.md) | Rev B fixes from the validation: a GNSS SAW filter (EPCOS B4300 behind a 47 pF block), CE on P0.09 with a pull-down, 2.2 Ω on the nRF VBUS, the LED placed by a JLC pad map, QSPI pins accepted with firmware mitigations; 3.3 V rail kept and Standard PCBA proposed | Accepted (two items proposed) |
+| [0125](0125-docked-tags-stay-awake.md) | Docked tags stay awake: charge supervised through CE, a dock self-test, `off` taken when lifted from the dock | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

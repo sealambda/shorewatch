@@ -12,6 +12,7 @@ means the footprints disagree, which is itself worth a look before ordering.
 """
 
 import csv
+import dataclasses
 import io
 import math
 import shutil
@@ -66,6 +67,13 @@ def fit(ours: list[footprints.Pad], theirs: list[footprints.Pad]) -> tuple[int, 
     return best
 
 
+def renumber(theirs: list[footprints.Pad], jlc_pads: dict[str, str]) -> list[footprints.Pad]:
+    """JLC's pads under our pin numbers, where the part table says the two footprints number them
+    differently (`jlc_pads`, JLC pad -> our pad). The fit matches pads by number, so without this a
+    part whose numbering is swapped is placed rotated by 180 degrees: reversed, if it is polarized."""
+    return [dataclasses.replace(p, num=jlc_pads.get(p.num, p.num)) for p in theirs]
+
+
 def _our_pads(part) -> list[footprints.Pad]:
     return footprints.copper_pads(checks.footprint_path(part.footprint))
 
@@ -91,7 +99,9 @@ def jlc_offsets(board: tag.Board) -> dict:
         mods = sorted(out.with_suffix(".pretty").glob("*.kicad_mod"))
         if not mods:
             raise RuntimeError(f"easyeda2kicad gave no footprint for {lcsc}")
-        ours, theirs = _our_pads(part), footprints.copper_pads(mods[0])
+        spec = parts.spec_of(part)
+        theirs = renumber(footprints.copper_pads(mods[0]), spec.extra.get("jlc_pads", {}) if spec else {})
+        ours = _our_pads(part)
         theta, dx, dy, err = fit(ours, theirs)
         ok = lands(ours, theirs, theta, dx, dy)
         result[lcsc] = {"part": part.fields["MPN"], "rot": theta, "dx": dx, "dy": dy, "residual": err, "lands": ok}

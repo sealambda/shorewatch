@@ -13,3 +13,5 @@ Dated research notes behind the part choices in spec 21 and `hw/parts/`, and the
 | [2026-10-08-enclosure-manufacturing.md](2026-10-08-enclosure-manufacturing.md) | JLC3DP and PCBWay processes, materials, design rules, inserts, watertightness, UV, prices for the tag enclosure |
 | [2026-10-08-enclosure-parts.md](2026-10-08-enclosure-parts.md) | Cell, USB-C, SOS button, vent, antennas, motor, O-ring gland, fasteners and GoPro geometry for the tag enclosure |
 | [2026-10-14-ai-native-hardware-stack.md](2026-10-14-ai-native-hardware-stack.md) | AI-assisted hardware toolchain survey, October 2026: hardware as code, KiCad 10 and its MCP servers, routers, parts, CI, manufacturing. Not independently re-checked; ADR 0123 weighs it |
+| [2026-10-15-jlc-reflow.md](2026-10-15-jlc-reflow.md) | JLCPCB Economic and Standard reflow against the MAX-M10S (245 °C) and U.FL (250 °C), J-STD-020 class, other assemblers, field evidence |
+| [2026-10-15-gnss-saw-and-ldo.md](2026-10-15-gnss-saw-and-ldo.md) | GNSS L1 SAW filters stocked at JLC (rejection at 869 MHz and 2.4 GHz, power rating, footprints, vendor terms) and the RT9080-30GJ5 |

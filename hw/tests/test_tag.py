@@ -135,8 +135,10 @@ def test_pin_map_keeps_the_wisblock_pins_firmware_already_uses(board):
     # QSPI flash on the WisBlock slot SPI pins (ADR 0054): CS P0.26, SCK P0.03, IO0 P0.30, IO1 P0.29.
     assert pins["QSPI_CS"] == (0, 26) and pins["QSPI_SCK"] == (0, 3)
     assert pins["QSPI_IO0"] == (0, 30) and pins["QSPI_IO1"] == (0, 29)
-    # No NFC pins in use, so UICR.NFCPINS can stay at its default.
-    assert (0, 9) not in pins.values() and (0, 10) not in pins.values()
+    # One NFC pin, P0.09, drives the charger's CE (ADR 0124); P0.10 stays unused and undriven, since
+    # NFC pads driven to different levels leak 1-10 uA into each other (PS INFC_LEAK).
+    assert pins["CHG_CE"] == (0, 9)
+    assert (0, 10) not in pins.values()
 
 
 def test_bom_has_only_assemblable_lines(board):

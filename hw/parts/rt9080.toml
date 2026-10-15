@@ -1,4 +1,7 @@
 # Richtek RT9080-33GJ5: 3.3 V LDO, 600 mA, Iq 2 uA, dropout 0.31 V typ at 600 mA (VOUT >= 3 V).
+# Stays 3.3 V (ADR 0124). The nRF's I/O runs from REG0 (3.3 V -10/+5 %), so no fixed rail is inside
+# VDD + 0.3 V both ways at every corner: 3.0 V would let the nRF's outputs overdrive the SX1262 and GNSS
+# inputs at nominal values; 3.3 V fails only at REG0's -10 % corner, which bring-up measures.
 # Pins (TSOT-23-5) and limits: RT9080 data sheet DS9080-05, "Functional Pin Description", "Absolute Maximum Ratings"
 # (VIN, VOUT, EN -0.3 to 6.5 V), EN logic-high >= 0.9 V.
 

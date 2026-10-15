@@ -87,6 +87,8 @@ With the firmware running, measure:
 | TP 3V3 | 3.3 V ± 0.1 V (the firmware enabled the LDO; 0 V after the erase in step 3) |
 | TP GNSS | 3.3 V ± 0.1 V (GNSS switched on) |
 
+**Two domains (ADR 0124).** The nRF's pins take at most VDD + 0.3 V, and everything on 3V3 drives them. Read TP 3V3 and TP VDD with the bench supply at 4.2 V, then at 3.4 V. Pass if TP 3V3 − TP VDD ≤ 0.2 V at both (0.1 V of margin to the limit). Paste both pairs; a fail is a finding against the board, not this procedure.
+
 ## 5. GNSS soft start (R3), oscilloscope
 
 1. Probe TP GNSS against TP GND, triggering on a rising edge at 1.5 V. If you have a second channel, put it on TP 3V3.
@@ -123,7 +125,7 @@ With the firmware running, measure:
 1. **Charge.** Replace the bench supply with a protected LiPo (pin 1 **+**), then plug USB into the dock pads through a USB power meter.
    - The log shows `charger input ok charging yes`.
    - Note the current: about 400 mA into a partly charged cell (R_ISET 2.2 kΩ), plus a few mA for the board. Most bench supplies cannot sink current, so they cannot stand in for the cell here.
-2. **NTC.** Warm the NTC (R1: an 0402 on the top, about 10 mm below the battery connector J2 and 3 mm to its left, seen from the top as KiCad shows it) to about 55 °C with a hot-air tool on low: charging should stop (`charging no`). Let it cool: charging resumes.
+2. **NTC.** Warm the NTC (R1: an 0402 on the top, about 10 mm below the battery connector J2 and 3 mm to its left, seen from the top as KiCad shows it) to about 60 °C with a hot-air tool on low: charging should stop (`charging no`). The charger's own trip is 47–56 °C (ADR 0124); the firmware's 45 °C limit comes with ADR 0125. Let it cool: charging resumes.
 3. **Fit the meter in the battery lead first.** The tag must be off when you read it, and cutting JP1 later would cut its power, so the next power-up would start it on.
    1. Unplug USB and J2.
    2. Solder a short wire to each pad of solder jumper **I BAT** (JP1, on the bottom), then cut the bridge between the pads.

@@ -11,9 +11,17 @@ dy = 0.0
 residual = 0.06
 lands = true
 
+[C1567]
+part = "0402CG470J500NT"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.06
+lands = true
+
 [C2286]
 part = "KT-0603R"
-rot = 180
+rot = 0
 dx = 0.0
 dy = 0.0
 residual = 0.0375
@@ -75,8 +83,8 @@ dy = 0.0
 residual = 0.06
 lands = true
 
-[C25077]
-part = "0402WGF100JTCE"
+[C25101]
+part = "0402WGF220KTCE"
 rot = 0
 dx = 0.0
 dy = 0.0
@@ -185,6 +193,14 @@ rot = 270
 dx = 0.0025
 dy = 0.0
 residual = 0.015
+lands = true
+
+[C2650962]
+part = "B39162B4300F210"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.0025
 lands = true
 
 [C2833294]

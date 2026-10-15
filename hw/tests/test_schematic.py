@@ -138,8 +138,8 @@ def _mutated_parity(board, sheets, tmp_path, sheet: str, old: str, new: str) -> 
 
 @needs_kicad
 def test_parity_catches_a_label_on_the_wrong_net(board, sheets, tmp_path):
-    problems = _mutated_parity(board, sheets, tmp_path, "mcu", '(label "GNSS_VCC_RF"', '(label "GNSS_RF"')
-    assert any("GNSS_VCC_RF" in p for p in problems), problems
+    problems = _mutated_parity(board, sheets, tmp_path, "mcu", '(label "GNSS_BIAS"', '(label "GNSS_ANT"')
+    assert any("GNSS_BIAS" in p for p in problems), problems
 
 
 @needs_kicad

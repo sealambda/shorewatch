@@ -8,6 +8,11 @@ prefix = "D"
 footprint = "LED_SMD:LED_0603_1608Metric"
 datasheet = "https://www.lcsc.com/product-detail/C2286.html"
 
+# JLC's footprint for C2286 numbers the pads as the data sheet does, pin 1 = anode (KT-0603R
+# specification p. 2: pad 1 "+"), the reverse of ours. Matching by number alone placed the LED
+# reversed (validation F-002). Keys are JLC's pad numbers, values ours.
+jlc_pads = { "1" = "2", "2" = "1" }
+
 pins = [
   [1, "K", "passive", "", 5.0],
   [2, "A", "passive", "", 5.0],
