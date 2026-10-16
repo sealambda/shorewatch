@@ -1,0 +1,61 @@
+# Spec 16 regression row "Relay channel load" (spec 11.9, ADR 0112): 30
+# riders, 5 of them pressing SOS within one minute in a crowd behind a
+# headland the station cannot hear (blocked links), the rest riding within
+# 3 km. Thresholds: relay airtime ≤ 2% of channel time over the event, and
+# the station position-age row (≥ 95% of riding time) still holds for the
+# other riders. Spot: upper-como (ADR 0014).
+name = "regression-relay-mass-event"
+seed = 1608
+duration_s = 360
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+blocked_riders = [1, 2, 3, 4, 5]
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3000
+start_positions = [
+  { lat = 46.12, lon = 9.34 },
+  { lat = 46.1205, lon = 9.3415 },
+  { lat = 46.121, lon = 9.339 },
+  { lat = 46.1215, lon = 9.342 },
+  { lat = 46.1195, lon = 9.3425 },
+]
+
+[[events]]
+at_s = 60
+kind = "sos"
+rider = 1
+
+[[events]]
+at_s = 72
+kind = "sos"
+rider = 2
+
+[[events]]
+at_s = 84
+kind = "sos"
+rider = 3
+
+[[events]]
+at_s = 96
+kind = "sos"
+rider = 4
+
+[[events]]
+at_s = 108
+kind = "sos"
+rider = 5

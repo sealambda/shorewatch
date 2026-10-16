@@ -281,6 +281,16 @@ pub struct IncidentResult {
     pub delay_s: Option<f64>,
 }
 
+/// One `PRE_ALERT` or ALERT with what started it (spec 13, ADR 0114).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct AlertEntry {
+    pub t: f64,
+    pub state: String,
+    pub reason: String,
+    /// Outside every labelled incident (plus the grace time).
+    pub false_alert: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SessionReport {
     pub name: String,
@@ -291,6 +301,10 @@ pub struct SessionReport {
     pub false_alerts: usize,
     pub incidents: Vec<IncidentResult>,
     pub transitions: Vec<(f64, String, String, String)>,
+    /// Every `PRE_ALERT` and ALERT with its reason, matched against labels.
+    pub alert_list: Vec<AlertEntry>,
+    /// False ALERTs per reason, so each detector can be tuned on its own.
+    pub false_alerts_by_reason: BTreeMap<String, usize>,
 }
 
 fn in_any(t: f64, spans: &[&Label], grace: f64) -> bool {
@@ -302,7 +316,8 @@ fn in_any(t: f64, spans: &[&Label], grace: f64) -> bool {
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "ticks are sorted, so t - t0 is non-negative; fix fields are scaled to the protocol's integer units, and speed is clamped at zero"
+    clippy::too_many_lines,
+    reason = "one pass over the session, then matching against labels; ticks are sorted, so t - t0 is non-negative; fix fields are scaled to the protocol's integer units, and speed is clamped at zero"
 )]
 pub fn replay_session(
     name: &str,
@@ -368,6 +383,14 @@ pub fn replay_session(
                     State::Alert => rep.alerts.push(t),
                     _ => {}
                 }
+                if matches!(to, State::PreAlert | State::Alert) {
+                    rep.alert_list.push(AlertEntry {
+                        t,
+                        state: to.name().into(),
+                        reason: app.machine().reason().name().into(),
+                        false_alert: !in_any(t, &incidents, o.grace_s),
+                    });
+                }
             }
         }
         if !in_any(tk.t as f64, &ashore, 0.0) {
@@ -384,6 +407,15 @@ pub fn replay_session(
         .iter()
         .filter(|t| !in_any(**t, &incidents, o.grace_s))
         .count();
+    for e in rep
+        .alert_list
+        .iter()
+        .filter(|e| e.false_alert && e.state == "ALERT")
+    {
+        *rep.false_alerts_by_reason
+            .entry(e.reason.clone())
+            .or_default() += 1;
+    }
     for l in incidents {
         let det = rep
             .alerts
@@ -911,6 +943,26 @@ mod tests {
         assert!(s.rider_hours > 3.0);
         // Detection within T_prealert + T_cancel + slack for a crash or drop.
         assert!(s.delay_max_s.unwrap() < 900.0, "{s:?}");
+        // Every alert names what started it (ADR 0114): the synthetic
+        // incidents are stops and crashes, never a manual SOS.
+        let listed: Vec<&AlertEntry> = reports.iter().flat_map(|r| &r.alert_list).collect();
+        assert_ne!(listed.len(), 0);
+        assert_eq!(
+            listed.iter().filter(|e| e.state == "ALERT").count(),
+            reports.iter().map(|r| r.alerts.len()).sum::<usize>()
+        );
+        assert!(
+            listed
+                .iter()
+                .all(|e| ["stopped_timeout", "impact"].contains(&e.reason.as_str())),
+            "{listed:?}"
+        );
+        let false_alerts: usize = reports.iter().map(|r| r.false_alerts).sum();
+        let by_reason: usize = reports
+            .iter()
+            .flat_map(|r| r.false_alerts_by_reason.values())
+            .sum();
+        assert_eq!(by_reason, false_alerts);
         // Sweep produces one row per combination plus the header.
         let mut grid = BTreeMap::new();
         grid.insert(

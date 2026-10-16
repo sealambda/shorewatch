@@ -177,6 +177,9 @@ pub struct Channel {
     pub background_rssi_sd_db: f64,
     /// Interferers weaker than noise floor minus this are ignored.
     pub interference_floor_db: f64,
+    /// Tag-to-tag links are evaluated only within this distance (11.9,
+    /// initial guess): N tags make about N² links per frame.
+    pub relay_link_max_m: f64,
 }
 
 impl Default for Channel {
@@ -200,6 +203,7 @@ impl Default for Channel {
             background_rssi_mean_dbm: -110.0,
             background_rssi_sd_db: 6.0,
             interference_floor_db: 20.0,
+            relay_link_max_m: 3000.0,
         }
     }
 }
@@ -247,8 +251,19 @@ pub struct Station {
     pub coverage_rasters: Vec<RasterRef>,
     #[serde(default)]
     pub tx_power_dbm: Option<i8>,
+    /// Riders whose link with this station is blocked both ways, as behind
+    /// a headland (11.9).
+    #[serde(default)]
+    pub blocked_riders: Vec<u32>,
+    /// SHORE period (6.8, ADR 0113), s, ± 10% jitter; 0 = no SHORE. Batch
+    /// stations only: in the twin the station host sends it.
+    #[serde(default = "d_shore_period")]
+    pub shore_period_s: u8,
 }
 
+fn d_shore_period() -> u8 {
+    60
+}
 fn d_station_h() -> f64 {
     12.0
 }
@@ -363,6 +378,10 @@ pub struct Riders {
     /// Tag ID of each rider, in rider order (ADR 0015).
     #[serde(default)]
     pub ids: Option<Vec<u32>>,
+    /// Start positions on the water for the first riders, in rider order;
+    /// the rest follow `start_on_water` (11.9 relay scenarios).
+    #[serde(default)]
+    pub start_positions: Vec<LatLonCfg>,
 }
 
 /// Launch zones a visiting tag holds (ADR 0051).
@@ -798,6 +817,12 @@ impl Scenario {
                 }
                 _ => {}
             }
+        }
+        if self.riders.start_positions.len() > self.riders.count as usize {
+            return Err("riders.start_positions has more entries than riders".into());
+        }
+        if self.channel.relay_link_max_m < 0.0 {
+            return Err("channel.relay_link_max_m must not be negative".into());
         }
         if !(5..=12).contains(&self.radio.sf) {
             return Err("radio.sf must be 5–12".into());

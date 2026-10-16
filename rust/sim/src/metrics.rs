@@ -107,6 +107,10 @@ pub struct ReceiverMetrics {
 
 /// One SOS or ALERT episode on a tag.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about one episode: true incident, submerged, visitor, and the two relay paths"
+)]
 pub struct Episode {
     pub rider: u32,
     pub start_s: f64,
@@ -126,6 +130,12 @@ pub struct Episode {
     /// A visiting tag (ADR 0015); excluded from the home-rider summary.
     #[serde(default, skip_serializing_if = "is_false")]
     pub visitor: bool,
+    /// The first station decode came inside a RELAY (11.9).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub detected_via_relay: bool,
+    /// The first SEEN the tag accepted came inside a RELAY (11.9).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub seen_via_relay: bool,
 }
 
 impl Episode {
@@ -248,6 +258,26 @@ pub struct RunMetrics {
     /// (ADR 0092).
     #[serde(default)]
     pub weak_link_lead_s: Vec<Option<f64>>,
+    /// RELAY frames home tags put on air, and their airtime (11.9).
+    #[serde(default)]
+    pub relay_frames: u64,
+    #[serde(default)]
+    pub relay_airtime_s: f64,
+    /// Relay counters summed over home tags (11.9).
+    #[serde(default)]
+    pub relays: RelayTotals,
+    /// SHOREs batch stations put on air (ADR 0113).
+    #[serde(default)]
+    pub shore_sent: u64,
+}
+
+/// Relay counters of one run, summed over home tags (11.9).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayTotals {
+    pub distress_sent: u64,
+    pub seen_sent: u64,
+    pub suppressed: u64,
+    pub dropped_duty: u64,
 }
 
 /// What visiting tags did in one run (ADR 0015).
@@ -691,6 +721,8 @@ mod tests {
             continuously_submerged: false,
             station_distance_m: Some(500.0),
             visitor,
+            detected_via_relay: false,
+            seen_via_relay: false,
         }
     }
 

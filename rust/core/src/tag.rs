@@ -548,8 +548,13 @@ impl TagApp {
             IdKind::Station | IdKind::Mobile
         ) {
             let direct = bytes.map(|b| (b, f.header.src_id, f.header.seq));
-            self.relays
-                .on_seen(now, seen.target_id, direct, &self.cfg.relay);
+            self.relays.on_seen(
+                now,
+                seen.target_id,
+                seen.target_seq,
+                direct,
+                &self.cfg.relay,
+            );
         }
         None
     }

@@ -77,6 +77,8 @@ struct Ep {
     loss: f64,
     submerged: bool,
     station: Option<usize>,
+    /// The rider whose tag this is, for blocked station links (11.9).
+    rider: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -193,6 +195,8 @@ pub struct TagSim {
     pub seen_level: u8,
     open_sos: Option<usize>,
     open_alert: Option<usize>,
+    /// The frame being delivered came inside a RELAY (11.9 metrics).
+    rx_via_relay: bool,
 }
 
 pub struct StationSim {
@@ -206,6 +210,10 @@ pub struct StationSim {
     rasters: Vec<(f64, Raster)>,
     /// Transmissions the internal responder accepted, `(start_ms, end_ms)`.
     accepted: Vec<(u64, u64)>,
+    /// Next SHORE (batch stations, ADR 0113), and its jitter stream, apart
+    /// from the SEEN slots' so SEEN timing keeps its draws.
+    next_shore_ms: Option<u64>,
+    shore_rng: SimRng,
 }
 
 pub struct RibSim {
@@ -366,6 +374,9 @@ impl World {
                 );
                 rider.start_riding_at(p);
             }
+            if let Some(p) = sc.riders.start_positions.get(n as usize - 1) {
+                rider.start_riding_at(proj.to_xy(LatLon::new(p.lat, p.lon)));
+            }
             // A visitor holds its home deployment's key and, unless it
             // checked in, no zone covering this spot (ADR 0051).
             let (tag_keys, tag_zones): (Keys, &[Circle]) = match spec.visitor {
@@ -419,6 +430,7 @@ impl World {
                 seen_level: 0,
                 open_sos: None,
                 open_alert: None,
+                rx_via_relay: false,
             });
         }
 
@@ -436,6 +448,12 @@ impl World {
                 tx_power_dbm: s.tx_power_dbm.unwrap_or(sc.radio.station_tx_power_dbm),
                 ..radio
             };
+            // The first SHORE at a random phase of its period, as a station
+            // started at any time would send it.
+            let mut shore_rng = rng::stream(seed, 5500 + j as u64);
+            let period_ms = f64::from(s.shore_period_s) * 1000.0;
+            let next_shore_ms = (mode == Mode::Batch && s.shore_period_s > 0)
+                .then(|| rng::range(&mut shore_rng, [0.0, period_ms]) as u64);
             stations.push(StationSim {
                 id: s.id,
                 pos: proj.to_xy(ll),
@@ -457,6 +475,8 @@ impl World {
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rasters,
                 accepted: Vec::new(),
+                next_shore_ms,
+                shore_rng,
             });
         }
         let mut ribs = Vec::new();
@@ -680,6 +700,13 @@ impl World {
             0.0
         };
         self.metrics.ribs = self.ribs.iter().map(|r| r.record.clone()).collect();
+        for t in self.tags.iter().filter(|t| !t.visitor) {
+            let r = t.app.relay_stats();
+            self.metrics.relays.distress_sent += u64::from(r.distress_sent);
+            self.metrics.relays.seen_sent += u64::from(r.seen_sent);
+            self.metrics.relays.suppressed += u64::from(r.suppressed);
+            self.metrics.relays.dropped_duty += u64::from(r.dropped_duty);
+        }
         self.metrics.finalize_rates();
         self.metrics
     }
@@ -830,8 +857,15 @@ impl World {
         }
         for i in 0..self.tags.len() {
             let t = &self.tags[i];
+            // A rider every station is blocked from is out of range by
+            // construction (11.9): the station has no view to age.
+            let unreachable = self
+                .stations
+                .iter()
+                .all(|s| s.cfg.blocked_riders.contains(&t.rider.number));
             if t.visitor
                 || !t.alive
+                || unreachable
                 || t.app.state() != State::Riding
                 || t.app.stats().tx_frames == 0
             {
@@ -852,12 +886,55 @@ impl World {
     }
 
     fn station_ticks(&mut self) {
+        self.station_shores();
         for j in 0..self.stations.len() {
             let outs = match self.stations[j].model.as_mut() {
                 Some(m) => m.tick(self.now),
                 None => continue,
             };
             self.station_outputs(j, outs);
+        }
+    }
+
+    /// Batch stations send their SHORE (6.8, ADR 0113) through their own
+    /// radio, so it collides and costs duty like any frame. A busy or
+    /// duty-capped radio retries a second later.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the jittered period is a positive number of ms"
+    )]
+    fn station_shores(&mut self) {
+        for j in 0..self.stations.len() {
+            let default_power = self.sc.radio.station_tx_power_dbm;
+            let st = &mut self.stations[j];
+            if st.next_shore_ms.is_none_or(|t| t > self.now) {
+                continue;
+            }
+            let (power, period) = (
+                st.cfg.tx_power_dbm.unwrap_or(default_power),
+                st.cfg.shore_period_s,
+            );
+            if !self.accept_internal_tx(self.now, Node::Station(j), frame::SHORE_FRAME_LEN) {
+                continue;
+            }
+            let st = &mut self.stations[j];
+            let Some(bytes) = st.model.as_mut().and_then(|m| m.shore_frame(power, period)) else {
+                continue;
+            };
+            let period_ms = f64::from(st.cfg.shore_period_s) * 1000.0;
+            let jittered = rng::range(&mut st.shore_rng, [0.9 * period_ms, 1.1 * period_ms]);
+            st.next_shore_ms = Some(self.now + jittered as u64);
+            let boot_ms = self.modem(Node::Station(j)).map(|m| m.boot_ms);
+            self.push(
+                self.now,
+                Ev::NodeTx {
+                    node: Node::Station(j),
+                    bytes,
+                    external: false,
+                    boot_ms,
+                },
+            );
         }
     }
 
@@ -949,6 +1026,7 @@ impl World {
             loss: self.sc.channel.mount_loss_db,
             submerged: t.rider.submerged(self.now_s()),
             station: None,
+            rider: Some(t.rider.number),
         }
     }
 
@@ -962,6 +1040,7 @@ impl World {
             loss: s.cfg.cable_loss_db,
             submerged: false,
             station: Some(j),
+            rider: None,
         }
     }
 
@@ -975,6 +1054,7 @@ impl World {
             loss: r.cfg.cable_loss_db,
             submerged: false,
             station: None,
+            rider: None,
         }
     }
 
@@ -1007,8 +1087,19 @@ impl World {
     fn tag_action(&mut self, i: usize, a: Action) {
         match a {
             Action::Transmit {
-                frame, airtime_us, ..
+                frame,
+                airtime_us,
+                msg_type,
+                ..
             } => {
+                if msg_type == MsgType::Relay {
+                    self.metrics.relay_frames += 1;
+                    self.metrics.relay_airtime_s += f64::from(airtime_us) / 1e6;
+                    let (rider, id) = (self.tags[i].rider.number, self.tags[i].id);
+                    self.log_event(
+                        json!({"event": "relay", "t_ms": self.now, "rider": rider, "id": id}),
+                    );
+                }
                 let bytes = frame.as_slice().to_vec();
                 let decoded = frame::decode(&self.tags[i].keys, &bytes).ok();
                 let state = decoded.and_then(|f| f.position_body().map(|p| p.state));
@@ -1101,6 +1192,8 @@ impl World {
                     continuously_submerged: tag.rider.submerged(t),
                     station_distance_m,
                     visitor: tag.visitor,
+                    detected_via_relay: false,
+                    seen_via_relay: false,
                 };
                 let rider = tag.rider.number;
                 let id = tag.id;
@@ -1132,8 +1225,12 @@ impl World {
                     tag.open_sos.and_then(|k| self.metrics.sos.get_mut(k)),
                     tag.open_alert.and_then(|k| self.metrics.alert.get_mut(k)),
                 ];
+                let via_relay = tag.rx_via_relay;
                 for e in eps.into_iter().flatten() {
-                    e.seen_s.get_or_insert(t);
+                    if e.seen_s.is_none() {
+                        e.seen_s = Some(t);
+                        e.seen_via_relay = via_relay;
+                    }
                     e.seen_level = e.seen_level.max(level as u8);
                 }
                 let (rider, id) = (tag.rider.number, tag.id);
@@ -1270,6 +1367,9 @@ impl World {
             return c.background_rssi_mean_dbm
                 + c.background_rssi_sd_db * rng::hashed_normal(&[self.seed, tx.id, key, 77]);
         };
+        if self.blocked(&src, rx_ep) {
+            return f64::NEG_INFINITY;
+        }
         let mut extra = 0.0;
         for sub in [src.submerged, rx_ep.submerged] {
             if sub {
@@ -1320,6 +1420,15 @@ impl World {
         .rssi(pl, shadow)
     }
 
+    /// A station link the scenario blocks, both ways (11.9).
+    fn blocked(&self, a: &Ep, b: &Ep) -> bool {
+        [(a, b), (b, a)].into_iter().any(|(s, t)| {
+            s.station
+                .zip(t.rider)
+                .is_some_and(|(j, r)| self.stations[j].cfg.blocked_riders.contains(&r))
+        })
+    }
+
     /// Reception of `tx` at `rx` (whose state is sampled now, at frame end).
     fn receive(&self, tx: &Tx, rx: Node) -> (Outcome, f64, f64) {
         if self
@@ -1368,7 +1477,7 @@ impl World {
     fn takes_lock(&self, w: &Tx, rx: Node, rx_ep: &Ep, w_dbm: f64) -> bool {
         let capture_db = self.sc.channel.capture_db;
         let listening_from = match rx {
-            Node::Tag(i) => self.tags[i]
+            Node::Tag(i) if !self.tags[i].app.rx_continuous() => self.tags[i]
                 .rx_windows
                 .iter()
                 .filter(|win| win.0 <= w.start && w.end <= win.1)
@@ -1431,8 +1540,6 @@ impl World {
         if tx.src == Node::Foreign || tx.cut {
             return;
         }
-        // Tags hear neither virtual nor real (HIL) tag frames.
-        let from_tag = matches!(tx.src, Node::Tag(_) | Node::Hil(_));
         let home_tag = matches!(tx.src, Node::Tag(i) if !self.tags[i].visitor);
         // Stations and RIBs hear everything.
         let mut receivers: Vec<Node> = (0..self.stations.len()).map(Node::Station).collect();
@@ -1469,16 +1576,28 @@ impl World {
                 self.deliver(rx, &tx, rssi, snr);
             }
         }
-        // Tags hear SEENs only inside an RX window, on their fixed channel.
-        if !from_tag && same_channel(&tx.channel, &self.radio) {
+        // Tags hear everything on their fixed channel while they listen:
+        // continuously above critical battery, otherwise only inside an RX
+        // window (7.6, ADR 0112). Another tag's frame counts only within
+        // `relay_link_max_m` (11.9); a real tag's frame needs a position.
+        if same_channel(&tx.channel, &self.radio) {
+            let from_tag = matches!(tx.src, Node::Tag(_) | Node::Hil(_));
+            let via_relay =
+                frame::peek_header(&tx.bytes).is_ok_and(|h| h.msg_type == MsgType::Relay);
             for i in 0..self.tags.len() {
                 let t = &self.tags[i];
-                if !t.alive
-                    || !t
-                        .rx_windows
+                if !t.alive || tx.src == Node::Tag(i) {
+                    continue;
+                }
+                let listening = t.app.rx_continuous()
+                    || t.rx_windows
                         .iter()
-                        .any(|w| w.0 <= tx.start && tx.end <= w.1)
-                {
+                        .any(|w| w.0 <= tx.start && tx.end <= w.1);
+                let in_reach = !from_tag
+                    || tx.ep.is_some_and(|e| {
+                        dist(e.pos, t.rider.pos) <= self.sc.channel.relay_link_max_m
+                    });
+                if !listening || !in_reach {
                     continue;
                 }
                 let (outcome, rssi, snr) = self.receive(&tx, Node::Tag(i));
@@ -1488,7 +1607,9 @@ impl World {
                         rssi_dbm_x10: (rssi * 10.0) as i16,
                         snr_db_x10: (snr * 10.0) as i16,
                     };
+                    self.tags[i].rx_via_relay = via_relay;
                     self.tag_handle(i, Event::Rx(rx));
+                    self.tags[i].rx_via_relay = false;
                 }
             }
         }
@@ -1611,6 +1732,7 @@ impl World {
                     tag,
                     msg_type,
                     state,
+                    via,
                 } => {
                     let Some(tg) = self.tag_index.get(&tag).and_then(|&i| self.tags.get(i)) else {
                         continue;
@@ -1620,15 +1742,21 @@ impl World {
                     {
                         v.station_accepted += 1;
                     }
+                    let detect = |e: &mut Episode| {
+                        if e.detected_s.is_none() {
+                            e.detected_s = Some(t);
+                            e.detected_via_relay = via.is_some();
+                        }
+                    };
                     if msg_type == MsgType::Sos
                         && let Some(e) = tg.open_sos.and_then(|i| self.metrics.sos.get_mut(i))
                     {
-                        e.detected_s.get_or_insert(t);
+                        detect(e);
                     }
                     if state == State::Alert as u8
                         && let Some(e) = tg.open_alert.and_then(|i| self.metrics.alert.get_mut(i))
                     {
-                        e.detected_s.get_or_insert(t);
+                        detect(e);
                     }
                 }
             }
@@ -1662,9 +1790,13 @@ impl World {
         if !external {
             // Internal responders: accepted when scheduled (busy and duty
             // checks in `accept_internal_tx`); count what goes on air.
-            self.metrics.seen_sent += 1;
-            if let Node::Rib(k) = node {
-                self.ribs[k].record.seen_sent += 1;
+            if frame::peek_header(&bytes).is_ok_and(|h| h.msg_type == MsgType::Shore) {
+                self.metrics.shore_sent += 1;
+            } else {
+                self.metrics.seen_sent += 1;
+                if let Node::Rib(k) = node {
+                    self.ribs[k].record.seen_sent += 1;
+                }
             }
         }
         let power = match modem_cfg.filter(|_| external) {
@@ -1945,6 +2077,8 @@ impl World {
                     "activity": tg.rider.activity,
                     "condition": tg.rider.condition,
                     "seen_level": tg.seen_level,
+                    "relaying": tg.app.relaying().collect::<Vec<u32>>(),
+                    "covered": tg.app.covered(Instant::from_millis(self.now)),
                     "flags": flags.map(|f| json!({
                         "fix_valid": f.fix_valid(),
                         "low_battery": f.low_battery(),
@@ -2144,6 +2278,7 @@ impl World {
             loss: self.sc.channel.mount_loss_db,
             submerged: false,
             station: None,
+            rider: None,
         });
         let airtime_us = airtime::airtime_us(&self.modulation, bytes.len());
         let start = self.now;

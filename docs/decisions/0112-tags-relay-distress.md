@@ -1,6 +1,6 @@
 # 0112 — Tags listen and relay distress (mayday relay)
 
-Date: 2026-10-12 · Status: Proposed · Reverses the spec 2 non-goal "tags relaying for each other" and amends the spec 2 principle "Tags only broadcast", spec 15 rule 6, spec 7.6 and 10.6 (RX only in windows), and ADR 0006 (the twin's `GET /state` reports relays)
+Date: 2026-10-12 · Status: Proposed, amended 2026-10-15 (History) · Reverses the spec 2 non-goal "tags relaying for each other" and amends the spec 2 principle "Tags only broadcast", spec 15 rule 6, spec 7.6 and 10.6 (RX only in windows), and ADR 0006 (the twin's `GET /state` reports relays)
 
 ## Context
 
@@ -35,7 +35,7 @@ Spec 2 lists "tags relaying for each other" as a v0 non-goal and says "Tags only
 
 ### Acknowledgements go back
 
-- A tag that relayed X's distress relays the matching SEEN once, when it hears one for X from a shore station or a mobile responder. It sends it in the **relay slot**: X's next frame's `rx_done` + 1300 ms ± 50 ms. That is after the station (+ 400 ms) and mobile (+ 900 ms) slots, so it collides with neither. The frame takes about 72 ms at SF7 and ends before X's RX window closes at + 1500 ms. If X's next frame already carries `seen_received`, it sends nothing.
+- The tag whose RELAY a shore station or mobile responder answered relays that SEEN once. It knows the SEEN is the answer to its own RELAY: the SEEN's `target_seq` is the seq of X's frame it last relayed. Suppression usually leaves one relayer per frame of X, so usually one tag passes the SEEN back; in a dense crowd it does not (Open). It sends it in the **relay slot**: X's next frame's `rx_done` + 1300 ms ± 50 ms. That is after the station (+ 400 ms) and mobile (+ 900 ms) slots, so it collides with neither. The frame takes about 72 ms at SF7 and ends before X's RX window closes at + 1500 ms. If X's next frame already carries `seen_received`, it sends nothing.
 - **X accepts a relayed SEEN.** The SEEN inside a RELAY passes the same checks as a direct one (7.8): the inner sender must be a shore station or a mobile responder. A relayed SEEN keeps its `responder_kind`, because the relayer only carries it. Kind 3 (rider tag) stays reserved.
 
 ### The relaying rider is told
@@ -74,6 +74,7 @@ Relays use the relayer's own seq. Receivers count every frame accepted from a se
 - **Rebroadcast the original bytes unchanged.** This is the simplest option, and the replay window already dedupes. But receivers could not tell a relay from the original. Link statistics would be credited to the wrong link, and with no hop count, two relayers could ping-pong a frame.
 - **SX1262 duty-cycled RX (preamble sniffing).** It would cut the RX current several-fold. But it needs a preamble longer than the sniff period on every frame, so it changes the radio settings and the airtime of all traffic. Revisit if the measured RX current hurts the battery target.
 - **Relay only by mobile responders** (the old rule 6). A RIB comes only after an alarm, and the case here is the one where the shore raised none.
+- **Every relayer of X passes the SEEN back, with a random backoff.** The relay slot has no room for one: it must follow the mobile slot (+ 900 ms) and end before X's RX window closes (+ 1500 ms). Without a backoff the copies collide (History).
 - **Keep relaying after the acknowledgement.** The station would keep getting positions of a tag it cannot hear, at the cost of continuous relay traffic during the rescue. Left as an open question (spec 19).
 
 ## Consequences
@@ -84,3 +85,20 @@ Relays use the relayer's own seq. Receivers count every frame accepted from a se
 - **Simulator.** Tag-to-tag links at water height, with both antennas low and mount loss at both ends, modelled in batch mode and the twin. A scenario has a distressed tag out of station range and a rider in range of both. Regression rows cover relay success and the channel load relays add (spec 16).
 - **Schedule.** The protocol and the core logic are reopened in M1, the simulator in M2, the station in M5, and the firmware lands in M6. M6 is a [HW] milestone, so this adds scope to the bench. The codec must land before the first M6 flash (ADR 0111).
 - **Spec changes:** 2, 6.1, 6.6, 6.7, 7.5, 7.6, 7.8, 7.9, 9, 10.1, 10.6, 11, 14, 15, 16, 17, 19 and 20.6.
+
+## Open: suppression in a dense crowd
+
+The `relay-mass-event` simulation (spec 11.9, 16) shows that suppression fails when many covered relayers hear X. About 20 tags drew from the same 1 s half of the backoff, and nine relayed X's frame within 250 ms of each other. Their 82 ms RELAYs overlapped, so no tag heard a clean one to cancel on. All of them then held the station's answer and passed it back in the same slot, where the copies collided at X. X stayed unacknowledged for up to minutes, and relays filled up to 2.5% of channel time in the worst of 20 runs, against the 2% row in spec 16 (about 1.2% pooled over the runs).
+
+Candidates, none adopted. Each touches ADR 0113's "covered goes first":
+- **Weakest first:** a backoff ordered by the RSSI at which the relayer heard X, plus a little jitter. Contenders spread out by distance, and a far relayer, which extends coverage most, goes first. Meshtastic orders its rebroadcasts the same way.
+- **Listen before talk** (spec 25.3 I6): defer while a preamble is on air.
+- **A wider window,** bounded by X's 5 s interval: the RX window closes at + 1.5 s, so the backoff can grow to about 3 s.
+- **Relay with a probability** below 1 when many tags are in range.
+- **Pass the SEEN back until acknowledged,** as ADR 0009 does for responders. One trial run cut the worst run to 2.05% and most SEENs reached X within 30 s. But the same holders still collide in the same ±50 ms slot, so it eases the symptom, not the cause.
+
+Relay timing is tag behaviour, not frame bytes, so a field update can change it after v0 freezes (ADR 0053). Until a candidate is chosen, the channel-load row is report only.
+
+## History
+
+- 2026-10-15: amended after the `relay-mass-event` simulation. In a crowd, X's frames are relayed in turn by different tags, because each one waits `relay_min_interval` before relaying X again. When every tag that had relayed X passed the station's SEEN back, their copies collided at X in the fixed relay slot. X stayed unacknowledged for minutes, and relays took up to 4.9% of channel time in the worst run, against the 2% row. Now only the relayer whose RELAY was answered, the one whose last relayed seq matches `target_seq`, passes the SEEN back. That brought the worst run to 2.5%; the rest is the open question above.

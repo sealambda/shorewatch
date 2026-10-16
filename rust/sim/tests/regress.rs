@@ -7,7 +7,7 @@ use std::path::Path;
 use beacon_sim::regress::{self, Check};
 use beacon_sim::scenario::repo_root;
 
-const ROWS: [(&str, bool); 8] = [
+const ROWS: [(&str, bool); 14] = [
     ("position_fresh_30s", true),
     ("station_delivery_ratio", false),
     ("sos_detection_15s", true),
@@ -16,6 +16,12 @@ const ROWS: [(&str, bool); 8] = [
     ("seen_round_trip_30s_submerged", false),
     ("lost_contact_false_alarms", true),
     ("virtual_rib_reaches_target", true),
+    ("relay_detection_30s", true),
+    ("relay_seen_60s", true),
+    ("relay_frames_two_relayers", false),
+    ("relay_airtime_share", false),
+    ("relay_mass_position_fresh_30s", true),
+    ("no_relay_without_distress", true),
 ];
 
 /// Copies the regression scenarios into `dir`, shortened so the debug-build
@@ -86,11 +92,34 @@ fn every_gating_row_fails_when_its_scenario_breaks() {
         "sos-los.toml" => {
             t.insert("channel".into(), toml::toml! { n = 5.0 }.into());
         }
-        // A 20 s lost-contact timer fires on ordinary frame loss.
+        // A 20 s lost-contact timer fires on ordinary frame loss, and an
+        // SOS out of station range brings relays to the baseline.
         "baseline-no-incidents.toml" => {
             t.insert(
                 "station_rules".into(),
                 toml::toml! { lost_contact_watch_s = 20.0 }.into(),
+            );
+            t["station"][0].as_table_mut().unwrap().insert(
+                "blocked_riders".into(),
+                toml::toml! { v = [3] }["v"].clone(),
+            );
+            t.insert(
+                "events".into(),
+                toml::toml! { v = [{ at_s = 300, kind = "sos", rider = 3 }] }["v"].clone(),
+            );
+        }
+        // Tags never hear each other: nothing relays the SOS.
+        "relay-out-of-range.toml" => {
+            t.insert(
+                "channel".into(),
+                toml::toml! { relay_link_max_m = 0.0 }.into(),
+            );
+        }
+        // Beacons every 60 s leave the station's view stale.
+        "relay-mass-event.toml" => {
+            t.insert(
+                "tag".into(),
+                toml::toml! { interval_s = [60.0, 60.0, 60.0, 60.0, 5.0, 5.0] }.into(),
             );
         }
         // A RIB too slow to reach the crashed rider in time.

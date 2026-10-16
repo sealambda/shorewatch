@@ -456,6 +456,28 @@ fn no_seen_back_when_x_already_has_it_or_stays_silent() {
 }
 
 #[test]
+fn only_the_relayer_the_station_answered_passes_the_seen_back() {
+    // 7.9: the SEEN answers X's frame 10, which this tag relayed. A SEEN
+    // for X's frame 11, relayed by someone else, is not this tag's to pass
+    // back: in the fixed slot the copies would collide at X.
+    let mut r = Rig::new();
+    r.hear(&sos(X, 10, 0));
+    r.wait(3600);
+    assert_eq!(r.relays.len(), 1);
+    r.wait(400);
+    r.hear(&seen(STATION, 7, X, 11));
+    r.wait(1000);
+    r.hear(&sos(X, 12, 0));
+    r.wait(5000);
+    assert_eq!(
+        r.relays.len(),
+        1,
+        "no pass-back for another relayer's frame"
+    );
+    assert_eq!(r.app.relay_stats().seen_sent, 0);
+}
+
+#[test]
 fn a_seen_heard_without_relaying_x_is_not_passed_back() {
     let mut r = Rig::new();
     r.hear(&seen(STATION, 7, X, 10));

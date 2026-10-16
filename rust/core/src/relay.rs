@@ -72,8 +72,9 @@ struct Source {
     last_heard: Instant,
     /// A SEEN for X was heard: no relay of X until then (`relay_ack_hold`).
     acked_until: Option<Instant>,
-    /// This tag relayed X's distress since X's emergency began.
-    relayed: bool,
+    /// The seq of X's frame this tag last relayed: a SEEN answering it is
+    /// this tag's to pass back (7.9).
+    relayed_seq: Option<u32>,
     last_relay: Option<Instant>,
     last_buzz: Option<Instant>,
     /// A shore or mobile SEEN for X, heard after relaying X, waiting for X's
@@ -89,7 +90,7 @@ impl Source {
             id,
             last_heard: now,
             acked_until: None,
-            relayed: false,
+            relayed_seq: None,
             last_relay: None,
             last_buzz: None,
             seen: None,
@@ -137,7 +138,7 @@ impl Relays {
     pub fn relaying(&self) -> impl Iterator<Item = u32> + '_ {
         self.sources
             .iter()
-            .filter(|s| s.relayed || !s.idle())
+            .filter(|s| s.relayed_seq.is_some() || !s.idle())
             .map(|s| s.id)
     }
 
@@ -262,13 +263,16 @@ impl Relays {
         }
     }
 
-    /// A SEEN for tag X from a shore station or mobile responder, heard at
-    /// `now`. `direct` holds its bytes when it was heard directly rather than
-    /// inside a RELAY: only those are passed back.
+    /// A SEEN for tag X answering X's frame `target_seq`, from a shore
+    /// station or mobile responder, heard at `now`. `direct` holds its bytes
+    /// and header when it was heard directly rather than inside a RELAY. Only
+    /// a direct SEEN answering the frame this tag relayed is passed back:
+    /// the responder answered this tag's RELAY (7.9).
     pub fn on_seen(
         &mut self,
         now: Instant,
         x: u32,
+        target_seq: u32,
         direct: Option<(&[u8], u32, u32)>,
         p: &RelayParams,
     ) {
@@ -279,7 +283,7 @@ impl Relays {
         s.last_heard = now;
         s.acked_until = Some(now + p.ack_hold);
         let suppressed = s.pending.take().is_some();
-        if s.relayed
+        if s.relayed_seq == Some(target_seq)
             && let Some((bytes, src, seq)) = direct
             && let Some(fb) = FrameBuf::from_slice(bytes)
         {
@@ -338,7 +342,7 @@ impl Relays {
                 let Some(s) = self.find(tx.source) else {
                     return false;
                 };
-                s.relayed = true;
+                s.relayed_seq = Some(tx.inner_seq);
                 s.last_relay = Some(now);
                 let buzz = s
                     .last_buzz

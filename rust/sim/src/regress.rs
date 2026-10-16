@@ -56,6 +56,42 @@ fn sos_shares(runs: &[RunMetrics]) -> SosShares {
     }
 }
 
+/// Relay success (spec 16, 11.9) over the first SOS of each run: decoded
+/// by the station through a relay within 30 s, and the SEEN back to the tag
+/// through a relayer within 60 s. A direct decode or SEEN does not count:
+/// the scenario's premise is that the station cannot hear the tag.
+struct RelayShares {
+    detected_30s: Option<f64>,
+    seen_60s: Option<f64>,
+    complete: bool,
+}
+
+fn relay_shares(runs: &[RunMetrics]) -> RelayShares {
+    let first: Vec<_> = runs.iter().filter_map(|r| r.sos.first()).collect();
+    let det: Vec<Option<f64>> = first
+        .iter()
+        .map(|e| e.detect_latency().filter(|_| e.detected_via_relay))
+        .collect();
+    let seen: Vec<Option<f64>> = first
+        .iter()
+        .map(|e| e.seen_latency().filter(|_| e.seen_via_relay))
+        .collect();
+    RelayShares {
+        detected_30s: Latency::share_within(&det, 30.0),
+        seen_60s: Latency::share_within(&seen, 60.0),
+        complete: first.len() == runs.len(),
+    }
+}
+
+/// Relay frames per run, averaged.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "frame and run counts are far below 2^52"
+)]
+fn relays_per_run(runs: &[RunMetrics]) -> f64 {
+    runs.iter().map(|r| r.relay_frames).sum::<u64>() as f64 / runs.len().max(1) as f64
+}
+
 fn load(dir: &Path, f: &str) -> Result<Scenario, String> {
     Scenario::load(&dir.join(f))
 }
@@ -164,6 +200,7 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
     // Row 4: lost-contact false alarms ≤ 1 WATCH per 10 rider-hours.
     let sc = load(dir, "baseline-no-incidents.toml")?;
     let runs = batch::run_many(&sc, n(10), threads)?;
+    let baseline_relays = relays_per_run(&runs);
     let lc = Summary::of(&runs).lost_contact_false_watch_per_rider_hour;
     out.push(Check {
         name: "lost_contact_false_alarms",
@@ -196,6 +233,87 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         threshold: "every run within 20 m".into(),
         value: Some(reached),
         pass: reached >= 1.0,
+        samples: None,
+    });
+
+    // Relay rows (ADR 0112, spec 11.9). Success: an SOS the station cannot
+    // hear, with one rider 300 m away who hears both.
+    let sc = load(dir, "relay-out-of-range.toml")?;
+    let runs = batch::run_many(&sc, n(200), threads)?;
+    let relay = relay_shares(&runs);
+    out.push(Check {
+        name: "relay_detection_30s",
+        gating: true,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: ">= 0.95 of runs, through a relay".into(),
+        value: relay.detected_30s,
+        pass: relay.detected_30s.is_some_and(|v| v >= 0.95) && relay.complete,
+        samples: None,
+    });
+    out.push(Check {
+        name: "relay_seen_60s",
+        gating: true,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: ">= 0.90 of runs, through the relayer".into(),
+        value: relay.seen_60s,
+        pass: relay.seen_60s.is_some_and(|v| v >= 0.90) && relay.complete,
+        samples: None,
+    });
+    // Report only: two relayers in range; suppression keeps the count down.
+    let sc = load(dir, "relay-out-of-range-two.toml")?;
+    let runs = batch::run_many(&sc, n(200), threads)?;
+    out.push(Check {
+        name: "relay_frames_two_relayers",
+        gating: false,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: "report only (RELAY frames per run)".into(),
+        value: Some(relays_per_run(&runs)),
+        pass: true,
+        samples: None,
+    });
+    // Channel load: 5 SOS within a minute out of station range, in a crowd.
+    // The worst run's relay airtime, as a share of the event's channel time.
+    let sc = load(dir, "relay-mass-event.toml")?;
+    let runs = batch::run_many(&sc, n(20), threads)?;
+    let share = runs
+        .iter()
+        .map(|r| r.relay_airtime_s / r.duration_s.max(1.0))
+        .fold(0.0, f64::max);
+    // Report only until a fix for suppression in a dense crowd is chosen
+    // (ADR 0112, open): the worst run sits above the 2% target.
+    out.push(Check {
+        name: "relay_airtime_share",
+        gating: false,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: "report only (target <= 0.02 of channel time, worst run)".into(),
+        value: Some(share),
+        pass: true,
+        samples: None,
+    });
+    let fresh = Summary::of(&runs).position_fresh.get("30s").copied();
+    out.push(Check {
+        name: "relay_mass_position_fresh_30s",
+        gating: true,
+        scenario: sc.name,
+        runs: runs.len(),
+        threshold: ">= 0.95 of riding time".into(),
+        value: fresh,
+        pass: fresh.is_some_and(|v| v >= 0.95),
+        samples: None,
+    });
+    // No relay without distress, on the baseline runs of row 4.
+    out.push(Check {
+        name: "no_relay_without_distress",
+        gating: true,
+        scenario: "regression-baseline-no-incidents".into(),
+        runs: n(10),
+        threshold: "zero RELAY frames".into(),
+        value: Some(baseline_relays),
+        pass: baseline_relays == 0.0,
         samples: None,
     });
     Ok(out)
@@ -246,6 +364,8 @@ mod tests {
                 continuously_submerged: submerged,
                 station_distance_m: Some(distance_m),
                 visitor: false,
+                detected_via_relay: false,
+                seen_via_relay: false,
             }],
             ..Default::default()
         }

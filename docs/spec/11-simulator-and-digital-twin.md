@@ -246,7 +246,7 @@ The twin is there to show how the station reacts when things go wrong. Besides r
 - **RIB autopilot.** A RIB's autopilot uses its own modem's radio, so it is deaf and silent with it, and loses its scheduled SEENs on a reboot.
 - **Not modelled yet:** USB unplug and replug (the station's port path would have to survive a new pseudo-terminal), corruption from host to modem, and modem clock drift.
 
-### 11.9 Relays (ADR 0112, lands in M2)
+### 11.9 Relays (ADR 0112)
 
 Relays are modelled in batch mode and in the twin, with the real `core` relay logic in every virtual tag.
 
@@ -255,6 +255,7 @@ Relays are modelled in batch mode and in the twin, with the real `core` relay lo
 - **Cost.** N tags means about N² links per frame. The batch simulator evaluates a tag-to-tag link only when the receiver is within `relay_link_max_m` (3 km, initial guess) of the sender, or the receiver is in a relay-relevant state. Stations and RIBs keep every link.
 - **Scenario `relay-out-of-range`** (described here; it lands with the code, because `sim regress` runs every file in `scenarios/regression/`): a rider presses SOS 600 m beyond the station's range, behind a headland (a `raster` station link or a fixed `blocked` link), while a second rider rides 300 m from them, inside station range. Without relays the station never hears the SOS. Variant: two riders in range of the distressed one (suppression). A two-hop chain waits for the hop-2 acknowledgement path (7.9).
 - **Scenario `relay-mass-event`:** 30 riders, with 5 of them pressing SOS within one minute, out of station range, in a crowd. It measures the channel load that relays add.
+- **Scenario fields** for these: a station's `blocked_riders` blocks its link with those riders both ways; `[riders] start_positions` places the first riders on the water; `[channel] relay_link_max_m` caps tag-to-tag links; a station's `shore_period_s` (60, 0 = none) times its SHORE in batch mode. A rider every station is blocked from is left out of the position-age sample (16).
 - **Metrics** (11.3 gains):
   - relay success: the share of distress episodes from tags the station cannot hear directly whose first frame reaches the station through a relay, and the time it takes;
   - the share of those episodes whose SEEN reaches the distressed tag through a relay, and the time;

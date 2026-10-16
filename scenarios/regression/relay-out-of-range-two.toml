@@ -1,0 +1,36 @@
+# Spec 11.9 variant of relay-out-of-range: two riders 300 m from rider 1,
+# both in station range, so one relayer suppresses the other (ADR 0112).
+# Report only: relays per SOS, and the relay success of the main row.
+# Spot: upper-como (ADR 0014).
+name = "regression-relay-out-of-range-two"
+seed = 1607
+duration_s = 150
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+blocked_riders = [1]
+
+[riders]
+count = 3
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+start_positions = [
+  { lat = 46.12, lon = 9.34 },
+  { lat = 46.1227, lon = 9.34 },
+  { lat = 46.12, lon = 9.3439 },
+]
+
+[[events]]
+at_s = 30
+kind = "sos"
+rider = 1

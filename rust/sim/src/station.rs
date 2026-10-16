@@ -3,7 +3,9 @@
 //! It decodes with `beacon-core`, keeps a replay window per tag, raises
 //! SOS / ALERT / WATCH alerts and lost-contact alerts (14.2), and answers
 //! SOS and ALERT frames with SEEN level 1 in the shore slot until the tag
-//! acknowledges it (14.3, ADR 0009). The
+//! acknowledges it (14.3, ADR 0009). A RELAY's inner frame counts as its
+//! sender's, without a link sample (14.9); the world sends the SHORE it
+//! builds (ADR 0113). The
 //! real station (Elixir) implements the full rule set; this model exists so
 //! batch runs can measure detection and SEEN round trips without it.
 
@@ -11,7 +13,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use beacon_core::Instant;
 use beacon_core::crypto::Keys;
-use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen};
+use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen, Shore};
 use beacon_core::geo::{Circle, LatLon};
 use beacon_core::params::{Params, SchedParams};
 use beacon_core::replay::{ReplayWindow, Verdict};
@@ -52,11 +54,13 @@ pub enum StationOut {
     },
     /// Transmit `bytes` at `at_ms` (simulation time).
     Send { at_ms: u64, bytes: Vec<u8> },
-    /// A tag frame was accepted (for detection metrics).
+    /// A tag frame was accepted (for detection metrics); `via` is the
+    /// relayer of a frame that came inside a RELAY (14.9).
     Accepted {
         tag: u32,
         msg_type: MsgType,
         state: u8,
+        via: Option<u32>,
     },
 }
 
@@ -124,20 +128,61 @@ impl StationModel {
     }
 
     /// Handles a received frame (any type) ending at `rx_done_ms`.
+    pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8], snr_db: f64) -> Vec<StationOut> {
+        let Ok(d) = frame::decode_relayed(&self.keys, bytes) else {
+            self.rejected += 1;
+            return Vec::new();
+        };
+        let f = d.frame;
+        match d.inner {
+            // 14.9: the RELAY is the relayer's frame: its replay window and
+            // last seen, nothing else. The inner frame is its sender's.
+            Some(inner) => {
+                let relayer = f.header.src_id;
+                if IdKind::of(relayer) == IdKind::Tag {
+                    let t = self.tracked.entry(relayer).or_default();
+                    if t.window.accept(f.header.seq).is_accept() {
+                        t.last_seen_ms = rx_done_ms;
+                    }
+                }
+                self.on_tag_frame(rx_done_ms, &inner, snr_db, Some(relayer))
+            }
+            None => self.on_tag_frame(rx_done_ms, &f, snr_db, None),
+        }
+    }
+
+    /// The SHORE this station sends next (6.8), on its own seq; `None` with
+    /// a period of 0 or a seq that does not fit.
+    pub fn shore_frame(&mut self, tx_power_dbm: i8, period_s: u8) -> Option<Vec<u8>> {
+        let f = Frame::shore(
+            self.id,
+            self.seq,
+            Shore {
+                tx_power_dbm,
+                period_s,
+            },
+        );
+        let fb = frame::encode(&self.keys, &f).ok()?;
+        self.seq += 1;
+        Some(fb.as_slice().to_vec())
+    }
+
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         clippy::too_many_lines,
-        reason = "one decode-and-classify path per frame, as the station does; the response delay is a non-negative number of seconds"
+        reason = "one classify path per tag frame, as the station does; the response delay is a non-negative number of seconds"
     )]
-    pub fn on_frame(&mut self, rx_done_ms: u64, bytes: &[u8], snr_db: f64) -> Vec<StationOut> {
+    fn on_tag_frame(
+        &mut self,
+        rx_done_ms: u64,
+        f: &Frame,
+        snr_db: f64,
+        via: Option<u32>,
+    ) -> Vec<StationOut> {
         let mut out = Vec::new();
-        let Ok(f) = frame::decode(&self.keys, bytes) else {
-            self.rejected += 1;
-            return out;
-        };
         let Some(pos) = f.position_body().copied() else {
-            return out; // SEEN from another responder
+            return out; // SEEN from another responder, or a SHORE
         };
         let id = f.header.src_id;
         if IdKind::of(id) != IdKind::Tag {
@@ -158,8 +203,11 @@ impl StationModel {
             gap.min(u32::try_from(cap).unwrap_or(u32::MAX))
         };
         t.last_seen_ms = rx_done_ms;
-        t.link
-            .push_back((rx_done_ms, snr_db - self.snr_threshold_db, missed));
+        // A relayed frame says nothing about the tag's own link (14.9).
+        if via.is_none() {
+            t.link
+                .push_back((rx_done_ms, snr_db - self.snr_threshold_db, missed));
+        }
         while t
             .link
             .front()
@@ -224,6 +272,7 @@ impl StationModel {
             tag: id,
             msg_type: f.header.msg_type,
             state: pos.state,
+            via,
         });
         if (is_sos || is_alert) && self.rules.auto_seen {
             let level = if t.responding_at_ms.is_some_and(|r| rx_done_ms >= r) {
