@@ -48,6 +48,7 @@ defmodule Station.PipelineCase do
           Station.Rules,
           Station.Alerts,
           Station.Alarm,
+          Station.Shore,
           Station.Radio
         ] do
       if Process.whereis(name), do: :sys.get_state(name)

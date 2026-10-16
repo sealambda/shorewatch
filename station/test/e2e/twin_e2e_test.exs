@@ -16,6 +16,8 @@ defmodule Station.E2E.TwinTest do
   @moduletag :capture_log
   @moduletag timeout: 600_000
 
+  import Ecto.Query
+
   alias Station.{Alerts, Events, Tracker, Twin}
   alias StationWeb.Present
 
@@ -23,6 +25,10 @@ defmodule Station.E2E.TwinTest do
   @scenario Path.expand("../../../scenarios/upper-como-30-riders-wind-drop.toml", __DIR__)
   # No RIB: its own level-2 SEEN would otherwise mask the station's.
   @no_rib Path.expand("../../../scenarios/e2e/upper-como-30-riders-no-rib.toml", __DIR__)
+  # A lossier channel, so a rider riding out loses the link for good.
+  @ride_out Path.expand("../../../scenarios/e2e/ride-out.toml", __DIR__)
+  # Rider 1 behind a headland, rider 2 in range of both (ADR 0112).
+  @relay Path.expand("../../../scenarios/e2e/relay-out-of-range.toml", __DIR__)
 
   # A fresh twin per test: the scenarios change the shared world (wind drop,
   # dead tags), so tests must not depend on each other's order.
@@ -91,6 +97,45 @@ defmodule Station.E2E.TwinTest do
     status = Station.Responder.status()
     assert status.sent > sent_before
     assert status.rejected == %{}, "no SEEN arrived too late at #{@speed}×"
+  end
+
+  @tag scenario: @relay
+  test "an SOS out of station range reaches the station through a relaying tag, and the SEEN goes back through it",
+       %{twin: twin} do
+    # Spec 17 M5, 14.9, ADR 0112. The station cannot hear rider 1 at all,
+    # nor rider 1 the station: everything passes through rider 2's tag.
+    {:ok, _} = Twin.command(twin, "sos 1")
+
+    assert wait_for(fn -> open?(1, "sos") end, 30_000), "SOS through the relay"
+    tag = Tracker.get(1)
+    assert tag.via.id == 2, "the drawer and the card say via rider 2"
+    assert tag.frame.type == :sos
+
+    # Frame rows are written in batches (ADR 0023).
+    assert wait_for(
+             fn ->
+               Station.Repo.exists?(
+                 from f in Station.Schema.FrameRow, where: f.device_id == 1 and f.via_id == 2
+               )
+             end,
+             15_000
+           ),
+           "frames rows record via_id"
+
+    # The station's SEEN reaches rider 1 only inside rider 2's RELAY.
+    assert wait_for(
+             fn ->
+               {:ok, st} = Twin.state(twin)
+               Enum.find(st["tags"], &(&1["rider"] == 1))["seen_level"] >= 1
+             end,
+             60_000
+           ),
+           "rider 1 accepted the SEEN passed back by rider 2"
+
+    {:ok, st} = Twin.state(twin)
+    assert Enum.find(st["tags"], &(&1["rider"] == 2))["covered"], "rider 2 hears SHORE"
+    refute Enum.find(st["tags"], &(&1["rider"] == 1))["covered"], "rider 1 does not"
+    assert Station.Responder.status().rejected == %{}
   end
 
   test "virtual RIB dispatched on SOS reaches the rider using RF frames only", %{twin: twin} do
@@ -188,7 +233,7 @@ defmodule Station.E2E.TwinTest do
     assert Enum.member?(row.evidence, "Battery 3%"), inspect(row.evidence)
   end
 
-  @tag scenario: @no_rib
+  @tag scenario: @ride_out
   test "ride_out → weak link → lost contact with both search hypotheses drawn", %{twin: twin} do
     # Spec 17 M5, ADRs 0091–0092: the link fades as the rider rides away, so
     # the weak-link INFO comes first; once silent, the map shows where to look.

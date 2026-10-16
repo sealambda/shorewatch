@@ -224,7 +224,7 @@ defmodule StationWeb.MapLive do
             <div class="flex items-start gap-3">
               <LiveCommon.level_mark
                 level={@sel.level}
-                glyph={@tops[@sel.id] && Present.glyph(@tops[@sel.id].rule)}
+                glyph={@tops[@sel.id] && Present.alert_glyph(@tops[@sel.id])}
                 class="size-11 shrink-0"
               />
               <div class="min-w-0 flex-1">
@@ -253,6 +253,10 @@ defmodule StationWeb.MapLive do
               <p :if={@sel.impact} class="flex items-center gap-1.5 font-bold">
                 <LiveCommon.level_mark level={:alert} glyph="exclaim" class="size-5 shrink-0" />
                 Impact detected.
+              </p>
+              <p :if={@sel.via} class="flex items-center gap-1.5 font-bold">
+                <LiveCommon.glyph name="tower" class="size-5 shrink-0" />
+                Heard {Present.fmt_via(@sel.via)}.
               </p>
               <p :for={{rid, s} <- @sel.seen_by}>
                 Mobile {Station.Roster.format_id(rid)} answered level {s.level}.
@@ -331,7 +335,7 @@ defmodule StationWeb.MapLive do
             >
               <LiveCommon.level_mark
                 level={r.level}
-                glyph={@tops[r.id] && Present.glyph(@tops[r.id].rule)}
+                glyph={@tops[r.id] && Present.alert_glyph(@tops[r.id])}
                 class="size-6"
               />
               <span class="min-w-0">

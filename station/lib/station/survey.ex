@@ -263,11 +263,14 @@ defmodule Station.Survey do
   end
 
   # Frames the station's own receiver accepted (the modem stores nothing
-  # else, and SEENs never reach `frames`).
+  # else, and SEENs never reach `frames`), heard directly: a relayed frame is
+  # no sample of the tag's link (spec 14.9).
   defp frames_query(opts) do
     q =
       from f in FrameRow,
-        where: f.receiver_id == ^Config.station_id() and f.type in ["beacon", "sos"]
+        where:
+          f.receiver_id == ^Config.station_id() and f.type in ["beacon", "sos"] and
+            is_nil(f.via_id)
 
     q = if tag = opts[:tag], do: where(q, [f], f.device_id == ^tag), else: q
     q = if from = opts[:from], do: where(q, [f], f.received_at >= ^from), else: q

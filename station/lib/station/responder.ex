@@ -45,6 +45,13 @@ defmodule Station.Responder do
 
   def status, do: GenServer.call(__MODULE__, :status)
 
+  @doc """
+  Hands out the next station seq for a SHORE (`Station.Shore`, ADR 0113):
+  SEEN and SHORE share one counter and its stored reservation (spec 6.5).
+  `:error` when no stored number is left.
+  """
+  def take_seq, do: GenServer.call(__MODULE__, :take_seq)
+
   defp cfg, do: Application.get_env(:station, __MODULE__, [])
 
   @impl true
@@ -102,6 +109,13 @@ defmodule Station.Responder do
   @impl true
   def handle_call({:get_level, id}, _from, s), do: {:reply, current_level(s, id), s}
 
+  def handle_call(:take_seq, _from, s) do
+    case seq_ready(s) do
+      {:ok, s} -> {:reply, {:ok, s.seq}, top_up(%{s | seq: s.seq + 1})}
+      {:error, s} -> {:reply, :error, s}
+    end
+  end
+
   def handle_call(:status, _from, s) do
     levels = Map.new(s.levels, fn {id, {_episode, level}} -> {id, level} end)
     status = Map.take(s, [:station_id, :seq, :reserved, :sent, :rejected, :exhausted])
@@ -143,24 +157,32 @@ defmodule Station.Responder do
       end
   end
 
-  defp send_seen(%{exhausted: true} = s, _frame, _level, _meta), do: s
-
   defp send_seen(s, frame, level, meta) do
+    case seq_ready(s) do
+      {:ok, s} -> send_seen_now(s, frame, level, meta)
+      {:error, s} -> s
+    end
+  end
+
+  # Whether `s.seq` may go on air now.
+  defp seq_ready(%{exhausted: true} = s), do: {:error, s}
+
+  defp seq_ready(s) do
     cond do
       s.seq >= @seq_limit ->
         Logger.error("responder sequence space exhausted; re-provision the station ID (spec 6.5)")
         Events.log(:seq_exhausted, %{station_id: s.station_id})
-        %{s | exhausted: true}
+        {:error, %{s | exhausted: true}}
 
       # Storage is down and the stored reservation is used up: a seq that is
       # not stored could be reused after a restart, so wait for the retry
       # (ADR 0077). Never a write here, on the SEEN path (ADR 0070).
       s.seq >= s.reserved ->
-        Logger.warning("SEEN not sent: no stored seq reservation (storage down)")
-        retry_reserve(s)
+        Logger.warning("station frame not sent: no stored seq reservation (storage down)")
+        {:error, retry_reserve(s)}
 
       true ->
-        send_seen_now(s, frame, level, meta)
+        {:ok, s}
     end
   end
 
@@ -173,7 +195,9 @@ defmodule Station.Responder do
       target_seq: frame.seq,
       level: level,
       seq: s.seq,
-      tx_at_us: tx_at
+      tx_at_us: tx_at,
+      # The relayer, for a frame heard inside a RELAY (spec 14.9).
+      via_id: meta[:via] && meta.via.id
     }
 
     Radio.transmit(bytes, tx_at, info)

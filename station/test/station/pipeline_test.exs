@@ -67,7 +67,7 @@ defmodule Station.PipelineTest do
   test "the pipeline starts connected to the configured modem", %{fake: fake} do
     assert %{status: :connected} = Radio.status()
     assert Enum.any?(FakeModem.received(fake), &match?({:config, _}, &1))
-    assert Supervisor.count_children(Station.Pipeline).active == 10
+    assert Supervisor.count_children(Station.Pipeline).active == 11
   end
 
   test "a crashed Tracker restarts every later process; state comes back consistent", %{
@@ -83,7 +83,7 @@ defmodule Station.PipelineTest do
         do: assert(now[child] == before[child], "#{inspect(child)} keeps running")
 
     for child <-
-          ~w(Tracker Alarm Responder Alerts Rules Ingest Radio Janitor)a
+          ~w(Tracker Alarm Responder Alerts Rules Ingest Radio Janitor Shore)a
           |> Enum.map(&Module.concat(Station, &1)),
         do: assert(now[child] != before[child], "#{inspect(child)} restarts")
 

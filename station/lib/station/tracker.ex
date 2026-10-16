@@ -45,7 +45,11 @@ defmodule Station.Tracker do
               episode: 0,
               # Another device ended an emergency episode with SEEN level 3
               # (ADR 0122): see `remote_resolution/3`.
-              remote_resolution: false
+              remote_resolution: false,
+              # The newest frame came inside a RELAY (spec 14.9): `%{id,
+              # rssi, snr}` of the relayer and how it heard the tag; nil
+              # once a direct frame arrives.
+              via: nil
 
     def delivery_ratio(%__MODULE__{window: w, first_seq: f}),
       do: Station.ReplayWindow.recent_delivery(w, f)
@@ -71,6 +75,14 @@ defmodule Station.Tracker do
   `{:duplicate, tag}` or `{:rejected, reason}` (too old / too far ahead).
   """
   def ingest(%Frame{} = frame, meta), do: GenServer.call(__MODULE__, {:ingest, frame, meta})
+
+  @doc """
+  Ingests a RELAY as its relayer's frame (spec 14.9): replay window, last
+  seen, link statistics and seq gaps, never state, position or battery.
+  The inner frame goes through `ingest/2` with `meta.via` set.
+  """
+  def ingest_relay(%Frame{type: :relay} = relay, meta),
+    do: GenServer.call(__MODULE__, {:relay, relay, meta})
 
   @doc "Records a SEEN from another responder (e.g. a RIB) aimed at a tag."
   def record_seen(%Frame{type: :seen} = frame, meta),
@@ -200,13 +212,14 @@ defmodule Station.Tracker do
              | frame: frame,
                last_seen_ms: t_ms,
                last_seen_at: row.received_at,
-               rssi: row.rssi,
-               snr: row.snr,
+               # A relayed row holds the relayer's values (spec 14.9).
+               rssi: if(row.via_id, do: tag.rssi, else: row.rssi),
+               snr: if(row.via_id, do: tag.snr, else: row.snr),
                track: track,
                link:
                  for(
                    {_f, r, t} <- Enum.reverse(frames),
-                   r.snr != nil,
+                   r.snr != nil and r.via_id == nil,
                    do: link_sample(t, r.snr, r.rssi)
                  )
                  |> Enum.take_while(&(t_ms - &1.t_ms <= link_window_s() * 1000)),
@@ -293,6 +306,12 @@ defmodule Station.Tracker do
         broadcast(tag)
         {:reply, {:accepted, tag}, state}
 
+      {:duplicate, _} when is_map_key(meta, :via) ->
+        # A relayed copy says nothing about this tag's own link (14.9).
+        tag = %{tag | duplicates: tag.duplicates + 1}
+        :ets.insert(@table, {id, tag})
+        {:reply, {:duplicate, tag}, state}
+
       {:duplicate, _} ->
         # Drop, but keep the better RSSI (spec 6.5).
         tag = %{
@@ -310,6 +329,42 @@ defmodule Station.Tracker do
         # Setup can show it and offer a reset (spec 14.7).
         :ets.insert(@table, {id, %{tag | replay_rejected: tag.replay_rejected + 1}})
         broadcast(get(id))
+        {:reply, {:rejected, reason}, state}
+    end
+  end
+
+  def handle_call({:relay, relay, meta}, _from, state) do
+    id = relay.src_id
+    tag = get(id) || %Tag{id: id, kind: Station.Roster.kind_for_id(id)}
+
+    case ReplayWindow.accept(tag.window, relay.seq) do
+      {{:accept, gap}, window} ->
+        now_ms = Map.get(meta, :host_ms, Clock.now_ms())
+
+        tag = %{
+          tag
+          | last_seen_ms: now_ms,
+            last_seen_at: meta[:received_at] || Clock.utc_now(),
+            rssi: meta[:rssi],
+            snr: meta[:snr],
+            link: link(tag, meta, gap, now_ms),
+            window: window,
+            first_seq: tag.first_seq || relay.seq,
+            received: tag.received + 1,
+            gaps: tag.gaps + gap
+        }
+
+        :ets.insert(@table, {id, tag})
+        persist(tag, relay, meta)
+        broadcast(tag)
+        {:reply, {:accepted, tag}, state}
+
+      {:duplicate, _} ->
+        :ets.insert(@table, {id, %{tag | duplicates: tag.duplicates + 1}})
+        {:reply, {:duplicate, tag}, state}
+
+      {reason, _} ->
+        :ets.insert(@table, {id, %{tag | replay_rejected: tag.replay_rejected + 1}})
         {:reply, {:rejected, reason}, state}
     end
   end
@@ -408,22 +463,20 @@ defmodule Station.Tracker do
     newest? = window.highest == frame.seq
     episode = next_episode(tag, frame, window)
 
+    # A relayed frame is not a link sample: its RSSI and SNR are the
+    # relayer's (spec 14.9).
+    via = meta[:via]
+
     %{
       tag
       | frame: if(newest? or tag.frame == nil, do: frame, else: tag.frame),
         last_seen_ms: now_ms,
         last_seen_at: meta[:received_at] || Clock.utc_now(),
-        rssi: meta[:rssi],
-        snr: meta[:snr],
+        rssi: if(via, do: tag.rssi, else: meta[:rssi]),
+        snr: if(via, do: tag.snr, else: meta[:snr]),
+        via: if(newest?, do: via, else: tag.via),
         track: track,
-        link:
-          if(meta[:snr],
-            do: [
-              %{link_sample(now_ms, meta[:snr], meta[:rssi]) | missed: missed(tag, gap, now_ms)}
-              | recent_link(tag.link, now_ms)
-            ],
-            else: recent_link(tag.link, now_ms)
-          ),
+        link: if(via, do: recent_link(tag.link, now_ms), else: link(tag, meta, gap, now_ms)),
         window: window,
         first_seq: tag.first_seq || frame.seq,
         last_battery:
@@ -470,6 +523,17 @@ defmodule Station.Tracker do
       prev.flags.seen_received and not frame.flags.seen_received -> n + 1
       frame.state_age_s < prev.state_age_s -> n + 1
       true -> n
+    end
+  end
+
+  defp link(tag, meta, gap, now_ms) do
+    if meta[:snr] do
+      [
+        %{link_sample(now_ms, meta[:snr], meta[:rssi]) | missed: missed(tag, gap, now_ms)}
+        | recent_link(tag.link, now_ms)
+      ]
+    else
+      recent_link(tag.link, now_ms)
     end
   end
 
@@ -526,7 +590,8 @@ defmodule Station.Tracker do
       rssi: meta[:rssi],
       snr: meta[:snr],
       decoded: decoded_json(frame),
-      receiver_id: meta[:receiver_id]
+      receiver_id: meta[:receiver_id],
+      via_id: meta[:via] && meta.via.id
     })
 
     if Frame.position?(frame) do
@@ -544,10 +609,19 @@ defmodule Station.Tracker do
     Store.window(tag.id, tag.kind, tag.window.highest, tag.window.bitmap)
   end
 
+  # A RELAY keeps its prefix; its inner frame is stored as that tag's own row.
+  defp decoded_json(%Frame{type: :relay} = r),
+    do: %{
+      hops: r.hops,
+      rssi_dbm: r.rssi_dbm,
+      snr_db: r.snr_db,
+      inner_id: r.inner && r.inner.src_id
+    }
+
   defp decoded_json(frame) do
     frame
     |> Map.from_struct()
-    |> Map.drop([:fields])
+    |> Map.drop([:fields, :inner])
     |> Map.put(:raw, frame.fields)
     |> Map.new(fn
       {k, v} when is_atom(v) and v not in [nil, true, false] -> {k, Atom.to_string(v)}

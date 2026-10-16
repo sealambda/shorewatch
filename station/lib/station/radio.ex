@@ -44,6 +44,9 @@ defmodule Station.Radio do
 
   def status, do: GenServer.call(__MODULE__, :status)
 
+  @doc "Transmissions sent to the modem and not yet done or refused."
+  def pending_tx, do: GenServer.call(__MODULE__, :pending_tx)
+
   @doc """
   Link health for the radio-down rule (spec 14.2, ADR 0025):
 
@@ -152,6 +155,7 @@ defmodule Station.Radio do
   end
 
   def handle_call(:modem_now_us, _from, s), do: {:reply, estimate_modem_now(s), s}
+  def handle_call(:pending_tx, _from, s), do: {:reply, length(s.pending), s}
 
   def handle_call(:health, _from, s) do
     pong_age =

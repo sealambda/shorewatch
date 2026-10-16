@@ -203,4 +203,40 @@ defmodule StationWeb.PresentTest do
 
     assert [_, "Last riding, 6.0 m/s"] = Present.evidence(riding())
   end
+
+  describe "alert reason (spec 14.2, 14.4, ADR 0114)" do
+    test "tag alert and pre-alert cards name the reason" do
+      assert Present.reason_name("tag_alert", :impact) == "Impact, no response"
+      assert Present.reason_name("tag_pre_alert", :capsize) == "Capsized, rider warned"
+      assert Present.reason_name("tag_alert", :submersion) == "Under water, no response"
+      # The stop timer, no reason and an unknown frame keep the rule's name.
+      assert Present.reason_name("tag_alert", :stopped_timeout) == "Stopped, no response"
+      assert Present.reason_name("tag_pre_alert", :none) == "Stopped, rider warned"
+      assert Present.reason_name("tag_alert", nil) == "Stopped, no response"
+      assert Present.reason_name("tag_alert", 9) == "Stopped, no response, reason 9"
+      assert Present.reason_name("drifting", :impact) == "Drifting"
+    end
+
+    test "the marker glyph follows the reason, a reserved one keeps the rule's" do
+      assert Present.reason_glyph("tag_alert", :impact) == "impact"
+      assert Present.reason_glyph("tag_pre_alert", :capsize) == "capsize"
+      assert Present.reason_glyph("tag_alert", :submersion) == "submersion"
+      assert Present.reason_glyph("tag_pre_alert", :stopped_timeout) == "clock"
+      assert Present.reason_glyph("tag_alert", 12) == Present.glyph("tag_alert")
+      assert Present.reason_glyph("lost_contact", :impact) == Present.glyph("lost_contact")
+      for g <- ~w(impact capsize submersion), do: assert(Present.glyph_path(g))
+
+      frame =
+        Frame.new(
+          :beacon,
+          7,
+          1,
+          Frame.position_fields(state: :alert, reason: :impact, lat: 46.1, lon: 9.3)
+        )
+
+      tag = %Tag{id: 7, frame: frame}
+      top = alert("alert", "tag_alert")
+      assert Present.tag_vm(tag, %{7 => :alert}, %{7 => top}).glyph == "impact"
+    end
+  end
 end

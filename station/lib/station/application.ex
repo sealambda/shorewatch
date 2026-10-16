@@ -42,7 +42,9 @@ defmodule Station.Application do
       Station.Rules,
       Station.Ingest,
       Station.Radio,
-      Station.Janitor
+      Station.Janitor,
+      # Last: a crash here restarts nothing that hears or answers tags.
+      Station.Shore
     ]
   end
 

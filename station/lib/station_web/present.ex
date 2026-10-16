@@ -1,7 +1,7 @@
 defmodule StationWeb.Present do
   @moduledoc "View models and formatting shared by the LiveViews."
 
-  alias Station.{Alerts, Clock, Config, Geo, Roster}
+  alias Station.{Alerts, Clock, Config, Geo, Roster, Tracker}
   alias Station.Rules.Engine
   alias Station.Tracker.Tag
 
@@ -59,7 +59,7 @@ defmodule StationWeb.Present do
       lat: lat,
       lon: lon,
       level: level,
-      glyph: top && glyph(top.rule),
+      glyph: top && reason_glyph(top.rule, tag.frame && tag.frame.reason),
       heading: heading(tag.frame, tail),
       pulse: top != nil and level in [:alert, :sos] and is_nil(top.acked_at),
       rescue: rescue?(tag, top, level),
@@ -69,9 +69,21 @@ defmodule StationWeb.Present do
       ago: stale && fmt_age_short(age_s),
       search:
         (MapSet.member?(open, "lost_contact") or (stale and level in [:alert, :sos])) &&
-          search(tag, age_s, MapSet.member?(open, "drifting"))
+          search(tag, age_s, MapSet.member?(open, "drifting")),
+      via: via_vm(tag)
     }
   end
+
+  # The relayer's last position, for the dotted line to the tag (spec 14.9).
+  defp via_vm(%Tag{via: %{id: id}}) do
+    with %Tag{} = relayer <- Tracker.get(id), {lat, lon} <- Tag.position(relayer) do
+      %{at: [lon, lat], name: Roster.display_name(id)}
+    else
+      _ -> nil
+    end
+  end
+
+  defp via_vm(_tag), do: nil
 
   @doc """
   Stale (ADR 0091): not IDLE, and silent for `stale_after_missed` of the
@@ -333,6 +345,10 @@ defmodule StationWeb.Present do
       lon: pos && elem(pos, 1),
       seen_by: tag.seen_by,
       seen_sent: tag.seen_sent,
+      reason: f && f.reason,
+      # The newest frame came inside a RELAY: who passed it on, and how well
+      # they heard the tag (spec 14.9).
+      via: tag.via && Map.put(tag.via, :name, Roster.display_name(tag.via.id)),
       stale: stale,
       evidence: stale && evidence(tag)
     }
@@ -392,6 +408,10 @@ defmodule StationWeb.Present do
   def fmt_battery(nil), do: "?"
   def fmt_battery(b), do: "#{b}%"
 
+  @doc "\"via Ben · −97 dBm / −4.5 dB\": the relayer and how it heard the tag (spec 14.9)."
+  def fmt_via(%{name: name, rssi: rssi, snr: snr}),
+    do: "via #{name} · #{fmt_db(rssi)} dBm / #{fmt_db(snr)} dB"
+
   def fmt_db(nil), do: "–"
   def fmt_db(x), do: :erlang.float_to_binary(x * 1.0, decimals: 1)
 
@@ -419,6 +439,50 @@ defmodule StationWeb.Present do
   }
 
   def rule_name(rule), do: Map.get(@rule_names, rule, rule)
+
+  # A tag alert or pre-alert names what started it (spec 14.2, ADR 0114).
+  @tag_rules ~w(tag_alert tag_pre_alert)
+  @reason_names %{impact: "Impact", capsize: "Capsized", submersion: "Under water"}
+  @reason_glyphs %{
+    stopped_timeout: "clock",
+    impact: "impact",
+    capsize: "capsize",
+    submersion: "submersion"
+  }
+
+  @doc "The alert reason of the tag an open alert is about, or nil."
+  def alert_reason(%{rule: rule, device_id: id}) when rule in @tag_rules do
+    case Tracker.get(id) do
+      %Tag{frame: %Station.Frame{reason: reason}} -> reason
+      _ -> nil
+    end
+  end
+
+  def alert_reason(_alert), do: nil
+
+  @doc """
+  An alert's name: a tag alert or pre-alert names its reason ("Impact, no
+  response"); a reserved reason shows as "reason n" (ADR 0114).
+  """
+  def alert_name(alert), do: reason_name(alert.rule, alert_reason(alert))
+
+  def reason_name(rule, _reason) when rule not in @tag_rules, do: rule_name(rule)
+  def reason_name(rule, n) when is_integer(n), do: "#{rule_name(rule)}, reason #{n}"
+
+  def reason_name(rule, reason) do
+    case @reason_names[reason] do
+      nil -> rule_name(rule)
+      name -> "#{name}, " <> if(rule == "tag_alert", do: "no response", else: "rider warned")
+    end
+  end
+
+  @doc "The glyph of an alert: a tag alert's reason, else its rule's."
+  def alert_glyph(alert), do: reason_glyph(alert.rule, alert_reason(alert))
+
+  def reason_glyph(rule, reason) when rule in @tag_rules,
+    do: Map.get(@reason_glyphs, reason, glyph(rule))
+
+  def reason_glyph(rule, _reason), do: glyph(rule)
 
   @doc "Plate colours for a level: background and the text that reads on it."
   def level_class(level) do
@@ -482,6 +546,11 @@ defmodule StationWeb.Present do
       "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5zM6 6l3.35 3.35M14.65 14.65 18 18M18 6l-3.35 3.35M9.35 14.65 6 18",
     "tower" => "M4.5 8.5 12 4l7.5 4.5M6.5 8.5v4.5h11V8.5M8 13l-2.5 7.5M16 13l2.5 7.5M7 17.5h10",
     "check" => "M5 12.5l4.5 4.5L19 7.5",
+    # Alert reasons (ADR 0114): a burst, an upturned hull, sinking below a wave.
+    "impact" =>
+      "M12 3.5l1.8 5.2 5.2-1.8-2.8 4.6 4.3 2.5-5.3.8.6 5.4L12 16.3l-3.8 3.9.6-5.4-5.3-.8 4.3-2.5-2.8-4.6 5.2 1.8z",
+    "capsize" => "M5 6.5h14l-2.5 5h-9zM12 11.5v4M3.5 18c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0",
+    "submersion" => "M3.5 7c2.8-2.2 5.7-2.2 8.5 0s5.7 2.2 8.5 0M12 10.5v9M8.5 16 12 19.5l3.5-3.5",
     # Shore places (ADR 0086).
     "anchor" =>
       "M12 3.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 7.5v13M8.5 10.5h7M5 14a7 6.5 0 0 0 14 0M3.5 15.5 5 14l1.5 1.5M17.5 15.5 19 14l1.5 1.5",

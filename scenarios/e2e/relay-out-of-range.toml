@@ -1,0 +1,31 @@
+# End-to-end relay (spec 17 M5, 11.9, ADR 0112): rider 1 rides behind a
+# headland the station cannot hear (a blocked link, both ways); rider 2 rides
+# 300 m away, in station range. The test presses SOS on rider 1 through the
+# twin; the station must hear it through rider 2 and answer back through it.
+# Spot: upper-como (ADR 0014).
+name = "e2e-relay-out-of-range"
+seed = 43
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+blocked_riders = [1]
+
+[riders]
+count = 2
+profile_mix = { wing = 1.0, kite = 0.0 }
+start_on_water = true
+start_positions = [
+  { lat = 46.12, lon = 9.34 },
+  { lat = 46.1227, lon = 9.34 },
+]

@@ -137,7 +137,7 @@ defmodule StationWeb.LiveCommon do
         ]}>
           <.level_mark
             level={@alert.level}
-            glyph={Present.glyph(@alert.rule)}
+            glyph={Present.alert_glyph(@alert)}
             class={if @compact, do: "size-7", else: "size-9"}
           />
         </span>
@@ -162,12 +162,15 @@ defmodule StationWeb.LiveCommon do
             </span>
           </div>
           <p class="text-sm font-bold">
-            {Present.fmt_level(@alert.level)} · {Present.rule_name(@alert.rule)}<span :if={
+            {Present.fmt_level(@alert.level)} · {Present.alert_name(@alert)}<span :if={
               @row && @row.distance_m
             }> · {Present.fmt_distance(@row.distance_m)} {Station.Geo.compass(@row.bearing_deg)}</span>
           </p>
           <p class="text-sm">
             Raised <.stamp id={"alert-#{@alert.id}-raised"} at={@alert.raised_at} />
+          </p>
+          <p :if={@row && @row.via && is_nil(@alert.resolved_at)} class="text-sm">
+            {Present.fmt_via(@row.via)}
           </p>
         </div>
       </div>
@@ -200,7 +203,7 @@ defmodule StationWeb.LiveCommon do
         <.evidence :if={@row && @row.evidence} row={@row} />
         <p :if={@also != []}>
           Also open: {Enum.map_join(@also, ", ", fn x ->
-            "#{Present.fmt_level(x.level)} · #{Present.rule_name(x.rule)}"
+            "#{Present.fmt_level(x.level)} · #{Present.alert_name(x)}"
           end)}.
         </p>
       </div>

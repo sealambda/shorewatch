@@ -51,6 +51,8 @@ type TagVM = {
   stale: boolean
   ago: string | false
   search: { riding: { to: LngLat; m: number } | null; drift: { at: LngLat; r: number } } | false | null
+  // The relayer's last position when the newest frame came inside a RELAY (spec 14.9).
+  via: { at: LngLat; name: string } | null
 } & ({ lat: number; lon: number } | { lat: null; lon: null })
 
 // StationWeb.MapLive push_event/3 payloads.
@@ -913,6 +915,20 @@ export class MapHook extends ViewHook {
           properties: { label: `if riding: ${distance(riding.m)}`, dot: true },
         })
       }
+    }
+    // A relayed tag: a dotted line to its relayer's small ink mark (spec 14.9).
+    for (const t of this.tags.values()) {
+      if (t.lat == null || !t.via) continue
+      search.features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: [[t.lon, t.lat], t.via.at] },
+        properties: {},
+      })
+      search.features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: t.via.at },
+        properties: { label: `via ${t.via.name}`, dot: true },
+      })
     }
     const track = emptyFC<LineString>()
     const sel = this.selected == null ? undefined : this.tags.get(this.selected)

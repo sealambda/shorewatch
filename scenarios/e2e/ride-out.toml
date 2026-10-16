@@ -1,0 +1,42 @@
+# End-to-end scenario for the ride-out test (ADRs 0091–0092): the no-RIB
+# scenario with a lossier channel (n = 3.2), so the link fades to nothing
+# within the 30 min ride-out instead of lingering at the fringe. With the
+# default n = 2.8 the rider is still heard now and then about 10 km out,
+# and lost contact fires in only about 3 of 4 runs. Spot: upper-como.
+name = "e2e-30-riders-ride-out"
+seed = 42
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }  # projection origin
+water_polygon = "scenarios/upper-como/water.geojson"  # Lake Como from the basemap (just spot)
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]  # beach (spot.placeholder.toml)
+wind_from_deg = 200
+
+[radio]
+freq_hz = 869525000
+sf = 7
+bw_khz = 125
+tag_tx_power_dbm = 22
+
+[channel]
+model = "log_distance"
+n = 3.2
+sigma_db = 6.0
+mount_loss_db = 3.0
+submerged = "drop"
+capture_db = 6.0
+background_rate_hz = 0.0
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }  # site-a (spot.placeholder.toml)
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+# coverage_raster = "analysis/out/site-a-h1.0.tif"
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+tracks = "synthetic"            # or a directory of GPX files

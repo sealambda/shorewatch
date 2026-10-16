@@ -24,7 +24,7 @@ config :station,
   time_scale: 1.0,
   # Serial port of the radio modem (real /dev/ttyACM0 or a twin pseudo-terminal).
   modem_device: nil,
-  # Station radio (spec 5): station TX power 14 dBm, used only for SEEN.
+  # Station radio (spec 5): station TX power 14 dBm, for SEEN and SHORE.
   radio: %{
     freq_hz: 869_525_000,
     sf: 7,
@@ -89,6 +89,9 @@ config :station, Station.Responder,
   shore_slot_ms: 400,
   slot_jitter_ms: 50,
   seq_reserve_step: 1024
+
+# SHORE beacon (spec 6.8, ADR 0113): every period_s ± 10% (initial guess).
+config :station, Station.Shore, period_s: 60
 
 config :station, Station.Tracker, track_window_s: 1800, link_window_s: 300
 

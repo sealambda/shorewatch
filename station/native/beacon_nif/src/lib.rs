@@ -176,7 +176,7 @@ fn relay_map<'a>(env: Env<'a>, r: &Relay) -> NifResult<Term<'a>> {
         .map_put(atoms::inner(), binary(env, r.inner.as_slice()))
 }
 
-fn shore_map<'a>(env: Env<'a>, s: &Shore) -> NifResult<Term<'a>> {
+fn shore_map(env: Env<'_>, s: Shore) -> NifResult<Term<'_>> {
     map_new(env)
         .map_put(atoms::tx_power_dbm(), s.tx_power_dbm)?
         .map_put(atoms::period_s(), s.period_s)
@@ -196,7 +196,7 @@ fn frame_decode<'a>(env: Env<'a>, key: Binary<'a>, bytes: Binary<'a>) -> NifResu
                 (_, Body::Position(p)) => (atoms::beacon(), position_map(env, p)?),
                 (_, Body::Seen(s)) => (atoms::seen(), seen_map(env, s)?),
                 (_, Body::Relay(r)) => (atoms::relay(), relay_map(env, r)?),
-                (_, Body::Shore(s)) => (atoms::shore(), shore_map(env, s)?),
+                (_, Body::Shore(s)) => (atoms::shore(), shore_map(env, *s)?),
             };
             Ok(ok(env, (ty, f.header.src_id, f.header.seq, fields)))
         }

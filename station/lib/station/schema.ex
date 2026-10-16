@@ -48,6 +48,8 @@ defmodule Station.Schema do
       field :snr, :float
       field :decoded, :map
       field :receiver_id, :integer
+      # The relayer, for a frame heard inside a RELAY (spec 14.9).
+      field :via_id, :integer
     end
   end
 

@@ -25,18 +25,15 @@ defmodule Station.Codec do
   @spec decode(binary(), binary(), module()) :: {:ok, Frame.t()} | {:error, atom()}
   def decode(bytes, key \\ key(), backend \\ backend()) do
     with {:ok, {type, src, seq, fields}} <- backend.frame_decode(key, bytes) do
-      frame = Frame.new(type, src, seq, fields)
-
-      case type do
-        :relay ->
-          with {:ok, inner} <- decode(fields.inner, key, backend),
-               do: {:ok, %{frame | inner: inner}}
-
-        _ ->
-          {:ok, frame}
-      end
+      unwrap(Frame.new(type, src, seq, fields), key, backend)
     end
   end
+
+  defp unwrap(%Frame{type: :relay, fields: %{inner: bytes}} = frame, key, backend) do
+    with {:ok, inner} <- decode(bytes, key, backend), do: {:ok, %{frame | inner: inner}}
+  end
+
+  defp unwrap(frame, _key, _backend), do: {:ok, frame}
 
   @doc "Encode a frame from raw wire fields."
   def encode(type, src_id, seq, fields, key \\ key(), backend \\ backend()) do
