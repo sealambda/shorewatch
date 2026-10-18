@@ -14,6 +14,7 @@ mod app;
 mod board;
 mod console;
 mod io;
+mod led;
 #[cfg(feature = "board-rev-b")]
 mod power;
 mod radio;
@@ -365,6 +366,24 @@ async fn main(spawner: Spawner) {
     spawn!(spawner, io::button_task(button, woke_by_button));
     spawn!(spawner, io::battery_task(adc));
     spawn!(spawner, io::buzzer_task(pwm));
+    // Status LED, dark until the application starts (spec 10.8): the kit's
+    // green P1.03 and blue P1.04, active high; rev B's LED_K on P1.03, active low.
+    #[cfg(feature = "board-wisblock")]
+    {
+        spawn!(
+            spawner,
+            led::status_task(Output::new(p.P1_03, Level::Low, OutputDrive::Standard))
+        );
+        spawn!(
+            spawner,
+            led::debug_task(Output::new(p.P1_04, Level::Low, OutputDrive::Standard))
+        );
+    }
+    #[cfg(feature = "board-rev-b")]
+    spawn!(
+        spawner,
+        led::status_task(Output::new(p.P1_03, Level::High, OutputDrive::Standard))
+    );
     spawn!(
         spawner,
         // A trial boot follows an update on the dock: it resumes nothing

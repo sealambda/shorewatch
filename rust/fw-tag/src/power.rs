@@ -138,6 +138,7 @@ pub async fn power_task(rail_3v3: Output<'static>) -> ! {
 pub async fn charger_task(mut chg_n: Input<'static>, mut pgood_n: Input<'static>) -> ! {
     // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
+        crate::led::set_charging(chg_n.is_low());
         defmt::info!(
             "charger input {} charging {}",
             if pgood_n.is_low() { "ok" } else { "none" },

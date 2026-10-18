@@ -112,5 +112,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0124](0124-rev-b-validation-fixes.md) | Rev B fixes from the validation: a GNSS SAW filter (EPCOS B4300 behind a 47 pF block), CE on P0.09 with a pull-down, 2.2 Ω on the nRF VBUS, the LED placed by a JLC pad map, QSPI pins accepted with firmware mitigations; 3.3 V rail kept and Standard PCBA proposed | Accepted (two items proposed) |
 | [0125](0125-docked-tags-stay-awake.md) | Docked tags stay awake: charge supervised through CE, a dock self-test, `off` taken when lifted from the dock | Proposed |
 | [0126](0126-console-session-per-port-open.md) | The tag console starts a session when the host opens the port (DTR): fresh line buffer, banner 100 ms later unless the host spoke first | Accepted |
+| [0127](0127-tag-status-led.md) | The tag's status LED: 1 or 2 flashes per frame sent (fix or not), 3 every 2 s on a fault, steady while charging on rev B; the kit's blue LED shows TX and RX; no strobe | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

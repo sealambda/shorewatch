@@ -18,6 +18,7 @@ use lora_phy::mod_params::{ModulationParams, PacketParams, RadioError};
 use lora_phy::sx126x::{Sx126x, Sx1262};
 use lora_phy::{LoRa, RxMode};
 
+use crate::led::{self, Fault};
 use crate::shared::{self, AppEvent, MAX_RX, RADIO_CMD, RadioCmd};
 
 pub struct RadioHw {
@@ -94,7 +95,9 @@ pub async fn radio_task(hw: RadioHw) -> ! {
         };
         shared::radio_busy();
         let ok = match cmd {
-            RadioCmd::Transmit { frame } => transmit(&mut lora, &p, frame.as_slice()).await,
+            RadioCmd::Transmit { frame, fix } => {
+                transmit(&mut lora, &p, frame.as_slice(), fix).await
+            }
             RadioCmd::OpenRx { from_ms, until_ms } => {
                 let (ok, cmd) = rx_window(&mut lora, &p, &snoop, from_ms, until_ms).await;
                 next = cmd;
@@ -125,8 +128,9 @@ fn tx_timeout(cfg: &RadioConfig) -> Duration {
     Duration::from_millis(limit.as_millis())
 }
 
-/// Transmits one frame; false on an error or a timeout.
-async fn transmit(lora: &mut Radio<'_>, p: &Params, frame: &[u8]) -> bool {
+/// Transmits one frame; false on an error or a timeout. The status LED shows
+/// it with `fix`, the tag's own `fix_valid` (spec 10.8).
+async fn transmit(lora: &mut Radio<'_>, p: &Params, frame: &[u8], fix: bool) -> bool {
     let mut tx = match lora_cfg::tx_packet(lora, &p.cfg, &p.modulation) {
         Ok(tx) => tx,
         Err(e) => {
@@ -152,8 +156,12 @@ async fn transmit(lora: &mut Radio<'_>, p: &Params, frame: &[u8]) -> bool {
             return false;
         }
     }
-    match with_timeout(p.tx_timeout, lora.tx()).await {
+    led::transmitting(true);
+    let done = with_timeout(p.tx_timeout, lora.tx()).await;
+    led::transmitting(false);
+    match done {
         Ok(Ok(())) => {
+            led::frame_sent(fix);
             shared::post(AppEvent::TxDone {
                 end_ms: shared::now_ms(),
             });
@@ -230,6 +238,7 @@ async fn rx_window(
                     rssi_dbm_x10: s.rssi_x10,
                     snr_db_x10: s.snr_x10,
                 });
+                led::heard();
             }
             Either3::First(Err(e)) => {
                 defmt::warn!("rx: {}", e);
@@ -258,6 +267,7 @@ async fn sleep(lora: &mut Radio<'_>) {
 /// boot resumes its state (spec 10.6, ADR 0039 #2).
 async fn fatal(what: &str, e: RadioError) -> ! {
     defmt::error!("{}: {}; waiting for the watchdog", what, e);
+    led::set_fault(Fault::Radio, true);
     shared::radio_busy();
     // p10: allow R2 -- parks marked busy until the watchdog resets
     loop {

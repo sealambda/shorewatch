@@ -130,8 +130,8 @@ impl Default for NmeaAccuracy {
     }
 }
 
-/// Firmware recovery limits (spec 10.6, ADR 0039 #2, #5, #8). Initial
-/// guesses, checked on hardware in procedure 05.
+/// Firmware recovery limits (spec 10.6, ADR 0039 #2, #5, #8) and status LED
+/// timings (spec 10.8). Initial guesses, checked on hardware in procedure 05.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FirmwareParams {
     /// A TX may take this long beyond twice its airtime before it counts as
@@ -151,6 +151,14 @@ pub struct FirmwareParams {
     /// SX1262 boosted RX gain: about 3 dB of downlink for its current,
     /// measured in procedure 06 (ADR 0122).
     pub rx_boost: bool,
+    /// Status LED (spec 10.8, ADR 0127): one flash is this long on ...
+    pub led_flash: Duration,
+    /// ... and this long off before the next flash of the same pattern.
+    pub led_gap: Duration,
+    /// The fault pattern repeats this often while a fault lasts ...
+    pub led_fault_period: Duration,
+    /// ... with this many flashes.
+    pub led_fault_flashes: u8,
 }
 
 impl FirmwareParams {
@@ -164,6 +172,10 @@ impl FirmwareParams {
             gnss_reconfigure_after_silences: 4,
             not_ready_beep_period: Duration::from_secs(10),
             rx_boost: true,
+            led_flash: Duration::from_millis(30),
+            led_gap: Duration::from_millis(200),
+            led_fault_period: Duration::from_secs(2),
+            led_fault_flashes: 3,
         }
     }
 

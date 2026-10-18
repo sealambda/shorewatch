@@ -196,7 +196,8 @@ Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just 
 - Accelerometer at 0x19 (was 0x18); register plan unchanged.
 - Battery via SAADC VDDHDIV5 instead of AIN3 and the divider factor.
 - Buzzer at 2.7 kHz on P0.04. Each sound ends with one PWM period at duty 0 with inverted polarity, then the PWM is disabled, so the MOSFET gate idles low. With normal polarity, duty 0 is high for the whole period. No NFC pin is used, so the rev A build leaves UICR.NFCPINS at its default; only the WisBlock build, whose buzzer is on P0.09, enables embassy-nrf's `nfc-pins-as-gpio`.
-- Charger status from CHG and PGOOD.
+- Charger status from CHG and PGOOD; CHG also holds the status LED on (10.8).
+- Status LED on P1.03, active low (`LED_ACTIVE_LOW`), driven as in 10.8.
 - Soft off (ADR 0057). Every EasyDMA peripheral (UARTE0, TWIM0, SPIM2, QSPI, SAADC, PWM0, USBD) is stopped and disabled first: the nRF52840 PS asks that EasyDMA transfers have ended before System OFF.
 - New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
 - The parked flash's inputs are held at the rails: CS high, SCK and IO0–IO1 low, IO2 (WP#) and IO3 (HOLD#) high, by the nRF's pulls. Its 0.3 µA deep power-down figure assumes no input floats, and dropping embassy-nrf's QSPI driver leaves them floating.

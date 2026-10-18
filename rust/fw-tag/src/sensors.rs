@@ -19,6 +19,7 @@ use fw_board::lis3dh;
 use static_cell::StaticCell;
 
 use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR};
+use crate::led::{self, Fault};
 use crate::shared::{self, AppEvent, IMU_THRESHOLD};
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
@@ -109,6 +110,7 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                         if receiving != Some(true) {
                             receiving = Some(true);
                             defmt::info!("gnss receiving");
+                            led::set_fault(Fault::GnssSilent, false);
                         }
                         shared::post(match fix {
                             Some(fix) => AppEvent::Fix(fix),
@@ -130,6 +132,7 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
             if receiving != Some(false) {
                 receiving = Some(false);
                 defmt::warn!("gnss silent");
+                led::set_fault(Fault::GnssSilent, true);
             }
             // Start the next sentence or frame from scratch: whatever the
             // decoder was in the middle of has not produced a fix (ADR 0037).

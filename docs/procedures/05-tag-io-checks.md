@@ -1,4 +1,4 @@
-# 05 — Tag I/O checks: button, buzzer, impact, battery
+# 05 — Tag I/O checks: button, buzzer, impact, battery, LEDs
 
 ## Steps
 
@@ -22,11 +22,19 @@
    - Rev A only: in SOS, dock the tag and send `off` on the console, then wake it with a 3 s hold. It must start in IDLE: soft off clears the retained state.
 6. **Not ready** (ADR 0039 #5). On a tag with no key (before procedure 02, or after erasing the flash with `probe-rs erase --chip nRF52840_xxAA`), the buzzer gives 3 long beeps every 10 s until `id` and `key` are set.
 7. **Battery** (H3). With a multimeter on the battery terminals, compare the reading with the `battery … mV` log line, which appears every 60 s. Note both values at two charge levels if you can, for example full and after the current test in 06.
+8. **LEDs** (spec 10.8, ADR 0127). Keep the modem on the desk, and watch both boards.
+   - Indoors (no fix): right after each frame, the tag's green LED gives **2** short flashes. At the same moment the tag's blue LED blinks for the transmission, and the modem's green LED blinks as it receives it.
+   - With a fix (outdoors, or by a window once `fix_valid` shows in the bench tool): **1** green flash per frame.
+   - When the station sends SHORE or SEEN, the tag's blue LED gives a short flash for each packet heard.
+   - Not ready (as in step 6): green gives 3 flashes every 2 s, and no frame flashes.
+   - GNSS silent: unplug the RAK12501 from slot A with the power off, then boot. After `gnss silent`, green gives 3 flashes every 2 s.
+   - Unplug USB: the LEDs keep working on the battery.
 
 ## Paste back
 
 - The RTT log of steps 1, 2, 4 and 5, and the bench tool's output for step 5.
 - Whether step 6 beeps as described.
+- For step 8: whether each LED pattern matched, and whether the flashes are bright enough to see indoors and in daylight.
 - Your notes on buzzer loudness.
 - The battery table:
 

@@ -14,6 +14,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | `app` | Owns `TagApp`; executes actions |
 | `radio` | Transmit frames; receive continuously between transmissions, or only in RX windows below critical battery (7.6, ADR 0112); feed `Event::Rx` and `Event::TxDone` |
 | `buzzer` | Play patterns |
+| `led` | Status LED, and the kit's blue debug LED (10.8) |
 | `battery` | SAADC battery reading every 60 s; percent via a LiPo discharge curve |
 | `storage` | `seq_reserved`, config and the retained state in internal flash (`sequential-storage` crate) |
 | `usb` | Provisioning console (below) and the DFU runtime interface (10.7), active only when USB is connected |
@@ -103,7 +104,7 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 | RX gain | Boosted on the modem; on the tag from `FirmwareParams::rx_boost` (true, initial guess: about 3 dB of downlink, its current measured in procedure 06; ADR 0122) | Semtech SX1261/2 datasheet |
 | I2C1 SDA / SCL (all sensor slots) | P0.13 / P0.14 | RAK nRF52 BSP `variant.h` |
 | 3V3_S rail enable (WB_IO2) | P1.02 | RAK19007 datasheet; BSP |
-| LEDs green / blue | P1.03 / P1.04, active high | BSP |
+| LEDs green / blue | P1.03 / P1.04, active high; the tag's status and debug LEDs (10.8), the modem's RX and TX (10.2) | BSP |
 | Battery divider | AIN3 (P0.05), 3.0 V range, ×1.73 | RAK4630 battery example |
 
 **Tag slot plan (ADR 0032, 0054, 0038).** Slot D rules out the RAK12501: its PPS would land on the buzzer's WB_IO5.
@@ -226,3 +227,23 @@ The bootloader turns the token into a confirmed state at the next boot (step 4).
 - **No valid image** in ACTIVE, with VBUS present. A factory unit gets the bootloader over SWD and its application over USB.
 
 **Keys.** The bootloader trusts the Ed25519 public keys listed, one per line in hex, in the file that `BEACON_FW_KEYS` names at build time; the default is `rust/fw-boot/keys/dev.pub`. The committed dev key signs lab images, and its private half is public. A `debug-lock` build fails without `BEACON_FW_KEYS`, or when the file lists the dev key.
+
+### 10.8 Tag status LED (ADR 0127)
+
+Rev B has one status LED (21.4); the reference kit has two, green and blue (10.4). The status LED answers two questions at the dock: is this tag transmitting, and may it go out? It is not a locating aid: an indicator LED behind a translucent shell is not visible from a boat at any useful distance, and the rider cannot see an LED on their own helmet or shoulder. What the rider needs to know comes from the buzzer (7.5).
+
+**Status LED** (rev B's LED; the kit's green LED). Highest priority first:
+
+| Pattern | Meaning |
+| --- | --- |
+| `led_fault_flashes` (3) flashes every `led_fault_period` (2 s); frames show nothing | The tag cannot do its job: not provisioned, storage unreadable (7.5, 10.6), GNSS silent (10.1), or the radio failed (it resets within seconds) |
+| Rev B only: on while CHG says charging; frames show nothing | Charging on the dock. The kit's charger state is not on a GPIO |
+| 1 flash after each transmitted frame | Running, and the frame carried `fix_valid` (6.2) |
+| 2 flashes after each transmitted frame | Running, no fix |
+
+- The flashes follow `TX_DONE`, so they show frames leaving, not only a powered tag. A relayed frame (6.7) flashes too; the fix it reports is the tag's own.
+- A flash is `led_flash` (30 ms) on, then `led_gap` (200 ms) off. All four timings are `FirmwareParams` fields (initial guesses). At about 2 mA, a flash per 30 s frame averages under 5 µA, against the 46 mA session budget (10.1).
+
+**Debug.** On the kit, the blue LED is on while the SX1262 transmits and gives one `led_flash` for each CRC-valid packet heard (SHORE, SEEN, other tags), as the modem's LEDs do (10.2). With both boards on a desk, each frame can be seen leaving one and reaching the other. Rev B has no second LED: in test mode (10.1) its status LED adds one flash for each packet heard, unless a fault or charging holds it.
+
+The LED is not driven before the application starts, nor in soft off.

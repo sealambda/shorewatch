@@ -47,8 +47,16 @@ pub static BUTTON: Channel<CriticalSectionRawMutex, Press, 4> = Channel::new();
 
 /// Commands for the radio task.
 pub enum RadioCmd {
-    Transmit { frame: FrameBuf },
-    OpenRx { from_ms: u64, until_ms: u64 },
+    /// `fix`: the tag's own `fix_valid` when the frame was built, for the
+    /// status LED (spec 10.8).
+    Transmit {
+        frame: FrameBuf,
+        fix: bool,
+    },
+    OpenRx {
+        from_ms: u64,
+        until_ms: u64,
+    },
 }
 
 pub static RADIO_CMD: Channel<CriticalSectionRawMutex, RadioCmd, 4> = Channel::new();

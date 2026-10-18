@@ -10,6 +10,7 @@ use embassy_futures::select::{Either4, select4};
 use embassy_time::{Instant, Timer};
 use fw_board::rng::SplitMix64;
 
+use crate::led::{self, Fault};
 use crate::shared::{
     self, APP_EVENTS, AppEvent, BUTTON, BUZZ, IMU_THRESHOLD, RADIO_CMD, RELOAD, RadioCmd, STORAGE,
 };
@@ -53,6 +54,7 @@ async fn load(start: Start) -> Loaded {
         return Loaded::Idle;
     };
     IMU_THRESHOLD.signal(tag_cfg.params.g_impact);
+    led::set_test_mode(tag_cfg.test_mode);
     // Resume what a reset interrupted (spec 7.8, ADR 0039 #1). A console
     // reload passes the start of the boot again, which resumes the same state.
     let kept = storage.load_retained().await;
@@ -99,6 +101,7 @@ pub async fn app_task(seed: u64, start: Start) -> ! {
         shared::app_alive();
         match load(start).await {
             Loaded::Idle => {
+                led::set_fault(Fault::NotReady, true);
                 // Drain hardware events while the tag cannot beacon, beeping
                 // "not ready" (spec 7.5, ADR 0039 #5); wait for the console.
                 let period = FirmwareParams::v0().not_ready_beep_period.as_millis();
@@ -118,7 +121,10 @@ pub async fn app_task(seed: u64, start: Start) -> ! {
                     }
                 }
             }
-            Loaded::Ready(app) => run(app, &mut rng).await,
+            Loaded::Ready(app) => {
+                led::set_fault(Fault::NotReady, false);
+                run(app, &mut rng).await;
+            }
         }
     }
 }
@@ -173,8 +179,10 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
                 other => defmt::error!("TagApp: {}", defmt::Debug2Format(&other)),
             }
         }
+        // The fix the frames below carry, for the status LED (spec 10.8).
+        let fix = app.position(now).flags.fix_valid();
         for action in out.drain(..) {
-            match execute(action).await {
+            match execute(action, fix).await {
                 Some(Written::Seq(r)) => app.persisted(r),
                 Some(Written::Retained(r)) => app.retained_written(r),
                 None => {}
@@ -211,8 +219,9 @@ enum Written {
     Retained(Retained),
 }
 
-/// Executes one action; returns the flash write it completed, if any.
-async fn execute(action: Action) -> Option<Written> {
+/// Executes one action; returns the flash write it completed, if any. `fix`
+/// goes with a transmission to the status LED.
+async fn execute(action: Action, fix: bool) -> Option<Written> {
     match action {
         Action::Persist(r) => return persist(r).await.map(Written::Seq),
         Action::Retain(r) => return retain(r).await.map(Written::Retained),
@@ -224,7 +233,7 @@ async fn execute(action: Action) -> Option<Written> {
         } => {
             defmt::debug!("tx {} seq {}", defmt::Debug2Format(&msg_type), seq);
             // Await queue space: TX order matters more than latency here.
-            RADIO_CMD.send(RadioCmd::Transmit { frame }).await;
+            RADIO_CMD.send(RadioCmd::Transmit { frame, fix }).await;
         }
         Action::OpenRx { from, until } => {
             RADIO_CMD

@@ -26,6 +26,7 @@ pub mod buzzer;
 pub mod config;
 pub mod console;
 pub mod gnss;
+pub mod led;
 pub mod lis3dh;
 pub mod modem;
 #[cfg(feature = "lora")]

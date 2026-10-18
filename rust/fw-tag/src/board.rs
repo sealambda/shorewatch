@@ -22,6 +22,13 @@ pub use fw_board::rak4631::{BUZZER_FREQ_HZ, IMU_I2C_ADDR};
 #[cfg(feature = "board-rev-b")]
 pub use fw_board::tag_rev_b::{ACCEL_I2C_ADDR as IMU_I2C_ADDR, BUZZER_FREQ_HZ};
 
+/// Status LED polarity (spec 10.8). Kit: the RAK19007 LEDs are active high
+/// ([RAK-BSP] `LED_STATE_ON 1`, `fw_board::rak4631::LED_GREEN`). Rev B: from the netlist.
+#[cfg(feature = "board-wisblock")]
+pub const LED_ACTIVE_LOW: bool = false;
+#[cfg(feature = "board-rev-b")]
+pub use fw_board::tag_rev_b::LED_ACTIVE_LOW;
+
 #[cfg(feature = "board-wisblock")]
 pub const NAME: &str = "wisblock";
 #[cfg(feature = "board-rev-b")]
