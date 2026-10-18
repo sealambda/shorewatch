@@ -70,6 +70,8 @@ dfu-util -l
 - The first list shows the runtime interface of `beacon rider tag`.
 - After the detach, `beacon tag bootloader` appears with serial `tag-wisblock`.
 
+Request DFU mode with dfu-util as above, not over SWD. On the bench, writing 0xB7 to GPREGRET and then running `probe-rs reset` booted the application: the request was lost. The same write followed by `probe-rs run` did enter DFU mode.
+
 Then leave it, and check that:
 - **after 120 s idle** the tag returns to its application (`dfu-util -l` shows the runtime interface again);
 - **after unplugging USB** during DFU mode, the tag on battery boots its application at once (application RTT view).

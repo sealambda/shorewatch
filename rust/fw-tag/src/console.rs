@@ -3,10 +3,12 @@
 
 use core::fmt::Write;
 
+use embassy_futures::select::{Either, Either3, select, select3};
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
+use embassy_time::{Duration, Instant, Timer};
 use embassy_usb::UsbDevice;
-use embassy_usb::class::cdc_acm::CdcAcmClass;
+use embassy_usb::class::cdc_acm::{CdcAcmClass, ControlChanged, Sender};
 use fw_board::FW_VERSION;
 use fw_board::console::{self, Command, HELP, Line, LineBuf, Outcome};
 use fw_board::text::TextBuf;
@@ -21,33 +23,113 @@ pub async fn usb_device(mut dev: UsbDevice<'static, UsbDriver>) -> ! {
     dev.run().await
 }
 
+const BANNER: &[u8] = b"beacon tag console. Type help.\r\n";
+
+/// Wait after the host opens the port before sending the banner. Until the
+/// program sets raw mode, the host tty echoes what it receives, and an echoed
+/// banner arrives as the start of the next command line (ADR 0126).
+const BANNER_DELAY: Duration = Duration::from_millis(100);
+
+/// One console session per port open (spec 10.3, ADR 0126). DTR rising or
+/// falling starts a fresh line, so bytes from an earlier program never prefix
+/// the next command. A host that never asserts DTR still gets answers, only
+/// no banner.
 #[embassy_executor::task]
-pub async fn console_task(mut class: CdcAcmClass<'static, UsbDriver>) -> ! {
+pub async fn console_task(class: CdcAcmClass<'static, UsbDriver>) -> ! {
+    let (mut tx, mut rx, ctl) = class.split_with_control();
     let mut pkt = [0u8; 64];
     // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
-        class.wait_connection().await;
-        let _ = write_all(&mut class, b"beacon tag console. Type help.\r\n").await;
+        rx.wait_connection().await;
         let mut lines = LineBuf::default();
+        let mut open = ctl.dtr();
+        let mut banner_at = open.then(|| Instant::now() + BANNER_DELAY);
         // p10: allow R2 -- one USB connection; ends when the host disconnects
         'conn: loop {
-            let Ok(n) = class.read_packet(&mut pkt).await else {
-                break 'conn;
-            };
-            for &b in pkt.iter().take(n) {
-                let mut reply: TextBuf<640> = TextBuf::default();
-                match lines.push(b) {
-                    None => continue,
-                    Some(Line::Invalid) => {
-                        let _ = reply.write_str("err line too long or not UTF-8\r\n");
-                    }
-                    Some(Line::Text(text)) => handle_line(text, &mut reply).await,
+            let banner = async {
+                match banner_at {
+                    Some(at) => Timer::at(at).await,
+                    None => core::future::pending().await,
                 }
-                if write_all(&mut class, reply.as_bytes()).await.is_err() {
-                    break 'conn;
+            };
+            match select3(rx.read_packet(&mut pkt), ctl.control_changed(), banner).await {
+                Either3::First(Err(_)) => break 'conn,
+                Either3::First(Ok(n)) => {
+                    // The host spoke first, as a script does: no banner.
+                    banner_at = None;
+                    for &b in pkt.iter().take(n) {
+                        let mut reply: TextBuf<640> = TextBuf::default();
+                        match lines.push(b) {
+                            None => continue,
+                            Some(Line::Invalid) => {
+                                let _ = reply.write_str("err line too long or not UTF-8\r\n");
+                            }
+                            Some(Line::Text(text)) => handle_line(text, &mut reply).await,
+                        }
+                        match send(&mut tx, &ctl, open, reply.as_bytes()).await {
+                            Sent::Done => {}
+                            Sent::Closed => {
+                                open = false;
+                                lines = LineBuf::default();
+                                break;
+                            }
+                            Sent::Disconnected => break 'conn,
+                        }
+                    }
+                }
+                Either3::Second(()) => {
+                    let dtr = ctl.dtr();
+                    if dtr != open {
+                        open = dtr;
+                        lines = LineBuf::default();
+                        banner_at = open.then(|| Instant::now() + BANNER_DELAY);
+                    }
+                }
+                Either3::Third(()) => {
+                    banner_at = None;
+                    match send(&mut tx, &ctl, open, BANNER).await {
+                        Sent::Done => {}
+                        Sent::Closed => open = false,
+                        Sent::Disconnected => break 'conn,
+                    }
                 }
             }
         }
+    }
+}
+
+enum Sent {
+    Done,
+    /// The host closed the port mid-write and the rest was dropped.
+    Closed,
+    Disconnected,
+}
+
+/// Writes `bytes`, dropping them if the host closes an open port meanwhile.
+/// Nothing reads a closed port, so the write would otherwise wait for the next
+/// program to open it, which would then get a stale reply first.
+async fn send(
+    tx: &mut Sender<'static, UsbDriver>,
+    ctl: &ControlChanged<'static>,
+    open: bool,
+    bytes: &[u8],
+) -> Sent {
+    let closed = async {
+        if !open {
+            return core::future::pending().await;
+        }
+        // p10: allow R2 -- ends when DTR falls; the select drops it with the write
+        loop {
+            ctl.control_changed().await;
+            if !ctl.dtr() {
+                return;
+            }
+        }
+    };
+    match select(write_all(tx, bytes), closed).await {
+        Either::First(Ok(())) => Sent::Done,
+        Either::First(Err(_)) => Sent::Disconnected,
+        Either::Second(()) => Sent::Closed,
     }
 }
 
@@ -134,14 +216,14 @@ async fn handle_line(text: &str, reply: &mut TextBuf<640>) {
 }
 
 async fn write_all(
-    class: &mut CdcAcmClass<'static, UsbDriver>,
+    tx: &mut Sender<'static, UsbDriver>,
     bytes: &[u8],
 ) -> Result<(), embassy_usb::driver::EndpointError> {
     for chunk in bytes.chunks(64) {
-        class.write_packet(chunk).await?;
+        tx.write_packet(chunk).await?;
     }
     if !bytes.is_empty() && bytes.len().is_multiple_of(64) {
-        class.write_packet(&[]).await?;
+        tx.write_packet(&[]).await?;
     }
     Ok(())
 }

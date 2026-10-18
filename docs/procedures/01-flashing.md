@@ -6,12 +6,43 @@ Spec 10: our bootloader `fw-boot` goes on first, then both firmwares are flashed
 
 - A Raspberry Pi Debug Probe (CMSIS-DAP) or a RAKDAP1. A blue pill running dap42 also works: procedure 14 makes one.
 - The RAK4631 on its RAK19007 base board, powered from USB or the battery. RAK recommends external power while flashing.
-- `probe-rs`: install with the official installer from <https://probe.rs/docs/getting-started/installation/>, then check that `probe-rs --version` works.
+- The repo shell: `nix develop`, or `direnv allow` once. It provides `probe-rs`, `just` and `dfu-util` (ADR 0069). Run every command below inside it, from the repo root.
 - The Rust toolchain from `rust-toolchain.toml` (rustup installs `thumbv7em-none-eabihf` automatically).
+- Linux only: USB permissions for the probe and the boards (step 0).
 
 ## Steps
 
-1. **Wire SWD.** Connect SWDIO, SWCLK, GND and 3V3 between the probe and the RAK4631 SWD pads. Pad positions are shown in RAK's RAKDAP1 quick start: <https://docs.rakwireless.com/product-categories/accessories/rakdap1/quickstart/>. Do not power the board from the probe's 3V3 while USB is plugged in unless the probe is set to sense voltage only.
+0. **Linux only: give your user access to the probe and the boards.** macOS needs nothing here. Without udev rules, probe-rs finds no probe, and the board's console gives `Permission denied`.
+   - **The probe.** Install probe-rs's udev rules, as in procedure 14 step 0.
+   - **The boards.** The tag, the modem and their bootloader all enumerate as `1209:0001` (ADR 0031). probe-rs's rules do not cover them. Add a rules file whose number is **below 73**: the `uaccess` tag only works if it is set before systemd's `73-seat-late.rules` runs. The same rule tells ModemManager to leave the console alone, since it may otherwise probe a new serial port with AT commands.
+     ```
+     # /etc/udev/rules.d/70-rescue-beacon.rules
+     SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+     SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+     ```
+     The `usb` line is for dfu-util (procedure 11), the `tty` line for the console.
+   - **NixOS.** Do not use `services.udev.extraRules`: it writes `99-local.rules`, too late for `uaccess`. Install the file as a package instead, then rebuild:
+     ```nix
+     services.udev.packages = [
+       (pkgs.writeTextFile {
+         name = "rescue-beacon-udev";
+         destination = "/etc/udev/rules.d/70-rescue-beacon.rules";
+         text = ''
+           SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+           SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+         '';
+       })
+     ];
+     ```
+   - **Other distributions.** Copy the file to `/etc/udev/rules.d/`, then run `sudo udevadm control --reload && sudo udevadm trigger`.
+   - **Without udev rules.** Join the `dialout` group (`sudo usermod -aG dialout $USER`) and log in again. That covers the console, not dfu-util.
+
+   Then unplug and replug the boards. `ls -l /dev/serial/by-id/` shows the tag as `usb-beacon_beacon_rider_tag_…-if00`, and `getfacl` on it lists your user.
+1. **Wire SWD.** Connect SWDIO, SWCLK and GND between the probe and the RAK4631 SWD pads. Pad positions are shown in RAK's RAKDAP1 quick start: <https://docs.rakwireless.com/product-categories/accessories/rakdap1/quickstart/>. Whether to also connect 3V3 depends on the probe:
+   - **A probe that senses the target voltage** (Raspberry Pi Debug Probe, RAKDAP1 set to sense): connect 3V3 too.
+   - **A blue pill running dap42:** leave 3V3 unconnected. It cannot sense the target voltage, so its 3.3 V would fight the board's regulator. Wire it as in procedure 14 step 8.
+
+   Never power the board from the probe's 3V3 while USB is plugged in.
 2. **Check the probe sees the chip:**
    ```sh
    probe-rs list

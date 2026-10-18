@@ -76,7 +76,7 @@ async fn load(start: Start) -> Loaded {
                 defmt::warn!(
                     "resuming {} after {} (SEEN level {})",
                     resume.state.name(),
-                    defmt::Debug2Format(&start),
+                    start_label(start),
                     resume.seen_level
                 );
             }
@@ -290,5 +290,16 @@ async fn retain(r: Retained) -> Option<Retained> {
 fn buzz(p: Pattern) {
     if BUZZ.try_send(p).is_err() {
         defmt::debug!("buzzer busy, pattern dropped");
+    }
+}
+
+/// The resume log's name for a start class. `Start::PowerOn` also covers the
+/// RESET pin, a brownout and a button wake, which RESETREAS cannot all tell
+/// apart; the boot's `start reason` line has the raw bits.
+fn start_label(start: Start) -> &'static str {
+    match start {
+        Start::PowerOn => "power-on, RESET pin, brownout or button wake",
+        Start::Docked => "docking",
+        Start::Fault => "watchdog, lockup or soft reset",
     }
 }

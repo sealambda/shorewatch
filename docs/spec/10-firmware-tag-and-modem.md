@@ -55,7 +55,7 @@ USB CDC with the protocol from section 8; continuous RX; scheduled TX against th
 
 ### 10.3 Provisioning console grammar (normative)
 
-The tag exposes a USB CDC-ACM serial port (VID:PID 1209:0001, product "beacon rider tag") whenever USB is connected. The host sends lines terminated by CR, LF or CRLF, of at most 96 bytes. Words are separated by spaces, and leading or trailing whitespace is ignored. Every command produces zero or more info lines followed by exactly one final line that starts with `ok` or `err `. All output lines end with CRLF. On connection the tag prints one banner line, `beacon tag console. Type help.`.
+The tag exposes a USB CDC-ACM serial port (VID:PID 1209:0001, product "beacon rider tag") whenever USB is connected. The host sends lines terminated by CR, LF or CRLF, of at most 96 bytes. Words are separated by spaces, and leading or trailing whitespace is ignored. Every command produces zero or more info lines followed by exactly one final line that starts with `ok` or `err `. All output lines end with CRLF. A console session starts each time the host opens the port (DTR rises) and ends when it closes it (DTR falls); either edge discards a partly received line, and output still queued when the port closes is dropped. 100 ms after the port opens the tag prints one banner line, `beacon tag console. Type help.`, unless the host has already sent something. The delay lets the host program put its tty in raw mode first, so the banner is not echoed back as input. A host that never asserts DTR still gets answers, but no banner (ADR 0126).
 
 | Command | Argument rules | Effect |
 | --- | --- | --- |
