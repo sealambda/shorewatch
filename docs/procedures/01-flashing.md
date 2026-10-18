@@ -4,7 +4,7 @@ Spec 10: our bootloader `fw-boot` goes on first, then both firmwares are flashed
 
 ## You need
 
-- A Raspberry Pi Debug Probe (CMSIS-DAP) or a RAKDAP1.
+- A Raspberry Pi Debug Probe (CMSIS-DAP) or a RAKDAP1. A blue pill running dap42 also works: procedure 14 makes one.
 - The RAK4631 on its RAK19007 base board, powered from USB or the battery. RAK recommends external power while flashing.
 - `probe-rs`: install with the official installer from <https://probe.rs/docs/getting-started/installation/>, then check that `probe-rs --version` works.
 - The Rust toolchain from `rust-toolchain.toml` (rustup installs `thumbv7em-none-eabihf` automatically).
