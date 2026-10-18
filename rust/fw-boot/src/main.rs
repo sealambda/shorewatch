@@ -175,7 +175,7 @@ fn main() -> ! {
     }
 
     let runnable = active_runnable(&flash);
-    if hw::vbus() && ((dfu_requested && !trial) || !runnable) {
+    if ((dfu_requested && !trial) || !runnable) && hw::vbus_settled() {
         let min_version = installed(&flash).map_or(0, |i| i.version);
         dfu::run(&flash, p.USBD, p.TIMER0, min_version);
     }

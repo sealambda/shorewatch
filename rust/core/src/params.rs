@@ -186,6 +186,9 @@ pub struct BootParams {
     pub double_tap_window: Duration,
     /// DFU mode resets after this long without a DFU request.
     pub dfu_idle_timeout: Duration,
+    /// After a reset, VBUS counts as absent only once it has stayed
+    /// undetected this long (spec 10.7 step 7).
+    pub vbus_settle: Duration,
 }
 
 impl BootParams {
@@ -195,6 +198,7 @@ impl BootParams {
             recovery_hold: Duration::from_secs(5),
             double_tap_window: Duration::from_millis(500),
             dfu_idle_timeout: Duration::from_secs(120),
+            vbus_settle: Duration::from_millis(100),
         }
     }
 }

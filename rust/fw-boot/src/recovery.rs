@@ -14,7 +14,7 @@ pub fn requested(
     button: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_31>,
 ) -> bool {
     use embassy_nrf::gpio::{Input, Pull};
-    if !(reason.power_on() || reason.vbus) || !hw::vbus() {
+    if !(reason.power_on() || reason.vbus) || !hw::vbus_settled() {
         return false;
     }
     // SOS: P0.31 to ground, pulled up (fw_board::rak4631::SOS_BUTTON, rev B

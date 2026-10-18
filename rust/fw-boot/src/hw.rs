@@ -63,6 +63,30 @@ pub fn vbus() -> bool {
     pac::POWER.usbregstatus().read().vbusdetect()
 }
 
+/// VBUS is present, giving VBUSDETECT `BootParams::vbus_settle` to settle
+/// after a reset (spec 10.7 step 7): read at once, it can miss a plugged-in
+/// USB. Waits only while VBUS is not detected.
+pub fn vbus_settled() -> bool {
+    let settle_ms = beacon_core::params::BootParams::v0()
+        .vbus_settle
+        .as_millis();
+    let mut waited_ms = 0u64;
+    // p10: allow R2 -- bounded by `vbus_settle`
+    loop {
+        if vbus() {
+            if waited_ms > 0 {
+                defmt::info!("VBUS detected after {=u64} ms", waited_ms);
+            }
+            return true;
+        }
+        if waited_ms >= settle_ms {
+            return false;
+        }
+        delay_ms(1);
+        waited_ms = waited_ms.saturating_add(1);
+    }
+}
+
 /// UICR words and APPROTECT.DISABLE ([NRF-PS] 4.5 UICR, 6.1 APPROTECT), with
 /// the addresses and values embassy-nrf 0.11 uses (`lib.rs`, `consts`).
 const UICR_APPROTECT: *mut u32 = 0x1000_1208 as *mut u32;
