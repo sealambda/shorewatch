@@ -1,6 +1,6 @@
 # 0109 — Alert and log times: age, the viewer's local clock, and UTC
 
-Date: 2026-10-12 · Status: Accepted (Giorgio, 2026-10-12)
+Date: 2026-10-12 · Status: Accepted (Giorgio, 2026-10-12); on the map page's cards the clock forms are one tap away (0128, proposed)
 
 ## Context
 

@@ -69,7 +69,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0071](0071-emergency-episodes.md) | Emergency episodes: an operator's level belongs to the emergency it was given for | Accepted |
 | [0072](0072-radio-down-across-restarts.md) | Radio down clears only on proof, and survives restarts | Accepted |
 | [0073](0073-operator-view-fixes.md) | Operator view: last seen in real time, a chime on every page, a PIN that fails closed | Accepted |
-| [0074](0074-shorewatch-day-chart-operator-view.md) | Shorewatch: a day-chart operator view with short tails and shape-coded levels | Accepted |
+| [0074](0074-shorewatch-day-chart-operator-view.md) | Shorewatch: a day-chart operator view with short tails and shape-coded levels | Accepted; layout amended by 0128 |
 | [0075](0075-power-of-ten-review-station.md) | Power of Ten review: station | Accepted |
 | [0076](0076-launch-zone-and-shore-rules.md) | Launch zones count as inside the boundary; ashore away from launch is a WATCH | Accepted |
 | [0077](0077-storage-down.md) | A database that cannot be written never stops alerting | Accepted |
@@ -94,7 +94,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0105](0105-firmware-names-rev-b.md) | The firmware names the custom board rev B; the image format and its target code 2 are unchanged | Accepted |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Superseded: runner removed, back to `ubuntu-24.04` |
 | [0108](0108-nerves-station-appliance.md) | The Nerves station appliance: the NIF on the Pi, rpi4, per-unit settings at burn time, relay pins in config | Accepted in part; the rest Proposed |
-| [0109](0109-times-age-local-and-utc.md) | Alert and log times show the age, the viewer's local clock and UTC | Accepted |
+| [0109](0109-times-age-local-and-utc.md) | Alert and log times show the age, the viewer's local clock and UTC | Accepted; amended by 0128 |
 | [0110](0110-twin-modem-faults.md) | The twin breaks its virtual modems on command: reboot, deaf, hang, garble (amends 0006) | Accepted in part; the rest Proposed |
 | [0111](0111-v0-open-until-a-frame-leaves-ci.md) | Protocol v0 stays open until a frame leaves CI; until then it is amended in place | Proposed |
 | [0112](0112-tags-relay-distress.md) | Tags listen and relay unacknowledged distress, one hop, with suppression (reverses the spec 2 non-goal; amends spec 15 rule 6) | Proposed; amended 2026-10-15 (only the answered relayer passes the SEEN back); open: suppression in a dense crowd |
@@ -113,5 +113,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0125](0125-docked-tags-stay-awake.md) | Docked tags stay awake: charge supervised through CE, a dock self-test, `off` taken when lifted from the dock | Proposed |
 | [0126](0126-console-session-per-port-open.md) | The tag console starts a session when the host opens the port (DTR): fresh line buffer, banner 100 ms later unless the host spoke first | Accepted |
 | [0127](0127-tag-status-led.md) | The tag's status LED: 1 or 2 flashes per frame sent (fix or not), 3 every 2 s on a fault, steady while charging on rev B; the kit's blue LED shows TX and RX; no strobe | Accepted |
+| [0128](0128-shorewatch-board-and-trouble-in-view.md) | Shorewatch as a who-is-out board beside a map that keeps trouble in view: the map follows the fleet, edge pins, a key of what is on the map, detail one tap away, Board and Map views on a phone (amends 0074, 0109) | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
