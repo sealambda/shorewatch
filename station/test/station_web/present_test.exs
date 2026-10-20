@@ -204,6 +204,27 @@ defmodule StationWeb.PresentTest do
     assert [_, "Last riding, 6.0 m/s"] = Present.evidence(riding())
   end
 
+  test "rows hold still: level, then not heard lately, then name (ADR 0128)" do
+    row = fn id, name, level, stale -> %{id: id, name: name, level: level, stale: stale} end
+
+    rows = [
+      row.(1, "zeno", :ok, false),
+      row.(2, "Alba", :ok, false),
+      row.(3, "Bea", :ok, true),
+      row.(4, "Yara", :watch, false),
+      row.(5, "Cyril", :idle, false)
+    ]
+
+    assert Enum.map(Present.sort_rows(rows), & &1.id) == [4, 3, 2, 5, 1]
+  end
+
+  test "a log line's fields are text, by key, without empty ones" do
+    assert Present.event_fields(%{"rule" => "sos", "level" => "sos", "notes" => nil, "id" => 7}) ==
+             [{"id", "7"}, {"level", "sos"}, {"rule", "sos"}]
+
+    assert Present.event_fields(%{"cfg" => %{"sf" => 7}}) == [{"cfg", ~s({"sf":7})}]
+  end
+
   describe "alert reason (spec 14.2, 14.4, ADR 0114)" do
     test "tag alert and pre-alert cards name the reason" do
       assert Present.reason_name("tag_alert", :impact) == "Impact, no response"

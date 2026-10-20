@@ -87,47 +87,119 @@ defmodule StationWeb.RosterLive do
     <Layouts.app
       flash={@flash}
       current={:roster}
+      open={map_size(@levels)}
       alarm={@alarm}
       operator={@operator}
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-extrabold mb-3">Roster</h1>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 class="text-2xl font-extrabold">Roster</h1>
+        <p class="text-sm text-ink-2 tabular-nums">
+          <b class="text-ink">{length(@sessions)}</b>
+          riders checked in · <b class="text-ink">{length(@rows)}</b>
+          tags
+        </p>
+      </div>
+
+      <section id="check-in" class="panel mt-3">
+        <h2 class="font-extrabold">Check in a rider</h2>
+        <.form
+          for={%{}}
+          as={:check_in}
+          id="check-in-form"
+          phx-submit="check_in"
+          class="mt-2 grid grid-cols-[7rem_1fr] sm:flex sm:flex-wrap gap-2 sm:items-end"
+        >
+          <label class="text-sm font-bold">
+            Tag ID (hex)<input
+              name="check_in[device]"
+              class="input-hc w-full sm:w-28 mt-1 tabular-nums"
+              placeholder="0007"
+              autocomplete="off"
+            />
+          </label>
+          <label class="text-sm font-bold">
+            Rider name<input
+              name="check_in[rider]"
+              class="input-hc w-full sm:w-56 mt-1"
+              autocomplete="off"
+            />
+          </label>
+          <button class="btn-hc col-span-full sm:col-auto" disabled={not @can_act}>Check in</button>
+        </.form>
+      </section>
+
+      <div class="flex items-center justify-between gap-3 mt-6 mb-1">
+        <h2 class="text-xl font-extrabold">Tags</h2>
+        <button
+          id="radio-columns"
+          type="button"
+          aria-pressed="false"
+          phx-click={
+            JS.toggle_class("show-radio", to: "#roster")
+            |> JS.toggle_attribute({"aria-pressed", "true", "false"})
+          }
+          class="link-act text-sm font-bold max-sm:hidden"
+        >
+          Radio columns
+        </button>
+      </div>
+      <p class="text-sm text-ink-2 mb-2">
+        Trouble first, then tags not heard lately, then A to Z. A name opens the rider on the map.
+      </p>
       <div class="overflow-x-auto">
         <table id="roster" class="w-full text-left text-base">
           <thead>
             <tr>
               <th class="pr-2">Level</th>
               <th class="pr-2">Rider</th>
-              <th class="pr-2">Tag</th>
-              <th class="pr-2">State</th>
-              <th class="pr-2">Last seen</th>
-              <th class="pr-2">Batt.</th>
-              <th class="pr-2">RSSI</th>
-              <th class="pr-2">Deliv.</th>
-              <th class="pr-2">Distance</th>
-              <th></th>
+              <th class="pr-2 max-sm:hidden">State</th>
+              <th class="pr-2">Heard</th>
+              <th class="pr-2 max-sm:hidden">Battery</th>
+              <th class="pr-2 max-md:hidden">From station</th>
+              <th class="pr-2 radio-col">RSSI</th>
+              <th class="pr-2 radio-col">Delivery</th>
+              <th><span class="sr-only">Check out</span></th>
             </tr>
           </thead>
           <tbody>
             <tr :for={r <- @rows} id={"row-#{r.id}"}>
               <td class="py-1 pr-2"><LiveCommon.level_badge level={r.level} /></td>
-              <td class="pr-2 font-bold">{r.rider || "–"}</td>
-              <td class="pr-2">{r.hex}</td>
-              <td class="pr-2">{Present.fmt_state(r.state)}</td>
-              <td class="pr-2">{Present.fmt_age(r.last_seen_s)}</td>
-              <td class={["pr-2", r.low_battery && "warn"]}>
+              <td class="pr-2">
+                <button
+                  phx-click="focus"
+                  phx-value-id={r.id}
+                  class="block text-left font-bold hover:underline cursor-pointer min-h-11"
+                >
+                  {r.rider || "–"}
+                  <span class="block text-xs font-bold text-ink-2 tabular-nums">{r.hex}</span>
+                </button>
+              </td>
+              <td class="pr-2 max-sm:hidden">
+                {if r.stale,
+                  do: "Last heard #{String.downcase(Present.state_word(r.state))}",
+                  else: Present.state_word(r.state)}
+              </td>
+              <td class="pr-2 whitespace-nowrap">
+                <span class={r.stale && "warn"}>{Present.fmt_age_short(r.last_seen_s)}</span>
+              </td>
+              <td class={["pr-2 max-sm:hidden", r.low_battery && "warn"]}>
                 {Present.fmt_battery(r.battery)}
               </td>
-              <td class="pr-2">{Present.fmt_db(r.rssi)}</td>
-              <td class="pr-2">{Present.fmt_pct(r.delivery)}</td>
-              <td class="pr-2">{Present.fmt_distance(r.distance_m)}</td>
-              <td>
+              <td class="pr-2 max-md:hidden whitespace-nowrap">
+                {Present.fmt_distance(r.distance_m)}{r.bearing_deg &&
+                  " #{Station.Geo.compass(r.bearing_deg)}"}
+              </td>
+              <td class="pr-2 radio-col whitespace-nowrap">{Present.fmt_db(r.rssi)} dBm</td>
+              <td class="pr-2 radio-col">{Present.fmt_pct(r.delivery)}</td>
+              <td class="text-right">
                 <button
                   :if={r.rider}
                   phx-click="check_out"
                   phx-value-id={r.id}
                   disabled={not @can_act}
+                  data-confirm={"Check #{r.rider} out? The tag shows its ID again until the next check-in."}
                   class="link-act"
                 >
                   check out
@@ -137,19 +209,6 @@ defmodule StationWeb.RosterLive do
           </tbody>
         </table>
       </div>
-
-      <h2 class="text-xl font-extrabold mt-6 mb-2">Check in a rider</h2>
-      <.form
-        for={%{}}
-        as={:check_in}
-        id="check-in-form"
-        phx-submit="check_in"
-        class="flex flex-wrap gap-2 items-end"
-      >
-        <label>Tag ID (hex)<input name="check_in[device]" class="input-hc w-32" placeholder="0007" /></label>
-        <label>Rider name<input name="check_in[rider]" class="input-hc w-56" /></label>
-        <button class="btn-hc" disabled={not @can_act}>Check in</button>
-      </.form>
     </Layouts.app>
     """
   end

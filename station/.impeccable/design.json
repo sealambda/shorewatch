@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-08T16:59:23+00:00",
+  "generatedAt": "2026-10-20T21:56:49+00:00",
   "title": "Design System: Shorewatch",
   "extensions": {
     "colorMeta": {
@@ -213,20 +213,35 @@
           "#f9b1bd",
           "#fde7eb"
         ]
+      },
+      "route": {
+        "role": "tertiary",
+        "displayName": "Chart Magenta",
+        "canonical": "#9b2c8a",
+        "tonalRamp": [
+          "#2e0d29",
+          "#4f1647",
+          "#712065",
+          "#932a83",
+          "#b4429f",
+          "#c673b8",
+          "#d9a4d0",
+          "#ecd5e8"
+        ]
       }
     },
     "typographyMeta": {
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page h1, drawer rider name, tally numerals."
+        "purpose": "Page h1 and the rider panel's rider name."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Section h2, alert card rider name, wordmark."
+        "purpose": "Status line counts, section h2, alert card rider name, wordmark."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Running text and table cells."
+        "purpose": "Running text and table cells; tile names at 700."
       },
       "nav": {
         "displayName": "Nav",
@@ -234,27 +249,27 @@
       },
       "meta": {
         "displayName": "Meta",
-        "purpose": "Alert meta line, times, distances; tabular."
+        "purpose": "Alert meta line, ages, tile distances, edge pins; tabular."
       },
       "table-head": {
         "displayName": "Table head",
-        "purpose": "Table headers in ink-2 over a 2 px ink rule."
+        "purpose": "Table headers in ink-2 over a 2 px ink rule; the map key's size."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Legend, rider board column heads, drawer field labels."
+        "purpose": "Rider-panel field labels, level badge word, count badge, notice line."
       }
     },
     "shadows": [
       {
         "name": "float",
         "value": "0 1px 2px rgb(15 34 51 / 0.18), 0 6px 16px rgb(15 34 51 / 0.12)",
-        "purpose": "MapLibre controls and the floating legend."
+        "purpose": "MapLibre control groups and the map key."
       },
       {
         "name": "plate",
         "value": "0 2px 4px rgb(15 34 51 / 0.18), 0 10px 28px rgb(15 34 51 / 0.16)",
-        "purpose": "The reversed top-alert plate."
+        "purpose": "The reversed plate, the rider panel and sheet, edge pins."
       },
       {
         "name": "toast",
@@ -262,8 +277,13 @@
         "purpose": "Flash toast."
       },
       {
+        "name": "selected-ring",
+        "value": "0 0 0 2px var(--color-paper), 0 0 0 4.5px var(--color-ink)",
+        "purpose": "Selected rider tile or trouble row; selection, not elevation."
+      },
+      {
         "name": "marker",
-        "value": "canvas shadowBlur 3px, offsetY 1px, rgba(15, 34, 51, 0.35)",
+        "value": "canvas shadowBlur 3px, rgba(15, 34, 51, 0.35)",
         "purpose": "Map marker lift, drawn in map_hook.ts."
       }
     ],
@@ -271,7 +291,12 @@
       {
         "name": "control-colors",
         "value": "150ms color/background transition",
-        "purpose": "Buttons, nav tabs, rider board rows."
+        "purpose": "Buttons, tabs, tiles."
+      },
+      {
+        "name": "tile-in",
+        "value": "220ms cubic-bezier(0.16, 1, 0.3, 1), from translateY(-0.375rem) scale(0.98) opacity 0.4",
+        "purpose": "A tile arriving in the front row; only under prefers-reduced-motion: no-preference."
       },
       {
         "name": "alarm-ring",
@@ -280,8 +305,13 @@
       },
       {
         "name": "marker-pulse",
-        "value": "1.6s cycle, radius 14 to 28px, fading",
-        "purpose": "Unacknowledged ALERT/SOS on the map; static ring under reduced motion."
+        "value": "1.6s cycle, radius (14 to 28px) x zoom factor 0.55 to 1, fading",
+        "purpose": "Unacknowledged ALERT/SOS on the map; static zoom-sized ring under reduced motion."
+      },
+      {
+        "name": "follow",
+        "value": "re-frame at most every 1500ms when a rider leaves the view or the fleet fills under 50%",
+        "purpose": "The map following the fleet; instant under reduced motion."
       },
       {
         "name": "flash-fade",
@@ -293,6 +323,10 @@
       {
         "name": "sm",
         "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
       },
       {
         "name": "lg",
@@ -334,20 +368,36 @@
       "css": ".ds-head{display:flex;align-items:center;gap:16px;min-height:56px;padding:0 16px;background:var(--color-ink);color:var(--color-paper);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-mark{font-size:1.25rem;font-weight:800;letter-spacing:-0.025em;}.ds-nav{display:flex;gap:4px;font-size:.9375rem;font-weight:700;}.ds-tab{display:inline-flex;align-items:center;padding:0 12px;min-height:44px;border-radius:.375rem;color:rgb(255 255 255/.8);cursor:pointer;transition:background-color .15s;}.ds-tab:hover{color:var(--color-paper);background:rgb(255 255 255/.1);}.ds-tab:focus-visible{outline:3px solid var(--color-paper);outline-offset:2px;}.ds-tab.ds-on{background:var(--color-paper);color:var(--color-ink);}"
     },
     {
-      "name": "Alert Card",
-      "kind": "card",
-      "refersTo": "alert-card",
-      "description": "Paper card for every open alert after the first.",
-      "html": "<div class=\"ds-card\"><span class=\"ds-disc\"><svg viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" aria-hidden=\"true\"><path d=\"M16 2.5 30.5 28.5H1.5z\" fill=\"var(--color-lvl-watch)\" stroke=\"var(--color-ink)\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15zM12 8v4.25l2.75 1.75\" transform=\"translate(10.25 13.25) scale(0.48)\" fill=\"none\" stroke=\"var(--color-ink)\" stroke-width=\"2.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><div><b class=\"ds-name\">Marta</b><p class=\"ds-meta\">WATCH · Stopped, rider warned · 420 m NE</p><div class=\"ds-acts\"><button class=\"ds-b ds-fill\">Seen</button><button class=\"ds-b\">Resolved</button></div></div></div>",
-      "css": ".ds-card{display:flex;gap:12px;padding:16px;background:var(--color-paper);color:var(--color-ink);border:1px solid var(--color-line);border-radius:.5rem;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-disc{display:grid;place-items:center;width:44px;height:44px;border-radius:9999px;background:var(--color-paper);flex-shrink:0;}.ds-name{font-size:1.25rem;font-weight:800;}.ds-meta{margin:0;font-size:.875rem;font-weight:700;font-variant-numeric:tabular-nums;}.ds-acts{display:flex;gap:8px;margin-top:12px;}.ds-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;min-height:44px;border-radius:0.375rem;border:2px solid;font:700 1rem/1 'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s;background:var(--color-paper);color:var(--color-ink);border-color:var(--color-ink);}.ds-b:hover{background:var(--color-shell);}.ds-b:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}.ds-fill{background:var(--color-ink);color:var(--color-paper);}.ds-fill:hover{background:var(--color-ink-2);border-color:var(--color-ink-2);}"
-    },
-    {
       "name": "Reversed Plate (SOS)",
       "kind": "custom",
       "refersTo": "alert-plate-sos",
-      "description": "The one most urgent open alert, filled with its level colour.",
-      "html": "<div class=\"ds-plate\"><span class=\"ds-pdisc\"><svg viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" aria-hidden=\"true\"><path d=\"M16 2.5a13.5 13.5 0 1 0 0 27a13.5 13.5 0 1 0 0-27z\" fill=\"var(--color-lvl-sos)\" stroke=\"var(--color-ink)\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"16\" y=\"19.4\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"800\" fill=\"var(--color-paper)\">SOS</text></svg></span><div><b class=\"ds-pname\">Luca</b><p class=\"ds-pmeta\">SOS · SOS button · 610 m E</p><div class=\"ds-pacts\"><button class=\"ds-pb\">Seen</button><button class=\"ds-pg\">Responding</button><button class=\"ds-pg\">Resolved</button></div></div></div>",
-      "css": ".ds-plate{display:flex;gap:12px;padding:16px;background:var(--color-lvl-sos);color:var(--color-paper);border-radius:.5rem;box-shadow:0 2px 4px rgb(15 34 51/.18),0 10px 28px rgb(15 34 51/.16);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-pdisc{display:grid;place-items:center;width:44px;height:44px;border-radius:9999px;background:var(--color-paper);flex-shrink:0;}.ds-pname{font-size:1.25rem;font-weight:800;}.ds-pmeta{margin:0;font-size:.875rem;font-weight:700;}.ds-pacts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}.ds-pb,.ds-pg{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;min-height:44px;border-radius:0.375rem;border:2px solid;font:700 1rem/1 'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s;}.ds-pb{background:var(--color-paper);color:var(--color-ink);border-color:var(--color-paper);}.ds-pb:hover{background:var(--color-shell);border-color:var(--color-shell);}.ds-pg{background:transparent;color:inherit;border-color:currentColor;}.ds-pg:hover{background:rgb(0 0 0/.1);}.ds-pb:focus-visible,.ds-pg:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}"
+      "description": "The one most urgent open alert, filled with its level colour; times and details behind a disclosure.",
+      "html": "<div class=\"ds-plate\"><span class=\"ds-pdisc\"><svg viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" aria-hidden=\"true\"><path d=\"M16 2.5a13.5 13.5 0 1 0 0 27a13.5 13.5 0 1 0 0-27z\" fill=\"var(--color-lvl-sos)\" stroke=\"var(--color-ink)\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"16\" y=\"19.4\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"800\" fill=\"var(--color-paper)\">SOS</text></svg></span><div><b class=\"ds-pname\">Luca</b><p class=\"ds-pmeta\">SOS · SOS button · 610 m E</p><div class=\"ds-pacts\"><button class=\"ds-pb\">Seen</button><button class=\"ds-pg\">Responding</button><button class=\"ds-pg\">Resolved</button></div><p class=\"ds-pmore\">Times and details</p></div></div>",
+      "css": ".ds-plate{display:flex;gap:12px;padding:16px;background:var(--color-lvl-sos);color:var(--color-paper);border-radius:.5rem;box-shadow:0 2px 4px rgb(15 34 51/.18),0 10px 28px rgb(15 34 51/.16);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-pdisc{display:grid;place-items:center;width:44px;height:44px;border-radius:9999px;background:var(--color-paper);flex-shrink:0;}.ds-pname{font-size:1.25rem;font-weight:800;}.ds-pmeta{margin:0;font-size:.875rem;font-weight:700;}.ds-pacts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}.ds-pb,.ds-pg{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;min-height:44px;border-radius:0.375rem;border:2px solid;font:700 1rem/1 'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s;}.ds-pb{background:var(--color-paper);color:var(--color-ink);border-color:var(--color-paper);}.ds-pb:hover{background:var(--color-shell);border-color:var(--color-shell);}.ds-pg{background:transparent;color:inherit;border-color:currentColor;}.ds-pg:hover{background:rgb(0 0 0/.1);}.ds-pb:focus-visible,.ds-pg:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}.ds-pmore{margin:8px 0 0;font-size:.875rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;}"
+    },
+    {
+      "name": "Trouble Row",
+      "kind": "card",
+      "refersTo": "trouble-row-watch",
+      "description": "Every front-row rider after the plate: flat, in the level colour, next step only.",
+      "html": "<article class=\"ds-trow\"><span class=\"ds-tdisc\"><svg viewBox=\"0 0 32 32\" width=\"24\" height=\"24\" aria-hidden=\"true\"><path d=\"M16 2.5 30.5 28.5H1.5z\" fill=\"var(--color-lvl-watch)\" stroke=\"var(--color-ink)\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg></span><div class=\"ds-tbody\"><b>Fabio</b><span class=\"ds-tage\">3 s</span><p>Watch · Low battery</p><p class=\"ds-tnum\">579 m SSE</p></div><button class=\"ds-tbtn\">Seen</button></article>",
+      "css": ".ds-trow{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:.5rem;background:var(--color-lvl-watch);color:var(--color-ink);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-tdisc{display:grid;place-items:center;width:32px;height:32px;border-radius:9999px;background:var(--color-paper);flex:none;}.ds-tbody{flex:1;min-width:0;}.ds-tbody b{font-weight:800;}.ds-tage{float:right;font-size:.875rem;font-weight:700;font-variant-numeric:tabular-nums;}.ds-tbody p{margin:0;font-size:.875rem;font-weight:700;}.ds-tbody p.ds-tnum{font-weight:400;font-variant-numeric:tabular-nums;}.ds-tbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;min-height:44px;border-radius:0.375rem;border:2px solid;font:700 1rem/1 'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s;background:var(--color-paper);color:var(--color-ink);border-color:var(--color-paper);}.ds-tbtn:hover{background:var(--color-shell);border-color:var(--color-shell);}.ds-tbtn:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}"
+    },
+    {
+      "name": "Rider Tile and Held Slot",
+      "kind": "custom",
+      "refersTo": "rider-tile",
+      "description": "Every rider's A to Z place; a rider in the front row leaves it held in dashes.",
+      "html": "<div class=\"ds-grid\"><button class=\"ds-tile\"><span class=\"ds-m\"><svg viewBox=\"0 0 32 32\" width=\"20\" height=\"20\" aria-hidden=\"true\" style=\"transform:rotate(60deg)\"><path d=\"M16 2 27 28 16 21.5 5 28z\" fill=\"var(--color-ink)\" stroke=\"var(--color-paper)\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg></span><span><b>Alba</b><small>906 m S</small></span></button><button class=\"ds-tile ds-held\"><span class=\"ds-m\"><svg viewBox=\"0 0 32 32\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M16 2.5 30.5 28.5H1.5z\" fill=\"var(--color-lvl-watch)\" stroke=\"var(--color-ink)\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg></span><span><b>Fabio</b><small>Watch <svg viewBox=\"0 0 20 20\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"M10 17a.75.75 0 0 1-.75-.75V5.612L5.29 9.77a.75.75 0 0 1-1.08-1.04l5.25-5.5a.75.75 0 0 1 1.08 0l5.25 5.5a.75.75 0 1 1-1.08 1.04l-3.96-4.158V16.25A.75.75 0 0 1 10 17Z\" clip-rule=\"evenodd\"/></svg></small></span></button></div>",
+      "css": ".ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;padding:12px;background:var(--color-shell);font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-tile{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;text-align:left;background:var(--color-paper);color:var(--color-ink);border:1px solid var(--color-line);border-radius:.5rem;cursor:pointer;font:inherit;transition:background-color .15s;}.ds-tile:hover{background:var(--color-shell);}.ds-tile:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}.ds-tile b{display:block;font-weight:700;}.ds-tile small{display:flex;align-items:center;gap:2px;font-size:.875rem;color:var(--color-ink-2);font-variant-numeric:tabular-nums;}.ds-m{display:grid;place-items:center;width:24px;height:24px;flex:none;}.ds-held{border:2px dashed var(--color-line-strong);background:transparent;color:var(--color-ink-2);}.ds-held:hover{background:var(--color-paper);}"
+    },
+    {
+      "name": "Edge Pin",
+      "kind": "chip",
+      "refersTo": "edge-pin",
+      "description": "A rider in trouble outside the view, pinned to the map edge in their direction.",
+      "html": "<div class=\"ds-water\"><button class=\"ds-pin\"><span class=\"ds-pm\"><svg viewBox=\"0 0 32 32\" width=\"28\" height=\"28\" aria-hidden=\"true\"><path d=\"M16 2.5a13.5 13.5 0 1 0 0 27a13.5 13.5 0 1 0 0-27z\" fill=\"var(--color-lvl-sos)\" stroke=\"var(--color-ink)\" stroke-width=\"2\"/><text x=\"16\" y=\"19.4\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"800\" fill=\"var(--color-paper)\">SOS</text></svg></span><span class=\"ds-pn\">Luca</span><span class=\"ds-pd\">1.41 km</span><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></div>",
+      "css": ".ds-water{padding:16px;background:var(--color-water);}.ds-pin{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:15rem;padding:0 10px 0 6px;background:var(--color-paper);color:var(--color-ink);border:2px solid var(--color-ink);border-radius:9999px;font:800 .875rem/1 'Atkinson Hyperlegible Next',system-ui,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 2px 4px rgb(15 34 51/.18),0 10px 28px rgb(15 34 51/.16);}.ds-pin:hover{background:var(--color-shell);}.ds-pin:focus-visible{outline:3px solid var(--color-ink);outline-offset:2px;}.ds-pm{display:grid;width:28px;height:28px;flex:none;}.ds-pd{color:var(--color-ink-2);font-weight:700;font-variant-numeric:tabular-nums;}"
     },
     {
       "name": "Level Marks",
@@ -367,18 +417,23 @@
   ],
   "narrative": {
     "northStar": "The Lifeguard Tower",
-    "overview": "Shorewatch is the whiteboard in a lifeguard tower in daylight: white enamel, navy marker ink, a chart of sea-glass water and pale-sand land. It rejects the dark control room full of neon dots and spaghetti tracks. Riders who are fine are drawn in calm ink, so trouble is the only colour on the screen.\n\nThe layout is dense and built for a glance. The map fills most of the viewport. A whiteboard rail holds the tally, one reversed plate for the most urgent alert, alert cards and a fixed-column rider board. Every level carries three signals (colour, shape, glyph) and every number uses tabular figures.",
+    "overview": "Shorewatch is the who-is-out whiteboard in a lifeguard tower in daylight: white enamel, navy marker ink, beside a chart of sea-glass water and pale-sand land. It rejects the dark control room full of neon dots and spaghetti tracks, the scrolling table of thirty identical rows, and the floating legend of everything. Riders who are fine are drawn in calm ink, so trouble is the only colour on the screen.\n\nThe operator page is a board beside the chart. Every rider is a tile in a fixed A to Z place. A rider in trouble leaves that place for the front row in their flag colour, so the board counts trouble before anyone reads a name, and the place they left is held in dashes so no other tile moves. The map follows the fleet and pins trouble that is out of view to its edge. Every level carries three signals (colour, shape, glyph), and every number uses tabular figures. Detail (times, relay, radio, evidence) is one tap away behind a disclosure.",
     "keyCharacteristics": [
-      "Light only. Ink on paper; the only page ground is `shell`.",
-      "Colour is reserved for alert levels and for help that is coming.",
+      "Light only. Ink on paper; the board and page ground is `shell`.",
+      "Colour is reserved for alert levels, help that is coming and ferry traffic.",
       "One typeface, Atkinson Hyperlegible Next, self-hosted.",
       "44 px minimum touch targets and 2 px ink borders on controls.",
-      "Flat rail; shadows only on things that float."
+      "A flat board; shadows only on things that float over the map or above it."
     ],
     "rules": [
       {
         "name": "The Reserved Flag Rule",
-        "body": "Yellow, orange, red and blue mean levels and nothing else. Green means help is coming and nothing else. \"All clear\" stays ink (`.ok-text`).",
+        "body": "Yellow, orange, red and blue mean levels and nothing else. Green means help is coming and nothing else. Magenta means ferry traffic and nothing else. \"All clear\" stays ink (`.ok-text`).",
+        "section": "colors"
+      },
+      {
+        "name": "The Notices Are Not Levels Rule",
+        "body": "`.warn` marks low battery, a rider not heard lately and non-level notices (dev key, replay rejections, survey \"no tag\") in bold ink with a dotted ink underline. It never uses a level colour. The Alerts count badge is ink on paper for the same reason.",
         "section": "colors"
       },
       {
@@ -393,7 +448,7 @@
       },
       {
         "name": "The Single Source Rule",
-        "body": "Colours are defined once, in `@theme static` in `app.css`. The map hook reads them from CSS custom properties and never hard-codes a level hex.",
+        "body": "Colours are defined once, in `@theme static` in `app.css`. The map hook, key and pins read them from CSS custom properties and never hard-code a level hex.",
         "section": "colors"
       },
       {
@@ -403,7 +458,7 @@
       },
       {
         "name": "The Status-Only Caps Rule",
-        "body": "Uppercase with wide tracking is used only for the level word in the level badge and in the alarm pill. It is not a general label style.",
+        "body": "Uppercase is used only for the level word in the level badge (with wide tracking) and in the alarm pill. It is not a general label style.",
         "section": "typography"
       },
       {
@@ -412,40 +467,43 @@
         "section": "typography"
       },
       {
-        "name": "The Flat Rail Rule",
-        "body": "Cards in the rail are bordered, not shadowed. Only the one plate lifts.",
+        "name": "The Flat Board Rule",
+        "body": "Tiles, trouble rows and cards on the board are bordered or filled, never shadowed. Only the one plate lifts on the board; over the map, the rider panel, edge pins, the key and the controls float.",
         "section": "elevation"
       },
       {
         "name": "The Three Signals Rule",
-        "body": "Every level shows its colour, its shape and its glyph together, on the map and in HTML alike. Never use colour alone.",
+        "body": "Every level shows its colour, its shape and its glyph together, on the map, in the key, on pins and in HTML alike. Never use colour alone.",
         "section": "shapes"
       },
       {
         "name": "The Next Step Rule",
-        "body": "In an alert card, only the operator's next action (Seen, then Responding, then Resolved) is the filled button. The others are outlined.",
+        "body": "Only the operator's next action (Seen, then Responding, then Resolved) is the filled button. On a full card the others are outlined; on a trouble row only the next step shows.",
         "section": "components"
       },
       {
         "name": "The One Plate Rule",
-        "body": "Exactly one reversed plate per screen: the most urgent open alert (`plate={i == 0}` on Map and Alerts). Every other card stays paper.",
+        "body": "Exactly one reversed plate on screen: the most urgent open alert (the first in the front row and on the Alerts page). The phone's docked plate is the same alert in the Map view, where the board is hidden, and it gives way to the rider panel.",
         "section": "components"
       }
     ],
     "dos": [
       "**Do** take every colour from the `@theme static` tokens, and read them in JS from CSS custom properties.",
-      "**Do** draw every level with its shape and glyph from `Present.marks/0`, in HTML via `level_mark` and on the map via the hook.",
-      "**Do** keep calm riders, all-clear text, errors and chrome in ink.",
-      "**Do** give exactly one alert per screen the reversed plate: the most urgent one.",
+      "**Do** draw every level with its shape and glyph from `Present.marks/0`, in HTML via `level_mark` and on the map, key and pins via the shared marks.",
+      "**Do** keep calm riders, all-clear text, notices, errors, counts and chrome in ink.",
+      "**Do** give exactly one alert on screen the reversed plate: the most urgent one.",
+      "**Do** keep every rider's A to Z place: a rider in the front row leaves a held slot, so no other tile moves.",
+      "**Do** put times, relay detail and evidence behind a disclosure; the face shows who, what, where, the newest step and the next action.",
       "**Do** make touch targets at least 44 px and use tabular figures for every live number.",
-      "**Do** provide a static fallback for every pulse under `prefers-reduced-motion`."
+      "**Do** provide a static fallback for every pulse and settle under `prefers-reduced-motion`."
     ],
     "donts": [
-      "**Don't** use yellow, orange, red or blue for anything but levels, or green for anything but help that is coming.",
+      "**Don't** use yellow, orange, red or blue for anything but levels, green for anything but help that is coming, or magenta for anything but ferries.",
       "**Don't** build a dark, neon control-room look: no dark map, no glowing dots, no full-history tracks for every rider.",
       "**Don't** draw WATCH lines in yellow on water.",
       "**Don't** load fonts, tiles or scripts from the network.",
-      "**Don't** shadow rail cards. Lift only the plate and floating map furniture."
+      "**Don't** shadow tiles, trouble rows or cards on the board. Lift only the plate and what floats over the map.",
+      "**Don't** list every symbol in a standing legend: the key shows what is on the map now."
     ]
   }
 }

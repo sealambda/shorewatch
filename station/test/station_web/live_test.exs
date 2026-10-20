@@ -71,6 +71,35 @@ defmodule StationWeb.LiveTest do
     assert render(view) =~ "From station"
   end
 
+  test "the board: trouble in the front row, everyone else in an A to Z place (ADR 0128)", %{
+    conn: conn,
+    fake: fake
+  } do
+    on_water = [lat: 46.14, lon: 9.34]
+    receive_frame(fake, position_frame(0x0A, 1, [state: :riding] ++ on_water), 1_000_000)
+
+    low = [state: :riding, battery: 12, flags: [fix_valid: true, low_battery: true]]
+    receive_frame(fake, position_frame(0x0C, 1, low ++ on_water), 1_050_000)
+    receive_frame(fake, position_frame(0x0B, 1, [state: :sos] ++ on_water), 1_100_000)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    [sos] = Alerts.open_for(0x0B)
+
+    # The SOS is the plate in the front row; its A to Z place is held, so no
+    # other tile moves.
+    assert has_element?(view, "#open-alerts #alert-#{sos.id}")
+    assert has_element?(view, "#rider-11.tile-held")
+    # INFO keeps its place, in its colour; a calm rider keeps theirs.
+    assert has_element?(view, "#rider-12.bg-lvl-info")
+    assert has_element?(view, "#rider-10")
+
+    # Picking a rider opens the Map view with the rider's panel.
+    view |> element("#rider-10") |> render_click()
+    assert_patch(view, ~p"/?view=map")
+    assert has_element?(view, "#drawer")
+    assert has_element?(view, ~s(nav[aria-label=Views] a[aria-current=page]), "Map")
+  end
+
   test "map pushes tag positions on map_ready", %{conn: conn, fake: fake} do
     receive_frame(fake, position_frame(0x08, 1, lat: 46.14, lon: 9.34), 1_000_000)
     {:ok, view, _} = live(conn, ~p"/")
@@ -101,6 +130,7 @@ defmodule StationWeb.LiveTest do
     html = render(view)
     assert html =~ "No open alerts"
     assert html =~ "alert_resolved"
+    refute html =~ ~r/>\s*false\s*</, "a false assign rendered as text"
   end
 
   test "setup: device registry, spot upload, radio validation, alarm test", %{conn: conn} do

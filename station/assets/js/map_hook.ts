@@ -1,4 +1,4 @@
-// Live map (spec 14.4, ADR 0074). MapLibre GL, pmtiles and the Protomaps style are
+// Live map (spec 14.4, ADRs 0074, 0128). MapLibre GL, pmtiles and the Protomaps style are
 // bundled by esbuild; the only files ever loaded are the local basemap assets
 // under /basemap (ADR 0028), and the map still works (plain land + spot water)
 // without any of them.
@@ -9,23 +9,27 @@ import * as maplibregl from "maplibre-gl"
 import { ViewHook } from "phoenix_live_view"
 import { Protocol } from "pmtiles"
 import "maplibre-gl/dist/maplibre-gl.css"
+import { type KeyCounts, type KeyStatic, MapKey } from "./map_key"
+import {
+  type Cover,
+  fmtDistance,
+  glyphTransform,
+  isLevel,
+  type Level,
+  type LngLat,
+  type Marks,
+  RANK,
+} from "./map_marks"
+import { type Corners, EdgePins, type PinTag } from "./map_pins"
 
 // Payloads from the server. JSON.parse and handleEvent hand them over untyped;
 // these types mirror the Elixir that builds them.
-type LngLat = [number, number]
 
 // StationWeb.Present.spot_for_map/1.
 interface Spot {
   center: LngLat
   zoom: number
   features: FeatureCollection
-}
-
-// StationWeb.Present.marks/0: SVG path data by name, and the shape per level.
-interface Marks {
-  shapes: Record<string, string>
-  glyphs: Record<string, string>
-  levels: Record<string, string>
 }
 
 // StationWeb.BasemapController.assets/0: URL paths, nil when not installed.
@@ -75,9 +79,6 @@ let protocolAdded = false
 // served locally; MapLibre's default URL points at a file esbuild never emits.
 maplibregl.setWorkerUrl("/assets/js/maplibre-gl-worker.js")
 
-const RANK = { idle: 0, ok: 1, info: 2, watch: 3, alert: 4, sos: 5 }
-type Level = keyof typeof RANK
-const isLevel = (l: string | undefined): l is Level => l !== undefined && Object.hasOwn(RANK, l)
 const SIZE: Record<Level, number> = { idle: 16, ok: 22, info: 24, watch: 32, alert: 32, sos: 36 }
 const FONT = '"Atkinson Hyperlegible Next", system-ui, sans-serif'
 const SHADOW = "rgba(15, 34, 51, 0.35)"
@@ -260,9 +261,7 @@ function drawImage(id: string, marks: Marks, p: Palette): { image: ImageData; ra
       ctx.textAlign = "center"
       ctx.fillText("SOS", 16, 19.4)
     } else if (g && level !== "ok" && level !== "idle") {
-      // Same placement as LiveCommon.level_mark/1.
-      const [tx, ty, s]: [number, number, number] =
-        level === "watch" ? [10.25, 13.25, 0.48] : level === "alert" ? [9.5, 9.5, 0.54] : [8.8, 8.8, 0.6]
+      const [tx, ty, s] = glyphTransform(level)
       ctx.translate(tx, ty)
       ctx.scale(s, s)
       stroked(g, p.on[level], 2.75)
@@ -318,8 +317,6 @@ function circle([lon, lat]: LngLat, r: number): LngLat[] {
     return [lon + dLon * Math.sin(a), lat + dLat * Math.cos(a)] as LngLat
   })
 }
-
-const distance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`)
 
 const emptyFC = <G extends Geometry>(): FeatureCollection<G> => ({ type: "FeatureCollection", features: [] })
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -395,11 +392,12 @@ function addShoreLayers(map: maplibregl.Map, assets: Assets, p: Palette): void {
         "source-layer": "roads",
         filter: ["==", ["get", "kind"], "ferry"],
         layout: { "line-cap": "round" },
+        // Quieter than any rider: the crew needs the routes, the eye needs the riders.
         paint: {
           "line-color": p.route,
-          "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 15, 2],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 15, 1.75],
           "line-dasharray": [4, 2],
-          "line-opacity": 0.65,
+          "line-opacity": 0.5,
         },
       },
       labels?.id,
@@ -454,7 +452,7 @@ function addTrackLayers(map: maplibregl.Map, p: Palette): void {
     type: "line",
     source: "tails",
     layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": ["get", "o"] },
+    paint: { "line-color": ["get", "color"], "line-width": ["get", "w"], "line-opacity": ["get", "o"] },
   })
 
   // Drift: where the last drift window's drift would take the rider next.
@@ -476,14 +474,18 @@ function addTrackLayers(map: maplibregl.Map, p: Palette): void {
     type: "fill",
     source: "search",
     filter: ["==", ["geometry-type"], "Polygon"],
-    paint: { "fill-color": p.ink, "fill-opacity": 0.05 },
+    paint: { "fill-color": p.ink, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0.02, 15, 0.05] },
   })
   map.addLayer({
     id: "search-area-line",
     type: "line",
     source: "search",
     filter: ["==", ["geometry-type"], "Polygon"],
-    paint: { "line-color": p.ink, "line-width": 1.5, "line-opacity": 0.6 },
+    paint: {
+      "line-color": p.ink,
+      "line-width": 1.5,
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0.3, 15, 0.6],
+    },
   })
   map.addLayer({
     id: "search-path",
@@ -611,84 +613,322 @@ function addLabelLayers(map: maplibregl.Map, p: Palette): void {
 }
 
 // Rider markers and names, and the rescue badge.
-function addTagLayers(map: maplibregl.Map, p: Palette, text: boolean): void {
-  // Markers always show; names give way to other markers and names. The
-  // top layer is placed first: SOS, then other levels, then calm riders.
+function addTagLayers(map: maplibregl.Map, p: Palette, text: boolean, namesZoom: number): void {
+  // Markers always show, SOS on top. Names sit in their own layer under the
+  // marks, so they give way to marks and to each other, urgent names first.
+  // A calm rider is named only from namesZoom (ADR 0128).
   const urgent: maplibregl.ExpressionSpecification = [">=", ["get", "rank"], RANK.watch]
+  // MapLibre takes zoom only in a top-level step.
+  const name: maplibregl.ExpressionSpecification = [
+    "step",
+    ["zoom"],
+    ["case", ["get", "named"], ["get", "name"], ""],
+    namesZoom,
+    ["get", "name"],
+  ]
+  // In a layer of their own, names collide with their own rider's mark too:
+  // offset them past it (a calm mark is 22 px, a level mark up to 36 px).
+  const calm = 1.45
+  const level = 1.7
   const anchors: maplibregl.ExpressionSpecification = [
     "match",
     ["get", "side"],
     "e",
-    anchorOffsets("e", 1.1),
+    anchorOffsets("e", calm),
     "e!",
-    anchorOffsets("e", 1.5),
+    anchorOffsets("e", level),
     "w",
-    anchorOffsets("w", 1.1),
+    anchorOffsets("w", calm),
     "w!",
-    anchorOffsets("w", 1.5),
+    anchorOffsets("w", level),
     "n",
-    anchorOffsets("n", 1.1),
+    anchorOffsets("n", calm),
     "n!",
-    anchorOffsets("n", 1.5),
+    anchorOffsets("n", level),
     "s",
-    anchorOffsets("s", 1.1),
+    anchorOffsets("s", calm),
     "s!",
-    anchorOffsets("s", 1.5),
-    anchorOffsets("e", 1.1),
+    anchorOffsets("s", level),
+    anchorOffsets("e", calm),
   ]
-  const tagLayer = (id: string, filter: maplibregl.FilterSpecification): maplibregl.SymbolLayerSpecification => ({
+  if (text)
+    map.addLayer({
+      id: "tag-names",
+      type: "symbol",
+      source: "tags",
+      layout: {
+        "text-field": name,
+        "text-font": ["Noto Sans Medium"],
+        "text-size": ["case", urgent, 14, 12],
+        "text-justify": "auto",
+        "text-variable-anchor-offset": anchors,
+        "symbol-sort-key": ["-", 0, ["get", "rank"]],
+      },
+      paint: { "text-color": p.ink, ...halo(p), "text-opacity": ["case", ["get", "dim"], 0.35, 1] },
+    })
+  const scaled = (far: number): maplibregl.ExpressionSpecification => [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    11,
+    far,
+    14,
+    1,
+  ]
+  const tagLayer = (
+    id: string,
+    filter: maplibregl.FilterSpecification,
+    far: number,
+  ): maplibregl.SymbolLayerSpecification => ({
     id,
     type: "symbol",
     source: "tags",
     filter,
     layout: {
       "icon-image": ["get", "icon"],
+      "icon-size": scaled(far),
       "icon-rotate": ["get", "heading"],
       "icon-rotation-alignment": "map",
       "icon-allow-overlap": true,
+      "icon-padding": 0,
       "symbol-sort-key": ["get", "rank"],
-      ...(text
-        ? {
-            "text-field": ["get", "name"],
-            "text-font": ["Noto Sans Medium"],
-            "text-size": ["case", urgent, 14, 12],
-            "text-optional": true,
-            "text-justify": "auto",
-            "text-variable-anchor-offset": anchors,
-          }
-        : {}),
     },
-    paint: {
-      "icon-opacity": ["case", ["get", "dim"], 0.3, 1],
-      ...(text ? { "text-color": p.ink, ...halo(p), "text-opacity": ["case", ["get", "dim"], 0.35, 1] } : {}),
-    },
+    paint: { "icon-opacity": ["case", ["get", "dim"], 0.3, 1] },
   })
-  map.addLayer(tagLayer("tags-calm", ["<=", ["get", "rank"], RANK.ok]))
-  map.addLayer(tagLayer("tags-level", ["all", [">", ["get", "rank"], RANK.ok], ["<", ["get", "rank"], RANK.sos]]))
-  map.addLayer(tagLayer("tags-sos", ["==", ["get", "rank"], RANK.sos]))
-  map.addLayer({
-    id: "rescue",
+  // The lifebuoy sits on its rider's shoulder, above its own level and below
+  // any higher one: an ALERT's badge never covers an SOS.
+  const rescue = (id: string, filter: maplibregl.ExpressionSpecification): maplibregl.SymbolLayerSpecification => ({
+    id,
     type: "symbol",
     source: "tags",
-    filter: ["==", ["get", "rescue"], true],
-    layout: { "icon-image": "rescue", "icon-allow-overlap": true, "icon-ignore-placement": true },
-    paint: { "icon-translate": [13, -13] },
+    filter: ["all", ["==", ["get", "rescue"], true], filter],
+    layout: {
+      "icon-image": "rescue",
+      "icon-size": scaled(0.75),
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-translate": ["interpolate", ["linear"], ["zoom"], 11, ["literal", [10, -10]], 14, ["literal", [13, -13]]],
+    },
   })
+  const sos: maplibregl.ExpressionSpecification = ["==", ["get", "rank"], RANK.sos]
+  map.addLayer(tagLayer("tags-calm", ["<=", ["get", "rank"], RANK.ok], 0.75))
+  map.addLayer(tagLayer("tags-level", ["all", [">", ["get", "rank"], RANK.ok], ["<", ["get", "rank"], RANK.sos]], 0.8))
+  map.addLayer(rescue("rescue", ["<", ["get", "rank"], RANK.sos]))
+  map.addLayer(tagLayer("tags-sos", sos, 0.92))
+  map.addLayer(rescue("rescue-sos", sos))
 }
 
-// Frame riders (spec 14.4): back to everyone after panning away.
-function frameControl(onClick: () => void): maplibregl.IControl {
+// Frame riders (spec 14.4, ADR 0128): pressed while the map follows the
+// fleet; pressing it frames everyone and follows again.
+function frameControl(onClick: () => void): { control: maplibregl.IControl; button: HTMLButtonElement } {
   const div = document.createElement("div")
   div.className = "maplibregl-ctrl maplibregl-ctrl-group"
   const b = document.createElement("button")
   b.type = "button"
-  b.title = "Frame all riders"
-  b.setAttribute("aria-label", "Frame all riders")
+  b.className = "sw-frame"
+  b.title = "Frame all riders and follow them"
+  b.setAttribute("aria-label", "Frame all riders and follow them")
+  b.setAttribute("aria-pressed", "true")
   b.innerHTML =
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 10.5v3M10.5 12h3"/></svg>'
   b.addEventListener("click", onClick)
   div.append(b)
-  return { onAdd: () => div, onRemove: () => div.remove() }
+  return { control: { onAdd: () => div, onRemove: () => div.remove() }, button: b }
+}
+
+// The key as a MapLibre control, so it sits in the map's corner with the others.
+const keyControl = (key: MapKey): maplibregl.IControl => ({ onAdd: () => key.el, onRemove: () => key.el.remove() })
+
+// Re-frame when a rider leaves the view or the fleet fills less than this
+// share of it; never more often than FOLLOW_MS.
+const FOLLOW_FILL = 0.5
+const FOLLOW_MS = 1500
+const FRAME_PAD = 32
+// Room for a name beside a rider at the frame's left or right edge.
+const LABEL_PAD = 12
+
+// What the map draws for the tags, as GeoJSON for its sources.
+
+interface TagFeatures {
+  points: FeatureCollection<Point>
+  tails: FeatureCollection<LineString>
+  pulsing: boolean
+  counts: KeyCounts
+}
+
+const noCounts = (): KeyCounts => ({
+  riding: 0,
+  stopped: 0,
+  unheard: 0,
+  idle: 0,
+  info: 0,
+  watch: 0,
+  alert: 0,
+  sos: 0,
+  rescue: 0,
+  drift: 0,
+  search: 0,
+  via: 0,
+})
+
+// Markers and tails, and what the key counts. A rider is named at every
+// zoom when it has an open alert, is stale or is selected (ADR 0128).
+function tagFeatures(tags: Iterable<TagVM>, selected: number | null, p: Palette): TagFeatures {
+  const points = emptyFC<Point>()
+  const tails = emptyFC<LineString>()
+  const counts = noCounts()
+  let pulsing = false
+  for (const t of tags) {
+    if (t.lat == null) continue
+    const level = isLevel(t.level) ? t.level : undefined
+    const rank = level ? RANK[level] : RANK.ok
+    count(counts, t, level)
+    // Only riders without an open alert dim (spec 14.4).
+    const dim = selected != null && t.id !== selected && rank <= RANK.ok
+    const icon =
+      t.level === "ok"
+        ? `m:ok:${t.heading == null ? "still" : "moving"}${t.stale ? ":hollow" : ""}`
+        : `m:${t.level}:${t.glyph || "none"}`
+    pulsing ||= t.pulse
+    const ahead = t.heading == null ? "e" : "nesw".charAt(Math.round((((t.heading % 360) + 360) % 360) / 90) % 4)
+    points.features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [t.lon, t.lat] },
+      properties: {
+        id: t.id,
+        name: t.stale && t.ago ? `${t.name} · ${t.ago} ago` : t.name,
+        named: rank >= RANK.info || t.stale || t.id === selected,
+        rank,
+        icon,
+        dim,
+        pulse: !!t.pulse,
+        rescue: !!t.rescue,
+        side: rank >= RANK.watch ? `${ahead}!` : ahead,
+        heading: t.level === "ok" && t.heading != null ? t.heading : 0,
+        fill: (level && p.fill[level]) || p.ink,
+      },
+    })
+    tails.features.push(...tail(t, rank, dim, (level && p.line[level]) || p.ink))
+  }
+  return { points, tails, pulsing, counts }
+}
+
+function count(c: KeyCounts, t: TagVM, level: Level | undefined): void {
+  if (level === "ok") {
+    if (t.stale) c.unheard++
+    else if (t.heading == null) c.stopped++
+    else c.riding++
+  } else if (level) c[level]++
+  if (t.rescue) c.rescue++
+  if (t.drift) c.drift++
+  if (t.search) c.search++
+  if (t.via) c.via++
+}
+
+// The tail fades from the rider back over the last tail_s: a light wake for a
+// calm rider, full weight for one with an open alert (spec 14.4).
+function tail(t: TagVM, rank: number, dim: boolean, color: string): Feature<LineString>[] {
+  const calm = rank <= RANK.ok
+  const n = t.tail.length - 1
+  const out: Feature<LineString>[] = []
+  for (let i = 0; i < n; i++) {
+    const a = t.tail[i]
+    const b = t.tail[i + 1]
+    if (!a || !b) continue
+    const fade = 1 - i / n
+    const o = (calm ? 0.05 + 0.4 * fade : 0.08 + 0.82 * fade) * (dim ? 0.3 : 1)
+    out.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: [a, b] },
+      properties: { color, o, w: calm ? 2 : 3 },
+    })
+  }
+  return out
+}
+
+function driftFeatures(tags: Iterable<TagVM>): FeatureCollection<LineString | Point> {
+  const drift = emptyFC<LineString | Point>()
+  for (const t of tags) {
+    if (t.lat == null || !t.drift) continue
+    drift.features.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: [[t.lon, t.lat], t.drift.to] },
+      properties: {},
+    })
+    drift.features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: t.drift.to },
+      properties: { bearing: t.drift.bearing },
+    })
+  }
+  return drift
+}
+
+const line = (coordinates: LngLat[]): Feature<LineString> => ({
+  type: "Feature",
+  geometry: { type: "LineString", coordinates },
+  properties: {},
+})
+const labelled = (at: LngLat, label: string, dot: boolean): Feature<Point> => ({
+  type: "Feature",
+  geometry: { type: "Point", coordinates: at },
+  properties: { label, dot },
+})
+
+// Where to look for a silent tag (ADR 0091), and a relayed tag's dotted line
+// to its relayer's small ink mark (spec 14.9).
+function searchFeatures(tags: Iterable<TagVM>): FeatureCollection<LineString | Point | Polygon> {
+  const search = emptyFC<LineString | Point | Polygon>()
+  for (const t of tags) {
+    if (t.lat == null) continue
+    if (t.search) {
+      const { riding, drift: d } = t.search
+      if (d.r > 0) {
+        const ring = circle(d.at, d.r)
+        search.features.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: {} })
+        if (ring[0]) search.features.push(labelled(ring[0], `if drifting: within ${fmtDistance(d.r)}`, false))
+      }
+      if (riding && riding.m > 0) {
+        search.features.push(line([[t.lon, t.lat], riding.to]))
+        search.features.push(labelled(riding.to, `if riding: ${fmtDistance(riding.m)}`, true))
+      }
+    }
+    if (t.via) {
+      search.features.push(line([[t.lon, t.lat], t.via.at]))
+      search.features.push(labelled(t.via.at, `via ${t.via.name}`, true))
+    }
+  }
+  return search
+}
+
+// Only the selected tag's own track: a stale one stays out until its "track" arrives.
+function trackFeatures(track: TrackEvent | null, sel: TagVM | undefined, p: Palette): FeatureCollection<LineString> {
+  const fc = emptyFC<LineString>()
+  if (track && sel && track.id === sel.id && track.coords.length > 1) {
+    const level = isLevel(sel.level) ? sel.level : undefined
+    fc.features.push({ ...line(track.coords), properties: { color: (level && p.line[level]) || p.ink } })
+  }
+  return fc
+}
+
+// The spot's station point, and what the key can say about the spot.
+function spotFacts(spot: Spot, assets: Assets): { station: LngLat | null; statics: KeyStatic } {
+  const roles = new Set(spot.features.features.map((f) => f.properties?.role))
+  const st = spot.features.features.find((f) => f.properties?.role === "station")
+  const station = st?.geometry.type === "Point" ? (st.geometry.coordinates.slice(0, 2) as LngLat) : null
+  return {
+    station,
+    statics: {
+      station: station != null,
+      zones: roles.has("launch_zone"),
+      rings: roles.has("ring"),
+      ferry: !!assets.basemap || roles.has("ferry_pier"),
+      marina: roles.has("marina"),
+      slipway: roles.has("slipway"),
+    },
+  }
 }
 
 export class MapHook extends ViewHook {
@@ -698,9 +938,21 @@ export class MapHook extends ViewHook {
   private tags = new Map<number, TagVM>()
   private selected: number | null = null
   private track: TrackEvent | null = null
-  private framed = false
   private ready = false
+  // The first data is framed outright; after that only when needed.
+  private framed = false
   private raf: number | null = null
+  // The map follows the fleet until the operator moves it (ADR 0128).
+  private follow = true
+  // Following was paused only to show a selected rider: resume on close.
+  private resume = false
+  private lastFrame = -Infinity
+  private station: LngLat | null = null
+  private statics: KeyStatic | null = null
+  private key: MapKey | null = null
+  private pins: EdgePins | null = null
+  private pinsRaf: number | null = null
+  private frameButton: HTMLButtonElement | null = null
 
   override mounted(): void {
     const { spot: spotJson, marks: marksJson } = this.el.dataset
@@ -708,6 +960,9 @@ export class MapHook extends ViewHook {
     const spot: Spot = JSON.parse(spotJson)
     this.marks = JSON.parse(marksJson)
     const assets: Assets = { basemap: this.el.dataset.basemap || null, glyphs: this.el.dataset.glyphs || null }
+    const facts = spotFacts(spot, assets)
+    this.station = facts.station
+    this.statics = facts.statics
     this.p = palette()
 
     this.handleEvent("tags", ({ tags, replace }: TagsEvent) => {
@@ -715,15 +970,7 @@ export class MapHook extends ViewHook {
       for (const t of tags) this.tags.set(t.id, t)
       this.render()
     })
-    this.handleEvent("select", ({ id, fly }: SelectEvent) => {
-      this.selected = id
-      if (id == null) this.track = null
-      const t = id == null ? undefined : this.tags.get(id)
-      if (fly && t && t.lat != null && this.map) {
-        this.map.flyTo({ center: [t.lon, t.lat], zoom: Math.max(this.map.getZoom(), 14.5) })
-      }
-      this.render()
-    })
+    this.handleEvent("select", ({ id, fly }: SelectEvent) => this.onSelect(id, !!fly))
     this.handleEvent("track", ({ id, coords }: TrackEvent) => {
       if (id === this.selected) this.track = { id, coords }
       this.render()
@@ -748,12 +995,25 @@ export class MapHook extends ViewHook {
       fadeDuration: 0,
     })
     this.map = map
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right")
-    map.addControl(
-      frameControl(() => this.frame(400)),
-      "top-right",
-    )
+    // Wide, the key is open above the scale, clear of the rider panel at the
+    // top-left; on a phone it is a button at the top-left, clear of the sheet.
+    const wide = window.matchMedia("(min-width: 64rem)").matches
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left")
+    this.key = new MapKey(marks, wide)
+    map.addControl(keyControl(this.key), wide ? "bottom-left" : "top-left")
+    // A phone keeps the column short: two-finger turns are rare on the beach.
+    map.addControl(new maplibregl.NavigationControl({ showCompass: wide }), "top-right")
+    const frame = frameControl(() => this.followAgain())
+    this.frameButton = frame.button
+    map.addControl(frame.control, "top-right")
+    const pinsMax = Number(this.el.dataset.pinsMax) || 6
+    this.pins = new EdgePins(
+      marks,
+      pinsMax,
+      (id) => this.pushEvent("focus", { id }),
+      () => this.followAgain(),
+    )
+    map.getContainer().append(this.pins.el)
     map.setMissingStyleImageResolver((id) => {
       const img = drawImage(id, marks, p)
       if (img && !map.hasImage(id)) map.addImage(id, img.image, { pixelRatio: img.ratio })
@@ -766,8 +1026,10 @@ export class MapHook extends ViewHook {
       addTrackLayers(map, p)
       addMarkerUnderlays(map)
       if (text) addLabelLayers(map, p)
-      addTagLayers(map, p, text)
+      addTagLayers(map, p, text, Number(this.el.dataset.namesZoom) || 15)
       this.bindTagHandlers(map)
+      this.bindFollow(map)
+      collapseAttribution(map)
       this.ready = true
       this.render()
       this.pushEvent("map_ready", {})
@@ -796,6 +1058,62 @@ export class MapHook extends ViewHook {
     })
   }
 
+  // A drag, zoom or turn by the operator stops following; the edge pins
+  // track every move.
+  private bindFollow(map: maplibregl.Map): void {
+    for (const type of ["dragstart", "zoomstart", "rotatestart", "pitchstart"] as const) {
+      map.on(type, (e) => {
+        if (e.originalEvent) {
+          this.resume = false
+          this.setFollow(false)
+        }
+      })
+    }
+    map.on("move", () => this.schedulePins())
+    map.on("moveend", () => this.schedulePins())
+    map.on("resize", () => this.schedulePins())
+  }
+
+  private setFollow(on: boolean): void {
+    this.follow = on
+    this.frameButton?.setAttribute("aria-pressed", String(on))
+    this.schedulePins()
+  }
+
+  private followAgain(): void {
+    this.resume = false
+    this.setFollow(true)
+    this.frame(true)
+  }
+
+  // Flying to a rider pauses following; closing the panel resumes it. The
+  // flight waits a frame for the rider panel the same update opens, and
+  // lands the rider in the part of the map the panel leaves free.
+  private onSelect(id: number | null, fly: boolean): void {
+    this.selected = id
+    if (id == null) {
+      this.track = null
+      if (this.resume) requestAnimationFrame(() => this.followAgain())
+    }
+    const t = id == null ? undefined : this.tags.get(id)
+    if (fly && t && t.lat != null && this.map) {
+      const map = this.map
+      this.resume ||= this.follow
+      this.setFollow(false)
+      requestAnimationFrame(() => {
+        const c = covers(this.el)
+        const view = {
+          center: [t.lon, t.lat] as LngLat,
+          zoom: Math.max(map.getZoom(), 14.5),
+          offset: [(c.left - c.right) / 2, (c.top - c.bottom) / 2] as [number, number],
+        }
+        if (reducedMotion()) map.easeTo({ ...view, duration: 0 })
+        else map.flyTo(view)
+      })
+    }
+    this.render()
+  }
+
   // Unacknowledged ALERT and SOS markers pulse; a static ring when the
   // browser asks for reduced motion (spec 14.4).
   private animate(map: maplibregl.Map, on: boolean): void {
@@ -803,7 +1121,7 @@ export class MapHook extends ViewHook {
       if (this.raf != null) cancelAnimationFrame(this.raf)
       this.raf = null
       if (map.getLayer("pulse")) {
-        map.setPaintProperty("pulse", "circle-radius", 22)
+        map.setPaintProperty("pulse", "circle-radius", ["interpolate", ["linear"], ["zoom"], 11, 12, 13, 16, 15, 22])
         map.setPaintProperty("pulse", "circle-opacity", 0.25)
         map.setPaintProperty("pulse", "circle-stroke-opacity", 0.8)
       }
@@ -813,7 +1131,8 @@ export class MapHook extends ViewHook {
     const step = (now: number) => {
       const t = (now % 1600) / 1600
       const ease = 1 - (1 - t) ** 3
-      map.setPaintProperty("pulse", "circle-radius", 14 + 14 * ease)
+      const k = Math.min(1, Math.max(0.55, (map.getZoom() - 10) / 5))
+      map.setPaintProperty("pulse", "circle-radius", (14 + 14 * ease) * k)
       map.setPaintProperty("pulse", "circle-opacity", 0.5 * (1 - t))
       map.setPaintProperty("pulse", "circle-stroke-opacity", 0.9 * (1 - t))
       this.raf = requestAnimationFrame(step)
@@ -824,146 +1143,154 @@ export class MapHook extends ViewHook {
   private render(): void {
     const { map, p } = this
     if (!this.ready || !map || !p) return
-    const points = emptyFC<Point>()
-    const tails = emptyFC<LineString>()
-    let pulsing = false
-    for (const t of this.tags.values()) {
-      if (t.lat == null) continue
-      const level = isLevel(t.level) ? t.level : undefined
-      const rank = level ? RANK[level] : RANK.ok
-      // Only riders without an open alert dim (spec 14.4).
-      const dim = this.selected != null && t.id !== this.selected && rank <= RANK.ok
-      const icon =
-        t.level === "ok"
-          ? `m:ok:${t.heading == null ? "still" : "moving"}${t.stale ? ":hollow" : ""}`
-          : `m:${t.level}:${t.glyph || "none"}`
-      pulsing ||= t.pulse
-      const ahead = t.heading == null ? "e" : "nesw".charAt(Math.round((((t.heading % 360) + 360) % 360) / 90) % 4)
-      points.features.push({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [t.lon, t.lat] },
-        properties: {
-          id: t.id,
-          name: t.stale && t.ago ? `${t.name} · ${t.ago} ago` : t.name,
-          rank,
-          icon,
-          dim,
-          pulse: !!t.pulse,
-          rescue: !!t.rescue,
-          side: rank >= RANK.watch ? `${ahead}!` : ahead,
-          heading: t.level === "ok" && t.heading != null ? t.heading : 0,
-          fill: (level && p.fill[level]) || p.ink,
-        },
-      })
-      // The tail fades from the rider back over the last tail_s.
-      const n = t.tail.length - 1
-      const color = (level && p.line[level]) || p.ink
-      for (let i = 0; i < n; i++) {
-        const a = t.tail[i]
-        const b = t.tail[i + 1]
-        if (!a || !b) continue
-        const o = (0.08 + 0.82 * (1 - i / n)) * (dim ? 0.3 : 1)
-        tails.features.push({
-          type: "Feature",
-          geometry: { type: "LineString", coordinates: [a, b] },
-          properties: { color, o },
-        })
-      }
-    }
-    const drift = emptyFC<LineString | Point>()
-    for (const t of this.tags.values()) {
-      if (t.lat == null || !t.drift) continue
-      drift.features.push({
-        type: "Feature",
-        geometry: { type: "LineString", coordinates: [[t.lon, t.lat], t.drift.to] },
-        properties: {},
-      })
-      drift.features.push({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: t.drift.to },
-        properties: { bearing: t.drift.bearing },
-      })
-    }
-    const search = emptyFC<LineString | Point | Polygon>()
-    for (const t of this.tags.values()) {
-      if (t.lat == null || !t.search) continue
-      const { riding, drift: d } = t.search
-      if (d.r > 0) {
-        search.features.push({
-          type: "Feature",
-          geometry: { type: "Polygon", coordinates: [circle(d.at, d.r)] },
-          properties: {},
-        })
-        const top = circle(d.at, d.r)[0]
-        if (top) {
-          search.features.push({
-            type: "Feature",
-            geometry: { type: "Point", coordinates: top },
-            properties: { label: `if drifting: within ${distance(d.r)}`, dot: false },
-          })
-        }
-      }
-      if (riding && riding.m > 0) {
-        search.features.push({
-          type: "Feature",
-          geometry: { type: "LineString", coordinates: [[t.lon, t.lat], riding.to] },
-          properties: {},
-        })
-        search.features.push({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: riding.to },
-          properties: { label: `if riding: ${distance(riding.m)}`, dot: true },
-        })
-      }
-    }
-    // A relayed tag: a dotted line to its relayer's small ink mark (spec 14.9).
-    for (const t of this.tags.values()) {
-      if (t.lat == null || !t.via) continue
-      search.features.push({
-        type: "Feature",
-        geometry: { type: "LineString", coordinates: [[t.lon, t.lat], t.via.at] },
-        properties: {},
-      })
-      search.features.push({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: t.via.at },
-        properties: { label: `via ${t.via.name}`, dot: true },
-      })
-    }
-    const track = emptyFC<LineString>()
+    const tags = [...this.tags.values()]
     const sel = this.selected == null ? undefined : this.tags.get(this.selected)
-    // Only the selected tag's own track: a stale one stays out until its "track" arrives.
-    if (this.track && sel && this.track.id === sel.id && this.track.coords.length > 1) {
-      const level = isLevel(sel.level) ? sel.level : undefined
-      const feature: Feature<LineString> = {
-        type: "Feature",
-        geometry: { type: "LineString", coordinates: this.track.coords },
-        properties: { color: (level && p.line[level]) || p.ink },
-      }
-      track.features.push(feature)
-    }
-    map.getSource<maplibregl.GeoJSONSource>("drift")?.setData(drift)
-    map.getSource<maplibregl.GeoJSONSource>("search")?.setData(search)
+    const { points, tails, pulsing, counts } = tagFeatures(tags, this.selected, p)
+    map.getSource<maplibregl.GeoJSONSource>("drift")?.setData(driftFeatures(tags))
+    map.getSource<maplibregl.GeoJSONSource>("search")?.setData(searchFeatures(tags))
     map.getSource<maplibregl.GeoJSONSource>("tags")?.setData(points)
     map.getSource<maplibregl.GeoJSONSource>("tails")?.setData(tails)
-    map.getSource<maplibregl.GeoJSONSource>("track")?.setData(track)
+    map.getSource<maplibregl.GeoJSONSource>("track")?.setData(trackFeatures(this.track, sel, p))
     this.animate(map, pulsing)
-    // Frame the riders once, on the first data, unless a tag was asked for.
-    if (!this.framed && points.features.length > 1 && this.selected == null) {
-      this.framed = true
-      this.frame(0)
-    }
+    this.key?.draw(counts, this.statics)
+    if (this.follow) this.frame(!this.framed)
+    this.schedulePins()
   }
 
-  // Fit every rider with a fix into view.
-  private frame(duration: number): void {
+  // Every rider with a fix and the station, framed in the part of the map
+  // nothing covers, when one has left it or the fleet has drawn together
+  // (spec 14.4, ADR 0128).
+  private frame(force: boolean): void {
+    const map = this.map
+    if (!map) return
     const bounds = new maplibregl.LngLatBounds()
     for (const t of this.tags.values()) if (t.lat != null) bounds.extend([t.lon, t.lat])
-    if (!bounds.isEmpty()) this.map?.fitBounds(bounds, { padding: 64, maxZoom: 15, duration })
+    if (bounds.isEmpty()) return
+    if (this.station) bounds.extend(this.station)
+    const c = covers(this.el)
+    if (!force && !this.needsFrame(map, bounds, c)) return
+    this.lastFrame = performance.now()
+    const first = !this.framed
+    this.framed = true
+    const camera = fitCamera(map, bounds, c)
+    if (!camera?.center || camera.zoom == null) return
+    const duration = force && !first && !reducedMotion() ? 600 : 0
+    map.easeTo({ center: camera.center, zoom: camera.zoom, bearing: 0, duration })
+  }
+
+  private needsFrame(map: maplibregl.Map, bounds: maplibregl.LngLatBounds, c: Cover): boolean {
+    if (map.isMoving() || performance.now() - this.lastFrame < FOLLOW_MS) return false
+    const box = map.getContainer()
+    const w = box.clientWidth - c.left - c.right
+    const h = box.clientHeight - c.top - c.bottom
+    const a = map.project(bounds.getSouthWest())
+    const b = map.project(bounds.getNorthEast())
+    const m = 16
+    const inside = (q: maplibregl.Point) =>
+      q.x >= c.left + m && q.x <= c.left + w - m && q.y >= c.top + m && q.y <= c.top + h - m
+    if (!inside(a) || !inside(b)) return true
+    const fill = Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / h)
+    return fill < FOLLOW_FILL && map.getZoom() < 14.9
+  }
+
+  private schedulePins(): void {
+    if (this.pinsRaf != null) return
+    this.pinsRaf = requestAnimationFrame(() => {
+      this.pinsRaf = null
+      this.updatePins()
+    })
+  }
+
+  // Trouble outside the view, pinned to the edge; none while a fit is
+  // bringing everyone in.
+  private updatePins(): void {
+    const { map, pins } = this
+    if (!map || !pins) return
+    const list: PinTag[] = []
+    if (!(this.follow && map.isMoving())) {
+      for (const t of this.tags.values()) {
+        if (t.lat == null || !isLevel(t.level) || RANK[t.level] < RANK.watch) continue
+        list.push({ id: t.id, name: t.name, level: t.level, glyph: t.glyph, rank: RANK[t.level], at: [t.lon, t.lat] })
+      }
+    }
+    pins.update((at) => map.project(at), list, this.station, covers(this.el), corners(map.getContainer()))
   }
 
   override destroyed(): void {
     if (this.raf != null) cancelAnimationFrame(this.raf)
+    if (this.pinsRaf != null) cancelAnimationFrame(this.pinsRaf)
     this.map?.remove()
   }
+}
+
+// What the page lays over the map (`[data-cover]` in the map's pane: the
+// docked plate, the rider panel). A sheet across the foot covers the
+// bottom; a card in a corner covers its side. Hidden ones measure 0.
+function covers(map: HTMLElement): Cover {
+  const c = { top: 0, right: 0, bottom: 0, left: 0 }
+  const r = map.getBoundingClientRect()
+  for (const el of map.parentElement?.querySelectorAll<HTMLElement>("[data-cover]") ?? []) {
+    const e = el.getBoundingClientRect()
+    if (e.width === 0 || e.height === 0) continue
+    if (e.width >= 0.7 * r.width) c.bottom = Math.max(c.bottom, r.bottom - e.top)
+    else if (e.left - r.left < r.right - e.right) c.left = Math.max(c.left, e.right - r.left)
+    else c.right = Math.max(c.right, r.right - e.left)
+  }
+  return c
+}
+
+// The camera that frames `bounds` in the part of the map nothing covers,
+// clearing the corner controls above and below the fleet or beside it,
+// whichever leaves the fleet more of the view.
+function fitCamera(map: maplibregl.Map, bounds: maplibregl.LngLatBounds, c: Cover) {
+  const k = corners(map.getContainer())
+  // A sheet across the foot already hides the bottom corners.
+  const bl = c.bottom > 0 ? { w: 0, h: 0 } : k.bl
+  const br = c.bottom > 0 ? { w: 0, h: 0 } : k.br
+  const base = {
+    top: FRAME_PAD + c.top,
+    right: FRAME_PAD + LABEL_PAD + c.right,
+    bottom: FRAME_PAD + c.bottom,
+    left: FRAME_PAD + LABEL_PAD + c.left,
+  }
+  const rows = {
+    ...base,
+    top: base.top + Math.max(k.tl.h, k.tr.h),
+    bottom: base.bottom + Math.max(bl.h, br.h),
+  }
+  const cols = {
+    ...base,
+    left: base.left + Math.max(k.tl.w, bl.w),
+    right: base.right + Math.max(k.tr.w, br.w),
+  }
+  const a = map.cameraForBounds(bounds, { padding: rows, maxZoom: 15 })
+  const b = map.cameraForBounds(bounds, { padding: cols, maxZoom: 15 })
+  if (!a || !b) return a ?? b
+  return (a.zoom ?? 0) >= (b.zoom ?? 0) ? a : b
+}
+
+// The map's own controls in its four corners, for the pins to keep clear of.
+function corners(box: HTMLElement): Corners {
+  const size = (pos: string) => {
+    const el = box.querySelector<HTMLElement>(`.maplibregl-ctrl-${pos}`)
+    return { w: el?.offsetWidth ?? 0, h: el?.offsetHeight ?? 0 }
+  }
+  return { tl: size("top-left"), tr: size("top-right"), bl: size("bottom-left"), br: size("bottom-right") }
+}
+
+// MapLibre opens its compact attribution over the map once a source reports
+// one, which can be after the first idle; the board carries the same line,
+// so close it the first time it opens (as after a first drag).
+function collapseAttribution(map: maplibregl.Map): void {
+  const el = map.getContainer().querySelector(".maplibregl-ctrl-attrib")
+  if (!el) return
+  const close = () => {
+    if (!el.classList.contains("maplibregl-compact-show")) return false
+    el.classList.remove("maplibregl-compact-show")
+    el.setAttribute("open", "")
+    return true
+  }
+  if (close()) return
+  const watch = new MutationObserver(() => close() && watch.disconnect())
+  watch.observe(el, { attributes: true, attributeFilter: ["class"] })
 }

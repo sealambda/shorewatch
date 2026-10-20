@@ -120,7 +120,11 @@ config :station, StationWeb.Present,
   evidence_trend_s: 120,
   evidence_fade_db: 6,
   evidence_strong_db: 10,
-  range_rings_m: [250, 500, 1000]
+  range_rings_m: [250, 500, 1000],
+  # Trouble in view (ADR 0128): calm riders' names from this zoom; at most
+  # this many edge pins for trouble outside the view.
+  names_min_zoom: 15,
+  edge_pins_max: 6
 
 config :station, Station.Radio, ping_interval_ms: 10_000
 

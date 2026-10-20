@@ -1,11 +1,16 @@
 defmodule StationWeb.MapLive do
-  @moduledoc "Live map, the default page (spec 14.4)."
+  @moduledoc """
+  The operator's page (spec 14.4, ADR 0128): the who-is-out board beside a
+  map that keeps trouble in view. Below 1024 px they are two views, Board
+  and Map, of this one page.
+  """
   use StationWeb, :live_view
 
   alias Station.{Clock, Config, Tracker}
   alias StationWeb.{BasemapController, LiveCommon, Present}
 
   @flush_ms 250
+  @front ~w(watch alert sos)
 
   @impl true
   def mount(_params, _session, socket) do
@@ -14,15 +19,18 @@ defmodule StationWeb.MapLive do
       LiveCommon.subscribe()
     end
 
+    view = Application.fetch_env!(:station, Present)
+
     socket =
       socket
       |> assign(:page_title, "Map")
       |> assign(:spot_json, Jason.encode!(Present.spot_for_map(Config.spot())))
       |> assign(:map_assets, BasemapController.assets())
-      # Shore marks need the basemap's ferry routes or the spot's shore places.
-      |> assign(:shore, BasemapController.available?() or Config.spot().places != [])
+      |> assign(:names_zoom, view[:names_min_zoom])
+      |> assign(:pins_max, view[:edge_pins_max])
       |> assign(:marks_json, Jason.encode!(Present.marks()))
       |> assign(:selected, nil)
+      |> assign(:view, :board)
       |> assign(:dirty, MapSet.new())
       |> assign(:flush_pending, false)
       |> assign(:now, Clock.utc_now())
@@ -34,12 +42,10 @@ defmodule StationWeb.MapLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
+    # A link to a rider (from Alerts or Roster) opens the Map view.
     case Integer.parse(params["tag"] || "") do
-      {id, ""} ->
-        {:noreply, select(socket, id, true)}
-
-      _ ->
-        {:noreply, socket}
+      {id, ""} -> {:noreply, socket |> assign(:view, :map) |> select(id, true)}
+      _ -> {:noreply, assign(socket, :view, if(params["view"] == "map", do: :map, else: :board))}
     end
   end
 
@@ -47,7 +53,7 @@ defmodule StationWeb.MapLive do
     rows =
       Enum.map(Tracker.all(), &Present.tag_row(&1, socket.assigns.levels, socket.assigns.now))
 
-    assign(socket, :rows, Present.sort_rows(rows))
+    assign(socket, :rows, rows)
   end
 
   defp vms(socket, tags),
@@ -86,9 +92,11 @@ defmodule StationWeb.MapLive do
 
   def handle_event("select", %{"id" => id}, socket), do: {:noreply, select(socket, id, false)}
 
+  # A rider picked on the board or a pin: the map flies to them, and on a
+  # phone the Map view opens.
   def handle_event("focus", %{"id" => id}, socket) do
     id = if is_binary(id), do: String.to_integer(id), else: id
-    {:noreply, select(socket, id, true)}
+    {:noreply, socket |> select(id, true) |> push_patch(to: ~p"/?view=map")}
   end
 
   def handle_event("close_drawer", _params, socket),
@@ -158,213 +166,517 @@ defmodule StationWeb.MapLive do
 
   @impl true
   def render(assigns) do
-    rows = assigns.rows
+    by_id = Map.new(assigns.rows, &{&1.id, &1})
+
+    # One tile per rider (or the station) in the front row: its highest open
+    # alert (list_open order), with its other open alerts in the details.
+    front =
+      assigns.open_alerts
+      |> Enum.group_by(& &1.device_id)
+      |> Enum.map(fn {_id, [top | also]} -> {top, also} end)
+      |> Enum.filter(fn {top, _} -> top.level in @front end)
+      |> Enum.sort_by(fn {top, _} -> Enum.find_index(assigns.open_alerts, &(&1 == top)) end)
+
+    in_front = MapSet.new(front, fn {top, _} -> top.device_id end)
+
+    # Every rider keeps an A to Z place; one in the front row leaves it held.
+    {idle, out} =
+      assigns.rows
+      |> Enum.sort_by(&{String.downcase(&1.name), &1.id})
+      |> Enum.split_with(&(&1.level == :idle))
 
     assigns =
       assign(assigns,
-        sel: Enum.find(rows, &(&1.id == assigns.selected)),
-        out: Enum.count(rows, &(&1.state not in [nil, :idle])),
-        idle: Enum.count(rows, &(&1.state == :idle)),
-        by_id: Map.new(rows, &{&1.id, &1}),
-        # One card per rider: its highest open alert (list_open order), with
-        # the rider's other open alerts as a line inside it.
-        cards:
-          assigns.open_alerts
-          |> Enum.group_by(& &1.device_id)
-          |> Enum.map(fn {_id, [top | also]} -> {top, also} end)
-          |> Enum.sort_by(fn {top, _} -> Enum.find_index(assigns.open_alerts, &(&1 == top)) end),
-        # The rider board's columns never move; only their values change.
-        cols: "grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_4.5rem_3.25rem] gap-x-2"
+        by_id: by_id,
+        front: front,
+        in_front: in_front,
+        out: out,
+        idle: idle,
+        sel: by_id[assigns.selected],
+        top: match?([_ | _], front) && elem(hd(front), 0),
+        on_water: Enum.count(assigns.rows, &(&1.state not in [nil, :idle])),
+        idle_count: Enum.count(assigns.rows, &(&1.state == :idle))
       )
 
     ~H"""
     <Layouts.app
       flash={@flash}
       current={:map}
+      view={@view}
+      open={map_size(@levels)}
       alarm={@alarm}
       operator={@operator}
       can_act={@can_act}
       pin_required={@pin_required}
       wide
     >
-      <div class="flex flex-col lg:flex-row lg:h-full">
-        <div class="relative h-[46vh] min-h-72 lg:h-full lg:flex-1 bg-water">
-          <div
-            id="map"
-            phx-hook="Map"
-            phx-update="ignore"
-            data-spot={@spot_json}
-            data-basemap={@map_assets.basemap}
-            data-glyphs={@map_assets.glyphs}
-            data-sprite={@map_assets.sprite}
-            data-marks={@marks_json}
-            class="h-full w-full"
-          >
-          </div>
-          <.legend
-            shore={@shore}
-            class="hidden sm:flex absolute left-3 top-3 z-10 flex-col gap-1 px-3 py-2 rounded-lg bg-paper shadow-[0_1px_2px_rgb(15_34_51/0.18),0_6px_16px_rgb(15_34_51/0.12)]"
-          />
-        </div>
-        <aside class="lg:w-[26rem] lg:shrink-0 lg:overflow-y-auto bg-shell lg:border-l border-line">
-          <section id="tally" class="px-4 py-3 bg-paper border-b border-line">
-            <p class="flex flex-wrap items-baseline gap-x-5 gap-y-1 tabular-nums">
-              <span><b class="text-2xl font-extrabold">{@out}</b> on the water</span>
-              <span><b class="text-2xl font-extrabold">{@idle}</b> idle</span>
-              <span :if={@open_alerts == []} class="ok-text inline-flex items-center gap-1">
-                <LiveCommon.glyph name="check" class="size-4" /> No open alerts.
-              </span>
-              <span :if={@open_alerts != []}>
-                <b class="text-2xl font-extrabold">{length(@cards)}</b> with open alerts
-              </span>
-            </p>
-          </section>
-
-          <section :if={@sel} id="drawer" class="px-4 pt-4 pb-5 bg-paper border-b border-line">
-            <div class="flex items-start gap-3">
-              <LiveCommon.level_mark
-                level={@sel.level}
-                glyph={@tops[@sel.id] && Present.alert_glyph(@tops[@sel.id])}
-                class="size-11 shrink-0"
-              />
-              <div class="min-w-0 flex-1">
-                <h2 class="text-2xl font-extrabold leading-tight truncate">{@sel.name}</h2>
-                <p class="text-sm text-ink-2 tabular-nums">{drawer_subtitle(@sel)}</p>
-              </div>
-              <button
-                phx-click="close_drawer"
-                class="-mr-2 -mt-1 size-11 grid place-items-center rounded-md hover:bg-shell cursor-pointer"
-                aria-label="Close"
-              >
-                <.icon name="hero-x-mark" class="size-6" />
-              </button>
-            </div>
-            <div class="mt-3 space-y-1 text-sm">
-              <p :if={@sel.responder_coming} class="flex items-center gap-1.5 font-bold text-help">
-                <LiveCommon.glyph name="lifebuoy" class="size-5 shrink-0" />
-                Tag confirms: rider knows help is coming.
-              </p>
-              <p
-                :if={@sel.seen_received and not @sel.responder_coming}
-                class="flex items-center gap-1.5 font-bold"
-              >
-                <LiveCommon.glyph name="check" class="size-5 shrink-0" /> Tag confirms: SEEN received.
-              </p>
-              <p :if={@sel.impact} class="flex items-center gap-1.5 font-bold">
-                <LiveCommon.level_mark level={:alert} glyph="exclaim" class="size-5 shrink-0" />
-                Impact detected.
-              </p>
-              <p :if={@sel.via} class="flex items-center gap-1.5 font-bold">
-                <LiveCommon.glyph name="tower" class="size-5 shrink-0" />
-                Heard {Present.fmt_via(@sel.via)}.
-              </p>
-              <p :for={{rid, s} <- @sel.seen_by}>
-                Mobile {Station.Roster.format_id(rid)} answered level {s.level}.
-              </p>
-            </div>
-            <dl class="mt-3 grid grid-cols-2 gap-px bg-line border border-line rounded-lg overflow-hidden text-sm tabular-nums">
-              <div class="col-span-2 bg-paper px-3 py-2">
-                <dt class="text-xs text-muted">From station</dt>
-                <dd class="flex items-center gap-2 text-lg font-extrabold">
-                  <span
-                    :if={@sel.bearing_deg}
-                    class="inline-flex"
-                    style={"transform: rotate(#{round(@sel.bearing_deg)}deg)"}
-                  >
-                    <.icon name="hero-arrow-up-mini" class="size-5" />
-                  </span>
-                  {Present.fmt_distance(@sel.distance_m)} · {Present.fmt_bearing(@sel.bearing_deg)}
-                </dd>
-              </div>
-              <.fact label="Last seen">{Present.fmt_age(@sel.last_seen_s)} ago</.fact>
-              <.fact label="Time in state">{Present.fmt_age(@sel.time_in_state_s)}</.fact>
-              <.fact label="Battery">
-                <span class={@sel.low_battery && "warn"}>{Present.fmt_battery(@sel.battery)}</span>
-              </.fact>
-              <.fact label="Fix">
-                {cond do
-                  @sel.fix_valid -> "valid"
-                  not @sel.has_position -> "no fix since boot"
-                  true -> "last known (#{@sel.fix_age_s} s)"
-                end}
-              </.fact>
-              <.fact label="RSSI / SNR">
-                {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
-              </.fact>
-              <.fact label="Link margin">{Present.fmt_db(Present.link_margin(@sel.snr))} dB</.fact>
-              <.fact label="Delivery" class="col-span-2">{Present.fmt_pct(@sel.delivery)}</.fact>
-            </dl>
-            <LiveCommon.evidence :if={@sel.evidence} row={@sel} class="mt-3" />
-          </section>
-
-          <section id="open-alerts" class={["space-y-2", @open_alerts != [] && "p-3"]}>
+      <section
+        id="tag-list"
+        aria-label="Board"
+        class={[
+          "absolute inset-0 overflow-y-auto overscroll-contain bg-shell lg:static lg:shrink-0 lg:w-[clamp(26rem,38vw,38rem)] lg:border-r lg:border-line",
+          @view == :map && "max-lg:hidden"
+        ]}
+      >
+        <.status levels={@levels} on_water={@on_water} idle={@idle_count} />
+        <div id="open-alerts" class={["grid gap-2 px-3", @front != [] && "pt-3"]}>
+          <%= for {{a, also}, i} <- Enum.with_index(@front) do %>
             <LiveCommon.alert_card
-              :for={{{a, also}, i} <- Enum.with_index(@cards)}
+              :if={i == 0}
               alert={a}
               also={also}
               can_act={@can_act}
-              plate={i == 0}
+              plate
               row={@by_id[a.device_id]}
               now={@now}
+              class="tile-in"
             />
-          </section>
-
-          <.legend
-            shore={@shore}
-            class="sm:hidden flex flex-wrap gap-x-4 gap-y-1.5 mx-3 mt-3 px-3 py-2.5 rounded-lg bg-paper border border-line"
+            <.trouble_tile
+              :if={i > 0}
+              alert={a}
+              row={@by_id[a.device_id]}
+              selected={a.device_id == @selected}
+              can_act={@can_act}
+              now={@now}
+            />
+          <% end %>
+        </div>
+        <h2 :if={@out != []} class="flex items-baseline justify-between px-4 pt-5 pb-2 font-extrabold">
+          On the water <span class="text-sm font-bold text-ink-2 tabular-nums">{length(@out)}</span>
+        </h2>
+        <div class="board-grid px-3">
+          <%= for r <- @out do %>
+            <.held_tile :if={MapSet.member?(@in_front, r.id)} row={r} />
+            <.rider_tile
+              :if={not MapSet.member?(@in_front, r.id)}
+              row={r}
+              selected={r.id == @selected}
+              now={@now}
+            />
+          <% end %>
+        </div>
+        <details
+          :if={@idle != []}
+          id="idle-tags"
+          phx-mounted={JS.ignore_attributes("open")}
+          class="group mt-3"
+        >
+          <summary class="flex items-center gap-1.5 min-h-12 px-4 font-extrabold cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <.icon
+              name="hero-chevron-right-mini"
+              class="size-5 group-open:rotate-90 transition-transform"
+            /> Idle
+            <span class="ml-auto text-sm font-bold text-ink-2 tabular-nums">{length(@idle)}</span>
+          </summary>
+          <div class="board-grid px-3">
+            <.rider_tile :for={r <- @idle} row={r} selected={r.id == @selected} now={@now} />
+          </div>
+        </details>
+        <p :if={@map_assets.basemap} class="px-4 pt-4 pb-5 text-xs text-ink-2">
+          Map data © OpenStreetMap contributors (ODbL), Protomaps.
+        </p>
+      </section>
+      <div
+        id="map-pane"
+        class={[
+          "absolute inset-0 bg-water lg:relative lg:flex-1",
+          @view == :board && "map-pane-hidden"
+        ]}
+      >
+        <div
+          id="map"
+          phx-hook="Map"
+          phx-update="ignore"
+          data-spot={@spot_json}
+          data-basemap={@map_assets.basemap}
+          data-glyphs={@map_assets.glyphs}
+          data-sprite={@map_assets.sprite}
+          data-marks={@marks_json}
+          data-names-zoom={@names_zoom}
+          data-pins-max={@pins_max}
+          class="h-full w-full"
+        >
+        </div>
+        <%!-- The top alert within thumb reach on the phone's Map view; the board has it otherwise. --%>
+        <div
+          :if={@top && is_nil(@sel)}
+          data-cover
+          class="lg:hidden absolute inset-x-2 bottom-2 z-10"
+        >
+          <LiveCommon.alert_card
+            id={"dock-alert-#{@top.id}"}
+            alert={@top}
+            can_act={@can_act}
+            plate
+            row={@by_id[@top.device_id]}
+            now={@now}
           />
-
-          <section id="tag-list" class="px-2 pb-3">
-            <div class="flex items-baseline justify-between px-2 pt-4 pb-2">
-              <h2 class="font-extrabold">Riders</h2>
-              <span class="text-sm text-muted tabular-nums">{length(@rows)}</span>
-            </div>
-            <div class={[@cols, "px-2 pb-1.5 text-xs font-bold text-muted border-b-2 border-ink"]}>
-              <span></span><span>Rider</span><span>State</span>
-              <span class="text-right">From stn.</span><span class="text-right">Heard</span>
-            </div>
-            <button
-              :for={r <- @rows}
-              phx-click="focus"
-              phx-value-id={r.id}
-              class={[
-                @cols,
-                "w-full items-center px-2 min-h-12 text-left border-b border-line cursor-pointer transition-colors duration-150 hover:bg-paper",
-                r.id == @selected && "bg-paper"
-              ]}
-            >
-              <LiveCommon.level_mark
-                level={r.level}
-                glyph={@tops[r.id] && Present.alert_glyph(@tops[r.id])}
-                class="size-6"
-              />
-              <span class="min-w-0">
-                <span class="sr-only">{Present.fmt_level(r.level)}:</span>
-                <span class="block font-bold truncate">{r.name}</span>
-                <span :if={r.rider} class="block text-xs text-muted tabular-nums">{r.hex}</span>
-              </span>
-              <span class="text-sm truncate">{Present.fmt_state(r.state)}</span>
-              <span class="text-sm text-right tabular-nums">{Present.fmt_distance(r.distance_m)}</span>
-              <span class="text-sm text-right tabular-nums">{Present.fmt_age_short(r.last_seen_s)}</span>
-            </button>
-          </section>
-          <p :if={@map_assets.basemap} class="px-4 pb-4 text-xs text-muted">
-            Map data © OpenStreetMap contributors (ODbL), Protomaps.
-          </p>
-        </aside>
+        </div>
+        <.drawer
+          :if={@sel}
+          sel={@sel}
+          tops={@tops}
+          alerts={Enum.filter(@open_alerts, &(&1.device_id == @sel.id))}
+          can_act={@can_act}
+          now={@now}
+        />
       </div>
     </Layouts.app>
     """
   end
 
-  # "Watch · #000007 · STOPPED", without repeating the level as the state.
+  attr :levels, :map, required: true
+  attr :on_water, :integer, required: true
+  attr :idle, :integer, required: true
+
+  # The glance (spec 14.4): no open alerts, or who is in trouble by level.
+  defp status(assigns) do
+    counts = assigns.levels |> Map.values() |> Enum.frequencies()
+
+    assigns =
+      assign(assigns,
+        counts: for(l <- [:sos, :alert, :watch, :info], n = counts[l], do: {l, n})
+      )
+
+    ~H"""
+    <section id="tally" class="px-4 pt-3 pb-3 bg-paper border-b border-line">
+      <p :if={@counts == []} class="ok-text flex items-center gap-2 text-xl font-extrabold">
+        <LiveCommon.glyph name="check" class="size-6" /> No open alerts
+      </p>
+      <p
+        :if={@counts != []}
+        class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xl font-extrabold"
+      >
+        <span :for={{l, n} <- @counts} class="inline-flex items-center gap-1.5 tabular-nums">
+          <LiveCommon.level_mark level={l} glyph={l == :sos && "sos"} class="size-7" />
+          {n} {Present.fmt_level(l)}
+        </span>
+      </p>
+      <p class="mt-0.5 text-sm text-ink-2 tabular-nums">
+        <b class="text-ink">{@on_water}</b> on the water · <b class="text-ink">{@idle}</b> idle
+      </p>
+    </section>
+    """
+  end
+
+  attr :alert, :map, required: true
+  attr :row, :map, default: nil
+  attr :selected, :boolean, required: true
+  attr :can_act, :boolean, required: true
+  attr :now, DateTime, required: true
+
+  # A rider in the front row after the first: flag colour, what and where,
+  # and only the next step; the rest is in the rider panel.
+  defp trouble_tile(assigns) do
+    assigns = assign(assigns, :next, LiveCommon.next_step(assigns.alert))
+
+    ~H"""
+    <article
+      id={"alert-#{@alert.id}"}
+      phx-click="focus"
+      phx-value-id={@alert.device_id}
+      class={[
+        "tile tile-trouble tile-in flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 cursor-pointer",
+        Present.level_class(@alert.level),
+        @selected && "tile-selected"
+      ]}
+    >
+      <div class="flex items-start gap-2.5 min-w-0 flex-1 basis-56">
+        <span class="grid place-items-center size-8 shrink-0 rounded-full bg-paper">
+          <LiveCommon.level_mark
+            level={@alert.level}
+            glyph={Present.alert_glyph(@alert)}
+            class="size-6"
+          />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-2">
+            <button
+              phx-click="focus"
+              phx-value-id={@alert.device_id}
+              class="font-extrabold leading-tight truncate text-left py-2.5 -my-2.5 hover:underline cursor-pointer"
+            >
+              {Station.Roster.display_name(@alert.device_id)}
+            </button>
+            <span class="ml-auto text-sm font-bold tabular-nums shrink-0">
+              {Present.fmt_age_short(max(DateTime.diff(@now, @alert.raised_at), 0))}
+            </span>
+          </div>
+          <p class="text-sm font-bold leading-snug">
+            {Present.fmt_level(@alert.level)} · {Present.alert_name(@alert)}
+          </p>
+          <p :if={@row && @row.distance_m} class="text-sm leading-snug tabular-nums">
+            {Present.fmt_distance(@row.distance_m)} {Station.Geo.compass(@row.bearing_deg)}{step_note(
+              @alert,
+              @row
+            )}
+          </p>
+        </div>
+      </div>
+      <button
+        :if={@next == :ack}
+        phx-click="ack"
+        phx-value-id={@alert.id}
+        disabled={not @can_act}
+        class="btn-plate shrink-0 max-sm:grow"
+      >
+        Seen
+      </button>
+      <button
+        :if={@next == :responding}
+        phx-click="responding"
+        phx-value-id={@alert.id}
+        disabled={not @can_act}
+        class="btn-plate shrink-0 max-sm:grow"
+      >
+        <LiveCommon.glyph name="lifebuoy" class="size-5" /> Responding
+      </button>
+      <button
+        :if={@next == :resolve}
+        phx-click="resolve"
+        phx-value-id={@alert.id}
+        disabled={not @can_act}
+        data-confirm="Close this alert? Tags in SOS/ALERT get SEEN level 3."
+        class="btn-plate shrink-0 max-sm:grow"
+      >
+        Resolved
+      </button>
+    </article>
+    """
+  end
+
+  # After where: how long a silent rider has been unheard, then the newest step.
+  defp step_note(alert, row) do
+    silent = if row.stale, do: " · not heard #{Present.fmt_age_short(row.last_seen_s)}", else: ""
+
+    step =
+      cond do
+        alert.responding_at -> " · Responding"
+        row.responder_coming and alert.level in ~w(alert sos) -> " · Help coming"
+        alert.acked_at -> " · Seen"
+        true -> ""
+      end
+
+    "#{silent}#{step}"
+  end
+
+  attr :row, :map, required: true
+
+  # The place a rider in the front row left: held, so no other tile moves.
+  defp held_tile(assigns) do
+    ~H"""
+    <button
+      id={"rider-#{@row.id}"}
+      phx-click={JS.push("focus", value: %{id: @row.id})}
+      aria-label={"#{@row.name}, #{Present.fmt_level(@row.level)}, at the top of the board: show on the map"}
+      class="tile tile-held flex items-center gap-2.5 min-h-14 px-3 py-2 text-left cursor-pointer"
+    >
+      <span class="grid place-items-center size-6 shrink-0">
+        <LiveCommon.level_mark level={@row.level} class="size-4" />
+      </span>
+      <span class="min-w-0 flex-1 text-ink-2">
+        <span class="block font-bold leading-tight truncate">{@row.name}</span>
+        <span class="flex items-center gap-0.5 text-sm leading-tight">
+          {Present.fmt_level(@row.level)} <.icon name="hero-arrow-up-mini" class="size-4" />
+        </span>
+      </span>
+    </button>
+    """
+  end
+
+  attr :row, :map, required: true
+  attr :selected, :boolean, required: true
+  attr :now, DateTime, required: true
+
+  # A rider in their A to Z place: mark, name, where; how long ago only when
+  # not heard lately. INFO keeps its place in its colour (spec 14.4).
+  defp rider_tile(assigns) do
+    ~H"""
+    <button
+      id={"rider-#{@row.id}"}
+      phx-click="focus"
+      phx-value-id={@row.id}
+      aria-pressed={to_string(@selected)}
+      class={[
+        "tile flex items-center gap-2.5 min-h-14 px-3 py-2 text-left cursor-pointer",
+        if(@row.level == :info,
+          do: Present.level_class(:info),
+          else: "bg-paper text-ink hover:bg-shell"
+        ),
+        @row.level == :idle && "text-ink-2",
+        @selected && "tile-selected"
+      ]}
+    >
+      <span class={[
+        "grid place-items-center size-6 shrink-0",
+        @row.level == :info && "rounded-full bg-paper size-7"
+      ]}>
+        <LiveCommon.level_mark
+          level={@row.level}
+          heading={@row.heading}
+          hollow={@row.stale}
+          glyph={@row.level == :info && "info"}
+          class="size-5"
+        />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="sr-only">{Present.fmt_level(@row.level)}:</span>
+        <span class="block font-bold leading-tight truncate">{@row.name}</span>
+        <span :if={@row.stale} class="block text-sm leading-tight warn">
+          {Present.fmt_age_short(@row.last_seen_s)} ago
+        </span>
+        <span
+          :if={not @row.stale}
+          class={[
+            "block text-sm leading-tight tabular-nums truncate",
+            @row.level != :info && "text-ink-2"
+          ]}
+        >
+          {Present.fmt_distance(@row.distance_m)}{@row.bearing_deg &&
+            " #{Station.Geo.compass(@row.bearing_deg)}"}
+        </span>
+      </span>
+    </button>
+    """
+  end
+
+  attr :sel, :map, required: true
+  attr :tops, :map, required: true
+  attr :alerts, :list, required: true, doc: "the rider's open alerts, highest first"
+  attr :can_act, :boolean, required: true
+  attr :now, DateTime, required: true
+
+  # The rider panel (spec 14.4, ADR 0128), over the map's corner or as a sheet
+  # on a phone: where, when heard and battery first, the rider's open alerts
+  # with their actions, then what the tag confirmed; the radio under More.
+  defp drawer(assigns) do
+    ~H"""
+    <section
+      id="drawer"
+      data-cover
+      aria-label={"Rider #{@sel.name}"}
+      class="absolute z-20 bg-paper overflow-y-auto overscroll-contain max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[min(70%,34rem)] max-lg:rounded-t-xl lg:top-3 lg:left-3 lg:w-[26rem] lg:max-h-[calc(100%-1.5rem)] lg:rounded-lg shadow-[0_2px_4px_rgb(15_34_51/0.18),0_10px_28px_rgb(15_34_51/0.16)]"
+    >
+      <div class="flex items-start gap-3 px-4 pt-3">
+        <LiveCommon.level_mark
+          level={@sel.level}
+          glyph={@tops[@sel.id] && Present.alert_glyph(@tops[@sel.id])}
+          class="size-11 shrink-0 mt-0.5"
+        />
+        <div class="min-w-0 flex-1 pt-0.5">
+          <h2 class="text-2xl font-extrabold leading-tight truncate">{@sel.name}</h2>
+          <p class="text-sm font-bold text-ink-2">{drawer_subtitle(@sel)}</p>
+        </div>
+        <button
+          phx-click="close_drawer"
+          class="-mr-2 size-11 grid place-items-center rounded-md hover:bg-shell cursor-pointer"
+          aria-label="Close"
+        >
+          <.icon name="hero-x-mark" class="size-6" />
+        </button>
+      </div>
+      <dl class="grid grid-cols-[1fr_auto_auto] gap-x-5 px-4 pt-3 pb-3 tabular-nums">
+        <div>
+          <dt class="text-xs font-bold text-ink-2">From station</dt>
+          <dd class="flex items-center gap-1 text-lg font-extrabold whitespace-nowrap">
+            <span
+              :if={@sel.bearing_deg}
+              class="inline-flex"
+              style={"transform: rotate(#{round(@sel.bearing_deg)}deg)"}
+            >
+              <.icon name="hero-arrow-up-mini" class="size-5" />
+            </span>
+            {Present.fmt_distance(@sel.distance_m)} {@sel.bearing_deg &&
+              Station.Geo.compass(@sel.bearing_deg)}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs font-bold text-ink-2">Heard</dt>
+          <dd class="text-lg font-extrabold whitespace-nowrap">
+            <span class={@sel.stale && "warn"}>{Present.fmt_age_short(@sel.last_seen_s)} ago</span>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs font-bold text-ink-2">Battery</dt>
+          <dd class="text-lg font-extrabold">
+            <span class={@sel.low_battery && "warn"}>{Present.fmt_battery(@sel.battery)}</span>
+          </dd>
+        </div>
+      </dl>
+      <div :if={@alerts != []} class="mx-4 mb-2 divide-y divide-line border-y border-line">
+        <LiveCommon.alert_card
+          :for={a <- @alerts}
+          id={"drawer-alert-#{a.id}"}
+          alert={a}
+          can_act={@can_act}
+          row={@sel}
+          now={@now}
+          flat
+        />
+      </div>
+      <div class="px-4 space-y-1 text-sm">
+        <p :if={@sel.responder_coming} class="flex items-center gap-1.5 font-bold text-help">
+          <LiveCommon.glyph name="lifebuoy" class="size-5 shrink-0" />
+          Tag confirms: rider knows help is coming.
+        </p>
+        <p
+          :if={@sel.seen_received and not @sel.responder_coming}
+          class="flex items-center gap-1.5 font-bold"
+        >
+          <LiveCommon.glyph name="check" class="size-5 shrink-0" /> Tag confirms: SEEN received.
+        </p>
+        <p :if={@sel.impact} class="flex items-center gap-1.5 font-bold">
+          <LiveCommon.level_mark level={:alert} glyph="exclaim" class="size-5 shrink-0" />
+          Impact detected.
+        </p>
+        <p :if={@sel.via} class="flex items-center gap-1.5 font-bold">
+          <LiveCommon.glyph name="tower" class="size-5 shrink-0" /> Heard {Present.fmt_via(@sel.via)}.
+        </p>
+        <LiveCommon.evidence :if={@sel.evidence && @alerts == []} row={@sel} />
+      </div>
+      <details id="drawer-more" phx-mounted={JS.ignore_attributes("open")} class="group px-4 pb-3">
+        <summary class="inline-flex items-center gap-1 min-h-11 text-sm font-bold underline underline-offset-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <.icon
+            name="hero-chevron-right-mini"
+            class="size-4 group-open:rotate-90 transition-transform"
+          /> Radio and tag
+        </summary>
+        <dl class="grid grid-cols-2 gap-px bg-line border border-line rounded-lg overflow-hidden text-sm tabular-nums">
+          <.fact label="Tag">{@sel.hex}</.fact>
+          <.fact label="Time in state">{Present.fmt_age(@sel.time_in_state_s)}</.fact>
+          <.fact label="Last seen">{Present.fmt_age(@sel.last_seen_s)} ago</.fact>
+          <.fact label="Fix">
+            {cond do
+              @sel.fix_valid -> "valid"
+              not @sel.has_position -> "no fix since boot"
+              true -> "last known (#{@sel.fix_age_s} s)"
+            end}
+          </.fact>
+          <.fact label="RSSI / SNR">
+            {Present.fmt_db(@sel.rssi)} dBm / {Present.fmt_db(@sel.snr)} dB
+          </.fact>
+          <.fact label="Link margin">{Present.fmt_db(Present.link_margin(@sel.snr))} dB</.fact>
+          <.fact label="Delivery" class="col-span-2">{Present.fmt_pct(@sel.delivery)}</.fact>
+        </dl>
+        <p :for={{rid, s} <- @sel.seen_by} class="mt-2 text-sm">
+          Mobile {Station.Roster.format_id(rid)} answered level {s.level}.
+        </p>
+      </details>
+    </section>
+    """
+  end
+
+  # "Watch · Stopped", without repeating the level as the state.
+  # A silent rider's state is only what it was when last heard.
   defp drawer_subtitle(r) do
     level = to_string(r.level)
+    state = Present.state_word(r.state)
 
     [
       level not in ~w(ok idle) && Present.fmt_level(r.level),
-      r.rider && r.hex,
-      to_string(r.state) != level && Present.fmt_state(r.state)
+      to_string(r.state) != level &&
+        if(r.stale, do: "Last heard #{String.downcase(state)}", else: state),
+      r.speed_mps && r.state == :riding && "#{Float.round(r.speed_mps * 1.0, 1)} m/s"
     ]
     |> Enum.filter(& &1)
     |> Enum.join(" · ")
@@ -377,81 +689,9 @@ defmodule StationWeb.MapLive do
   defp fact(assigns) do
     ~H"""
     <div class={["bg-paper px-3 py-2", @class]}>
-      <dt class="text-xs text-muted">{@label}</dt>
+      <dt class="text-xs text-ink-2">{@label}</dt>
       <dd class="font-bold">{render_slot(@inner_block)}</dd>
     </div>
-    """
-  end
-
-  attr :class, :any, required: true
-  attr :shore, :boolean, required: true
-
-  # What the marks mean (spec 14.4: never colour alone): over the map on a
-  # large screen, under it on a phone.
-  defp legend(assigns) do
-    ~H"""
-    <ul class={["text-xs font-bold", @class]} aria-label="Map legend">
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:ok} heading={45} class="size-4" /> Riding
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:ok} class="size-4" /> Stopped
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:idle} class="size-4" /> Idle
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:watch} class="size-4" /> Watch
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:alert} class="size-4" /> Alert
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.level_mark level={:sos} class="size-4" /> SOS
-      </li>
-      <li class="flex items-center gap-2">
-        <LiveCommon.glyph name="lifebuoy" class="size-4 text-help" /> Help coming
-      </li>
-      <li class="flex items-center gap-2">
-        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
-          <path d="M3 13 11 5" class="stroke-ink" stroke-width="2" stroke-dasharray="2 2" />
-          <path d="M14 2 12.5 8.5 7.5 3.5z" class="fill-ink" />
-        </svg>
-        Drift, next 5 min
-      </li>
-      <li class="flex items-center gap-2">
-        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
-          <path d="M8 2 13.5 14 8 11 2.5 14z" class="fill-paper stroke-ink" stroke-width="1.5" />
-        </svg>
-        Not heard lately
-      </li>
-      <li class="flex items-center gap-2">
-        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.5" class="fill-none stroke-ink" stroke-width="1.2" />
-          <path
-            d="M8 8 15 1"
-            class="stroke-ink"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-dasharray="0.1 3"
-          />
-        </svg>
-        Silent: if drifting, if riding
-      </li>
-      <li :if={@shore} class="w-full h-px bg-line my-0.5" aria-hidden="true"></li>
-      <li :if={@shore} class="flex items-center gap-2">
-        <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
-          <path d="M1 12 15 4" class="stroke-route" stroke-width="2" stroke-dasharray="3 1.5" />
-        </svg>
-        <LiveCommon.glyph name="ferry" class="size-4 text-route -ml-1" /> Ferry route, pier
-      </li>
-      <li :if={@shore} class="flex items-center gap-2">
-        <LiveCommon.glyph name="anchor" class="size-4 text-ink-2" /> Marina
-      </li>
-      <li :if={@shore} class="flex items-center gap-2">
-        <LiveCommon.glyph name="slipway" class="size-4 text-ink-2" /> Slipway
-      </li>
-    </ul>
     """
   end
 end

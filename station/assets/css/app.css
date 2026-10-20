@@ -137,6 +137,7 @@
   html { font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
   body { background: var(--color-shell); color: var(--color-ink); }
   ::selection { background: var(--color-ink); color: var(--color-paper); }
+  ::placeholder { color: var(--color-muted); opacity: 1; }
   :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; border-radius: 0.375rem; }
   a { text-underline-offset: 3px; }
   table { font-variant-numeric: tabular-nums; }
@@ -171,7 +172,37 @@
   .error-box { @apply bg-paper border-2 border-ink rounded-md px-3 py-2 font-bold; }
   /* "All clear" stays ink: on this board green means help is coming. */
   .ok-text { @apply text-ink font-bold; }
+  /* The board (ADR 0128): rider tiles on the shell board; a rider in trouble
+     leaves their A to Z place for the front row, in their flag colour. */
+  .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+  .tile { border-radius: 0.5rem; border: 1px solid var(--color-line); transition: background-color 150ms; }
+  .tile-trouble { border-color: transparent; }
+  /* The place a rider in the front row left: held, ruled in dashes. */
+  .tile-held { border: 2px dashed var(--color-line-strong); background: transparent; }
+  .tile-held:hover { background: var(--color-paper); }
+  .tile-selected { box-shadow: 0 0 0 2px var(--color-paper), 0 0 0 4.5px var(--color-ink); }
+  /* Roster: RSSI and delivery one tap away. */
+  .radio-col { display: none; }
+  #roster.show-radio .radio-col { display: table-cell; }
 }
+
+/* Below 1024 px the Board view hides the map, keeping its size so it stays
+   framed; MapLibre makes its open attribution visible again, so out-rank it. */
+@media (max-width: 63.99rem) {
+  .map-pane-hidden,
+  .map-pane-hidden .maplibregl-ctrl-attrib.maplibregl-compact-show { visibility: hidden; }
+}
+
+/* A tile arriving in the front row settles into place; still under reduced motion. */
+@keyframes tile-in {
+  from { transform: translateY(-0.375rem) scale(0.98); opacity: 0.4; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tile-in { animation: tile-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+
+/* Browser surfaces in the board's ink. */
+html { scrollbar-color: var(--color-line-strong) transparent; caret-color: var(--color-ink); }
 
 /* MapLibre's own controls, in the same ink and paper. */
 .maplibregl-ctrl-group:not(:empty) {
@@ -184,9 +215,9 @@
   border-color: var(--color-ink);
   color: var(--color-ink);
   background: rgb(255 255 255 / 0.85);
-  font: 600 11px var(--font-sans);
+  font: 700 12px var(--font-sans);
 }
-.maplibregl-ctrl-attrib { font: 11px var(--font-sans); color: var(--color-ink-2); }
+.maplibregl-ctrl-attrib { font: 12px var(--font-sans); color: var(--color-ink-2); }
 .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 44px; }
 .maplibregl-ctrl.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
   width: 44px;
@@ -195,6 +226,62 @@
   background-repeat: no-repeat;
 }
 .maplibregl-ctrl-attrib a { color: var(--color-ink-2); }
+
+/* Frame riders shows whether the map follows the fleet (ADR 0128). */
+.maplibregl-ctrl-group button.sw-frame[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+.maplibregl-ctrl-group button.sw-frame[aria-pressed="true"]:hover { background: var(--color-ink-2); }
+
+/* The key: what is on the map now (ADR 0128). */
+.sw-key {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px rgb(15 34 51 / 0.18), 0 6px 16px rgb(15 34 51 / 0.12);
+  font: 700 0.8125rem/1.2 var(--font-sans);
+}
+.sw-key-open { width: 15.5rem; max-height: calc(100% - 1.5rem); overflow-y: auto; padding-bottom: 0.25rem; }
+.maplibregl-ctrl.sw-key button { cursor: pointer; border-radius: 0.375rem; }
+.sw-key-toggle { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.875rem; font-weight: 800; }
+.sw-key-toggle svg { width: 1.875rem; height: 0.75rem; }
+.sw-key-head { display: flex; align-items: center; justify-content: space-between; padding-left: 0.75rem; font-weight: 800; }
+.sw-key-x { display: grid; place-items: center; width: 44px; height: 44px; }
+.sw-key-x svg { width: 1.125rem; height: 1.125rem; }
+.sw-key ul { padding: 0 0.75rem 0.25rem; }
+.sw-key li { display: flex; align-items: center; gap: 0.5rem; min-height: 1.625rem; }
+.sw-key-icon { display: grid; place-items: center; width: 1.125rem; height: 1.125rem; flex: none; }
+.sw-key-icon svg { width: 100%; height: 100%; overflow: visible; }
+.sw-key-n { margin-left: auto; padding-left: 0.75rem; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+.sw-key-sub { margin: 0.25rem 0.75rem 0; padding-top: 0.5rem; border-top: 1px solid var(--color-line); color: var(--color-muted); font-weight: 700; }
+.sw-key-rest { color: var(--color-ink-2); font-weight: 400; }
+.sw-key-all { min-height: 44px; padding: 0 0.75rem; text-decoration: underline; text-underline-offset: 3px; }
+.maplibregl-ctrl.sw-key button:hover { background: var(--color-shell); }
+
+/* Edge pins: trouble outside the view (ADR 0128). */
+.sw-pins { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.sw-pin {
+  position: absolute;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  max-width: 15rem;
+  padding: 0 0.625rem 0 0.375rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border: 2px solid var(--color-ink);
+  border-radius: 9999px;
+  font: 800 0.875rem/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgb(15 34 51 / 0.18), 0 10px 28px rgb(15 34 51 / 0.16);
+}
+.sw-pin:hover { background: var(--color-shell); }
+.sw-pin-mark { width: 1.75rem; height: 1.75rem; flex: none; }
+.sw-pin-name { overflow: hidden; text-overflow: ellipsis; }
+.sw-pin-d { color: var(--color-ink-2); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sw-pin-arrow { width: 1rem; height: 1rem; flex: none; }
+.sw-pin-more { left: 50%; bottom: 2.5rem; transform: translateX(-50%); padding: 0 1rem; }
 
 /* Confirmations fade after a few seconds instead of covering the map or an
    alert on a phone; errors stay until dismissed. */
@@ -210,11 +297,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .alarm-ring { animation: none; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.8); }
-}
-
-/* The sound banner never covers the last rows: room below the page and, on a
-   wide screen, below the map page's scrolling rail. */
-body:has(#sound-banner:not([hidden])) { padding-bottom: 5rem; }
-@media (min-width: 64rem) {
-  body:has(#sound-banner:not([hidden])) aside { padding-bottom: 5rem; }
 }

@@ -1,10 +1,25 @@
 <Layouts.app flash={@flash}>
-  <h1 class="text-2xl font-extrabold mb-4">Operator</h1>
-  <.form :let={f} for={%{}} as={:operator} action={~p"/operator"} class="space-y-4 max-w-sm">
+  <h1 class="text-2xl font-extrabold mb-1">Operator</h1>
+  <p class="text-sm text-ink-2 mb-4 max-w-[60ch]">
+    Your name goes into the log with every Seen, Responding and Resolved you press.
+  </p>
+  <.form
+    :let={f}
+    for={%{}}
+    as={:operator}
+    action={~p"/operator"}
+    class="panel space-y-4 max-w-sm"
+  >
     <p :if={@error} class="error-box">{@error}</p>
     <label class="block">
-      <span class="font-bold">Your name (logged with every action)</span>
-      <input type="text" name={f[:name].name} value={@name} autofocus class="input-hc" />
+      <span class="font-bold">Your name</span>
+      <input
+        type="text"
+        name={f[:name].name}
+        value={@name}
+        autofocus
+        class="input-hc w-full mt-1"
+      />
     </label>
     <label :if={@pin_required} class="block">
       <span class="font-bold">Operator PIN</span>
@@ -12,7 +27,7 @@
         type="password"
         inputmode="numeric"
         name={f[:pin].name}
-        class="input-hc"
+        class="input-hc w-full mt-1"
         autocomplete="off"
       />
     </label>

@@ -12,12 +12,20 @@ defmodule StationWeb.Layouts do
   embed_templates "layouts/*"
 
   @doc """
-  Station layout: navigation, alarm indicator, operator badge and the
-  "awareness tool" notice (spec 19). `wide` gives the map the full width and,
-  on large screens, the full height.
+  Station layout (spec 14.4, ADR 0128): an ink header with the alarm pill and
+  the operator, the "awareness tool" notice (spec 19), the page, and below
+  1024 px a bottom bar for the Board and Map views and the Alerts and Roster
+  pages. `wide` lets the page own the height between them (the map page);
+  other pages scroll inside it.
   """
   attr :flash, :map, required: true
   attr :current, :atom, default: nil
+  attr :view, :atom, default: :board, doc: "the map page's view below 1024 px: :board or :map"
+
+  attr :open, :integer,
+    default: 0,
+    doc: "riders and the station with open alerts, for the Alerts tab"
+
   attr :alarm, :atom, default: nil
   attr :operator, :string, default: nil
   attr :can_act, :boolean, default: true
@@ -27,20 +35,20 @@ defmodule StationWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <div class={["min-h-dvh flex flex-col bg-shell text-ink", @wide && "lg:h-dvh"]}>
+    <div class="h-dvh flex flex-col bg-shell text-ink">
       <header class="bg-ink text-paper">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 sm:px-4 min-h-14">
+        <div class="flex items-center gap-x-3 lg:gap-x-4 px-3 sm:px-4 min-h-14">
           <.link navigate={~p"/"} class="flex items-center gap-2 py-2 shrink-0">
             <StationWeb.LiveCommon.glyph name="tower" class="size-7" />
-            <span class="text-xl font-extrabold tracking-tight">Shorewatch</span>
+            <span class="text-xl font-extrabold tracking-tight max-[22rem]:sr-only">Shorewatch</span>
           </.link>
-          <nav class="order-last w-full sm:order-none sm:w-auto flex gap-1 pb-2 sm:pb-0 text-[0.9375rem] font-bold">
+          <nav aria-label="Pages" class="max-lg:hidden flex gap-1 text-[0.9375rem] font-bold">
             <.nav_link href={~p"/"} icon="hero-map-mini" active={@current == :map}>Map</.nav_link>
             <.nav_link href={~p"/roster"} icon="hero-users-mini" active={@current == :roster}>
               Roster
             </.nav_link>
             <.nav_link href={~p"/alerts"} icon="hero-bell-alert-mini" active={@current == :alerts}>
-              Alerts
+              Alerts <.count n={@open} />
             </.nav_link>
             <.nav_link href={~p"/setup"} icon="hero-cog-6-tooth-mini" active={@current == :setup}>
               Setup
@@ -67,44 +75,18 @@ defmodule StationWeb.Layouts do
             {StationWeb.Present.fmt_level(@alarm)}<span class="max-sm:sr-only">alarm</span>
           </span>
           <span class="ml-auto text-sm flex items-center gap-1.5">
-            <%= cond do %>
-              <% @pin_required and not @can_act -> %>
-                <.icon name="hero-lock-closed-mini" class="size-4" />
-                <a href={~p"/operator"} class="link-act font-bold">
-                  Unlock actions
-                </a>
-              <% @operator -> %>
-                <a
-                  href={~p"/operator"}
-                  class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
-                  aria-label={"Operator: #{@operator}. Change"}
-                >
-                  <.icon name="hero-user-circle" class="size-6" />
-                </a>
-                <.icon
-                  name="hero-user-circle-mini"
-                  class="hidden sm:inline-block size-4 text-paper/70"
-                />
-                <b id="operator-name" class="hidden sm:inline" aria-label={"Operator: #{@operator}"}>
-                  {@operator}
-                </b>
-                <a
-                  href={~p"/operator"}
-                  class="link-act max-sm:hidden text-paper/75 hover:text-paper"
-                >
-                  change
-                </a>
-              <% true -> %>
-                <%!-- An icon on a phone, as when a name is set, so the alarm pill keeps its row. --%>
-                <a
-                  href={~p"/operator"}
-                  class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
-                  aria-label="Set operator name"
-                >
-                  <.icon name="hero-user-circle" class="size-6" />
-                </a>
-                <a href={~p"/operator"} class="link-act max-sm:hidden">Set operator name</a>
-            <% end %>
+            <.link
+              navigate={~p"/setup"}
+              aria-current={@current == :setup && "page"}
+              aria-label="Setup"
+              class={[
+                "lg:hidden grid place-items-center size-11 rounded-md",
+                (@current == :setup && "bg-paper text-ink") || "hover:bg-paper/10"
+              ]}
+            >
+              <.icon name="hero-cog-6-tooth" class="size-6" />
+            </.link>
+            <.operator operator={@operator} can_act={@can_act} pin_required={@pin_required} />
           </span>
         </div>
       </header>
@@ -117,15 +99,111 @@ defmodule StationWeb.Layouts do
           </b>
         </span>
       </p>
+      <%!-- Shown by assets/js/chime.ts while the browser blocks sound (ADR 0085). In the
+           page's flow, so it covers nothing; the server never shows it again. --%>
+      <button
+        id="sound-banner"
+        type="button"
+        hidden
+        phx-mounted={JS.ignore_attributes("hidden")}
+        class="flex items-center justify-center gap-2 min-h-11 px-4 py-2 bg-ink text-paper font-bold border-b-2 border-paper cursor-pointer"
+      >
+        <span class="hero-speaker-x-mark size-5 shrink-0" aria-hidden="true"></span>
+        <span class="text-sm sm:text-base">Alarm sound is off: tap to turn it on</span>
+      </button>
       <main class={[
-        "flex-1",
-        @wide && "lg:min-h-0",
-        not @wide && "px-3 sm:px-4 py-5 max-w-5xl w-full mx-auto"
+        "flex-1 min-h-0",
+        @wide && "relative lg:flex",
+        not @wide && "overflow-y-auto"
       ]}>
-        {render_slot(@inner_block)}
+        <div :if={not @wide} class="px-3 sm:px-4 py-5 max-w-5xl w-full mx-auto">
+          {render_slot(@inner_block)}
+        </div>
+        {if @wide, do: render_slot(@inner_block)}
       </main>
+      <nav
+        aria-label="Views"
+        class="lg:hidden grid grid-cols-4 gap-1 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] bg-ink text-paper"
+      >
+        <.tab
+          to={~p"/"}
+          patch={@current == :map}
+          icon="hero-squares-2x2"
+          active={@current == :map and @view == :board}
+        >
+          Board
+        </.tab>
+        <.tab
+          to={~p"/?view=map"}
+          patch={@current == :map}
+          icon="hero-map"
+          active={@current == :map and @view == :map}
+        >
+          Map
+        </.tab>
+        <.tab to={~p"/alerts"} icon="hero-bell-alert" active={@current == :alerts}>
+          Alerts <.count n={@open} />
+        </.tab>
+        <.tab to={~p"/roster"} icon="hero-users" active={@current == :roster}>Roster</.tab>
+      </nav>
       <.flash_group flash={@flash} />
     </div>
+    """
+  end
+
+  attr :operator, :string, default: nil
+  attr :can_act, :boolean, required: true
+  attr :pin_required, :boolean, required: true
+
+  # Who is acting: unlock, the name (an icon on a phone), or a prompt to set one.
+  defp operator(assigns) do
+    ~H"""
+    <%= cond do %>
+      <% @pin_required and not @can_act -> %>
+        <.icon name="hero-lock-closed-mini" class="size-4" />
+        <a href={~p"/operator"} class="link-act font-bold">Unlock actions</a>
+      <% @operator -> %>
+        <a
+          href={~p"/operator"}
+          class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
+          aria-label={"Operator: #{@operator}. Change"}
+        >
+          <.icon name="hero-user-circle" class="size-6" />
+        </a>
+        <.icon name="hero-user-circle-mini" class="hidden sm:inline-block size-4 text-paper/70" />
+        <b id="operator-name" class="hidden sm:inline" aria-label={"Operator: #{@operator}"}>
+          {@operator}
+        </b>
+        <a href={~p"/operator"} class="link-act max-sm:hidden text-paper/75 hover:text-paper">
+          change
+        </a>
+      <% true -> %>
+        <%!-- An icon on a phone, as when a name is set, so the alarm pill keeps its row. --%>
+        <a
+          href={~p"/operator"}
+          class="sm:hidden grid place-items-center size-11 -mr-2 rounded-md hover:bg-paper/10"
+          aria-label="Set operator name"
+        >
+          <.icon name="hero-user-circle" class="size-6" />
+        </a>
+        <a href={~p"/operator"} class="link-act max-sm:hidden">Set operator name</a>
+    <% end %>
+    """
+  end
+
+  attr :n, :integer, required: true
+
+  # How many riders have open alerts, as the board's status line counts them:
+  # ink on paper, never a level colour.
+  defp count(assigns) do
+    ~H"""
+    <span
+      :if={@n > 0}
+      aria-label={"#{@n} with open alerts"}
+      class="min-w-5 px-1.5 rounded-full bg-paper text-ink text-xs font-extrabold leading-5 text-center tabular-nums ring-1 ring-ink"
+    >
+      {@n}
+    </span>
     """
   end
 
@@ -145,12 +223,36 @@ defmodule StationWeb.Layouts do
       navigate={@href}
       aria-current={@active && "page"}
       class={[
-        "flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 min-h-11 rounded-md transition-colors duration-150",
+        "inline-flex items-center justify-center gap-1.5 px-3 min-h-11 rounded-md transition-colors duration-150",
         (@active && "bg-paper text-ink") || "text-paper/80 hover:text-paper hover:bg-paper/10"
       ]}
     >
       <.icon name={@icon} class="size-4" />
       {render_slot(@inner_block)}
+    </.link>
+    """
+  end
+
+  attr :to, :string, required: true
+  attr :patch, :boolean, default: false, doc: "a view of the page already open"
+  attr :icon, :string, required: true
+  attr :active, :boolean, default: false
+  slot :inner_block, required: true
+
+  # A bottom-bar destination: icon over label, 56 px tall for the thumb.
+  defp tab(assigns) do
+    ~H"""
+    <.link
+      navigate={not @patch && @to}
+      patch={@patch && @to}
+      aria-current={@active && "page"}
+      class={[
+        "flex flex-col items-center justify-center gap-0.5 min-h-14 rounded-md text-xs font-bold transition-colors duration-150",
+        (@active && "bg-paper text-ink") || "text-paper/80 hover:text-paper hover:bg-paper/10"
+      ]}
+    >
+      <.icon name={@icon} class="size-6" />
+      <span class="inline-flex items-center gap-1">{render_slot(@inner_block)}</span>
     </.link>
     """
   end

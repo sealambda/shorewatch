@@ -97,39 +97,60 @@ defmodule StationWeb.LiveCommon do
   end
 
   attr :alert, :map, required: true
+  attr :id, :string, default: nil, doc: "the card's DOM id, `alert-<id>` unless given"
+  attr :class, :any, default: nil
   attr :can_act, :boolean, default: true
-  attr :compact, :boolean, default: false
+  attr :compact, :boolean, default: false, doc: "a closed alert in a list: no actions"
+  attr :flat, :boolean, default: false, doc: "inside a panel: no card of its own"
   attr :plate, :boolean, default: false, doc: "the reversed plate: the one most urgent alert"
   attr :row, :map, default: nil, doc: "the tag's row, for distance, bearing and flags"
   attr :also, :list, default: [], doc: "the rider's other open alerts, shown as one line"
   attr :now, DateTime, default: nil, doc: "the page clock, for the alert's age"
 
+  @doc """
+  An open alert: who, what, where, its age, its newest step and the three
+  actions with the next one filled (spec 14.3). Times, the relay path, the
+  evidence and the rider's other alerts are one tap away (spec 14.4, ADR 0128).
+  """
   def alert_card(assigns) do
     a = assigns.alert
 
     assigns =
       assign(assigns,
-        next: next_action(a),
+        id: assigns.id || "alert-#{a.id}",
+        next: next_step(a),
         help_confirmed:
           assigns.row != nil and assigns.row.responder_coming == true and
-            is_nil(a.responding_at) and a.level in ~w(alert sos)
+            is_nil(a.responding_at) and a.level in ~w(alert sos),
+        relayed: assigns.row != nil and assigns.row.via != nil and is_nil(a.resolved_at)
       )
 
     ~H"""
-    <div
-      id={"alert-#{@alert.id}"}
+    <article
+      id={@id}
       class={[
         "rounded-lg",
+        @class,
         @compact && "px-3 py-2.5 bg-paper border border-line",
         (not @compact and @plate) &&
           [
             "p-4 shadow-[0_2px_4px_rgb(15_34_51/0.18),0_10px_28px_rgb(15_34_51/0.16)]",
             Present.level_class(@alert.level)
           ],
-        (not @compact and not @plate) && "p-4 bg-paper border border-line"
+        (not @compact and not @plate and not @flat) && "p-4 bg-paper border border-line",
+        @flat && "py-3"
       ]}
     >
-      <div class="flex items-start gap-3">
+      <div :if={@flat}>
+        <p class="flex items-baseline gap-2 text-sm font-bold">
+          <span>{Present.fmt_level(@alert.level)} · {Present.alert_name(@alert)}</span>
+          <span :if={@now} class="ml-auto tabular-nums shrink-0 text-ink-2">
+            {Present.fmt_ago(@alert.raised_at, @now)}
+          </span>
+        </p>
+        <.alert_step alert={@alert} now={@now} help_confirmed={false} relayed={false} />
+      </div>
+      <div :if={not @flat} class="flex items-start gap-3">
         <span class={[
           "grid place-items-center shrink-0 rounded-full",
           if(@compact, do: "size-8", else: "size-11 bg-paper"),
@@ -156,7 +177,7 @@ defmodule StationWeb.LiveCommon do
             <%!-- Full strength on a plate: 80% of paper on blue or red falls below 4.5:1. --%>
             <span
               :if={@now}
-              class={["ml-auto text-sm font-bold tabular-nums shrink-0", not @plate && "opacity-80"]}
+              class={["ml-auto text-sm font-bold tabular-nums shrink-0", not @plate && "text-ink-2"]}
             >
               {Present.fmt_ago(@alert.raised_at, @now)}
             </span>
@@ -166,49 +187,23 @@ defmodule StationWeb.LiveCommon do
               @row && @row.distance_m
             }> · {Present.fmt_distance(@row.distance_m)} {Station.Geo.compass(@row.bearing_deg)}</span>
           </p>
-          <p class="text-sm">
-            Raised <.stamp id={"alert-#{@alert.id}-raised"} at={@alert.raised_at} />
-          </p>
-          <p :if={@row && @row.via && is_nil(@alert.resolved_at)} class="text-sm">
-            {Present.fmt_via(@row.via)}
-          </p>
+          <.alert_step
+            alert={@alert}
+            now={@now}
+            help_confirmed={@help_confirmed}
+            relayed={@relayed}
+            row={@row}
+          />
         </div>
       </div>
-      <div
-        :if={
-          @alert.acked_at || @alert.responding_at || @alert.notes || @help_confirmed || @also != [] ||
-            (@row && @row.evidence)
-        }
-        class="mt-2 text-sm space-y-0.5"
-      >
-        <p :if={@alert.acked_at} class="flex items-center gap-1.5">
-          <.glyph name="check" class="size-4 shrink-0" />
-          <span>
-            Seen{if @now, do: " #{Present.fmt_ago(@alert.acked_at, @now)}"} by {@alert.actor} ·
-            <.stamp id={"alert-#{@alert.id}-seen"} at={@alert.acked_at} />
-          </span>
-        </p>
-        <p :if={@alert.responding_at} class="flex items-center gap-1.5 font-bold">
-          <.glyph name="lifebuoy" class="size-4 shrink-0" />
-          <span>
-            Responding{if @now, do: " since #{Present.fmt_ago(@alert.responding_at, @now)}"} ·
-            <.stamp id={"alert-#{@alert.id}-responding"} at={@alert.responding_at} />
-          </span>
-        </p>
-        <p :if={@help_confirmed} class="flex items-center gap-1.5 font-bold">
-          <.glyph name="lifebuoy" class="size-4 shrink-0" />
-          Tag confirms help is coming: a responder answered.
-        </p>
-        <p :if={@alert.notes}>{@alert.notes}</p>
-        <.evidence :if={@row && @row.evidence} row={@row} />
-        <p :if={@also != []}>
-          Also open: {Enum.map_join(@also, ", ", fn x ->
-            "#{Present.fmt_level(x.level)} · #{Present.alert_name(x)}"
-          end)}.
-        </p>
-      </div>
       <%!-- On a phone the steps fill the row (one row from 390 px), never a stranded button. --%>
-      <div :if={not @compact} class="flex gap-2 mt-3 flex-wrap max-sm:*:grow max-sm:*:px-3">
+      <div
+        :if={not @compact}
+        class={[
+          "flex gap-2 flex-wrap max-sm:*:grow max-sm:*:px-3",
+          if(@flat, do: "mt-2", else: "mt-3")
+        ]}
+      >
         <button
           :if={is_nil(@alert.acked_at)}
           phx-click="ack"
@@ -237,12 +232,106 @@ defmodule StationWeb.LiveCommon do
           Resolved
         </button>
       </div>
+      <details
+        id={"#{@id}-more"}
+        phx-mounted={JS.ignore_attributes("open")}
+        class="group mt-2 -mb-1.5"
+      >
+        <summary class="inline-flex items-center gap-1 min-h-11 text-sm font-bold underline underline-offset-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <.icon
+            name="hero-chevron-right-mini"
+            class="size-4 group-open:rotate-90 transition-transform"
+          /> Times and details
+        </summary>
+        <.alert_times id={@id} alert={@alert} now={@now} row={@row} also={@also} />
+      </details>
+    </article>
+    """
+  end
+
+  attr :alert, :map, required: true
+  attr :now, DateTime, default: nil
+  attr :help_confirmed, :boolean, required: true
+  attr :relayed, :boolean, required: true
+  attr :row, :map, default: nil
+
+  # The newest step on the alert's way to help, on the card's face; for a
+  # closed alert, who closed it and why.
+  defp alert_step(%{alert: %{resolved_at: %DateTime{}}} = assigns) do
+    ~H"""
+    <p class="text-sm">
+      Closed{if @now, do: " #{Present.fmt_ago(@alert.resolved_at, @now)}"} by {@alert.actor}<span :if={
+        @alert.notes
+      }>: {@alert.notes}</span>
+    </p>
+    """
+  end
+
+  defp alert_step(assigns) do
+    ~H"""
+    <p :if={@help_confirmed} class="flex items-center gap-1.5 text-sm font-bold">
+      <.glyph name="lifebuoy" class="size-4 shrink-0" /> Tag confirms help is coming
+    </p>
+    <p
+      :if={not @help_confirmed and @alert.responding_at != nil}
+      class="flex items-center gap-1.5 text-sm font-bold"
+    >
+      <.glyph name="lifebuoy" class="size-4 shrink-0" />
+      Responding{if @now, do: " since #{Present.fmt_ago(@alert.responding_at, @now)}"}
+    </p>
+    <p
+      :if={is_nil(@alert.responding_at) and not @help_confirmed and @alert.acked_at != nil}
+      class="flex items-center gap-1.5 text-sm"
+    >
+      <.glyph name="check" class="size-4 shrink-0" />
+      Seen{if @now, do: " #{Present.fmt_ago(@alert.acked_at, @now)}"} by {@alert.actor}
+    </p>
+    <p :if={@relayed} class="flex items-center gap-1.5 text-sm font-bold">
+      <.glyph name="tower" class="size-4 shrink-0" /> Heard via {@row.via.name}
+    </p>
+    <p :if={@row && @row.evidence} class="text-sm font-bold">
+      Not heard for {Present.fmt_age(@row.last_seen_s)}
+    </p>
+    """
+  end
+
+  attr :id, :string, required: true, doc: "the card's id, prefixing the stamps'"
+  attr :alert, :map, required: true
+  attr :now, DateTime, default: nil
+  attr :row, :map, default: nil
+  attr :also, :list, default: []
+
+  # Every time in three forms (ADR 0109), the relay path, the evidence for a
+  # silent tag and the rider's other open alerts.
+  defp alert_times(assigns) do
+    ~H"""
+    <div class="mt-1 text-sm space-y-0.5">
+      <p>Raised <.stamp id={"#{@id}-raised"} at={@alert.raised_at} /></p>
+      <p :if={@alert.acked_at}>
+        Seen{if @now, do: " #{Present.fmt_ago(@alert.acked_at, @now)}"} by {@alert.actor} ·
+        <.stamp id={"#{@id}-seen"} at={@alert.acked_at} />
+      </p>
+      <p :if={@alert.responding_at}>
+        Responding{if @now, do: " since #{Present.fmt_ago(@alert.responding_at, @now)}"} ·
+        <.stamp id={"#{@id}-responding"} at={@alert.responding_at} />
+      </p>
+      <p :if={@row && @row.responder_coming && @alert.level in ~w(alert sos)}>
+        Tag confirms help is coming: a responder answered.
+      </p>
+      <p :if={@row && @row.via && is_nil(@alert.resolved_at)}>{Present.fmt_via(@row.via)}</p>
+      <p :if={@alert.notes}>{@alert.notes}</p>
+      <.evidence :if={@row && @row.evidence} row={@row} />
+      <p :if={@also != []}>
+        Also open: {Enum.map_join(@also, ", ", fn x ->
+          "#{Present.fmt_level(x.level)} · #{Present.alert_name(x)}"
+        end)}.
+      </p>
     </div>
     """
   end
 
-  # The operator flow's next step (spec 14.3) is the filled button.
-  defp next_action(a) do
+  @doc "The operator's next step on an alert (spec 14.3): `:ack`, `:responding` or `:resolve`."
+  def next_step(a) do
     cond do
       is_nil(a.acked_at) -> :ack
       is_nil(a.responding_at) and a.rule not in ~w(radio_down storage_down) -> :responding
@@ -289,12 +378,14 @@ defmodule StationWeb.LiveCommon do
   attr :level, :any, required: true
   attr :glyph, :string, default: nil, doc: "a glyph name, or \"sos\" for the letters"
   attr :heading, :any, default: nil, doc: "degrees; an OK tag with a heading is a chevron"
+  attr :hollow, :boolean, default: false, doc: "an OK tag not heard lately (ADR 0091)"
   attr :class, :any, default: "size-5"
 
   @doc "A level's shape, with the open alert's glyph inside: the map marker in HTML."
   def level_mark(assigns) do
     {shape_cls, glyph_cls} = Present.level_mark_class(assigns.level)
     ok? = to_string(assigns.level) == "ok"
+    shape_cls = if ok? and assigns.hollow, do: "fill-paper stroke-ink", else: shape_cls
 
     assigns =
       assign(assigns,
@@ -317,7 +408,12 @@ defmodule StationWeb.LiveCommon do
       aria-hidden="true"
       style={@rotate && "transform: rotate(#{@rotate}deg)"}
     >
-      <path d={@shape} class={@shape_cls} stroke-width="2" stroke-linejoin="round" />
+      <path
+        d={@shape}
+        class={@shape_cls}
+        stroke-width={if @hollow, do: "2.5", else: "2"}
+        stroke-linejoin="round"
+      />
       <text
         :if={@glyph == "sos"}
         x="16"

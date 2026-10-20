@@ -72,6 +72,8 @@ function unlock(): void {
 let lastLevel = ""
 
 function tick(): void {
+  // Live navigation renders a fresh banner, hidden: say again whether sound is off.
+  showBanner()
   const el = document.getElementById("alarm-sound")
   const level = el?.dataset.level ?? ""
   const period = Number(el?.dataset.repeatMs ?? "5000")

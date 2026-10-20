@@ -213,70 +213,97 @@ defmodule StationWeb.SetupLive do
     <Layouts.app
       flash={@flash}
       current={:setup}
+      open={map_size(@levels)}
       alarm={@alarm}
       operator={@operator}
       can_act={@can_act}
       pin_required={@pin_required}
     >
-      <h1 class="text-2xl font-extrabold mb-3">Setup</h1>
+      <h1 class="text-2xl font-extrabold">Setup</h1>
 
-      <section id="status" class="panel mb-4 text-sm space-y-1">
-        <h2 class="font-extrabold text-lg">Status</h2>
-        <p>
-          Modem: <b class={@radio_status.status == :connected && "ok-text"}>{@radio_status.status}</b>
-          {@radio_status.device} · RX {@radio_status.rx_count} · TX {@radio_status.tx_count} · rejected {@radio_status.rejected}
-          <span :if={@radio_status.hello}>· fw {@radio_status.hello.fw_version}</span>
+      <section id="status" class="panel mt-3">
+        <h2 class="sr-only">Status</h2>
+        <p class={[
+          "flex items-center gap-2 text-lg font-extrabold",
+          @radio_status.status == :connected && "ok-text"
+        ]}>
+          <LiveCommon.glyph
+            name={if @radio_status.status == :connected, do: "check", else: "signal_off"}
+            class="size-5"
+          />
+          <span :if={@radio_status.status == :connected}>Modem connected</span>
+          <span :if={@radio_status.status != :connected} class="warn">
+            Modem {@radio_status.status}
+          </span>
         </p>
-        <p>
-          Frames: accepted {@ingest.accepted}, duplicates {@ingest.duplicates},
-          foreign/corrupt {@ingest.errors |> Map.values() |> Enum.sum()}
-        </p>
-        <p>
-          Station ID {Roster.format_id(@responder.station_id)} · SEEN sent {@responder.sent} · codec {@backend} ·
-          key #{@key_fp} · rule clock ×{@time_scale}
-        </p>
-        <p :if={@dev_key} class="warn">
+        <p :if={@dev_key} class="warn text-sm mt-1 inline-block">
           Using the development test-vector key. Set BEACON_KEY for a deployment.
         </p>
+        <dl class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-sm tabular-nums">
+          <.fact label="Station ID">{Roster.format_id(@responder.station_id)}</.fact>
+          <.fact label="Modem">{@radio_status.device || "–"}</.fact>
+          <.fact label="Firmware">
+            {(@radio_status.hello && @radio_status.hello.fw_version) || "–"}
+          </.fact>
+          <.fact label="Rule clock">×{@time_scale}</.fact>
+          <.fact label="Received">RX {@radio_status.rx_count} · accepted {@ingest.accepted}</.fact>
+          <.fact label="Sent">TX {@radio_status.tx_count} · SEEN {@responder.sent}</.fact>
+          <.fact label="Refused">
+            rejected {@radio_status.rejected} · duplicates {@ingest.duplicates} · foreign or corrupt {@ingest.errors
+            |> Map.values()
+            |> Enum.sum()}
+          </.fact>
+          <.fact label="Codec and key">{@backend} · #{@key_fp}</.fact>
+        </dl>
       </section>
 
-      <section id="devices" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Device registry</h2>
-        <table class="w-full text-left mb-2">
-          <thead>
-            <tr>
-              <th>ID</th><th>Kind</th><th>Label</th><th>Profile</th><th>Replay rejected</th><th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={d <- @devices}>
-              <td>{Roster.format_id(d.id)}</td>
-              <td>{d.kind}</td>
-              <td>{d.label}</td>
-              <td>{d.profile}</td>
-              <td class={replay_rejected(d.id) > 0 && "warn"}>
-                {replay_rejected(d.id)}
-                <button
-                  :if={d.last_seq != nil}
-                  phx-click="reset_window"
-                  phx-value-id={d.id}
-                  disabled={not @can_act}
-                  data-confirm="Forget this device's sequence window? Only after re-keying the tag or if its frames are being rejected."
-                  class="link-act ml-1"
-                >reset</button>
-              </td>
-              <td>
-                <button
-                  phx-click="delete_device"
-                  phx-value-id={d.id}
-                  disabled={not @can_act}
-                  data-confirm="Remove this device?"
-                  class="link-act"
-                >remove</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <section id="devices" class="panel mt-4">
+        <h2 class="font-extrabold text-lg">Device registry</h2>
+        <p class="text-sm text-ink-2 mb-2">
+          Tags, stations and mobiles the station knows. Riders are checked in on the Roster.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left mb-3">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Kind</th>
+                <th>Label</th>
+                <th class="max-sm:hidden">Profile</th>
+                <th>Replay rejected</th>
+                <th><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={d <- @devices}>
+                <td class="font-bold tabular-nums">{Roster.format_id(d.id)}</td>
+                <td>{d.kind}</td>
+                <td>{d.label}</td>
+                <td class="max-sm:hidden">{d.profile}</td>
+                <td class={["tabular-nums", replay_rejected(d.id) > 0 && "warn"]}>
+                  {replay_rejected(d.id)}
+                  <button
+                    :if={d.last_seq != nil}
+                    phx-click="reset_window"
+                    phx-value-id={d.id}
+                    disabled={not @can_act}
+                    data-confirm="Forget this device's sequence window? Only after re-keying the tag or if its frames are being rejected."
+                    class="link-act ml-1"
+                  >reset</button>
+                </td>
+                <td class="text-right">
+                  <button
+                    phx-click="delete_device"
+                    phx-value-id={d.id}
+                    disabled={not @can_act}
+                    data-confirm="Remove this device?"
+                    class="link-act"
+                  >remove</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <.form
           for={%{}}
           as={:device}
@@ -284,109 +311,148 @@ defmodule StationWeb.SetupLive do
           phx-submit="save_device"
           class="flex flex-wrap gap-2 items-end"
         >
-          <label>ID (hex)<input name="device[id]" class="input-hc w-28" placeholder="0007" /></label>
-          <label>Label<input name="device[label]" class="input-hc w-48" placeholder="Tag 7 (yellow)" /></label>
-          <label>
+          <label class="text-sm font-bold">
+            ID (hex)<input name="device[id]" class="input-hc w-28 mt-1" placeholder="0007" />
+          </label>
+          <label class="text-sm font-bold">
+            Label<input name="device[label]" class="input-hc w-48 mt-1" placeholder="Tag 7 (yellow)" />
+          </label>
+          <label class="text-sm font-bold">
             Profile
-            <select name="device[profile]" class="input-hc w-28">
+            <select name="device[profile]" class="input-hc w-28 mt-1">
               <option value="wing">wing</option>
               <option value="kite">kite</option>
               <option value="">–</option>
             </select>
           </label>
-          <button class="btn-hc" disabled={not @can_act}>Save</button>
+          <button class="btn-hc" disabled={not @can_act}>Save device</button>
         </.form>
       </section>
 
-      <section id="spot" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Spot</h2>
-        <p class="text-sm mb-1">
-          <b>{@spot.name}</b>: {length(@spot.launch_zones)} launch zone(s),
-          water {if @spot.water, do: "set", else: "missing"}, boundary {if @spot.boundary,
-            do: "set",
-            else: "missing"},
-          station {if @spot.station, do: "#{@spot.station.lat}, #{@spot.station.lon}", else: "missing"}, {length(
-            @spot.places
-          )} shore place(s).
-        </p>
-        <p :if={@spot.placeholder} class="warn text-sm mb-1 inline-block">
-          Placeholder spot data: replace with the real water polygon, launch zones and station position.
-        </p>
-        <.form
-          for={%{}}
-          as={:spot}
-          id="spot-form"
-          phx-submit="save_spot"
-          phx-change="validate_spot"
-          class="space-y-2"
-        >
-          <p class="text-sm">
-            Upload a GeoJSON FeatureCollection whose features have <code>properties.role</code>
-            "water", "boundary", "launch_zone" (Point + radius_m) or "station" (Point).
-            Shore places for the map are Points with role "marina", "slipway" or "ferry_pier"
-            and an optional name.
+      <div class="grid gap-4 mt-4 lg:grid-cols-2">
+        <section id="spot" class="panel lg:col-span-2">
+          <h2 class="font-extrabold text-lg">Spot</h2>
+          <p class="text-sm max-w-[70ch]">
+            <b>{@spot.name}</b>: {length(@spot.launch_zones)} launch zone(s),
+            water {if @spot.water, do: "set", else: "missing"}, boundary {if @spot.boundary,
+              do: "set",
+              else: "missing"},
+            station {if @spot.station,
+              do: "#{@spot.station.lat}, #{@spot.station.lon}",
+              else: "missing"}, {length(@spot.places)} shore place(s).
           </p>
-          <.live_file_input
-            upload={@uploads.spot}
-            class="block file:mr-3 file:min-h-11 file:px-4 file:rounded-md file:border-2 file:border-ink file:bg-paper file:font-bold file:cursor-pointer"
-          />
-          <textarea
-            name="spot[text]"
-            rows="3"
-            class="input-hc w-full font-mono text-xs"
-            placeholder="…or paste GeoJSON here"
-          ></textarea>
-          <button class="btn-hc" disabled={not @can_act}>Save spot</button>
-        </.form>
-      </section>
+          <p :if={@spot.placeholder} class="warn text-sm mt-1 inline-block">
+            Placeholder spot data: replace with the real water polygon, launch zones and station position.
+          </p>
+          <.form
+            for={%{}}
+            as={:spot}
+            id="spot-form"
+            phx-submit="save_spot"
+            phx-change="validate_spot"
+            class="mt-3 space-y-2"
+          >
+            <p class="text-sm text-ink-2 max-w-[70ch]">
+              Upload a GeoJSON FeatureCollection whose features have <code>properties.role</code>
+              "water", "boundary", "launch_zone" (Point + radius_m) or "station" (Point).
+              Shore places for the map are Points with role "marina", "slipway" or "ferry_pier"
+              and an optional name.
+            </p>
+            <.live_file_input
+              upload={@uploads.spot}
+              class="block file:mr-3 file:min-h-11 file:px-4 file:rounded-md file:border-2 file:border-ink file:bg-paper file:font-bold file:cursor-pointer"
+            />
+            <textarea
+              name="spot[text]"
+              rows="3"
+              class="input-hc w-full font-mono text-xs"
+              placeholder="…or paste GeoJSON here"
+            ></textarea>
+            <button class="btn-hc" disabled={not @can_act}>Save spot</button>
+          </.form>
+        </section>
 
-      <section id="radio" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Radio (spec 5)</h2>
-        <p :if={@radio_error} class="error-box mb-2">{@radio_error}</p>
-        <.form
-          for={%{}}
-          as={:radio}
-          id="radio-form"
-          phx-submit="save_radio"
-          class="flex flex-wrap gap-2 items-end"
-        >
-          <label :for={k <- ~w(freq_hz sf bw_khz cr preamble sync_word tx_power_dbm)a}>
-            {k}<input name={"radio[#{k}]"} value={Map.get(@radio, k)} class="input-hc w-32" />
-          </label>
-          <button class="btn-hc" disabled={not @can_act}>Send CONFIG</button>
-        </.form>
-      </section>
+        <section id="radio" class="panel">
+          <h2 class="font-extrabold text-lg">Radio</h2>
+          <p class="text-sm text-ink-2 mb-2">
+            Sent to the modem as CONFIG; the channel stays within 869.40–869.65 MHz (spec 5).
+          </p>
+          <p :if={@radio_error} class="error-box mb-2">{@radio_error}</p>
+          <.form
+            for={%{}}
+            as={:radio}
+            id="radio-form"
+            phx-submit="save_radio"
+            class="grid grid-cols-2 gap-2 items-end"
+          >
+            <label
+              :for={k <- ~w(freq_hz sf bw_khz cr preamble sync_word tx_power_dbm)a}
+              class="text-sm font-bold"
+            >
+              {k}<input
+                name={"radio[#{k}]"}
+                value={Map.get(@radio, k)}
+                class="input-hc w-full mt-1 tabular-nums"
+              />
+            </label>
+            <button class="btn-hc" disabled={not @can_act}>Send CONFIG</button>
+          </.form>
+        </section>
 
-      <section id="alarm" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Alarm</h2>
-        <button phx-click="alarm_test" class="btn-hc" disabled={not @can_act}>Test alarm</button>
-      </section>
+        <div class="grid gap-4 content-start">
+          <section id="alarm" class="panel">
+            <h2 class="font-extrabold text-lg">Alarm</h2>
+            <p class="text-sm text-ink-2 mb-2">Plays the ALERT and SOS patterns on the alarm.</p>
+            <button phx-click="alarm_test" class="btn-hc" disabled={not @can_act}>Test alarm</button>
+          </section>
 
-      <section id="survey" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Survey (M8)</h2>
-        <p class="text-sm">
-          Range runs and float tests: <.link navigate={~p"/survey"} class="link-act font-bold">condition marks and the CSV export</.link>.
-        </p>
-      </section>
+          <section id="pin" class="panel">
+            <h2 class="font-extrabold text-lg">Operator PIN</h2>
+            <p class="text-sm text-ink-2 mb-2">
+              {if @pin_set,
+                do: "A PIN gates actions.",
+                else: "No PIN: anyone on the station Wi-Fi can act."}
+            </p>
+            <.form
+              for={%{}}
+              as={:pin}
+              id="pin-form"
+              phx-submit="save_pin"
+              class="flex flex-wrap gap-2 items-end"
+            >
+              <label class="text-sm font-bold">
+                New PIN (4–6 digits, empty to clear)<input
+                  name="pin[pin]"
+                  inputmode="numeric"
+                  class="input-hc w-40 mt-1"
+                  autocomplete="off"
+                />
+              </label>
+              <button class="btn-hc" disabled={not @can_act}>Save PIN</button>
+            </.form>
+          </section>
 
-      <section id="pin" class="mb-6">
-        <h2 class="font-extrabold text-lg mb-1">Operator PIN</h2>
-        <p class="text-sm mb-1">
-          {if @pin_set,
-            do: "A PIN gates actions.",
-            else: "No PIN: anyone on the station Wi-Fi can act."}
-        </p>
-        <.form for={%{}} as={:pin} id="pin-form" phx-submit="save_pin" class="flex gap-2 items-end">
-          <label>New PIN (4–6 digits, empty to clear)<input
-            name="pin[pin]"
-            inputmode="numeric"
-            class="input-hc w-40"
-            autocomplete="off"
-          /></label>
-          <button class="btn-hc" disabled={not @can_act}>Save PIN</button>
-        </.form>
-      </section>
+          <section id="survey" class="panel">
+            <h2 class="font-extrabold text-lg">Survey (M8)</h2>
+            <p class="text-sm">
+              Range runs and float tests: <.link navigate={~p"/survey"} class="link-act font-bold">condition marks and the CSV export</.link>.
+            </p>
+          </section>
+        </div>
+      </div>
     </Layouts.app>
+    """
+  end
+
+  attr :label, :string, required: true
+  slot :inner_block, required: true
+
+  defp fact(assigns) do
+    ~H"""
+    <div class="min-w-0">
+      <dt class="text-xs font-bold text-ink-2">{@label}</dt>
+      <dd class="font-bold break-words">{render_slot(@inner_block)}</dd>
+    </div>
     """
   end
 

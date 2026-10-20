@@ -350,7 +350,9 @@ defmodule StationWeb.Present do
       # they heard the tag (spec 14.9).
       via: tag.via && Map.put(tag.via, :name, Roster.display_name(tag.via.id)),
       stale: stale,
-      evidence: stale && evidence(tag)
+      evidence: stale && evidence(tag),
+      # The board's mark points where the map's does.
+      heading: heading(f, tail(tag.track, cfg(:tail_s) * 1000))
     }
   end
 
@@ -371,15 +373,35 @@ defmodule StationWeb.Present do
     max(0, trunc(DateTime.diff(now, at, :millisecond) * Clock.time_scale() / 1000))
   end
 
-  @doc "Tags sorted by level (highest first), then most recently seen."
+  @doc """
+  Tags by level (highest first), then those not heard lately, then by name
+  (spec 14.4, ADR 0128): a list that holds still while tags beacon, with
+  silence and trouble on top.
+  """
   def sort_rows(rows) do
     Enum.sort_by(rows, fn r ->
-      {-Engine.level_rank(row_rank_level(r.level)), r.last_seen_s || 1_000_000_000}
+      {-Engine.level_rank(row_rank_level(r.level)), not r.stale, String.downcase(r.name), r.id}
     end)
   end
 
   defp row_rank_level(level) when level in [:info, :watch, :alert, :sos], do: level
   defp row_rank_level(_), do: nil
+
+  @doc "A log event's payload as `{key, value}` text pairs, by key, without empty ones."
+  def event_fields(payload) when is_map(payload) do
+    for {k, v} <- Enum.sort_by(payload, &to_string(elem(&1, 0))), v not in [nil, ""] do
+      {to_string(k),
+       if(is_binary(v) or is_number(v) or is_atom(v), do: to_string(v), else: Jason.encode!(v))}
+    end
+  end
+
+  def event_fields(_payload), do: []
+
+  @doc ~s(A tag state as a word in a sentence: "Riding", "Pre-alert".)
+  def state_word(nil), do: "No frame yet"
+  def state_word(:pre_alert), do: "Pre-alert"
+  def state_word(:sos), do: "SOS"
+  def state_word(s), do: s |> Atom.to_string() |> String.capitalize()
 
   def fmt_age(nil), do: "never"
   def fmt_age(s) when s < 60, do: "#{s} s"
