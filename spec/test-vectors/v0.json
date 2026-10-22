@@ -298,6 +298,40 @@
       "type": "BEACON"
     },
     {
+      "description": "RIDING with the accelerometer missing or stalled (ADR 0129)",
+      "fields": {
+        "battery": 80,
+        "course": 21,
+        "fix_age": 0,
+        "flags": 129,
+        "h_acc": 3,
+        "lat": 4301678,
+        "lon": 435182,
+        "reason": 0,
+        "speed": 74,
+        "state": 1,
+        "state_age": 30
+      },
+      "frame_hex": "01230100ba0b00750cd424bc650632a5ae19351c2a63eb9471",
+      "input": {
+        "battery": 80,
+        "course_deg": 30.0,
+        "fix_age_s": 0,
+        "flags": 129,
+        "h_acc_m": 3,
+        "lat_deg": 46.152,
+        "lon_deg": 9.338,
+        "reason": 0,
+        "speed_mps": 7.4,
+        "state": 1,
+        "state_age_s": 300
+      },
+      "name": "beacon_sensor_fault",
+      "seq": 3002,
+      "src_id": 291,
+      "type": "BEACON"
+    },
+    {
       "description": "lat = lon = 0",
       "fields": {
         "battery": 50,

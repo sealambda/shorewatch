@@ -278,9 +278,7 @@ fn frame_from_terms(ty: Atom, src_id: Term, seq: Term, fields: Term) -> Result<F
             State::from_u8(s).is_some()
         })?,
         reason: valid(get_int(fields, atoms::reason())?, |r| r <= MAX_REASON)?,
-        flags: Flags(valid(get_int(fields, atoms::flags())?, |f: u8| {
-            f & !Flags::DEFINED == 0
-        })?),
+        flags: Flags(get_int(fields, atoms::flags())?),
         battery: valid(get_int(fields, atoms::battery())?, |b| {
             b <= 100 || b == BATTERY_UNKNOWN
         })?,

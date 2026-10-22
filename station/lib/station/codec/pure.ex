@@ -141,8 +141,8 @@ defmodule Station.Codec.Pure do
     state: 0..5,
     # alert reason, the high nibble (ADR 0114)
     reason: 0..15,
-    # bit 7 zero (6.2, ADR 0122)
-    flags: 0..0x7F,
+    # every bit defined (6.2, ADR 0129)
+    flags: @u8,
     # percent, or 255 = unknown
     battery: Enum.to_list(0..100) ++ [255],
     fix_age: @u8,
