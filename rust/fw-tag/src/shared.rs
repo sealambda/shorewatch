@@ -1,6 +1,6 @@
 //! Queues and shared state between the tag tasks.
 
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use beacon_core::frame::FrameBuf;
 use beacon_core::state::{Pattern, Press};
@@ -125,19 +125,34 @@ pub fn app_alive_age_ms() -> u32 {
     now_ms_u32().wrapping_sub(APP_ALIVE_MS.load(Ordering::Relaxed))
 }
 
-/// A sensor the profile needs is missing or stalled (ADR 0129): frames carry
-/// `sensor_fault` and the status LED shows the fault pattern meanwhile.
-static SENSOR_FAULT: AtomicBool = AtomicBool::new(false);
+/// A sensor the profile needs is missing or stalled (ADR 0129).
+#[derive(Clone, Copy, defmt::Format)]
+#[repr(u8)]
+pub enum Sensor {
+    Accelerometer = 1 << 0,
+    /// Silent through a re-configuration (10.6).
+    Gnss = 1 << 1,
+}
 
-pub fn set_sensor_fault(on: bool) {
-    if SENSOR_FAULT.swap(on, Ordering::Relaxed) != on {
-        defmt::warn!("sensor fault {}", on);
+/// One bit per `Sensor`: while any is set, frames carry `sensor_fault` and
+/// the status LED shows the fault pattern.
+static SENSOR_FAULTS: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_sensor_fault(sensor: Sensor, on: bool) {
+    let bit = sensor as u8;
+    let old = if on {
+        SENSOR_FAULTS.fetch_or(bit, Ordering::Relaxed)
+    } else {
+        SENSOR_FAULTS.fetch_and(!bit, Ordering::Relaxed)
+    };
+    if (old & bit != 0) != on {
+        defmt::warn!("sensor fault {}: {}", sensor, on);
     }
-    crate::led::set_fault(crate::led::Fault::Sensor, on);
+    crate::led::set_fault(crate::led::Fault::Sensor, sensor_fault());
 }
 
 pub fn sensor_fault() -> bool {
-    SENSOR_FAULT.load(Ordering::Relaxed)
+    SENSOR_FAULTS.load(Ordering::Relaxed) != 0
 }
 
 /// The SX1262 has initialised once since boot: a trial image needs it
