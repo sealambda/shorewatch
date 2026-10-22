@@ -100,6 +100,8 @@ pub struct StationModel {
     snr_threshold_db: f64,
     rng: SimRng,
     pub rejected: u64,
+    /// Tag frames the replay window refused (6.5).
+    pub replayed: u64,
 }
 
 impl StationModel {
@@ -116,6 +118,7 @@ impl StationModel {
             snr_threshold_db: crate::channel::snr_threshold_db(7),
             rng,
             rejected: 0,
+            replayed: 0,
         }
     }
 
@@ -190,6 +193,7 @@ impl StationModel {
         }
         let t = self.tracked.entry(id).or_default();
         let Verdict::Accept { gap, .. } = t.window.accept(f.header.seq) else {
+            self.replayed += 1;
             return out;
         };
         // A reboot jumps to the next reserved seq block (6.5): no more frames

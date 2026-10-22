@@ -1,0 +1,35 @@
+# Spec 16 report-only row "Babbling tag": regression/delivery-30-riders, same
+# seed, but rider 1's tag re-sends its last frame at a 10% duty cycle from the
+# start, as a firmware stuck in a TX loop would (spec 11.2, 25.5). The row is
+# the other riders' position age; the babbler is left out of it. Report only:
+# no threshold until one is set (spec 19).
+name = "regression-babbling-tag"
+seed = 1601
+duration_s = 1800
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+
+[radio]
+sf = 7
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 30
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3000
+
+[[events]]
+at_s = 0
+kind = "babble"
+rider = 1

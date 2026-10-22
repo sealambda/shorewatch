@@ -7,9 +7,10 @@ use std::path::Path;
 use beacon_sim::regress::{self, Check};
 use beacon_sim::scenario::repo_root;
 
-const ROWS: [(&str, bool); 14] = [
+const ROWS: [(&str, bool); 15] = [
     ("position_fresh_30s", true),
     ("station_delivery_ratio", false),
+    ("babbling_tag_position_fresh_30s", false),
     ("sos_detection_15s", true),
     ("seen_round_trip_30s", true),
     ("sos_detection_15s_submerged", false),
