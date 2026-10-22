@@ -16,6 +16,10 @@ defmodule Station.Tracker do
 
   @table :station_tags
 
+  # Duplicate times kept per tag: more than any `flood_duplicates` the
+  # flooding rule would use (ADR 0129).
+  @dup_kept 64
+
   defmodule Tag do
     @moduledoc "Snapshot of one sender."
     defstruct id: nil,
@@ -34,6 +38,9 @@ defmodule Station.Tracker do
               seen_by: %{},
               seen_sent: nil,
               replay_rejected: 0,
+              # When the newest duplicates arrived, newest first, at most
+              # @dup_kept (ADR 0129): the flooding rule counts them.
+              dup_ms: [],
               # `{percent, low_battery}` of the newest frame whose battery was
               # known (ADR 0090): an unknown reading (255) never replaces it.
               last_battery: nil,
@@ -317,6 +324,7 @@ defmodule Station.Tracker do
         tag = %{
           tag
           | duplicates: tag.duplicates + 1,
+            dup_ms: Enum.take([Map.get(meta, :host_ms, Clock.now_ms()) | tag.dup_ms], @dup_kept),
             rssi: max_rssi(tag.rssi, meta[:rssi]),
             link: best_link(tag.link, meta)
         }

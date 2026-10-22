@@ -192,6 +192,27 @@ defmodule Station.E2E.TwinTest do
            )
   end
 
+  test "babble → flooding WATCH; sensor_fault → sensor fault WATCH (ADR 0129)", %{twin: twin} do
+    {babbler, faulty} = {7, 9}
+    out_on_the_water(babbler)
+    {:ok, _} = Twin.command(twin, "babble #{babbler}")
+    {:ok, _} = Twin.command(twin, "sensor_fault #{faulty}")
+
+    # A copy every ~0.6 s reaches 10 in the window within seconds; the faulty
+    # tag's next frame (≤ 15 s) carries the flag. Wall time at 20×.
+    assert wait_for(
+             fn -> Enum.any?(Alerts.open_for(babbler), &(&1.rule == "flooding")) end,
+             30_000
+           )
+
+    assert wait_for(
+             fn -> Enum.any?(Alerts.open_for(faulty), &(&1.rule == "sensor_fault")) end,
+             30_000
+           )
+
+    refute Enum.any?(Alerts.open_for(faulty), &(&1.rule == "flooding"))
+  end
+
   test "wind_drop → Drifting", %{twin: twin} do
     # A fresh twin starts with everyone ashore: let the session get going first.
     assert wait_for(

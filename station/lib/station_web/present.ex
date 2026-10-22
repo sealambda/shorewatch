@@ -456,6 +456,8 @@ defmodule StationWeb.Present do
     "ashore" => "Ashore",
     "ashore_away" => "Ashore away from launch",
     "remote_resolution" => "Resolved by another device: confirm",
+    "sensor_fault" => "Sensor fault: impact detection off",
+    "flooding" => "Flooding the channel: call the rider in",
     "radio_down" => "Radio down: the station cannot hear",
     "storage_down" => "Storage down: the station cannot save"
   }
@@ -601,6 +603,8 @@ defmodule StationWeb.Present do
     "ashore" => "pin",
     "ashore_away" => "pin",
     "remote_resolution" => "exclaim",
+    "sensor_fault" => "exclaim",
+    "flooding" => "signal_weak",
     "radio_down" => "signal_off"
   }
 
