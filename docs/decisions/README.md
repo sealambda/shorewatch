@@ -114,6 +114,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0126](0126-console-session-per-port-open.md) | The tag console starts a session when the host opens the port (DTR): fresh line buffer, banner 100 ms later unless the host spoke first | Accepted |
 | [0127](0127-tag-status-led.md) | The tag's status LED: 1 or 2 flashes per frame sent (fix or not), 3 every 2 s on a fault, steady while charging on rev B; the kit's blue LED shows TX and RX; no strobe | Accepted |
 | [0128](0128-shorewatch-board-and-trouble-in-view.md) | Shorewatch as a who-is-out board beside a map that keeps trouble in view: the map follows the fleet, edge pins, a key of what is on the map, detail one tap away, Board and Map views on a phone (amends 0074, 0109) | Proposed |
-| [0129](0129-faulty-tags-show-themselves.md) | Faulty tags show themselves: `sensor_fault` (flags bit 7) with the LED fault pattern and a station WATCH; a `flooding` WATCH for a tag sending duplicates | Accepted |
+| [0129](0129-faulty-tags-show-themselves.md) | Faulty tags show themselves: `sensor_fault` (flags bit 7) with the LED fault pattern and a station WATCH; a `flooding` WATCH for a tag sending duplicates; a `no_fix` WATCH, and the GNSS in `sensor_fault` | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
