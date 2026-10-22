@@ -34,6 +34,8 @@ The one risk that can sink the concept is a submerged or low antenna losing most
   - the pickup is not modelled, so a crash, or an injected SOS the rider does not cancel, never ends;
   - riders who drift ashore keep their tags on, so their later false pre-alerts are an upper bound;
   - HIL frames reach twin hosts one airtime (62 ms at SF7) after they arrive; the clock offset compensates.
+  - a station decode refreshes a tag's position age even when the replay window drops the frame, so `flash_fail` runs overstate freshness after the reset (11.2).
+- **Station, memory in the soak (2026-10-22):** `just soak` passes, but BEAM memory grows by about 6–7 MB per simulated hour (100 → 144 MB over 8 h), and none of it is in processes, binaries or ETS: it is `:system`. The likely cause is SQLite, which exqlite allocates through the BEAM, inside the soak's single sandbox transaction, an artefact of the test. Unconfirmed: check it on the Pi (procedure 13) by watching `:erlang.memory(:system)` over a day, or with a soak outside the sandbox.
 - **Station, replay windows not restored at start-up:** the Tracker logs an error and starts every tag with a fresh window, so frames from before the restart would be accepted again (spec 6.5). Failing closed would make the station refuse every tag, SOS included, until someone resets it. Which is right is Giorgio's call (ADR 0060 amendment).
 - **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).
 - **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
@@ -95,7 +97,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 **Open questions from the multi-sport review (2026-10-12, ADRs 0111–0120)**
 
-- [ ] Has any kit been flashed with v0 firmware outside the repo's CI? The repo shows none, so protocol v0 is amended in place (ADR 0111). Should lab hardware that is reflashed with every change count as leaving CI? If not, v0 freezes when the first unit leaves the lab instead of at the first M6 flash
+- [x] Does lab hardware reflashed with every change freeze protocol v0? No: v0 freezes when the first unit leaves the lab (Giorgio, 2026-10-22; ADR 0111). The reference kit has run v0 on the bench since 2026-10-18
 - [ ] Relay after the acknowledgement (ADR 0112): relays stop once the distressed tag is acknowledged, so a station that cannot hear it gets no newer position during the rescue. Keep it so, or relay one frame per minute until SEEN level 3?
 - [ ] Relay suppression in a dense crowd (ADR 0112, open): about 20 covered relayers in the same 1 s backoff relay the same frame together, so their RELAYs, and then the SEENs they pass back, collide. Relays reach about 2.5% of channel time in the worst `relay-mass-event` run, against the 2% target. Weakest-first backoff, listen before talk, a wider window or probabilistic relaying?
 - [ ] Should IDLE tags relay? A tag left switched on at the beach or on a moored boat is a good relay and costs nothing on the water. ADR 0112 says yes: every state but ALERT and SOS
@@ -107,8 +109,12 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Crew tags on children (ADR 0116): a crew tag worn by under-14s makes the tag a wearable for them, the CRA "important" case (22.5). Hull tags only for the pilot, or decide the intended use first?
 - [ ] Swim buoy (ADR 0117): can a swimmer hear the pre-alert from a buoy behind their head, and reach back to cancel it? If not, the profile is lost contact and SOS only. Also confirm the speeds and `T_prealert` of the windsurf, SUP, kayak and rowing profiles, or send tracks for replay
 - [ ] Event tracking (ADR 0118): is it wanted, for which events (school regattas, swim races), and who would build and run the separate app? Race data on minors falls under the same consent and retention question as community features
-- [ ] A profile's required sensor missing at boot (ADR 0119): the tag keeps beaconing without that detector. Should it also tell the rider (a distinct beep) and the station (there is no on-air flag for it today)?
+- [ ] A profile's required sensor missing at boot (ADR 0119): the tag keeps beaconing without that detector. Should it also tell the rider (a distinct beep) and the station (there is no on-air flag for it today)? Answered for the accelerometer, missing at boot or stalled on the water: the tag sets `sensor_fault` and shows the LED fault pattern, and the station raises a WATCH, so a bad tag is not handed out and one on the water can be checked from the RIB (Giorgio, 2026-10-22; ADR 0129). Other sensors follow when a profile needs them (M9)
 - [ ] Rev B as a modem (ADR 0121): should the rev B board, once through bring-up, replace the reference kit as the station modem? And is a converted tag at the mast top on a USB extension acceptable as the field spare, or should the school keep a dedicated spare modem?
+
+**Open questions from the fault simulations (2026-10-22)**
+
+- [x] A babbling tag (11.2): the station raises `flooding` at WATCH so the operator can call the rider in; the freshness row stays report-only, since the simulator does not model the call-in (Giorgio, 2026-10-22; ADR 0129)
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 

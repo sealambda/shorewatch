@@ -96,7 +96,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0108](0108-nerves-station-appliance.md) | The Nerves station appliance: the NIF on the Pi, rpi4, per-unit settings at burn time, relay pins in config | Accepted in part; the rest Proposed |
 | [0109](0109-times-age-local-and-utc.md) | Alert and log times show the age, the viewer's local clock and UTC | Accepted; amended by 0128 |
 | [0110](0110-twin-modem-faults.md) | The twin breaks its virtual modems on command: reboot, deaf, hang, garble (amends 0006) | Accepted in part; the rest Proposed |
-| [0111](0111-v0-open-until-a-frame-leaves-ci.md) | Protocol v0 stays open until a frame leaves CI; until then it is amended in place | Proposed |
+| [0111](0111-v0-open-until-a-frame-leaves-ci.md) | Protocol v0 stays open until a unit speaking it leaves the lab (bench hardware does not count); until then it is amended in place | Accepted |
 | [0112](0112-tags-relay-distress.md) | Tags listen and relay unacknowledged distress, one hop, with suppression (reverses the spec 2 non-goal; amends spec 15 rule 6) | Proposed; amended 2026-10-15 (only the answered relayer passes the SEEN back); open: suppression in a dense crowd |
 | [0113](0113-shore-beacon.md) | The station sends a periodic SHORE beacon (type 0x5): relay priority and a covered state on the tag | Proposed |
 | [0114](0114-alert-reason-in-the-state-byte.md) | The alert reason rides in the high nibble of the `state` byte (stopped, impact, capsize, submersion, manual) | Proposed |
@@ -114,5 +114,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0126](0126-console-session-per-port-open.md) | The tag console starts a session when the host opens the port (DTR): fresh line buffer, banner 100 ms later unless the host spoke first | Accepted |
 | [0127](0127-tag-status-led.md) | The tag's status LED: 1 or 2 flashes per frame sent (fix or not), 3 every 2 s on a fault, steady while charging on rev B; the kit's blue LED shows TX and RX; no strobe | Accepted |
 | [0128](0128-shorewatch-board-and-trouble-in-view.md) | Shorewatch as a who-is-out board beside a map that keeps trouble in view: the map follows the fleet, edge pins, a key of what is on the map, detail one tap away, Board and Map views on a phone (amends 0074, 0109) | Proposed |
+| [0129](0129-faulty-tags-show-themselves.md) | Faulty tags show themselves: `sensor_fault` (flags bit 7) with the LED fault pattern and a station WATCH; a `flooding` WATCH for a tag sending duplicates | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

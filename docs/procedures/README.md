@@ -19,10 +19,11 @@ Procedures for tasks that need physical hardware (spec 1, 17 M6). Claude writes 
 | 12 | [On-target timing](12-on-target-timing.md) | M6 | Awaiting Giorgio |
 | 13 | [Field station on a Raspberry Pi 4 (Nerves)](13-nerves-station.md) | M8 | Awaiting Giorgio |
 | 14 | [A blue pill as the SWD probe, flashed through an FT2232H](14-bluepill-cmsis-dap-probe.md) | M6 | Awaiting Giorgio |
+| 15 | [Capture bench: which frame survives a collision](15-capture-bench.md) | M6 | Awaiting a third radio |
 
 Open bench findings, to fix later: [findings.md](findings.md).
 
 Tools:
 
 - `probe-rs` installed as described in 01.
-- [`tools/modem_bench.py`](tools/modem_bench.py) talks to a real `fw-modem`, decodes tag frames with the community key, and can answer SOS or ALERT with SEEN. It is checked against `spec/test-vectors/`. Run it with `uv run docs/procedures/tools/modem_bench.py --help`.
+- [`tools/modem_bench.py`](tools/modem_bench.py) talks to a real `fw-modem`, decodes tag frames with the community key, and can answer SOS or ALERT with SEEN. `just conformance` checks it against `spec/test-vectors/` (`modem_bench.py check`). It also drives the capture bench (15), and `--cancel-every` interrupts the modem's reception (03 step 7). Run it with `uv run docs/procedures/tools/modem_bench.py --help`.
