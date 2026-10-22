@@ -428,4 +428,18 @@ defmodule Station.Rules.EngineTest do
     assert eval(%{flooded | dup_ms: Enum.drop(recent, 1)}, now)[:flooding] == nil
     assert eval(flooded, now + window_ms)[:flooding] == nil, "old duplicates age out"
   end
+
+  test "no fix: frames without a fix for no_fix_watch_s → WATCH, also ashore (ADR 0129)" do
+    watch_ms = cfg().no_fix_watch_s * 1000
+    no_fix = tag(state: :idle, pos: @ashore, flags: [fix_valid: false])
+    assert eval(%{no_fix | fix_ms: no_fix.last_seen_ms - watch_ms})[:no_fix] == :watch
+    assert eval(%{no_fix | fix_ms: no_fix.last_seen_ms - watch_ms + 1})[:no_fix] == nil
+
+    # Timed between frames: a tag gone silent after its last fix raises nothing.
+    assert eval(%{no_fix | fix_ms: no_fix.last_seen_ms}, 1_000_000 + 2 * watch_ms)[:no_fix] ==
+             nil
+
+    fixed = tag(state: :riding, speed: 8.0)
+    assert eval(%{fixed | fix_ms: fixed.last_seen_ms - watch_ms})[:no_fix] == nil
+  end
 end

@@ -41,6 +41,10 @@ defmodule Station.Tracker do
               # When the newest duplicates arrived, newest first, at most
               # @dup_kept (ADR 0129): the flooding rule counts them.
               dup_ms: [],
+              # Rule time of the newest frame with `fix_valid`, or of the first
+              # frame heard since the last one; moved forward over deaf time
+              # like `last_seen_ms`. The no-fix rule reads it (ADR 0129).
+              fix_ms: nil,
               # `{percent, low_battery}` of the newest frame whose battery was
               # known (ADR 0090): an unknown reading (255) never replaces it.
               last_battery: nil,
@@ -233,6 +237,10 @@ defmodule Station.Tracker do
                last_battery:
                  Enum.reduce(frames, tag.last_battery, fn {f, _, _}, acc ->
                    known_battery(f, acc)
+                 end),
+               fix_ms:
+                 Enum.reduce(frames, nil, fn {f, _, t}, acc ->
+                   if f.flags.fix_valid, do: t, else: acc || t
                  end)
            }}
         )
@@ -383,7 +391,8 @@ defmodule Station.Tracker do
         for {id, %Tag{last_seen_ms: t} = tag} <- :ets.tab2list(@table),
             t != nil,
             t <= since_ms,
-            do: {id, %{tag | last_seen_ms: t + deaf_ms}}
+            do:
+              {id, %{tag | last_seen_ms: t + deaf_ms, fix_ms: tag.fix_ms && tag.fix_ms + deaf_ms}}
 
       true = :ets.insert(@table, shifted)
     end
@@ -489,6 +498,7 @@ defmodule Station.Tracker do
         first_seq: tag.first_seq || frame.seq,
         last_battery:
           if(newest?, do: known_battery(frame, tag.last_battery), else: tag.last_battery),
+        fix_ms: fix_ms(tag, frame, newest?, now_ms),
         received: tag.received + 1,
         gaps: tag.gaps + gap,
         # A new emergency starts with a clean slate of third-party SEENs.
@@ -497,6 +507,10 @@ defmodule Station.Tracker do
         remote_resolution: remote_resolution(tag, frame, episode)
     }
   end
+
+  # The no-fix clock (ADR 0129): restarts at the newest frame with a fix.
+  defp fix_ms(_tag, %Frame{flags: %{fix_valid: true}}, true, now_ms), do: now_ms
+  defp fix_ms(tag, _frame, _newest?, now_ms), do: tag.fix_ms || now_ms
 
   # Latched per emergency episode (ADR 0122): a frame carrying
   # `resolved_remotely` after an episode this station did not answer with SEEN

@@ -155,6 +155,30 @@ defmodule Station.TrackerTest do
     assert Tracker.get(0x5C) == nil
   end
 
+  test "the no-fix clock: the newest fix, deaf time and a restart (ADR 0129)", %{fake: fake} do
+    no_fix = [flags: [fix_valid: false]]
+    receive_frame(fake, position_frame(0x53, 1, no_fix), 1_000_000)
+    first = Tracker.get(0x53).fix_ms
+    assert first == Clock.now_ms(), "starts at the first frame heard"
+
+    Clock.advance(60_000)
+    receive_frame(fake, position_frame(0x53, 2), 2_000_000)
+    fixed = Tracker.get(0x53).fix_ms
+    assert fixed == first + 60_000, "a frame with a fix restarts it"
+
+    Clock.advance(60_000)
+    receive_frame(fake, position_frame(0x53, 3, no_fix), 3_000_000)
+    assert Tracker.get(0x53).fix_ms == fixed, "a frame without one does not"
+
+    :ok = Tracker.discount_deaf(Clock.now_ms(), 30_000)
+    assert Tracker.get(0x53).fix_ms == fixed + 30_000, "deaf time does not count"
+
+    Station.Store.flush()
+    :ok = stop_supervised(Station.Tracker)
+    start_supervised!(Station.Tracker)
+    assert Tracker.get(0x53).fix_ms != nil, "rebuilt from the stored frames"
+  end
+
   test "a tag without frame or track has no position" do
     assert Tag.position(%Tag{}) == nil
     assert Tracker.discount_deaf(0, 0) == :ok

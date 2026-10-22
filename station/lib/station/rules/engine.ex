@@ -18,6 +18,7 @@ defmodule Station.Rules.Engine do
   | `:remote_resolution` | another device ended the emergency episode with SEEN level 3; latched by the Tracker until a new episode (ADR 0122) | ALERT |
   | `:sensor_fault`   | the newest frame carries `sensor_fault`; also ashore (ADR 0129) | WATCH |
   | `:flooding`       | ≥ `flood_duplicates` duplicate frames within `flood_window_s`, relayed copies not counted; also ashore (ADR 0129) | WATCH |
+  | `:no_fix`         | frames without `fix_valid` for `no_fix_watch_s`, timed between frames; also ashore (ADR 0129) | WATCH |
 
   The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
   owns the radio health and deaf time (ADR 0025).
@@ -57,6 +58,7 @@ defmodule Station.Rules.Engine do
       |> put_if(tag.remote_resolution, :remote_resolution, :alert)
       |> put_if(f.flags[:sensor_fault] == true, :sensor_fault, :watch)
       |> put_if(flooding?(tag, now_ms, cfg), :flooding, :watch)
+      |> put_if(no_fix?(tag, cfg), :no_fix, :watch)
 
     auto =
       cond do
@@ -89,6 +91,11 @@ defmodule Station.Rules.Engine do
 
   defp flooding?(%Tag{dup_ms: dups}, now_ms, cfg) do
     Enum.count(dups, &(now_ms - &1 <= cfg.flood_window_s * 1000)) >= cfg.flood_duplicates
+  end
+
+  # Timed between frames, so neither the tag's silence nor deaf time counts.
+  defp no_fix?(%Tag{frame: f, fix_ms: fix_ms, last_seen_ms: seen}, cfg) do
+    not f.flags.fix_valid and fix_ms != nil and seen - fix_ms >= cfg.no_fix_watch_s * 1000
   end
 
   defp put_if(map, true, rule, level), do: Map.put(map, rule, level)
