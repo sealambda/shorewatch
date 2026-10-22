@@ -2,7 +2,7 @@
 
 Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-byte CMAC tag: 25 bytes for BEACON and SOS, 19 bytes for SEEN. All integers are little-endian.
 
-**v0 is still open** (ADR 0111): no firmware that speaks it has run on hardware, so it is amended in place. It freezes at the first M6 flash; after that a change bumps the version.
+**v0 is still open** (ADR 0111): no unit that speaks it has left the lab, so it is amended in place. Bench hardware reflashed with every change does not freeze it. It freezes when the first unit leaves the lab; after that a change bumps the version.
 
 ### 6.1 Header (7 bytes, cleartext, authenticated)
 
@@ -33,7 +33,7 @@ Every frame is a 7-byte cleartext header, an AES-128-CTR encrypted body and a 4-
 | 6 | 1 | `speed` | u8, 0.1 m/s units, saturates at 255 (25.5 m/s ≈ 50 kn) |
 | 7 | 1 | `course` | u8, degrees × 256 / 360 |
 | 8 | 1 | `state` | Low nibble: state enum from section 7 (0–5; receivers reject a higher value). High nibble: alert reason, 0 none, 1 `stopped_timeout`, 2 `impact`, 3 `capsize`, 4 `submersion`, 5 `manual`, 6–15 reserved; receivers accept any reason (ADR 0114) |
-| 9 | 1 | `flags` | bit0 fix\_valid, bit1 low\_battery, bit2 impact\_detected, bit3 seen\_received, bit4 responder\_coming, bit5 test\_mode, bit6 resolved\_remotely (ADR 0122), bit 7 zero |
+| 9 | 1 | `flags` | bit0 fix\_valid, bit1 low\_battery, bit2 impact\_detected, bit3 seen\_received, bit4 responder\_coming, bit5 test\_mode, bit6 resolved\_remotely (ADR 0122), bit7 sensor\_fault: a sensor the tag's profile needs is missing or stalled (ADR 0129) |
 | 10 | 1 | `battery` | u8 percent 0–100; 255 = unknown |
 | 11 | 1 | `fix_age` | u8 seconds since last valid fix, saturating |
 | 12 | 1 | `h_acc` | u8 metres of estimated horizontal accuracy, saturating |
@@ -74,7 +74,7 @@ Without a current fix, the tag still transmits its last known position with `fix
 
 ### 6.6 Test vectors
 
-`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. With ADR 0112's code: a RELAY of an SOS, of an ALERT BEACON and of a SEEN at `hops` 1 and 2; and RELAYs that are dropped, for a bad inner MIC, a nested RELAY, a relayed BEACON in state RIDING, and `hops` 0 and 3. With ADR 0113's code: a SHORE, and one with `period_s` 0, which is dropped. With ADR 0122's code: a STOPPED BEACON with `resolved_remotely`. With ADR 0114's code: PRE_ALERT `stopped_timeout` (0x13), ALERT `impact` (0x24), SOS `manual` (0x55), an ALERT with reserved reason 15 (accepted), and state 6 with reason 0 (rejected). Every earlier frame vector kept its bytes; the `unknown_type` case moved from type 0x5, now SHORE, to 0x6 (ADR 0111). Error cases name the reason a receiver drops the frame: `too_short`, `bad_length`, `unsupported_version`, `unknown_type`, `bad_mic`, `reserved_id`, `bad_field` (a state above 5, a SHORE `period_s` of 0) and `bad_relay` (6.7). Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
+`tools/vecgen` writes `spec/test-vectors/v0.json` with key, input fields and expected frame hex. Minimum cases: normal BEACON; BEACON without fix; SOS; SEEN levels 1, 2 and 3; latitude and longitude at 0, ±90 and ±180; speed and age saturation; a frame with a bad MIC. With ADR 0112's code: a RELAY of an SOS, of an ALERT BEACON and of a SEEN at `hops` 1 and 2; and RELAYs that are dropped, for a bad inner MIC, a nested RELAY, a relayed BEACON in state RIDING, and `hops` 0 and 3. With ADR 0113's code: a SHORE, and one with `period_s` 0, which is dropped. With ADR 0122's code: a STOPPED BEACON with `resolved_remotely`. With ADR 0129's code: a RIDING BEACON with `sensor_fault`. With ADR 0114's code: PRE_ALERT `stopped_timeout` (0x13), ALERT `impact` (0x24), SOS `manual` (0x55), an ALERT with reserved reason 15 (accepted), and state 6 with reason 0 (rejected). Every earlier frame vector kept its bytes; the `unknown_type` case moved from type 0x5, now SHORE, to 0x6 (ADR 0111). Error cases name the reason a receiver drops the frame: `too_short`, `bad_length`, `unsupported_version`, `unknown_type`, `bad_mic`, `reserved_id`, `bad_field` (a state above 5, a SHORE `period_s` of 0) and `bad_relay` (6.7). Both `core` and the station codec must pass all of them in CI. `vecgen` also writes `spec/test-vectors/modem-v0.json` for the section 8 serial protocol, and `spec/test-vectors/check_vectors.py` re-checks every vector with an independent Python implementation.
 
 **Known limitation:** a shared key lets anyone holding a provisioned device forge frames. Accepted for v0. v1 adds per-device keys with a station-side key table, under a scheme in which an offline station still decodes an SOS from a tag it has never seen (ADR 0051).
 

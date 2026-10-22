@@ -88,6 +88,11 @@ kind = "wind_drop"
 - `kill`: the tag goes silent, as with a dead battery.
 - **Battery death (ADR 0092).** A tag whose simulated battery reaches 0% goes silent, as with `kill`. Before then it sends the low flag at 15% and stretches its beacons below 5%, as a real tag does (7.1, 7.8). A scenario sets `riders.battery_pct` and `riders.battery_drain_pct_per_hour` to make it happen within a run.
 - `ride_out`: the rider rides straight away from the nearest station at riding speed without gybing, for `duration_s` (30 min by default), then rides home, so the link fades gradually to nothing. The rider crosses the shore if they must: the event models range, not navigation. Riders in an emergency, ashore or drifting ignore it.
+- `babble`: a tag fault (25.5). From then on the tag also re-sends its last frame, byte for byte, once every ten airtimes: a 10% duty cycle on top of its own beacons, as a firmware stuck in a TX loop would be. The copies repeat a seq, so stations drop them as replays (6.5), but they still take channel time. The tag itself keeps beaconing and is left out of the position-age metrics.
+- `reset`: a tag fault, a watchdog reset (7.8). The tag boots from what its simulated flash holds: a fresh `TagApp` on the stored seq reservation, resuming the stored state as after a fault reset. The boot takes no time, and the GNSS fix is not lost.
+- `flash_fail`: a tag fault (ADR 0039 #4). Every flash write fails until the next `reset`: the tag keeps transmitting, but neither its seq reservation nor its retained state reaches the flash. After the reset the seq rewinds, so stations drop the tag's frames as replays until it passes its old seq, and an emergency entered meanwhile is not resumed.
+- `sensor_fault`: a tag fault (ADR 0129). The tag's accelerometer stops answering: its frames carry `sensor_fault` from then on, until a `reset`. Impact detection is not switched off in the model.
+- **Position age counts replays** (ADR 0013 metrics): a station decode refreshes the tag's position age even when the station's replay window drops the frame. Only `flash_fail` makes that differ, so its runs overstate freshness after the reset.
 
 ### 11.3 Batch mode
 
@@ -105,7 +110,7 @@ kind = "wind_drop"
 ### 11.4 Real-time twin
 
 - `sim twin <scenario> --speed 1.0` creates one pseudo-terminal per receiver (each station and each RIB) speaking the section 8 protocol, and prints their paths. The station opens one exactly as it would `/dev/ttyACM0`.
-- A control interface on stdin or a local HTTP port injects events live: `sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`, `ride_out 9`, `battery 6 4` (set rider 6's battery to 4%).
+- A control interface on stdin or a local HTTP port injects events live: `sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`, `ride_out 9`, `battery 6 4` (set rider 6's battery to 4%), `babble 2`, `reset 2`, `flash_fail 2`, `sensor_fault 2`.
 - The same interface breaks a receiver's modem (11.8): `modem 0xF00001 reboot`, `modem 0xF00001 deaf 45`, `modem 0xF00001 hang 900`, `modem 0xF00001 garble 0.01`.
 - `tools/rib-cli` attaches to the RIB's pseudo-terminal, decodes with `core`, prints bearing and distance from its own simulated position to each active SOS or ALERT, and sends SEEN level 2 on a keypress. It is the stand-in for the future phone app.
 

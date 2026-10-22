@@ -9,7 +9,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | Task | Responsibility |
 | --- | --- |
 | `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers (ADR 0038): the L76K (`gnss-l76k`, NMEA RMC + GGA, PCAS commands) or the MAX-M10S (`gnss-m10`, UBX NAV-PVT, CFG-VALSET) |
-| `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact` |
+| `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact`, at most one per `impact_refractory` (1 s, initial guess): a knock that rings is one impact |
 | `button` | Debounce; classify a short press, a 1–3 s hold released, and 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
 | `radio` | Transmit frames; receive continuously between transmissions, or only in RX windows below critical battery (7.6, ADR 0112); feed `Event::Rx` and `Event::TxDone` |
@@ -144,6 +144,9 @@ Every fact carries its source in `rust/fw-board/src/rak4631.rs`. Facts that need
 - **Watchdog.** A wedged tag resets within 10 s. The hardware watchdog times out after 5 s and is fed once a second, only while both hold:
   - the application loop iterated in the last 5 s. It runs at least once a second, and an iteration blocks only on flash writes (well under 1 s) and on space in the radio queue, which a working radio frees within one operation (at most about 1.5 s, an RX window). The queue fills only behind a stuck radio;
   - the radio task is waiting for a command, or its current operation started less than 5 s ago, or that operation is continuous reception started less than 35 s ago (the 30 s restart plus a margin, ADR 0112). A receiving radio that stops restarting therefore fails within 35 s, and the tag resets within 40 s. A sleeping radio below critical battery is healthy too: in IDLE it waits 30 s between commands.
+
+  The watchdog does not cover the I²C sensors (ADR 0034). No beaconing path uses the bus, an I²C transaction cannot be cancelled (embassy-nrf's `Twim` has no drop guard, so a timeout would leave EasyDMA writing into a freed buffer), and a sensor that holds SCL low survives the reset, so the boot's configuration would hang again and the tag would reboot in a loop. A hung transaction costs impact detection only: the watchdog task logs `accelerometer stalled` once per stall and keeps feeding, and the tag reports a sensor fault. The GNSS task needs no heartbeat either: every wait in its loop has a time limit, and its writes do not depend on the receiver.
+- **Sensor fault (ADR 0129).** While the accelerometer does not answer when configured (or reports the wrong WHO_AM_I), its `INT1_SRC` reads keep failing until it is reconfigured, or a transaction stalls as above, the tag sets `sensor_fault` (6.2) and the status LED shows the fault pattern (10.8). It keeps beaconing and accepts SOS as before. The flag clears when the accelerometer is configured again.
 - **Radio recovery (ADR 0039 #2).** Every radio operation has a time limit: a TX gets twice its airtime plus 500 ms, and preparing a TX or an RX gets 500 ms (`FirmwareParams`, initial guesses). A timeout counts as an error. After 3 consecutive errors the radio task resets and re-initialises the SX1262. A failed re-initialisation leaves the task busy, so the watchdog resets the tag and the boot resumes the emergency.
 - **GNSS re-configuration (ADR 0039 #8).** After 4 consecutive silent periods (`GNSS_SILENCE`, 2.5 s each), the GNSS task sends its configuration again, in case the receiver reset and lost it. Rev B keeps V_BCKP on 3V3 (21.5), so the configuration survives a receiver reset there, and this is a fallback.
 - **Power.** GNSS runs continuously (7.6). The nRF52840 REG1 DC-DC is left off until the current measurement confirms the inductor that RAK's module schematic shows (`docs/procedures/00-hardware-facts.md`, H6).
@@ -236,7 +239,7 @@ Rev B has one status LED (21.4); the reference kit has two, green and blue (10.4
 
 | Pattern | Meaning |
 | --- | --- |
-| `led_fault_flashes` (3) flashes every `led_fault_period` (2 s); frames show nothing | The tag cannot do its job: not provisioned, storage unreadable (7.5, 10.6), GNSS silent (10.1), or the radio failed (it resets within seconds) |
+| `led_fault_flashes` (3) flashes every `led_fault_period` (2 s); frames show nothing | The tag cannot do its job: not provisioned, storage unreadable (7.5, 10.6), GNSS silent (10.1), the radio failed (it resets within seconds), or a sensor fault (10.6, ADR 0129) |
 | Rev B only: on while CHG says charging; frames show nothing | Charging on the dock. The kit's charger state is not on a GPIO |
 | 1 flash after each transmitted frame | Running, and the frame carried `fix_valid` (6.2) |
 | 2 flashes after each transmitted frame | Running, no fix |

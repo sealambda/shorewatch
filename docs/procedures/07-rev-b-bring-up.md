@@ -73,6 +73,7 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    gnss receiving
    battery ... mV ...%
    ```
+   No `selftest pass` or `selftest FAIL` line within a few seconds means an I²C transaction hung: the watchdog does not reset for it (spec 10.6). Note which `selftest` lines did appear, power-cycle, and report it. `accelerometer stalled` means the same for the impact sensor.
    - Note the three flash RDID bytes. PUYA's manufacturer code is expected to be 0x85, but that is **unverified**: the short-form data sheet omits it.
    - The baro ID's upper nibble is the chip revision and may differ.
    - "not provisioned" is expected until step 7.

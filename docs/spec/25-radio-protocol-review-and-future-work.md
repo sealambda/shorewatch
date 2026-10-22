@@ -16,7 +16,7 @@ No radio has run outside the bench yet.
 - **ALOHA with capture, confirmed by hand [calc].** 30 riders at 15 s offer G = 30 × 61.7 ms / 15 s = 0.123. Pure ALOHA gives e^(−2G) = 0.78, and the simulator's capture rule lifts it to 0.85 [sim].
 - **Answer until acknowledged (ADR 0009).** It cut SEENs by 99 % in the wind-drop scenario. It is the most important MAC rule so far.
 - **Fixed responder slots** (+400, +900 and +1300 ms, ±50 ms) and **position age as the gate** (ADR 0013), not per-frame delivery.
-- **The format is not the bottleneck.** Almost every capacity lever in 25.3 is timing or station-side and changes no frame byte. Only the items in 25.7 need a decision before v0 freezes at the first M6 flash (ADR 0111).
+- **The format is not the bottleneck.** Almost every capacity lever in 25.3 is timing or station-side and changes no frame byte. Only the items in 25.7 need a decision before v0 freezes when the first unit leaves the lab (ADR 0111).
 
 ### 25.2 Findings
 
@@ -160,11 +160,11 @@ Simulation first, then the bench, then the spot. The [HW] steps become procedure
 1. **Simulator** (no hardware):
    - Sweep up to 200 riders under both capture rules, `sum` and `preamble_lock`, to bracket the bench's answer.
    - A mass-ALERT scenario: 30 tags in ALERT within a minute.
-   - A babbling tag that transmits at its 10 % cap.
+   - A babbling tag that transmits at its 10 % cap. **Done** (`babble`, 11.2): one babbler takes the other 29 riders from 0.971 to 0.924 of riding time with a fresh position (spec 16).
    - Slow shadowing on by default, with mount loss depending on the rider's heading against the bearing to the station (F6).
    - A realistic Meshtastic background: about 0.6 s frames with finite rejection between SFs and bandwidths (F6).
    - The relay rows of spec 16, once F7 is closed.
-2. **Capture bench [HW, M6].** Two transmitters through a combiner and step attenuators into one modem, with start offsets triggered from GPIO. Measure:
+2. **Capture bench [HW, M6], procedure 15.** Two transmitters through a combiner and step attenuators into one modem, with start offsets scheduled on the modems' own clocks (`modem_bench.py capture`; instead of GPIO triggers. Against the twin's virtual modems the pairs land within about 1 ms of the requested offset; the procedure checks that on hardware). Measure:
    - the capture threshold against power difference and arrival offset: this decides between `sum` and `preamble_lock`, the biggest unknown in ADR 0010;
    - sensitivity per SF;
    - rejection of a LongFast interferer, from a third board running Meshtastic.
@@ -229,7 +229,7 @@ The aim: other makers' devices could send and receive this protocol, and any rec
 
 ### 25.7 Before v0 freezes (settled by ADR 0122)
 
-Each of these changes a frame byte or a frozen rule, and is free only until the first M6 flash (ADR 0111):
+Each of these changes a frame byte or a frozen rule, and is free only until the first unit leaves the lab (ADR 0111):
 
 1. The "resolved remotely" flag (I13, F8).
 2. The extension type 0xF (I15).

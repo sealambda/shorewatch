@@ -1,6 +1,6 @@
 # 0034 — Firmware fixes before the first bench session
 
-Date: 2026-10-04 · Status: Accepted. Every item is unverified on hardware until the M6 procedures run.
+Date: 2026-10-04 · Status: Accepted. Every item is unverified on hardware until the M6 procedures run. Amended 2026-10-22: watchdog coverage of the I²C sensors and GNSS (below); a stall sets `sensor_fault` (ADR 0129).
 
 ## Context
 
@@ -23,8 +23,10 @@ Fixed now:
 
 Known issues left open, to watch for on the bench:
 
-- **`lora.rx()` inside `select3`** (`fw-modem/src/radio.rs`, `fw-tag/src/radio.rs`). lora-phy warns that cancelling IRQ processing mid-flow can lose the frame just read or wedge the radio. The mechanism is real, but each event is rare. A cancel-safe restructure (`wait_for_irq` in the select, processing outside it) depends on how SX1262 behaves when `rx()` re-issues SetRx with RxDone pending, and that needs hardware to verify. Bench check: drive TX commands from the host while a second tag beacons, and compare RX counts.
-- **Watchdog coverage.** The tag watchdog watches only the app loop, so a hung TWIM or GNSS task is not reset. The modem watchdog proves that the loop runs, not that the radio still receives. The station's `radio_down` rule (ADR 0025) is the backstop for a deaf modem.
+- **`lora.rx()` inside `select3`** (`fw-modem/src/radio.rs`, `fw-tag/src/radio.rs`). lora-phy warns that cancelling IRQ processing mid-flow can lose the frame just read or wedge the radio. The mechanism is real, but each event is rare. A cancel-safe restructure (`wait_for_irq` in the select, processing outside it) depends on how SX1262 behaves when `rx()` re-issues SetRx with RxDone pending, and that needs hardware to verify. Bench check: procedure 03 step 7 interrupts `rx()` about 50 times a second with TX commands the modem rejects as late, while a tag beacons in test mode, and compares the frames missed against a baseline.
+- **Watchdog coverage.** The tag watchdog watches the app loop and the radio, not the I²C sensors or GNSS. The modem watchdog proves that the loop runs, not that the radio still receives. The station's `radio_down` rule (ADR 0025) is the backstop for a deaf modem.
+  - **Amended 2026-10-22: the I²C sensors stay outside the watchdog on purpose** (spec 10.6). No beaconing path uses the bus. embassy-nrf's `Twim` has no drop guard, so a timeout would leave EasyDMA writing into a freed buffer. And a sensor that holds SCL low survives the reset, so the boot would hang again and the tag would reboot in a loop: losing impact detection is better than losing the beacon. A stall is logged (`accelerometer stalled`), and the tag reports a sensor fault (ADR 0129). The rejected alternative was a busy mark that stops feeding the watchdog, as the radio has. It becomes safe with an I²C bus clear before `Twim::new` (9 SCL clocks, then a STOP) and a reset bounded to once per boot; revisit if the bench shows a stall.
+  - **GNSS needs no heartbeat:** every wait in its loop has a time limit, and its writes do not depend on the receiver.
 - **Other minor items:**
   - `rx_done_us` is taken about 0.3–1 ms after the IRQ;
   - TX goes on air about 10 ms after `tx_at_us` because of lora-phy's TCXO wait;

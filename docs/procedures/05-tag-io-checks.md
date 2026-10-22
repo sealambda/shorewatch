@@ -13,7 +13,7 @@
 3. **Buzzer.** Listen for the patterns as they occur: SOS (1 long beep), SEEN level 2 (4 short beeps, procedure 03 step 4), cancel (1 chirp). Note whether each is loud enough to hear at arm's length outdoors in wind (spec 7.5).
 4. **Impact** (RAK1904 in slot C, INT1 on P0.21; H2). Give the tag a sharp knock on a padded table, aiming for a short spike above 6 g. The log must show `impact N g (src …)` with N ≥ 6.
    - Gentle handling must not trigger it.
-   - One knock gives one `impact` line, not a line every 200 ms, and no `INT1 high without an interrupt` (ADR 0039 #6).
+   - One knock gives one `impact` line, not a line every 200 ms, and no `INT1 high without an interrupt` (ADR 0039 #6). Repeat with five hard knocks: each gives exactly one line, even one that rings. Two knocks more than 1 s apart give two lines (`impact_refractory`, spec 10.1).
    - While the tag shows `state … RIDING`, a knock followed by holding the tag still for 5 s enters PRE_ALERT (`ImpactStillness`). Getting there needs RIDING first, so outdoors at > 3 m/s is easiest. This sub-step is optional on the bench.
 5. **Resume after a reset** (ADR 0039 #1, spec 7.8). With the bench tool listening:
    - Hold 3 s for SOS. Then press the RESET button on the RAK19007 (rev A: pull the battery for 2 s, then reconnect). The boot log must show `resuming SOS after PowerOn`, then `state IDLE -> SOS (Resumed)`, and the bench tool must receive an SOS frame within about 1 s of boot, its seq higher than any before the reset.
