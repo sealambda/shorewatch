@@ -208,6 +208,8 @@ pub struct TagSim {
     flash_retained: Retained,
     /// Every flash write fails until the next reset (ADR 0039 #4).
     flash_fail: bool,
+    /// The GNSS gives no solution, resets included (spec 11.2).
+    gnss_dead: bool,
 }
 
 pub struct StationSim {
@@ -442,6 +444,7 @@ impl World {
                 flash_seq: 0,
                 flash_retained: Retained::default(),
                 flash_fail: false,
+                gnss_dead: false,
                 last_frame: None,
                 seen_level: 0,
                 open_sos: None,
@@ -815,7 +818,10 @@ impl World {
                         self.rider_seconds += 1.0;
                     }
                 }
-                let fix = tag.gnss.fix(&tag.rider, t, &self.sc.gnss, &self.proj);
+                let fix = tag
+                    .gnss
+                    .fix(&tag.rider, t, &self.sc.gnss, &self.proj)
+                    .filter(|_| !tag.gnss_dead);
                 if !tag.rider.submerged(t) {
                     if let Some(e) = tag.open_sos.and_then(|k| self.metrics.sos.get_mut(k)) {
                         e.continuously_submerged = false;
@@ -2008,6 +2014,7 @@ impl World {
             (EventKind::Reset, Some(i)) => self.reset_tag(i),
             (EventKind::FlashFail, Some(i)) => self.tags[i].flash_fail = true,
             (EventKind::SensorFault, Some(i)) => self.tags[i].app.set_sensor_fault(true),
+            (EventKind::GnssDead, Some(i)) => self.tags[i].gnss_dead = true,
             (EventKind::Submerge, Some(i)) => {
                 let secs = e.duration_s.unwrap_or(30.0);
                 self.tags[i].rider.submerge(t, secs);
@@ -2064,7 +2071,7 @@ impl World {
         match parts.first().copied() {
             Some(
                 cmd @ ("sos" | "crash" | "kill" | "ride_out" | "babble" | "reset" | "flash_fail"
-                | "sensor_fault"),
+                | "sensor_fault" | "gnss_dead"),
             ) => {
                 let r = rider(1)?;
                 self.rider_index(r)?;
@@ -2076,6 +2083,7 @@ impl World {
                     "babble" => EventKind::Babble,
                     "reset" => EventKind::Reset,
                     "flash_fail" => EventKind::FlashFail,
+                    "gnss_dead" => EventKind::GnssDead,
                     _ => EventKind::SensorFault,
                 };
                 self.apply_event(&ev(kind, Some(r)));
@@ -2984,6 +2992,33 @@ max_distance_m = 1000
         w.advance_to(60_000 + 64 * 5_000 + 600_000);
         let station = w.stations[0].model.as_ref().unwrap();
         assert!(station.replayed > 0, "frames under the old seq are dropped");
+    }
+
+    #[test]
+    fn a_dead_gnss_reads_as_stillness_and_survives_a_reset() {
+        let stop_timer = |w: &World| w.metrics.prealert_causes.get("StopTimer").copied();
+        let run = |fault: bool| {
+            let mut w = one_rider();
+            w.advance_to(60_000);
+            if fault {
+                w.command("gnss_dead 1").unwrap();
+                w.command("reset 1").unwrap();
+            }
+            // Speed holds for fix_timeout (30 s), STOPPED after 20 s more,
+            // then the 300 s stopped timer (7.4, ADR 0008).
+            w.advance_to(60_000 + 30_000 + 20_000 + 300_000 + 10_000);
+            w
+        };
+        let w = run(true);
+        assert_eq!(stop_timer(&w), Some(1), "the stopped timer fired");
+        let pos = w.tags[0].app.position(Instant::from_millis(w.now));
+        assert!(
+            !pos.flags.has(beacon_core::frame::Flags::FIX_VALID),
+            "no fix after the reset"
+        );
+        // The last fix lived in RAM: only the station still has it (ADR 0026).
+        assert!(!pos.has_position(), "the reset forgot the last position");
+        assert_eq!(stop_timer(&run(false)), None, "the rider rode on");
     }
 
     #[test]
