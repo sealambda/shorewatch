@@ -20,7 +20,7 @@ use static_cell::StaticCell;
 
 use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR};
 use crate::led::{self, Fault};
-use crate::shared::{self, AppEvent, IMU_THRESHOLD};
+use crate::shared::{self, AppEvent, IMU_THRESHOLD, Sensor};
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
 type Uart = BufferedUarte<'static>;
@@ -111,6 +111,7 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                             receiving = Some(true);
                             defmt::info!("gnss receiving");
                             led::set_fault(Fault::GnssSilent, false);
+                            shared::set_sensor_fault(Sensor::Gnss, false);
                         }
                         shared::post(match fix {
                             Some(fix) => AppEvent::Fix(fix),
@@ -148,6 +149,8 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                     "gnss silent {} times: re-sending the configuration",
                     reconfigure_after
                 );
+                // Cleared at the next solution (ADR 0129).
+                shared::set_sensor_fault(Sensor::Gnss, true);
                 configure(&mut uart, &mut rx).await;
                 rx = Gnss::default();
                 last_solution = Instant::now();
@@ -236,7 +239,7 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         let configured = configure_imu(&mut i2c, threshold).await.is_ok();
-        shared::set_sensor_fault(!configured);
+        shared::set_sensor_fault(Sensor::Accelerometer, !configured);
         if !configured {
             defmt::error!("accelerometer not responding; retrying in 10 s");
             Timer::after_secs(10).await;
@@ -263,7 +266,7 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                         Timer::after_millis(200).await;
                         if failed_reads >= INT1_SRC_READ_ATTEMPTS {
                             // Cleared again if the reconfiguration works.
-                            shared::set_sensor_fault(true);
+                            shared::set_sensor_fault(Sensor::Accelerometer, true);
                             break;
                         }
                         continue;

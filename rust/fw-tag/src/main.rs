@@ -449,7 +449,7 @@ async fn watchdog(mut handle: Option<WatchdogHandle>) -> ! {
             } else {
                 defmt::error!("accelerometer stalled: impact detection is off");
             }
-            shared::set_sensor_fault(!imu_ok);
+            shared::set_sensor_fault(shared::Sensor::Accelerometer, !imu_ok);
         }
         imu_stalled = !imu_ok;
         if app_ok
