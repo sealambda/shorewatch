@@ -29,11 +29,16 @@
    - Not ready (as in step 6): green gives 3 flashes every 2 s, and no frame flashes.
    - GNSS silent: unplug the RAK12501 from slot A with the power off, then boot. After `gnss silent`, green gives 3 flashes every 2 s.
    - Unplug USB: the LEDs keep working on the battery.
+9. **Sensor fault** (ADR 0129, spec 10.6). With the bench tool listening, as in step 5:
+   - GNSS silent: with the RAK12501 out of slot A, as in step 8, boot the tag. About 10 s after `gnss silent`, at `gnss silent 4 times: re-sending the configuration`, the log must show `sensor fault Gnss: true`, and the bench tool must show `sensor_fault` on the tag's next frame. Power off, refit the RAK12501, and boot: no `sensor fault` line.
+   - GNSS without a fix: with the RAK12501 fitted but its antenna unplugged, boot the tag and wait 2 minutes. The log shows no `sensor fault` line, and no frame carries `sensor_fault`: a receiver that answers without a fix is the station's `no_fix` rule (14.2), not a tag fault.
+   - Accelerometer: with the RAK1904 out of slot C (power off first), boot the tag. The log must show `sensor fault Accelerometer: true` and `accelerometer not responding`, and the tag's frames carry `sensor_fault`.
 
 ## Paste back
 
 - The RTT log of steps 1, 2, 4 and 5, and the bench tool's output for step 5.
 - Whether step 6 beeps as described.
+- The RTT log and the bench tool's output for step 9.
 - For step 8: whether each LED pattern matched, and whether the flashes are bright enough to see indoors and in daylight.
 - Your notes on buzzer loudness.
 - The battery table:

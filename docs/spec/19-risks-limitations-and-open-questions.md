@@ -115,6 +115,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 **Open questions from the fault simulations (2026-10-22)**
 
 - [x] A babbling tag (11.2): the station raises `flooding` at WATCH so the operator can call the rider in; the freshness row stays report-only, since the simulator does not model the call-in (Giorgio, 2026-10-22; ADR 0129)
+- [x] A dead GNSS (`gnss_dead`, 11.2) was invisible to the station. A dead receiver from boot left the tag IDLE all session, with only SOS working; one dying on the water gave a false ALERT in 16 of 20 runs. Both now: the tag sets `sensor_fault` when the receiver falls silent, and the station raises `no_fix` after 10 minutes of frames without a fix. The stopped timer stays (Giorgio, 2026-10-22; ADR 0129)
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 
