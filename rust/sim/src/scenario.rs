@@ -496,6 +496,9 @@ pub enum EventKind {
     /// A tag fault: its accelerometer stops answering, so frames carry
     /// `sensor_fault` (ADR 0129).
     SensorFault,
+    /// A tag fault: the GNSS receiver or its antenna lead has failed, so
+    /// the tag gets no solution from now on, across resets too (spec 11.2).
+    GnssDead,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
