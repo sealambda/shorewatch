@@ -125,6 +125,21 @@ pub fn app_alive_age_ms() -> u32 {
     now_ms_u32().wrapping_sub(APP_ALIVE_MS.load(Ordering::Relaxed))
 }
 
+/// A sensor the profile needs is missing or stalled (ADR 0129): frames carry
+/// `sensor_fault` and the status LED shows the fault pattern meanwhile.
+static SENSOR_FAULT: AtomicBool = AtomicBool::new(false);
+
+pub fn set_sensor_fault(on: bool) {
+    if SENSOR_FAULT.swap(on, Ordering::Relaxed) != on {
+        defmt::warn!("sensor fault {}", on);
+    }
+    crate::led::set_fault(crate::led::Fault::Sensor, on);
+}
+
+pub fn sensor_fault() -> bool {
+    SENSOR_FAULT.load(Ordering::Relaxed)
+}
+
 /// The SX1262 has initialised once since boot: a trial image needs it
 /// before it confirms itself (spec 10.7).
 static RADIO_READY: AtomicBool = AtomicBool::new(false);
@@ -137,23 +152,42 @@ pub fn radio_ready() -> bool {
     RADIO_READY.load(Ordering::Relaxed)
 }
 
-/// When the radio task started its current operation, and whether it has one
-/// (spec 10.6, ADR 0039 #2). Waiting for a command is idle, not stalled.
-static RADIO_BUSY: AtomicBool = AtomicBool::new(false);
-static RADIO_BUSY_SINCE_MS: AtomicU32 = AtomicU32::new(0);
-
-pub fn radio_busy() {
-    RADIO_BUSY_SINCE_MS.store(now_ms_u32(), Ordering::Relaxed);
-    RADIO_BUSY.store(true, Ordering::Relaxed);
+/// When a task started its current operation, and whether it has one.
+pub struct Busy {
+    busy: AtomicBool,
+    since_ms: AtomicU32,
 }
 
-pub fn radio_idle() {
-    RADIO_BUSY.store(false, Ordering::Relaxed);
+impl Busy {
+    const fn new() -> Self {
+        Self {
+            busy: AtomicBool::new(false),
+            since_ms: AtomicU32::new(0),
+        }
+    }
+
+    pub fn start(&self) {
+        self.since_ms.store(now_ms_u32(), Ordering::Relaxed);
+        self.busy.store(true, Ordering::Relaxed);
+    }
+
+    pub fn end(&self) {
+        self.busy.store(false, Ordering::Relaxed);
+    }
+
+    /// Milliseconds the current operation has run; `None` while idle.
+    pub fn age_ms(&self) -> Option<u32> {
+        self.busy
+            .load(Ordering::Relaxed)
+            .then(|| now_ms_u32().wrapping_sub(self.since_ms.load(Ordering::Relaxed)))
+    }
 }
 
-/// Milliseconds the radio's current operation has run; `None` while idle.
-pub fn radio_busy_age_ms() -> Option<u32> {
-    RADIO_BUSY
-        .load(Ordering::Relaxed)
-        .then(|| now_ms_u32().wrapping_sub(RADIO_BUSY_SINCE_MS.load(Ordering::Relaxed)))
-}
+/// The radio's current operation (spec 10.6, ADR 0039 #2). Waiting for a
+/// command is idle, not stalled.
+pub static RADIO_OP: Busy = Busy::new();
+
+/// The accelerometer's current I2C transaction. A stall is logged, never
+/// reset: the watchdog does not cover the I2C sensors (spec 10.6, ADR 0034).
+/// Waiting for INT1 is idle.
+pub static IMU_OP: Busy = Busy::new();

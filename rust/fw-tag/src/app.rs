@@ -150,6 +150,7 @@ async fn run(mut app: TagApp, rng: &mut SplitMix64) {
         )
         .await;
         let now = CoreInstant::from_millis(shared::now_ms());
+        app.set_sensor_fault(shared::sensor_fault());
         out.clear();
         let result = match &ev {
             Either4::First(p) => app.handle(now, Event::Button(*p), rng, &mut out),
