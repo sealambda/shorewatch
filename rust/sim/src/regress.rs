@@ -147,6 +147,22 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         samples: None,
     });
 
+    // Report only: the same riders with one babbling tag (spec 11.2, 25.5).
+    // The other riders' position age; no threshold yet (spec 19).
+    let sc = load(dir, "babbling-tag.toml")?;
+    let runs = batch::run_many(&sc, n(20), threads)?;
+    let fresh = Summary::of(&runs).position_fresh.get("30s").copied();
+    out.push(Check {
+        name: "babbling_tag_position_fresh_30s",
+        gating: false,
+        scenario: sc.name.clone(),
+        runs: runs.len(),
+        threshold: "report only (others' riding time; no target yet)".into(),
+        value: fresh,
+        pass: true,
+        samples: None,
+    });
+
     // Rows 2 and 3: SOS detection within 15 s in ≥ 99% of runs; SEEN within
     // 30 s in ≥ 95% of runs. Only SOS pressed within 2 km of the station
     // count (about three runs in four; ADR 0016). 2000 runs: at n = 200 the

@@ -483,6 +483,19 @@ pub enum EventKind {
     Press,
     /// Ride straight away from the nearest station (spec 11.2, ADR 0092).
     RideOut,
+    /// A tag fault: from now on the tag also re-sends its last frame as
+    /// often as a 10% duty cycle allows, as a firmware stuck in a TX loop
+    /// would (spec 11.2, 25.5).
+    Babble,
+    /// A tag fault: a watchdog reset. The tag boots from what its flash
+    /// holds (spec 7.8, 11.2).
+    Reset,
+    /// A tag fault: the flash fails every write until the next reset
+    /// (ADR 0039 #4).
+    FlashFail,
+    /// A tag fault: its accelerometer stops answering, so frames carry
+    /// `sensor_fault` (ADR 0129).
+    SensorFault,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

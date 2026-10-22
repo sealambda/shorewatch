@@ -15,7 +15,7 @@ use beacon_core::frame::{self, IdKind, MsgType, POSITION_FRAME_LEN, Position, SE
 use beacon_core::geo::{Circle, LatLon};
 use beacon_core::modem_proto::{HostMsg, RejectReason};
 use beacon_core::params::{RadioConfig, SportProfile, TagConfig};
-use beacon_core::state::{Cause, Pattern, Press, State};
+use beacon_core::state::{Cause, Pattern, Press, Retained, Start, State};
 use beacon_core::tag::{Action, ActionBuf, Event, RxFrame, TagApp};
 use beacon_core::{Duration, Instant};
 use serde_json::{Value, json};
@@ -141,6 +141,7 @@ enum Ev {
     Scenario(usize),
     Background,
     Press(usize, Press),
+    Babble(usize),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -197,6 +198,16 @@ pub struct TagSim {
     open_alert: Option<usize>,
     /// The frame being delivered came inside a RELAY (11.9 metrics).
     rx_via_relay: bool,
+    /// The tag's last transmission and its airtime, which a babbling tag
+    /// re-sends (spec 11.2).
+    last_tx: Option<(Vec<u8>, u32)>,
+    babble: bool,
+    /// What the tag's flash holds: the seq reservation and the retained
+    /// state a reset boots from (spec 7.8, 10.6).
+    flash_seq: u32,
+    flash_retained: Retained,
+    /// Every flash write fails until the next reset (ADR 0039 #4).
+    flash_fail: bool,
 }
 
 pub struct StationSim {
@@ -426,6 +437,11 @@ impl World {
                 incident_since: None,
                 incident_idx: None,
                 manual_sos: false,
+                last_tx: None,
+                babble: false,
+                flash_seq: 0,
+                flash_retained: Retained::default(),
+                flash_fail: false,
                 last_frame: None,
                 seen_level: 0,
                 open_sos: None,
@@ -766,6 +782,7 @@ impl World {
                     self.tag_handle(i, Event::Button(p));
                 }
             }
+            Ev::Babble(i) => self.babble(i),
         }
     }
 
@@ -864,6 +881,7 @@ impl World {
                 .iter()
                 .all(|s| s.cfg.blocked_riders.contains(&t.rider.number));
             if t.visitor
+                || t.babble
                 || !t.alive
                 || unreachable
                 || t.app.state() != State::Riding
@@ -1101,6 +1119,7 @@ impl World {
                     );
                 }
                 let bytes = frame.as_slice().to_vec();
+                self.tags[i].last_tx = Some((bytes.clone(), airtime_us));
                 let decoded = frame::decode(&self.tags[i].keys, &bytes).ok();
                 let state = decoded.and_then(|f| f.position_body().map(|p| p.state));
                 if let Some(f) = decoded
@@ -1141,10 +1160,17 @@ impl World {
                     }
                 }
             }
-            // The simulated flash never fails.
-            Action::Persist(r) => self.tags[i].app.persisted(r),
-            Action::Retain(r) => self.tags[i].app.retained_written(r),
-            Action::Buzz(_) => {}
+            // A failing flash confirms nothing, so the tag asks again before
+            // every transmission (ADR 0033 amendment, ADR 0039 #4).
+            Action::Persist(r) if !self.tags[i].flash_fail => {
+                self.tags[i].flash_seq = r.0;
+                self.tags[i].app.persisted(r);
+            }
+            Action::Retain(r) if !self.tags[i].flash_fail => {
+                self.tags[i].flash_retained = r;
+                self.tags[i].app.retained_written(r);
+            }
+            Action::Persist(_) | Action::Retain(_) | Action::Buzz(_) => {}
             Action::StateChanged { from, to, cause } => {
                 let t = self.now_s();
                 let station_distance_m = self
@@ -1237,6 +1263,55 @@ impl World {
                 self.log_event(json!({"event": "seen", "t_ms": self.now, "rider": rider, "id": id, "level": level as u8, "from": from_id}));
             }
         }
+    }
+
+    /// A babbling tag re-sends its last frame, then waits nine airtimes: a
+    /// 10% duty cycle on top of its own beacons (spec 11.2). Before its first
+    /// frame it checks again a second later.
+    fn babble(&mut self, i: usize) {
+        if !self.tags[i].alive || !self.tags[i].babble {
+            return;
+        }
+        let next_ms = match self.tags[i].last_tx.clone() {
+            Some((bytes, airtime_us)) => {
+                let ep = self.tag_ep(i);
+                let power = f64::from(self.sc.radio.tag_tx_power_dbm);
+                let channel = self.radio;
+                self.start_tx(
+                    Node::Tag(i),
+                    bytes,
+                    power,
+                    Some(ep),
+                    None,
+                    airtime_us,
+                    channel,
+                );
+                u64::from(airtime_us).div_ceil(1000).max(1) * 10
+            }
+            None => 1000,
+        };
+        self.push(self.now + next_ms, Ev::Babble(i));
+    }
+
+    /// A watchdog reset (spec 7.8): the tag boots from its flash, a fresh
+    /// `TagApp` on the stored seq reservation, resuming the stored state as
+    /// after a fault reset. The flash works again. The boot itself takes no
+    /// time here.
+    fn reset_tag(&mut self, i: usize) {
+        let tag = &mut self.tags[i];
+        if !tag.alive {
+            return;
+        }
+        let cfg = *tag.app.config();
+        let Ok(mut app) = TagApp::new(cfg, tag.keys.clone(), tag.flash_seq) else {
+            return;
+        };
+        app.resume(tag.flash_retained.after(Start::Fault));
+        tag.app = app;
+        tag.flash_fail = false;
+        tag.rx_windows.clear();
+        tag.wake_at = None;
+        self.tag_handle(i, Event::Tick);
     }
 
     // ------------------------------------------------------------ air
@@ -1924,6 +1999,15 @@ impl World {
                         .ride_out(t, st, e.duration_s.unwrap_or(1800.0));
                 }
             }
+            (EventKind::Babble, Some(i)) => {
+                if !self.tags[i].babble {
+                    self.tags[i].babble = true;
+                    self.push(self.now, Ev::Babble(i));
+                }
+            }
+            (EventKind::Reset, Some(i)) => self.reset_tag(i),
+            (EventKind::FlashFail, Some(i)) => self.tags[i].flash_fail = true,
+            (EventKind::SensorFault, Some(i)) => self.tags[i].app.set_sensor_fault(true),
             (EventKind::Submerge, Some(i)) => {
                 let secs = e.duration_s.unwrap_or(30.0);
                 self.tags[i].rider.submerge(t, secs);
@@ -1978,27 +2062,25 @@ impl World {
             press: None,
         };
         match parts.first().copied() {
-            Some("sos") => {
+            Some(
+                cmd @ ("sos" | "crash" | "kill" | "ride_out" | "babble" | "reset" | "flash_fail"
+                | "sensor_fault"),
+            ) => {
                 let r = rider(1)?;
                 self.rider_index(r)?;
-                self.apply_event(&ev(EventKind::Sos, Some(r)));
-            }
-            Some("crash") => {
-                let r = rider(1)?;
-                self.rider_index(r)?;
-                self.apply_event(&ev(EventKind::Crash, Some(r)));
-            }
-            Some("kill") => {
-                let r = rider(1)?;
-                self.rider_index(r)?;
-                self.apply_event(&ev(EventKind::Kill, Some(r)));
+                let kind = match cmd {
+                    "sos" => EventKind::Sos,
+                    "crash" => EventKind::Crash,
+                    "kill" => EventKind::Kill,
+                    "ride_out" => EventKind::RideOut,
+                    "babble" => EventKind::Babble,
+                    "reset" => EventKind::Reset,
+                    "flash_fail" => EventKind::FlashFail,
+                    _ => EventKind::SensorFault,
+                };
+                self.apply_event(&ev(kind, Some(r)));
             }
             Some("wind_drop") => self.apply_event(&ev(EventKind::WindDrop, None)),
-            Some("ride_out") => {
-                let r = rider(1)?;
-                self.rider_index(r)?;
-                self.apply_event(&ev(EventKind::RideOut, Some(r)));
-            }
             Some("battery") => {
                 let i = self.rider_index(rider(1)?)?;
                 let pct: u8 = parts
@@ -2800,6 +2882,108 @@ max_distance_m = 1000
             .outbox
             .push(ModemEvent::Hello);
         assert_eq!(w.take_modem_wire(STATION), clean);
+    }
+
+    #[test]
+    fn a_babbling_tag_adds_its_last_frame_at_a_tenth_of_the_airtime() {
+        let toml = r#"
+name = "babble"
+seed = 7
+duration_s = 600
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "scenarios/upper-como/water.geojson"
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+[riders]
+count = 1
+start_on_water = true
+"#;
+        let txs = |babble: bool| {
+            let mut w = World::new(Scenario::from_toml(toml).unwrap(), 1, Mode::Batch).unwrap();
+            if babble {
+                w.command("babble 1").unwrap();
+            }
+            w.advance_to(120_000);
+            (w.next_tx_id, w.tags[0].last_tx.as_ref().map(|t| t.1))
+        };
+        let (clean, _) = txs(false);
+        let (with_copies, last_airtime_us) = txs(true);
+        let extra = with_copies - clean;
+        let airtime_ms = u64::from(last_airtime_us.unwrap()).div_ceil(1000);
+        // One copy per ten airtimes, from the tag's first frame, which leaves
+        // within a minute.
+        assert!(extra >= 60_000 / (airtime_ms * 10), "{extra} copies");
+        assert!(
+            extra <= 120_000 / (airtime_ms * 10) + 1,
+            "{extra} copies: at most 10% of the time"
+        );
+        assert!(
+            World::new(Scenario::from_toml(toml).unwrap(), 1, Mode::Batch)
+                .unwrap()
+                .command("babble")
+                .is_err()
+        );
+    }
+
+    const ONE_RIDER: &str = r#"
+name = "one-rider"
+seed = 7
+duration_s = 3600
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "scenarios/upper-como/water.geojson"
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+[riders]
+count = 1
+start_on_water = true
+max_distance_m = 1000
+"#;
+
+    fn one_rider() -> World {
+        World::new(Scenario::from_toml(ONE_RIDER).unwrap(), 1, Mode::Batch).unwrap()
+    }
+
+    #[test]
+    fn a_reset_in_sos_resumes_sos_on_a_seq_the_station_accepts() {
+        let mut w = one_rider();
+        w.advance_to(60_000);
+        w.command("sos 1").unwrap();
+        w.advance_to(90_000);
+        let sent = w.tags[0].app.stats().tx_frames;
+        assert!(sent > 0);
+        w.command("reset 1").unwrap();
+        assert_eq!(w.tags[0].app.state(), State::Sos, "resumed at once");
+        w.advance_to(120_000);
+        assert!(
+            w.tags[0].app.stats().tx_frames > 0,
+            "transmits after the boot"
+        );
+        let station = w.stations[0].model.as_ref().unwrap();
+        assert_eq!(station.replayed, 0, "the seq moved past every frame sent");
+        assert!(w.tags[0].station_heard_ms.unwrap() > 90_000);
+    }
+
+    #[test]
+    fn a_reset_after_a_failed_flash_rewinds_the_seq_and_forgets_the_sos() {
+        let mut w = one_rider();
+        w.advance_to(60_000);
+        w.command("flash_fail 1").unwrap();
+        // SOS frames at 5 s use up more than one reservation step of 64.
+        w.command("sos 1").unwrap();
+        w.advance_to(60_000 + 64 * 5_000 + 60_000);
+        let before = w.tags[0].app.seq();
+        w.command("reset 1").unwrap();
+        // The SOS was never retained: the tag boots out of it, on the last
+        // reservation that reached the flash (ADR 0039 #4).
+        assert_ne!(w.tags[0].app.state(), State::Sos);
+        assert!(w.tags[0].app.seq() < before);
+        w.advance_to(60_000 + 64 * 5_000 + 600_000);
+        let station = w.stations[0].model.as_ref().unwrap();
+        assert!(station.replayed > 0, "frames under the old seq are dropped");
     }
 
     #[test]
