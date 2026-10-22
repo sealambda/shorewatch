@@ -149,8 +149,8 @@ impl Flags {
     pub const TEST_MODE: u8 = 1 << 5;
     /// A SEEN level 3 ended the last SOS or ALERT (ADR 0122).
     pub const RESOLVED_REMOTELY: u8 = 1 << 6;
-    /// Bit 7 must be zero in v0.
-    pub const DEFINED: u8 = 0x7F;
+    /// A sensor the profile needs is missing or stalled (ADR 0129).
+    pub const SENSOR_FAULT: u8 = 1 << 7;
 
     #[must_use]
     pub const fn has(self, bit: u8) -> bool {
@@ -192,6 +192,10 @@ impl Flags {
     #[must_use]
     pub const fn resolved_remotely(self) -> bool {
         self.has(Self::RESOLVED_REMOTELY)
+    }
+    #[must_use]
+    pub const fn sensor_fault(self) -> bool {
+        self.has(Self::SENSOR_FAULT)
     }
 }
 
@@ -274,7 +278,7 @@ impl Position {
         b[6] = self.speed;
         b[7] = self.course;
         b[8] = (self.reason << 4) | (self.state & 0x0F);
-        b[9] = self.flags.0 & Flags::DEFINED;
+        b[9] = self.flags.0;
         b[10] = self.battery;
         b[11] = self.fix_age;
         b[12] = self.h_acc;
@@ -1237,7 +1241,7 @@ mod tests {
 
     #[test]
     fn flag_accessors_read_their_own_bit() {
-        // Spec 6.2: bit0 fix_valid … bit6 resolved_remotely.
+        // Spec 6.2: bit0 fix_valid … bit7 sensor_fault.
         type Accessor = (u8, fn(Flags) -> bool);
         let none = Flags(0);
         assert!(!none.fix_valid());
@@ -1247,7 +1251,8 @@ mod tests {
         assert!(!none.responder_coming());
         assert!(!none.test_mode());
         assert!(!none.resolved_remotely());
-        let accessors: [Accessor; 7] = [
+        assert!(!none.sensor_fault());
+        let accessors: [Accessor; 8] = [
             (0x01, Flags::fix_valid),
             (0x02, Flags::low_battery),
             (0x04, Flags::impact_detected),
@@ -1255,6 +1260,7 @@ mod tests {
             (0x10, Flags::responder_coming),
             (0x20, Flags::test_mode),
             (0x40, Flags::resolved_remotely),
+            (0x80, Flags::sensor_fault),
         ];
         for (bit, _) in accessors {
             let f = Flags(bit);
@@ -1262,7 +1268,7 @@ mod tests {
                 assert_eq!(get(f), bit == other, "bit {bit:#04x} vs {other:#04x}");
             }
             // Every other defined bit set, this one clear.
-            let f = Flags(Flags::DEFINED & !bit);
+            let f = Flags(!bit);
             for (other, get) in accessors {
                 assert_eq!(get(f), bit != other, "all but {bit:#04x}");
             }
@@ -1276,13 +1282,13 @@ mod tests {
     }
 
     #[test]
-    fn undefined_flag_bits_are_zero_on_air() {
-        // Spec 6.2: bit 7 is zero in v0.
+    fn every_flag_bit_survives_the_air() {
+        // Spec 6.2: all eight bits are defined (ADR 0129).
         let k = keys();
         let mut p = pos();
         p.flags = Flags(0xFF);
         let back = decode(&k, encode(&k, &Frame::beacon(1, 1, p)).unwrap().as_slice()).unwrap();
-        assert_eq!(back.position_body().unwrap().flags, Flags(Flags::DEFINED));
+        assert_eq!(back.position_body().unwrap().flags, Flags(0xFF));
     }
 
     #[test]

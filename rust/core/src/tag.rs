@@ -208,6 +208,8 @@ pub struct TagApp {
     stats: TagStats,
     /// Whether an event has set the state clock yet (see `handle`).
     clock_started: bool,
+    /// A sensor the profile needs is missing or stalled (ADR 0129).
+    sensor_fault: bool,
 }
 
 impl TagApp {
@@ -251,6 +253,7 @@ impl TagApp {
             shore: None,
             stats: TagStats::default(),
             clock_started: false,
+            sensor_fault: false,
         })
     }
 
@@ -353,6 +356,12 @@ impl TagApp {
 
     pub fn set_test_mode(&mut self, on: bool) {
         self.cfg.test_mode = on;
+    }
+
+    /// The firmware found a sensor the profile needs missing or stalled, or
+    /// working again; frames carry `sensor_fault` meanwhile (ADR 0129).
+    pub fn set_sensor_fault(&mut self, on: bool) {
+        self.sensor_fault = on;
     }
 
     /// Filtered speed the state machine currently sees.
@@ -831,6 +840,7 @@ impl TagApp {
         flags.set(Flags::RESPONDER_COMING, self.machine.responder_coming());
         flags.set(Flags::TEST_MODE, self.cfg.test_mode);
         flags.set(Flags::RESOLVED_REMOTELY, self.machine.resolved_remotely());
+        flags.set(Flags::SENSOR_FAULT, self.sensor_fault);
         Position {
             lat,
             lon,

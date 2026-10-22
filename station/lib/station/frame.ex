@@ -30,7 +30,8 @@ defmodule Station.Frame do
     seen_received: 0x08,
     responder_coming: 0x10,
     test_mode: 0x20,
-    resolved_remotely: 0x40
+    resolved_remotely: 0x40,
+    sensor_fault: 0x80
   ]
 
   @type t :: %__MODULE__{}

@@ -689,6 +689,22 @@ fn test_mode_can_be_switched_at_runtime() {
 }
 
 #[test]
+fn a_sensor_fault_is_flagged_without_changing_the_state_or_interval() {
+    // Spec 7.8, ADR 0129: the flag follows the firmware's report, nothing else.
+    let mut r = Rig::new();
+    r.run(40, Some(0));
+    let state = r.app.state();
+    r.app.set_sensor_fault(true);
+    let n = r.tx.len();
+    r.run(65, Some(0));
+    assert_eq!(r.app.state(), state);
+    assert_eq!(r.tx.len() - n, 2, "IDLE interval unchanged");
+    assert!(r.last_tx().1.position_body().unwrap().flags.sensor_fault());
+    r.app.set_sensor_fault(false);
+    assert!(!r.app.position(r.now).flags.sensor_fault());
+}
+
+#[test]
 fn intervals_use_the_whole_jitter_range() {
     // Spec 7.6: uniform ±10% jitter. Gaps must not drift to the low end.
     let mut r = Rig::new();
