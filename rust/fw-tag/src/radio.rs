@@ -62,7 +62,7 @@ pub async fn radio_task(hw: RadioHw) -> ! {
         iv,
         lora_cfg::sx1262_config(FirmwareParams::v0().rx_boost),
     );
-    shared::radio_busy();
+    shared::RADIO_OP.start();
     let mut lora: Radio<'_> = match LoRa::new(kind, PUBLIC_NETWORK, Delay).await {
         Ok(l) => l,
         Err(e) => fatal("radio init", e).await,
@@ -81,7 +81,7 @@ pub async fn radio_task(hw: RadioHw) -> ! {
         Err(e) => fatal("radio params", e).await,
     };
     sleep(&mut lora).await;
-    shared::radio_idle();
+    shared::RADIO_OP.end();
     defmt::info!("SX1262 ready");
     shared::set_radio_ready();
 
@@ -93,7 +93,7 @@ pub async fn radio_task(hw: RadioHw) -> ! {
             Some(c) => c,
             None => RADIO_CMD.receive().await,
         };
-        shared::radio_busy();
+        shared::RADIO_OP.start();
         let ok = match cmd {
             RadioCmd::Transmit { frame, fix } => {
                 transmit(&mut lora, &p, frame.as_slice(), fix).await
@@ -116,7 +116,7 @@ pub async fn radio_task(hw: RadioHw) -> ! {
             sleep(&mut lora).await;
             errors = 0;
         }
-        shared::radio_idle();
+        shared::RADIO_OP.end();
     }
 }
 
@@ -268,7 +268,7 @@ async fn sleep(lora: &mut Radio<'_>) {
 async fn fatal(what: &str, e: RadioError) -> ! {
     defmt::error!("{}: {}; waiting for the watchdog", what, e);
     led::set_fault(Fault::Radio, true);
-    shared::radio_busy();
+    shared::RADIO_OP.start();
     // p10: allow R2 -- parks marked busy until the watchdog resets
     loop {
         Timer::after_secs(3600).await;

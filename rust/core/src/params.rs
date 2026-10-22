@@ -146,6 +146,9 @@ pub struct FirmwareParams {
     pub stall_limit: Duration,
     /// Consecutive silent GNSS periods before the configuration is re-sent.
     pub gnss_reconfigure_after_silences: u8,
+    /// After an impact, the accelerometer's interrupt is ignored this long,
+    /// so a knock that rings gives one `Impact`, not one per spike.
+    pub impact_refractory: Duration,
     /// "Not ready" beep period while the tag cannot beacon.
     pub not_ready_beep_period: Duration,
     /// SX1262 boosted RX gain: about 3 dB of downlink for its current,
@@ -170,6 +173,7 @@ impl FirmwareParams {
             radio_reinit_after_errors: 3,
             stall_limit: Duration::from_secs(5),
             gnss_reconfigure_after_silences: 4,
+            impact_refractory: Duration::from_millis(1000),
             not_ready_beep_period: Duration::from_secs(10),
             rx_boost: true,
             led_flash: Duration::from_millis(30),

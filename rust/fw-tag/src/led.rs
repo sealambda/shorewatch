@@ -26,6 +26,8 @@ pub enum Fault {
     GnssSilent = 1 << 1,
     /// The SX1262 failed; the watchdog resets the tag shortly (10.6).
     Radio = 1 << 2,
+    /// A sensor the profile needs is missing or stalled (10.6, ADR 0129).
+    Sensor = 1 << 3,
 }
 
 static FAULTS: AtomicU8 = AtomicU8::new(0);

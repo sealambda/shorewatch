@@ -423,21 +423,35 @@ async fn trial(confirm: storage::Region, handoff: boot::Handoff, docked_at_boot:
 /// Feeds the watchdog only while the application loop keeps iterating (it
 /// runs at least once a second) and the radio is idle or within the stall
 /// limit of its current operation (spec 10.6, ADR 0039 #2, #7), so a wedged
-/// task or a hung radio resets the tag, and the boot resumes its state.
+/// task or a hung radio resets the tag, and the boot resumes its state. A
+/// stalled accelerometer is reported as a sensor fault instead (ADR 0034, 0129).
 #[embassy_executor::task]
 async fn watchdog(mut handle: Option<WatchdogHandle>) -> ! {
     let limit = beacon_core::params::FirmwareParams::v0()
         .stall_limit
         .as_millis();
     let limit_ms = u32::try_from(limit).unwrap_or(u32::MAX);
+    let mut imu_stalled = false;
     // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
         Timer::after_secs(1).await;
         let app_ok = shared::app_alive_age_ms() < limit_ms;
-        let radio_ok = shared::radio_busy_age_ms().is_none_or(|age| age < limit_ms);
+        let radio_ok = shared::RADIO_OP.age_ms().is_none_or(|age| age < limit_ms);
         if !radio_ok {
             defmt::error!("radio stalled: letting the watchdog reset");
         }
+        // Logged once per stall, never a reset: a wedged sensor would hang
+        // the next boot too (spec 10.6, ADR 0034).
+        let imu_ok = shared::IMU_OP.age_ms().is_none_or(|age| age < limit_ms);
+        if imu_ok == imu_stalled {
+            if imu_stalled {
+                defmt::info!("accelerometer answering again");
+            } else {
+                defmt::error!("accelerometer stalled: impact detection is off");
+            }
+            shared::set_sensor_fault(!imu_ok);
+        }
+        imu_stalled = !imu_ok;
         if app_ok
             && radio_ok
             && let Some(h) = handle.as_mut()

@@ -230,9 +230,14 @@ const INT1_SRC_READ_ATTEMPTS: u8 = 3;
 #[embassy_executor::task]
 pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     let mut threshold = IMU_THRESHOLD.wait().await;
+    let refractory = beacon_core::params::FirmwareParams::v0()
+        .impact_refractory
+        .as_millis();
     // p10: allow R2 -- embassy task: runs for the firmware's life; the watchdog bounds a stall
     loop {
-        if configure_imu(&mut i2c, threshold).await.is_err() {
+        let configured = configure_imu(&mut i2c, threshold).await.is_ok();
+        shared::set_sensor_fault(!configured);
+        if !configured {
             defmt::error!("accelerometer not responding; retrying in 10 s");
             Timer::after_secs(10).await;
             continue;
@@ -249,8 +254,7 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                     // reconfigure (which clears the latch) only when the reads keep
                     // failing. Never post without IA (ADR 0039 #6).
                     let mut src = [0u8];
-                    if i2c
-                        .write_read(IMU_I2C_ADDR, &[lis3dh::INT1_SRC], &mut src)
+                    if read_reg(&mut i2c, lis3dh::INT1_SRC, &mut src)
                         .await
                         .is_err()
                     {
@@ -258,6 +262,8 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                         defmt::error!("accelerometer INT1_SRC read failed ({})", failed_reads);
                         Timer::after_millis(200).await;
                         if failed_reads >= INT1_SRC_READ_ATTEMPTS {
+                            // Cleared again if the reconfiguration works.
+                            shared::set_sensor_fault(true);
                             break;
                         }
                         continue;
@@ -269,19 +275,20 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                         continue;
                     }
                     let mut raw = [0u8; 6];
-                    let peak = match i2c
-                        .write_read(IMU_I2C_ADDR, &[lis3dh::OUT_XYZ_AUTOINC], &mut raw)
-                        .await
-                    {
+                    let peak = match read_reg(&mut i2c, lis3dh::OUT_XYZ_AUTOINC, &mut raw).await {
                         Ok(()) => lis3dh::peak_g(&raw),
-                        Err(_) => 0,
+                        Err(()) => 0,
                     };
                     // The interrupt guarantees ≥ threshold at the time it
                     // fired; the later sample may already be lower.
                     let g = peak.max(threshold);
                     defmt::info!("impact {} g (src {:02x})", g, src[0]);
                     shared::post(AppEvent::Impact { g });
-                    Timer::after_millis(200).await;
+                    // A knock that rings re-latches the interrupt meanwhile:
+                    // clear it, so the ring is not a second impact (spec 10.1).
+                    // A failed read leaves it latched, and it posts late.
+                    Timer::after_millis(refractory).await;
+                    let _ = read_reg(&mut i2c, lis3dh::INT1_SRC, &mut src).await;
                 }
                 embassy_futures::select::Either::Second(t) => {
                     threshold = t;
@@ -292,7 +299,25 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
     }
 }
 
+/// One register read, marked busy for the watchdog task's stall log (10.6).
+async fn read_reg(i2c: &mut Bus, reg: u8, buf: &mut [u8]) -> Result<(), ()> {
+    shared::IMU_OP.start();
+    let r = i2c
+        .write_read(IMU_I2C_ADDR, &[reg], buf)
+        .await
+        .map_err(|_| ());
+    shared::IMU_OP.end();
+    r
+}
+
 async fn configure_imu(i2c: &mut Bus, g: u8) -> Result<(), ()> {
+    shared::IMU_OP.start();
+    let r = configure_imu_regs(i2c, g).await;
+    shared::IMU_OP.end();
+    r
+}
+
+async fn configure_imu_regs(i2c: &mut Bus, g: u8) -> Result<(), ()> {
     let mut who = [0u8];
     i2c.write_read(IMU_I2C_ADDR, &[lis3dh::WHO_AM_I], &mut who)
         .await
