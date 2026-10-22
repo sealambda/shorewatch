@@ -84,6 +84,7 @@ defmodule Station.TrackerTest do
 
     t = Tracker.get(0x55)
     assert {t.received, t.duplicates, t.rssi} == {1, 2, -80.0}
+    assert length(t.dup_ms) == 2, "the flooding rule counts them (ADR 0129)"
   end
 
   test "a replay window with the top bitmap bit set survives SQLite and a restart", %{fake: fake} do

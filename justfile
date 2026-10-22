@@ -327,6 +327,11 @@ e2e: _mix-bootstrap
     cargo build -q --release --manifest-path rust/Cargo.toml -p beacon-sim
     cd station && mix deps.get --quiet && mix test.e2e
 
+# Soak (spec 16): a school day of twin time against the station, a fault an hour; about 24 min, not in CI. hours=1 for a quick look.
+soak hours="8" speed="20": _mix-bootstrap
+    cargo build -q --release --manifest-path rust/Cargo.toml -p beacon-sim
+    cd station && mix deps.get --quiet && BEACON_SOAK_HOURS={{hours}} BEACON_SOAK_SPEED={{speed}} mix test.soak
+
 # Fresh Elixir installs have no Hex/rebar; install them without prompting.
 _mix-bootstrap:
     mix local.hex --force --if-missing >/dev/null

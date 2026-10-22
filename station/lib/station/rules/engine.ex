@@ -16,6 +16,8 @@ defmodule Station.Rules.Engine do
   | `:ashore`         | not IDLE; in a launch zone, speed < 1 m/s for 2 min         | INFO, suppresses lost contact, drifting, boundary, low battery |
   | `:ashore_away`    | not IDLE; outside launch zones, speed < 1 m/s, on land or within 20 m of the water's edge, for 2 min | WATCH, replaces outside boundary (ADR 0076) |
   | `:remote_resolution` | another device ended the emergency episode with SEEN level 3; latched by the Tracker until a new episode (ADR 0122) | ALERT |
+  | `:sensor_fault`   | the newest frame carries `sensor_fault`; also ashore (ADR 0129) | WATCH |
+  | `:flooding`       | ≥ `flood_duplicates` duplicate frames within `flood_window_s`, relayed copies not counted; also ashore (ADR 0129) | WATCH |
 
   The station-level `:radio_down` rule (ALERT) lives in `Station.Rules`, which
   owns the radio health and deaf time (ADR 0025).
@@ -53,6 +55,8 @@ defmodule Station.Rules.Engine do
       |> put_if(f.state == :alert, :tag_alert, :alert)
       |> put_if(f.state == :pre_alert, :tag_pre_alert, :watch)
       |> put_if(tag.remote_resolution, :remote_resolution, :alert)
+      |> put_if(f.flags[:sensor_fault] == true, :sensor_fault, :watch)
+      |> put_if(flooding?(tag, now_ms, cfg), :flooding, :watch)
 
     auto =
       cond do
@@ -81,6 +85,10 @@ defmodule Station.Rules.Engine do
     if ashore_away?(tag, now_ms, cfg, spot),
       do: Map.put(map, :ashore_away, :watch),
       else: put_if(map, outside_boundary?(tag, now_ms, cfg, spot), :outside_boundary, :watch)
+  end
+
+  defp flooding?(%Tag{dup_ms: dups}, now_ms, cfg) do
+    Enum.count(dups, &(now_ms - &1 <= cfg.flood_window_s * 1000)) >= cfg.flood_duplicates
   end
 
   defp put_if(map, true, rule, level), do: Map.put(map, rule, level)

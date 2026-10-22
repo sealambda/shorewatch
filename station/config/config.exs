@@ -47,6 +47,11 @@ config :station, Station.Rules,
   lost_contact_alert_s: 300,
   # Lost contact waits at least this many expected beacons (ADR 0090).
   lost_contact_min_missed: 3,
+  # Flooding (ADR 0129): this many duplicate frames from one tag within the
+  # window. A babbling tag sends about 100 a minute; a healthy one at most one
+  # per emergency episode.
+  flood_duplicates: 10,
+  flood_window_s: 60,
   # The tag's beacon intervals (spec 7.1, beacon_core::params), so the station
   # knows when the next frame is due (ADR 0090).
   beacon_interval_s: %{idle: 30, riding: 15, stopped: 15, pre_alert: 15, alert: 5, sos: 5},

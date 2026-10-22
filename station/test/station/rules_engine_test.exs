@@ -410,4 +410,22 @@ defmodule Station.Rules.EngineTest do
              | water: nil
            })[:ashore_away]
   end
+
+  test "sensor fault → WATCH, on the water and on the beach alike (ADR 0129)" do
+    flags = [fix_valid: true, sensor_fault: true]
+    assert eval(tag(state: :riding, speed: 8.0, flags: flags))[:sensor_fault] == :watch
+    assert eval(tag(state: :idle, pos: @ashore, flags: flags))[:sensor_fault] == :watch
+    assert eval(tag(state: :riding, speed: 8.0))[:sensor_fault] == nil
+  end
+
+  test "flooding: enough duplicates inside the window → WATCH, also ashore (ADR 0129)" do
+    now = 1_000_000
+    n = cfg().flood_duplicates
+    window_ms = cfg().flood_window_s * 1000
+    recent = for i <- 1..n, do: now - i * 1000
+    flooded = %{tag(state: :idle, pos: @ashore) | dup_ms: recent}
+    assert eval(flooded, now)[:flooding] == :watch
+    assert eval(%{flooded | dup_ms: Enum.drop(recent, 1)}, now)[:flooding] == nil
+    assert eval(flooded, now + window_ms)[:flooding] == nil, "old duplicates age out"
+  end
 end

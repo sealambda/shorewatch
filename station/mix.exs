@@ -51,7 +51,7 @@ defmodule Station.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test, "test.e2e": :test]
+      preferred_envs: [precommit: :test, "test.e2e": :test, "test.soak": :test]
     ]
   end
 
@@ -116,6 +116,7 @@ defmodule Station.MixProject do
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "test.e2e": ["ecto.create --quiet", "ecto.migrate --quiet", "test --only e2e"],
+      "test.soak": ["ecto.create --quiet", "ecto.migrate --quiet", "test --only soak"],
       "assets.setup": [
         "tailwind.install --if-missing",
         "esbuild.install --if-missing",
