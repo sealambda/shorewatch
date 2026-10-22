@@ -52,6 +52,9 @@ config :station, Station.Rules,
   # per emergency episode.
   flood_duplicates: 10,
   flood_window_s: 60,
+  # No fix (ADR 0129): frames without a valid fix for this long. A cold start
+  # outdoors fixes within a minute; a dead receiver or antenna lead never does.
+  no_fix_watch_s: 600,
   # The tag's beacon intervals (spec 7.1, beacon_core::params), so the station
   # knows when the next frame is due (ADR 0090).
   beacon_interval_s: %{idle: 30, riding: 15, stopped: 15, pre_alert: 15, alert: 5, sos: 5},
