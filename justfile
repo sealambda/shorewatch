@@ -27,6 +27,7 @@ rust-host:
 conformance: vectors-check
     cargo nextest run {{m}} -p beacon-core --features fw-verify --test vectors
     uv run --python 3.12 spec/test-vectors/check_vectors.py
+    uv run --python 3.12 docs/procedures/tools/modem_bench.py check
     just _mix-bootstrap
     cd station && mix deps.get --quiet && mix test test/station/codec_conformance_test.exs
 
