@@ -105,6 +105,12 @@ Acceptance: the M5 end-to-end suite passes with one real tag on the desk.
 - [ ] Barometer under water (spec 23.9 check 10, ADR 0119): decides whether rev B can sense submersion or rev C needs a sealed sensor
 - [x] Enclosure model, interference and float checks (`just hw-enclosure`, spec 23.12, ADR 0084)
 - [ ] USB-C port board (spec 23.6), then enclosure prototypes and the enclosure checks of spec 23.9: port bias, USB-C charging, seal, float, LoRa and GNSS in the enclosure, buzzer, LED, button
+- [ ] Phones on the station's Wi-Fi (proposed, ADR 0130). A `station_fw` setting for the access point's gateway, and procedure 13 steps that check \[HW\]:
+  - an iPhone and an Android, with and without the gateway: does cellular keep working?
+  - which address works: `rescue.local` through the access point's DNS, `rescue.local` through mDNS, or `192.168.4.1`;
+  - that a reloaded viewer stays silent until tapped, recorded as not an alarm
+- [ ] Two station modems (proposed, ADR 0131): one frame heard by both is kept once with the best RSSI and SNR, and `radio_down` is raised per modem. It serves the polarisation comparison (spec 23.4) and answers F10
+- [ ] The default channel moved to 869.4625 MHz, if Giorgio takes ADR 0131: spec 5, `beacon_core::params`, the scenarios and `just vectors`
 
 Acceptance: calibrated channel parameters committed; ADR choosing the mounting location, the form factor and the LoRa antenna (spec 23.11); regression thresholds revised.
 

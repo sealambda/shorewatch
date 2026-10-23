@@ -117,7 +117,7 @@ Ordered by cost. None of them changes a frame byte, except I13 and I15.
 | I8 | A second station modem: space or polarisation diversity (ADR 0082) | Answers F10 and part of F1. A natural home for I10 or I11 | One more RAK4631 or rev B (ADR 0121) |
 | I9 | GNSS-timed slots: transmit only on slot boundaries of GNSS time | Slotted ALOHA, e^(−G) instead of e^(−2G): about ×2 capacity [calc] | `core::sched`. Tags without a fix fall back to ALOHA; ALERT and SOS stay unslotted or get reserved slots |
 | I9b | Slots derived from the ID (about 200 slots of 75 ms per 15 s) | Close to collision-free for about 200 riders per channel [calc] | Slot clashes between roaming tags need a rule; the station could hand out slots in SHORE, at the cost of the stateless principle |
-| I10 | A second 125 kHz channel: 869.4625 and 869.5875 MHz both fit the sub-band | ×2 capacity | Two station modems or an SX1302 concentrator; the RIB needs two radios too |
+| I10 | A second 125 kHz channel: 869.4625 and 869.5875 MHz both fit the sub-band | ×2 capacity | Two station modems or an SX1302 concentrator; the RIB needs two radios too. Today's 869.525 MHz overlaps both, so the default moves first (25.8, ADR 0131) |
 | I11 | A calling channel and a working channel, as on marine VHF (Ch16): distress, SEEN, SHORE and relays on one, routine beacons on the other. Tags listen only on the calling channel | Mass-event beacons never collide with an SOS. The calling channel can run a slower SF for range at little capacity cost | The largest change: tag radio config per frame type, two station radios. Simulate first: the simulator already separates frequencies |
 | I12 | A long preamble on distress and SEEN frames only, with tags sniffing (SX126x duty-cycled RX) | Could bring the relay's 5–7 mA of RX current down to about 1 mA [unmeasured] | ADR 0112 rejected sniffing because every frame would grow. Only the rare frames would. Check that a receiver set for 8 symbols takes a longer preamble |
 | I13 | A "resolved remotely" flag (flags bit 6). **Adopted (ADR 0122, 6.2, 14.2)** | Answers F8: the station sees a resolution it did not send | A frame-byte change, free while v0 is open |
@@ -125,7 +125,7 @@ Ordered by cost. None of them changes a frame byte, except I13 and I15.
 | I15 | An extension message type: 0xF means "the next byte is the type". **Adopted (ADR 0122, 6.1)** | The 4-bit type space never runs out (25.6) | A frame-byte rule, free while v0 is open |
 | I16 | Transmit on surfacing: with the barometer (ADR 0119), hold a distress frame until the antenna is out of the water, within a bound | More frames survive a crash in waves | A detector on hardware; M8 data first |
 | I17 | An 869 MHz SAW or cavity filter in front of the station modem | Protects against nearby LTE-800 handsets and other blockers [unmeasured risk] | €20–60 |
-| I18 | An SX1302 concentrator at the station (RAK2287 or RAK5146 on the Pi) | Eight channels and every SF at once: the clean route to I10, I11 and I14 | A C HAL under Nerves; a new modem behind the section 8 protocol |
+| I18 | An SX1302 concentrator at the station (RAK2287 or RAK5146 on the Pi) | Eight channels and every SF at once: the clean route to I10, I11 and I14 | A C HAL under Nerves; a new modem behind the section 8 protocol. No capacity without a channel plan; two modems first (25.8, ADR 0131) |
 | I19 | A station-side bridge to a local Meshtastic mesh, on its own modem | Alerts reach responders' Meshtastic handsets | Post-v0; outbound only, never on the safety path |
 
 **Not worth doing:**
@@ -243,3 +243,34 @@ These change the tag's behaviour, not its bytes, but are cheapest before M6:
 **Not frame bytes, so they can wait:**
 - **Manufacturer ID blocks (25.6, tension 3).** What a range means is a table in the receivers (`IdKind`), not a byte on air. Tag firmware updates carry a new table (ADR 0053). Decide the layout when a second maker appears.
 - **A type for distress that receivers without the key can read (25.6, tensions 1 and 2).** Types 0x6–0xE are free and nothing competes for them, and a new type is additive. Decide it with the v1 key scheme (ADR 0051), which must already let an offline station decode an SOS from a tag it has never seen.
+
+### 25.8 Two modems or a concentrator (ADR 0131, proposed)
+
+**The channel arithmetic.**
+- The 500 mW sub-band (869.40–869.65 MHz) holds exactly two 125 kHz channels: 869.4625 MHz and 869.5875 MHz.
+- The default, 869.525 MHz, spans 869.4625–869.5875 and overlaps both. A two-channel plan (I10, I11) therefore moves the default first, which is cheap only before units leave the lab.
+- ADR 0131 proposes 869.4625 MHz, clear of MeshCore's reported narrow preset at 869.618 MHz (F6, unverified).
+
+**A concentrator does not add capacity by itself.** An SX1302 or SX1303 hears up to 8 channels and every SF on each at once. While every tag sends on one channel at one SF, it hears what one SX1262 hears. Capacity comes from the tags' channel plan (I9, I10, I11), and the station's radios only keep up with it.
+
+| | 2–3 SX1262 modems (I8) | SX1302/SX1303 concentrator (I18) |
+| --- | --- | --- |
+| Channels | 2: all the 500 mW sub-band holds | 8, with every SF on each |
+| Software | `fw-modem`, section 8 and the twin unchanged | A bridge running `sx1302_hal` or ChirpStack Concentratord, speaking an extended section 8 |
+| Host | Any, including the console (ADR 0130) | Linux |
+| F10, one radio | Answered | Not answered, unless a modem stays beside it |
+| F9, jamming | I7 in `fw-modem` | Possibly the listen-before-talk variant's spectral scan (unverified for the RAK5146) |
+| Transmit | One modem sends, the others keep listening | Half-duplex: a SEEN deafens every channel |
+
+**Other sub-bands.**
+- Outside 869.40–869.65 MHz, EU channels allow 25 mW or less at 1 % or 0.1 % (ERC/REC 70-03, figures unverified).
+- 25 mW is 13 dB less: about half the range over water [calc]. Routine beacons there would halve the distance at which lost contact works.
+- Other regions (US915) need different concentrator and tag hardware, and their own certification.
+
+**If a concentrator comes**, the section 8 protocol grows additively:
+- RX gains the frequency and the SF;
+- a channel plan sits beside CONFIG;
+- TX gains a frequency and an SF;
+- STATUS reports duty per sub-band.
+
+The bridge extends the chip's 32-bit microsecond timestamps to the u64 modem clock, and the duty ledger becomes per sub-band in the modem and the tags. The simulator comes first: a concentrator receiver, and finite SF rejection (F6).
