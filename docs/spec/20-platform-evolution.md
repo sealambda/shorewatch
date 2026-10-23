@@ -132,3 +132,55 @@ Before the first tag is sold, rented or lent (section 22):
 - [ ] Rider-data consent and retention decided (section 19)
 - [ ] Per-device keys, before any tag is used outside its home deployment (ADR 0051)
 - [ ] Battery Regulation Art. 11 (from 18 February 2027): end-user instructions for removing and replacing the cell, and spare cells available for the period the Regulation sets, checked in its text (ADR 0081, spec 23.5)
+
+### 20.9 Receivers and the station platform (ADR 0130, proposed)
+
+**Which jobs need Linux.** Every job that needs Linux sits at the fixed shore station:
+- many viewers at once;
+- history;
+- setup;
+- uplink and sync;
+- weather gateways;
+- a second modem or a concentrator;
+- the features of this section.
+
+The RIB, an instructor's handheld and a battery pop-up need only:
+- receive and decode;
+- the rules, alerts and SEEN;
+- an alarm;
+- a small operator screen.
+
+A microcontroller does all of those.
+
+**What runs where**
+
+| Place | Receiver | Viewers |
+| --- | --- | --- |
+| Fixed shore, mains | Linux host (Nerves Pi, or NixOS) with one or more modems | Browsers on the station's Wi-Fi or the venue's; an optional kiosk |
+| Pop-up, battery | The console, standalone | Its own screen |
+| RIB, 12 V | The console, standalone | Its own screen; a phone app over BLE for the map |
+
+**The console.** One microcontroller product, after v0: a modem with a display, buttons, a buzzer, BLE and a 12 V or battery supply.
+- **As the station modem** it speaks section 8 over USB. When the host falls silent, it also sounds SOS and ALERT itself. It sends no SEEN while the host is alive.
+- **On the RIB and at a pop-up** it is standalone (15).
+- **The prototype** is the WisMesh TAP v1 (RAK4631, a 320×240 touchscreen, IP65), if it is still sold. A rev C modem board follows.
+- **It needs:**
+  - the station rules moved into `beacon-core` first;
+  - the key decision (19);
+  - the BLE stack (ADR 0052);
+  - its own RED assessment (22).
+
+**Phones and tablets are viewers, never the alarm.**
+- A locked phone or a background tab stays silent, and Web Push needs internet.
+- The alarm comes from the siren, the console's buzzer or a native app's local link.
+
+**Network modes for viewers**, chosen per site:
+- an offline access point without a gateway, so phones keep cellular;
+- an access point with a NAT uplink;
+- the station as a client of the venue's Wi-Fi.
+
+In every mode, a service worker caches the basemap.
+
+**The kiosk is optional.** On Nerves it needs a forked system with a browser, a compositor and the Pi's GPU driver. On a NixOS host it takes a few lines.
+
+**Not adopted:** a microcontroller-only shore station, an ESP32 web station, an Android tablet as the host, and the cloud as the viewing path (ADR 0130).

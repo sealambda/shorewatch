@@ -7,7 +7,9 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | Antenna at or under the water loses most frames | Core concept | M8 float test as early as possible; compare helmet, vest and board mounts; lost-contact rule as a backstop |
 | Shared community key allows forged frames | False alerts possible | Accepted for v0; per-device keys and a station key table in v1 |
 | Key stored in plain internal flash | Key extractable from a lost tag | Accepted for v0; enable nRF52840 access-port protection before units leave the lab (spec 20.8), a secure element later |
-| One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013). Community growth hits this first | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0. A mass event (many tags in ALERT at 5 s) is the dimensioning case; options are sized in 25.2 and 25.3 |
+| One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013). Community growth hits this first | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0. A mass event (many tags in ALERT at 5 s) is the dimensioning case; options are sized in 25.2 and 25.3. A concentrator adds nothing without a channel plan, and 869.525 MHz blocks a second channel in the sub-band (25.8, ADR 0131) |
+| The station host is a single point of failure for the alarm | A dead Pi, SD card or BEAM silences the shore: `radio_down` and `storage_down` are raised by the host itself | Nerves' read-only root, the startup guard and a permanent `:station` (ADR 0108); after v0, the console as station modem sounds SOS and ALERT itself when the host falls silent (20.9, ADR 0130) |
+| The station's Wi-Fi offers itself as the phones' internet gateway | Phones may route everything to a network without internet and lose their cellular data, so operators leave the network | `StationFw.Boot` hands out the access point as the router. Without the router option, iOS usually keeps cellular as its default route; Android varies [unverified]. Procedure 13 checks phones with and without it (M8, ADR 0130) |
 | Roaming tags reach stations that lack their key or are offline | A visiting rider's SOS goes unheard | v0 is a single deployment. The v1 key scheme must let an offline station decode an SOS from a tag it has never seen (ADR 0051) |
 | Visiting tags lack the spot's launch zones | Pre-alerts on a foreign beach | Before tags roam, zones come from the spot, at check-in or over the downlink (ADR 0051) |
 | Gamification rewards risk-taking | A safety product pushes riders beyond their level | Reward time on the water and progression; no open speed or distance-from-shore rankings (spec 20.7) |
@@ -116,6 +118,28 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 - [x] A babbling tag (11.2): the station raises `flooding` at WATCH so the operator can call the rider in; the freshness row stays report-only, since the simulator does not model the call-in (Giorgio, 2026-10-22; ADR 0129)
 - [x] A dead GNSS (`gnss_dead`, 11.2) was invisible to the station. A dead receiver from boot left the tag IDLE all session, with only SOS working; one dying on the water gave a false ALERT in 16 of 20 runs. Both now: the tag sets `sensor_fault` when the receiver falls silent, and the station raises `no_fix` after 10 minutes of frames without a fix. The stopped timer stays (Giorgio, 2026-10-22; ADR 0129)
+
+**Open questions from the receiver and capacity review (2026-10-23, ADRs 0130, 0131)**
+
+Before the pilot:
+- [ ] The default channel: move from 869.525 to 869.4625 MHz before units leave the lab, so that a two-channel plan (I10, I11) never needs a fleet migration (25.8, ADR 0131)?
+- [ ] The station's Wi-Fi gateway: stop handing out the access point as the router, if procedure 13 shows phones keep cellular without it (ADR 0130)?
+- [ ] A second station modem: only for M8's polarisation comparison (23.4), or permanent, against F10 (ADR 0131)?
+- [ ] The pilot site:
+  - mains power and internet at the school;
+  - client isolation on its Wi-Fi;
+  - who watches the board, and where: hut, beach or water;
+  - whose phones, and roughly how many iPhones against Androids;
+  - a RIB out during lessons, and a phone aboard?
+
+Before the console or the RIB app:
+- [ ] May a receiver other than the station hold the community key, protected like a tag's (20.8)? The console's backup alarm and a RIB that decides alerts alone need it (ADR 0130)
+- [ ] 20.3 wording: "BLE never carries the alarm path. It may mirror safety state to a viewer" (ADR 0130)?
+- [ ] The console: one product replacing the station modem, or a second product (ADR 0130)?
+
+Post-v0, before a deployment beyond about 30 tags:
+- [ ] The channel plan: I9 slots first, then I11; I10 not preferred, because a relay and a single-radio RIB would hear only half the fleet (ADR 0131)
+- [ ] A concentrator only if two channels are not enough (25.8). If it comes: ChirpStack Concentratord or `sx1302_hal` directly, and that library's licence, since it would ship in the product
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 

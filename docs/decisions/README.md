@@ -115,5 +115,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0127](0127-tag-status-led.md) | The tag's status LED: 1 or 2 flashes per frame sent (fix or not), 3 every 2 s on a fault, steady while charging on rev B; the kit's blue LED shows TX and RX; no strobe | Accepted |
 | [0128](0128-shorewatch-board-and-trouble-in-view.md) | Shorewatch as a who-is-out board beside a map that keeps trouble in view: the map follows the fleet, edge pins, a key of what is on the map, detail one tap away, Board and Map views on a phone (amends 0074, 0109) | Proposed |
 | [0129](0129-faulty-tags-show-themselves.md) | Faulty tags show themselves: `sensor_fault` (flags bit 7) with the LED fault pattern and a station WATCH; a `flooding` WATCH for a tag sending duplicates; a `no_fix` WATCH, and the GNSS in `sensor_fault` | Accepted |
+| [0130](0130-receivers-beyond-the-pi.md) | Receivers beyond the Pi: the shore station stays Linux; one microcontroller console after v0 (station modem with a backup alarm, RIB console, pop-up station); the rules move into `beacon-core`; phones are viewers, never the alarm; network modes for viewers; the kiosk optional | Proposed |
+| [0131](0131-channel-plan-before-a-concentrator.md) | Capacity: the tags' channel plan first (I9, then I11), two station modems before a concentrator, the default channel moved to 869.4625 MHz before units leave the lab | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
