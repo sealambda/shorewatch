@@ -150,6 +150,27 @@ def test_renumber_turns_a_swapped_part_the_right_way_round():
     assert fab.fit(ours, fab.renumber(theirs, {"1": "2", "2": "1"}))[0] == 0
 
 
+def test_fit_matches_the_ufl_ground_pads_as_a_set():
+    # Pad centres of KiCad's U.FL_Hirose_U.FL-R-SMT-1_Vertical and of C88374's EasyEDA footprint.
+    ours = [
+        footprints.Pad("1", -1.525, 0.0, 1.05, 1.0),
+        footprints.Pad("2", 0.0, -1.475, 2.2, 1.05),
+        footprints.Pad("2", 0.0, 1.475, 2.2, 1.05),
+    ]
+    theirs = [
+        footprints.Pad("3", 1.47, -0.76, 1.05, 2.2),
+        footprints.Pad("2", -1.47, -0.76, 1.05, 2.2),
+        footprints.Pad("1", 0.0, 0.76, 1.0, 1.05),
+    ]
+    theirs = fab.renumber(theirs, parts.load("ufl").extra["jlc_pads"])
+    theta, dx, dy, err = fab.fit(ours, theirs)
+    # Keeping one ground pad per number gave 180 degrees and 1.6 mm off: placed 90 degrees wrong.
+    assert theta == 270
+    assert (dx, dy) == pytest.approx((-0.76, 0.0), abs=0.01)
+    assert err < 0.01
+    assert fab.lands(ours, theirs, theta, dx, dy)
+
+
 def test_the_led_table_maps_jlc_pads():
     assert parts.load("led_red").extra["jlc_pads"] == {"1": "2", "2": "1"}
 

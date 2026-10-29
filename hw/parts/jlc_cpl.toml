@@ -157,10 +157,10 @@ lands = true
 
 [C88374]
 part = "U.FL-R-SMT-1(80)"
-rot = 180
-dx = -1.4975
-dy = 0.7375
-residual = 0.0355
+rot = 270
+dx = -0.7617
+dy = -0.0
+residual = 0.0053
 lands = true
 
 [C95298]

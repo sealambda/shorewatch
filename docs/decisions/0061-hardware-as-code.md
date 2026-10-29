@@ -25,13 +25,17 @@ Two findings shaped the approach:
   - the design rules (`checks.py`), each with a planted-fault test;
   - the ngspice soft-start sweep (`sim.py`);
   - a staleness check of the generated files (footprints, the `fw-board` pin map, the review sheet);
-  - the KiCad version check (10.0.6).
+  - the KiCad version check (10.0.7).
 
   It writes the netlist and the JLC BOM to `hw/out/`.
-- **CI** runs the job in the `kicad/kicad:10.0.6` container, because Homebrew and the PPA do not pin KiCad.
+- **CI** runs the job in the `kicad/kicad:10.0.7` container, because Homebrew and the PPA do not pin KiCad.
 
 ## Consequences
 
 - A footprint, pin or wiring error has to get past both a transcribed table and a rule, rather than past one person's eye on a drawing.
 - Layout is still manual work in KiCad 10, from the netlist; the pick-and-place file comes from the PCB.
 - RF, antennas, real currents, sealing and the reflow profile stay [HW] (spec 21.3).
+
+## History
+
+- 2026-10-28: KiCad pin moved from 10.0.6 to 10.0.7, whose library redraws the pin-1 silkscreen marker of U1 and U6.

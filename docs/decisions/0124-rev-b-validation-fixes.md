@@ -1,6 +1,6 @@
 # 0124 — Rev B fixes from the pre-order validation: a GNSS SAW filter, CE on a GPIO, 2.2 Ω on the nRF's VBUS, the LED's placement, and Standard PCBA
 
-Date: 2026-10-15 · Status: Accepted 2026-10-15 by Giorgio (the SAW filter, the QSPI pins with firmware mitigations, CE on a GPIO), except the two items marked **proposed** · Follows the validation of [0123](0123-hardware-stack-review-and-pre-order-validation.md) (`hw/validation/REPORT.md`)
+Date: 2026-10-15 · Status: Accepted 2026-10-15 by Giorgio (the SAW filter, the QSPI pins with firmware mitigations, CE on a GPIO), except the two items marked **proposed** · 2026-10-29: the U.FL is placed by the same pad map, with the fit matching shared pad numbers as a set (spec 21.8) · Follows the validation of [0123](0123-hardware-stack-review-and-pre-order-validation.md) (`hw/validation/REPORT.md`)
 
 ## Context
 

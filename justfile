@@ -221,7 +221,7 @@ fw-flash-tag-rev-b:
 
 # --- Hardware (spec 21) -----------------------------------------------------
 
-# Fail unless kicad-cli is the pinned KiCad 10.0.6 (Homebrew does not pin it; spec 4).
+# Fail unless kicad-cli is the pinned KiCad 10.0.7 (Homebrew does not pin it; spec 4).
 hw-tools:
     cd hw && uv run python -m beacon_hw tools
 

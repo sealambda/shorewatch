@@ -34,34 +34,47 @@ def _rot(x: float, y: float, deg: float) -> tuple[float, float]:
     return x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
 
 
+def _by_num(pads: list[footprints.Pad]) -> dict[str, list[footprints.Pad]]:
+    """Copper pads grouped by number: several pads may share one (a connector's ground pads)."""
+    out: dict[str, list[footprints.Pad]] = {}
+    for p in pads:
+        if p.num not in ("", "MP"):
+            out.setdefault(p.num, []).append(p)
+    return out
+
+
 def lands(ours: list[footprints.Pad], theirs: list[footprints.Pad], theta: int, tx: float, ty: float) -> bool:
-    """After the fit, does every one of JLC's pad centres fall on the matching copper pad of ours?"""
-    a = {p.num: p for p in ours if p.num not in ("", "MP")}
+    """After the fit, does every one of JLC's pad centres fall on a copper pad of ours with its number?"""
+    a = _by_num(ours)
     for q in theirs:
         if q.num not in a:
             continue
         x, y = _rot(q.x, q.y, theta)
         x, y = x + tx, y + ty
-        mine = a[q.num]
-        hx, hy = footprints._extent(mine)
-        if abs(x - mine.x) > hx or abs(y - mine.y) > hy:
+        if not any(
+            abs(x - m.x) <= footprints._extent(m)[0] and abs(y - m.y) <= footprints._extent(m)[1] for m in a[q.num]
+        ):
             return False
     return True
 
 
 def fit(ours: list[footprints.Pad], theirs: list[footprints.Pad]) -> tuple[int, float, float, float]:
-    """Rotation (0/90/180/270) and translation mapping `theirs` onto `ours`, and the worst pad error."""
-    a = {p.num: (p.x, p.y) for p in ours if p.num not in ("", "MP")}
-    b = {p.num: (p.x, p.y) for p in theirs if p.num not in ("", "MP")}
+    """Rotation (0/90/180/270) and translation mapping `theirs` onto `ours`, and the worst pad error.
+
+    Pads sharing a number are matched as a set: the centroids of the numbers both sides have equally
+    often set the shift, and each of JLC's pads is scored against the nearest of ours with its number."""
+    a, b = _by_num(ours), _by_num(theirs)
     common = sorted(set(a) & set(b))
-    if not common:
+    even = [n for n in common if len(a[n]) == len(b[n])]
+    if not even:
         raise ValueError("no pad numbers in common")
+    k = sum(len(a[n]) for n in even)
     best = None
     for theta in (0, 90, 180, 270):
-        moved = {n: _rot(*b[n], theta) for n in common}
-        tx = sum(a[n][0] - moved[n][0] for n in common) / len(common)
-        ty = sum(a[n][1] - moved[n][1] for n in common) / len(common)
-        err = max(math.hypot(a[n][0] - moved[n][0] - tx, a[n][1] - moved[n][1] - ty) for n in common)
+        moved = {n: [_rot(q.x, q.y, theta) for q in b[n]] for n in common}
+        tx = sum(sum(p.x for p in a[n]) - sum(x for x, _ in moved[n]) for n in even) / k
+        ty = sum(sum(p.y for p in a[n]) - sum(y for _, y in moved[n]) for n in even) / k
+        err = max(min(math.hypot(p.x - x - tx, p.y - y - ty) for p in a[n]) for n in common for x, y in moved[n])
         if best is None or err < best[3] - 1e-9:
             best = (theta, round(tx, 4), round(ty, 4), round(err, 4))
     return best

@@ -247,7 +247,8 @@ The board checks have planted-fault tests on copies of the board: a pad moved to
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
-- Every assembled part lands. Notable corrections: U.FL 180° plus 1.5 mm, LIS2DH12, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°.
+- Pads that share a number (a connector's ground pads) are fitted as a set: their centroid sets the shift, and each JLC pad is scored against the nearest of ours with its number.
+- Every assembled part lands. Notable corrections: U.FL 270° plus 0.76 mm, LIS2DH12, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°. The U.FL's EasyEDA footprint numbers its second ground pad 3 (`jlc_pads`); until 2026-10-29 the fit kept one ground pad per side and placed it 90° off and 1.6 mm away.
 - **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. A part table maps JLC's pad numbers onto ours where they differ (`jlc_pads`), and the fit applies it: the LED's (C2286: JLC pin 1 = anode, ours = cathode) was placed reversed until ADR 0124. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are still checked in JLC's placement preview before paying (procedure 09).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:

@@ -11,7 +11,7 @@ The spec lives in [`docs/spec/`](docs/spec/README.md) and is the source of truth
 Prerequisites:
 
 - [Nix](https://nixos.org/download) with flakes. `nix develop` gives Erlang/OTP, Elixir, Rust (from `rust-toolchain.toml`, with the firmware target), `just`, Node.js, uv and the quality tools, all pinned by `flake.lock` (ADR 0069). With [direnv](https://direnv.net), `direnv allow` enters the shell on `cd`.
-- KiCad 10.0.6 and ngspice, for the hardware recipes only (spec 4).
+- KiCad 10.0.7 and ngspice, for the hardware recipes only (spec 4).
 
 ```sh
 nix develop          # or: direnv allow

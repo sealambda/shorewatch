@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-KICAD_VERSION = "10.0.6"
+KICAD_VERSION = "10.0.7"
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
 OUT_DIR = HW_DIR / "out"

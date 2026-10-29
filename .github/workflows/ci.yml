@@ -78,7 +78,7 @@ jobs:
   hardware:
     runs-on: ubuntu-24.04
     container:
-      image: kicad/kicad:10.0.6
+      image: kicad/kicad:10.0.7
       options: --user root
     steps:
       - uses: actions/checkout@v7
