@@ -222,7 +222,7 @@ The board is rev B, `hw/tag/tag-rev-b.kicad_pcb`. The board file is the source o
 | Supply tracks | 0.25 mm | About 0.8 A at a 10 °C rise |
 | Vias | 0.3 mm drill, 0.6 mm diameter | |
 | Copper to edge | 0.3 mm | |
-| GNSS RF chain (net class `rf`: GNSS_ANT, GNSS_SAW, GNSS_RF; 0.2 mm clearance) | 0.36 mm | 50 Ω over the In1 ground plane: 48.9 Ω as microstrip (prepreg 0.2104 mm, Er 4.4; `layout.microstrip_z0`), 52–54 Ω as grounded coplanar waveguide with the 0.25 mm gap to the top pour (`hw/validation/scripts/layout_checks.py`). J3 → C21 → FL1 → RF_IN, about 5.5 mm in all, electrically short at 1575 MHz. The unfitted bias-T taps the antenna node at C21's pad, with no stub (ADR 0124) |
+| GNSS RF chain (net class `rf`: GNSS_ANT, GNSS_SAW, GNSS_RF; 0.2 mm clearance) | 0.36 mm | 50 Ω over the In1 ground plane (prepreg 0.2104 mm, Er 4.4). EMerge field solver, 35 µm copper (`just hw-em`, `hw/validation/sim/gnss_feed_z0.md`, ADR 0132): 48.5–50.7 Ω as grounded coplanar waveguide with the 0.25–0.45 mm gap to the top pour, if the pour is stitched to In1 near the feed; 50.8–51.3 Ω as microstrip. An assumed solder mask lowers both by up to about 2.5 Ω. Even 46 Ω along the whole feed would still give a return loss above 27 dB. JLC's calculator is the authority. J3 → C21 → FL1 → RF_IN, about 5.5 mm in all, electrically short at 1575 MHz. The unfitted bias-T taps the antenna node at C21's pad, with no stub (ADR 0124) |
 
 **Layers.**
 - In1 is a solid ground plane: the reference under the RF feed and the F.Cu routes.
