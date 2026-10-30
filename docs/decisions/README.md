@@ -117,5 +117,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0129](0129-faulty-tags-show-themselves.md) | Faulty tags show themselves: `sensor_fault` (flags bit 7) with the LED fault pattern and a station WATCH; a `flooding` WATCH for a tag sending duplicates; a `no_fix` WATCH, and the GNSS in `sensor_fault` | Accepted |
 | [0130](0130-receivers-beyond-the-pi.md) | Receivers beyond the Pi: the shore station stays Linux; one microcontroller console after v0 (station modem with a backup alarm, RIB console, pop-up station); the rules move into `beacon-core`; phones are viewers, never the alarm; network modes for viewers; the kiosk optional | Proposed |
 | [0131](0131-channel-plan-before-a-concentrator.md) | Capacity: the tags' channel plan first (I9, then I11), two station modems before a concentrator, the default channel moved to 869.4625 MHz before units leave the lab | Proposed |
+| [0132](0132-emerge-field-solver-for-the-gnss-feed.md) | The EMerge field solver checks the GNSS feed's impedance (48.5–51.3 Ω with 35 µm copper), offline and outside `ci`; LoRa-to-GNSS coupling stays a bench test | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
