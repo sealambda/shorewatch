@@ -254,6 +254,10 @@ hw-schematic: hw-tools
 hw-enclosure:
     cd hw && uv run python -m beacon_hw enclosure
 
+# GNSS feed impedance with the EMerge field solver (ADR 0132): hw/validation/sim/gnss_feed_z0.md. About 3 minutes; not in ci.
+hw-em:
+    uv run --locked --script hw/validation/sim/gnss_feed_z0.py
+
 # Regenerate hw/tag/review.md: every part's pins and every net's members.
 hw-review:
     cd hw && uv run python -m beacon_hw review
