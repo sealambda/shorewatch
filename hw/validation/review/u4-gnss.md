@@ -178,7 +178,7 @@ All three GND pads are on GND, each with its own via; In1 is a solid GND fill un
 - LoRa-to-GNSS coexistence and the patch antenna's rejection at 868 MHz (F2). Needed: [HW] C/N0 and MON-SPAN with TX at +22 dBm.
 - Antenna feed and sensitivity with the real ground plane ([HW], spec 21.3).
 - Outer copper weight of JLC04161H-7628 (used for the supply-resistance estimate).
-- RF trace impedance with the 0.25 mm coplanar ground gap (not computed; the trace is electrically short).
+- RF trace impedance with the 0.25 mm coplanar ground gap: 48.5–48.9 Ω from the EMerge field solver, without solder mask (`sim/gnss_feed_z0.md`, ADR 0132); JLC's calculator not yet checked.
 - What u-blox means by "Keepout Area 11.10x10.10mm" (copper, components or both), and which module end carries the de-paneling tab.
 - JLC's stencil thickness, reflow profile and MSL-4 handling.
 - GNSS_3V3 off-state voltage with V_BCKP present (F12).

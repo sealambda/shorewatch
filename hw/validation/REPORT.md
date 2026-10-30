@@ -23,7 +23,7 @@ Giorgio's decisions and the fixes made since the run, in the netlist and spec (`
 - the fabrication attributes cleared by the import were restored, and FL1's library mismatch was fixed;
 - the `rf` class covers GNSS_ANT, GNSS_SAW and GNSS_RF.
 
-Results: `just hw-check` is green (DRC 0 errors and 0 warnings, netlist parity, JLC offsets), and the tests pass, the enclosure collision test included. In `out/`: ERC 0; `lcsc.md` 34 of 34; `footprints.md` 79 footprints, 0 problems; `layout.md` 0 plane gaps. GNSS chain: 52–54 Ω as grounded CPW, 48.9 Ω as microstrip.
+Results: `just hw-check` is green (DRC 0 errors and 0 warnings, netlist parity, JLC offsets), and the tests pass, the enclosure collision test included. In `out/`: ERC 0; `lcsc.md` 34 of 34; `footprints.md` 79 footprints, 0 problems; `layout.md` 0 plane gaps. GNSS chain: 48.5–50.7 Ω as grounded CPW, 50.8–51.3 Ω as microstrip, from the EMerge field solver with 35 µm copper (`sim/gnss_feed_z0.md`).
 
 Still open before the order:
 - F-014 (OSP in Board Setup), F-009, F-044;
@@ -69,7 +69,7 @@ Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SH
 | --- | --- |
 | Battery polarity on J2 against the real cell | Giorgio, with a meter (procedure 07) |
 | 1:1 print with the real parts placed (`out/top_1to1.pdf`, to export on the final board) | Giorgio |
-| RF feed impedance on JLC04161H-7628 (script: 52 Ω as grounded CPW, 49 Ω as microstrip) | JLC's impedance calculator |
+| RF feed impedance on JLC04161H-7628 (EMerge, 35 µm copper: 48.5–50.7 Ω as grounded CPW, 50.8–51.3 Ω as microstrip; `sim/gnss_feed_z0.md`, ADR 0132) | JLC's impedance calculator |
 | JLC's online DFM check, part stock, reflow profile, stencil thickness | Giorgio at order time |
 | Enclosure fit | M8 fit print (spec 23) |
 | LoRa-to-GNSS coexistence, antenna feed and GNSS sensitivity on the real ground plane | Bench, M6 |
@@ -187,7 +187,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 4 | Assembly orientation | FAIL | F-002 |
 | 4 | 1:1 paper test | UNVERIFIED | `out/top_1to1.pdf` (A4, scale 1, F.Cu, paste, silkscreen, courtyard, fab with pad numbers, outline): print at 100 % and place the parts (Giorgio) |
 | 5.1 | Stack-up, ground, return paths | PASS | 4 layers; `out/layout.md`: every track has its plane underneath (0 gaps) |
-| 5.2 | RF | PASS with findings | 52 Ω GCPW / 49 Ω microstrip (UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
+| 5.2 | RF | PASS with findings | 48.5–51.3 Ω, GCPW and microstrip, from the EMerge field solver (`sim/gnss_feed_z0.md`; UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
 | 5.3 | Decoupling, track widths | PASS with findings | `out/layout.md`; F-046 |
 | 5.4 | USB, SPI, UART, net classes | PASS | USB pair short (spec 21.8); net classes power and rf set |
 | 5.5 | Mechanical, silkscreen, DFM | PASS with findings | F-014, F-040, F-044 |
