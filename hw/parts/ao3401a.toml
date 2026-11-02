@@ -9,6 +9,9 @@ prefix = "Q"
 footprint = "Package_TO_SOT_SMD:SOT-23"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2412061733_Alpha---Omega-Semicon-AO3401A_C15127.pdf"
 
+# Schematic symbol only: gate left, drain right, P-channel: source to the supply on top, as a transistor is drawn.
+sides = { D = "right", S = "top" }
+
 pins = [
   [1, "G", "passive", "", 12.0],
   [2, "S", "passive", "", 30.0],

@@ -4,9 +4,12 @@
 as the netlist, into rev B's project: three sheets (`SHEETS`), each drawing its
 blocks (`Group`s in `tag.py`), each under its title with its parts in creation
 order; blocks sit side by side, half the sheet wide where their parts fit. GND and the rails are power symbols. A 2-pin part that is the only
-other member of a net on a part's side pin is wired to it in line; every other
-connected pin carries a label on a short stub, local when its net stays on the
-sheet and global otherwise. Pins left open by design carry no-connect flags.
+other member of a net on a part's side pin is wired to it in line; other 2-pin
+parts join a wire from their box's pin, hanging upright (decoupling, pulls and
+straps, to GND or a rail) or in series at its end, where the wire carries on
+from the far pin. Every other connected
+pin carries a label on a short stub, local when its net stays on the sheet and
+global otherwise. Pins left open by design carry no-connect flags.
 Grid cells never overlap, and a wired part goes only where it overlaps nothing
 in its cell, so two nets cannot touch.
 
@@ -20,6 +23,7 @@ import subprocess
 import tempfile
 import uuid
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 from beacon_hw import env, parts, sexp, symbols, tag
@@ -252,9 +256,13 @@ class Placed:
     wired: set[str] = field(default_factory=set)  # pins wired to a satellite: no label on them
     sats: list["Placed"] = field(default_factory=list)  # 2-pin parts wired to this part's side pins
     wires: list[Rect] = field(default_factory=list)  # wire end points (x0, y0, x1, y1)
+    # A label or rail symbol at the far end of a wire that parts hang off: (net, x, y, outward, shape).
+    ends: list[tuple[str, float, float, int, str]] = field(default_factory=list)
+    junctions: list[tuple[float, float]] = field(default_factory=list)
     cell: Box = field(default_factory=Box)
     x: float = 0.0  # on the sheet; for a satellite, from its anchor's origin
     y: float = 0.0
+    text_left: bool = False  # an upright 2-pin part's text on its left, away from its anchor
 
 
 def _net_of(pin) -> str | None:
@@ -281,8 +289,9 @@ def _ref_text_layout(p: Placed) -> tuple[tuple[float, float, str], tuple[float, 
             cx, ty = (x0 + x1) / 2, min(y0, -1.016) - FONT
             wr, wv = len(p.part.ref) * CHAR_W, len(str(p.part.value)) * CHAR_W
             return (cx - wr / 2 - 1.27, ty, ""), (cx + wv / 2 + 1.27, ty, "")
-        w = max(len(p.part.ref), len(str(p.part.value))) * CHAR_W  # vertical: right of the body
-        cx, cy = max(x1, 1.27) + 1.27 + w / 2, (y0 + y1) / 2
+        w = max(len(p.part.ref), len(str(p.part.value))) * CHAR_W  # vertical: beside the body
+        cx = min(x0, -1.27) - 1.27 - w / 2 if p.text_left else max(x1, 1.27) + 1.27 + w / 2
+        cy = (y0 + y1) / 2
         return (cx, cy - FONT, ""), (cx, cy + FONT, "")
     # Box: text above the top-left corner, clear of the pins and their labels.
     left, bottom, right, top = p.sym.box
@@ -305,9 +314,11 @@ def _end_rect(net: str | None, x: float, y: float, out: int, box: bool) -> Rect:
 
 
 def _wire_rect(w: Rect) -> Rect:
-    """A horizontal wire, thickened across but not past its ends, which touch pins."""
-    x0, y, x1, _ = w
-    return min(x0, x1), y - 0.25, max(x0, x1), y + 0.25
+    """A horizontal or vertical wire, thickened across but not past its ends, which touch pins."""
+    x0, y0, x1, y1 = w
+    if y0 == y1:
+        return min(x0, x1), y0 - 0.25, max(x0, x1), y0 + 0.25
+    return x0 - 0.25, min(y0, y1), x0 + 0.25, max(y0, y1)
 
 
 def _shift(r: Rect, dx: float, dy: float) -> Rect:
@@ -334,6 +345,7 @@ def _elements(p: Placed) -> list[Rect]:
             rects.append(_end_rect(_net_of(pin), *_rotate(sp.x, sp.y, p.rot), _outward(sp, p.rot), len(p.sym.pins) > 2))
     for s in p.sats:
         rects += [_shift(r, s.x, s.y) for r in _elements(s)]
+    rects += [_end_rect(net, x, y, out, False) for net, x, y, out, _ in p.ends]
     return rects + [_wire_rect(w) for w in p.wires]
 
 
@@ -390,6 +402,191 @@ def _attach(anchor: Placed, free: dict[str, Symbol]) -> None:
             anchor.wired.discard(pin.num)
 
 
+def _options(part, sym: Symbol) -> list[tuple[object, object, int | None]]:
+    """How a free 2-pin part joins a wire on the net of its `on` pin: (on, far, rotation). With a
+    rotation it hangs upright off the wire, down to GND or up to a rail: decoupling (rail to GND) or
+    a pull or strap (signal to a rail or GND). Without one it ends the wire in line (a series part),
+    and its far pin carries on. A pull-up hangs off its signal, never off the rail."""
+    if len(part.pins) != 2:
+        return []
+    found = []
+    for on, far in (part.pins, part.pins[::-1]):
+        net, to = _net_of(on), _net_of(far)
+        if not net or not to or net == to or net == "GND" or (net in POWER_NETS and to not in POWER_NETS):
+            continue
+        rot = None
+        if to == "GND" or (to in POWER_NETS and net not in POWER_NETS):
+            rot = _turn(sym, on.num, far.num, "above") if to == "GND" else _turn(sym, far.num, on.num, "above")
+        found.append((on, far, rot))
+    return found
+
+
+@dataclass
+class Start:
+    """Where a wire leaves: a box's pin, or the free pin of a part already wired (`owner`)."""
+
+    owner: Placed
+    pin: object
+    x: float  # pin end, in the box's frame
+    y: float
+    out: int
+    hangs: list = field(default_factory=list)  # (part, on, far, rotation)
+    end: tuple | None = None  # (part, on, far)
+
+
+def _starts(root: Placed, net: str) -> list[Start]:
+    """Pins on `net` a wire can leave from: the box's side pins, and for a rail its top pins too,
+    supply pins (`pwr_*`) first; then the free pins of its wired satellites."""
+    spec = parts.spec_of(root.part)
+    found = []
+    for pin in root.part.pins:
+        sp = root.sym.pins[pin.num]
+        out = _outward(sp, root.rot)
+        if sp.hidden or pin.num in root.wired or _net_of(pin) != net:
+            continue
+        if out in (0, 180) or (out == 90 and net in POWER_NETS):
+            supply = net in POWER_NETS and spec is not None and spec.pin(pin.num).role.startswith("pwr")
+            found.append((not supply, Start(root, pin, *_rotate(sp.x, sp.y, root.rot), out)))
+    found += [(True, s) for sat in root.sats if (s := _free_end(sat, net))]
+    return [s for _, s in sorted(found, key=lambda f: f[0])]
+
+
+def _free_end(sat: Placed, net: str) -> Start | None:
+    """A wired satellite's other pin, if it is on `net` and points sideways."""
+    for pin in sat.part.pins:
+        sp = sat.sym.pins[pin.num]
+        out = _outward(sp, sat.rot)
+        if pin.num not in sat.wired and _net_of(pin) == net and out in (0, 180):
+            x, y = _rotate(sp.x, sp.y, sat.rot)
+            return Start(sat, pin, round(sat.x + x, 4), round(sat.y + y, 4), out)
+    return None
+
+
+def _fits(sat: Placed, x: float, y: float, a: tuple[float, float], avoid: list[Rect]) -> list[Rect] | None:
+    """Put `sat` with its pin offset `a` at (x, y); its rectangles if they overlap nothing in `avoid`."""
+    sat.x, sat.y = round(x - a[0], 4), round(y - a[1], 4)
+    new = [_shift(r, sat.x, sat.y) for r in _elements(sat)]
+    return None if any(_overlap(r, b) for r in new for b in avoid) else new
+
+
+def _chain(root: Placed, start: Start, free: dict[str, Symbol]) -> Placed | None:
+    """Wire `start`'s pin to its hanging parts, each upright at a junction, then to its end part in
+    line, if any. The net's label or rail symbol ends the wire, or with an end part stands up from a
+    junction before it; a net whose every pin is on the wire needs none (rails always have one). A
+    top pin's wire rises clear of its neighbours, then turns to the nearer side. Of the layouts that
+    overlap nothing in the cell, the shortest wins. A hanging part that finds no room keeps its
+    labels; so does every part when the wire finds none. Returns the end part, placed."""
+    owner, pin, net = start.owner, start.pin, _net_of(start.pin)
+    if start.out == 90:
+        left, _, right, _ = _body(root)
+        d, rises = (1 if start.x >= (left + right) / 2 else -1), [k * 2.54 for k in range(1, 13)]
+    else:
+        d, rises = (1 if start.out == 0 else -1), [0.0]
+    along = 0 if d > 0 else 180
+    sp = owner.sym.pins[pin.num]
+    stacked = {q for q, o in owner.sym.pins.items() if (o.x, o.y) == (sp.x, sp.y)} - owner.wired
+    owner.wired |= stacked
+    taken = _elements(root)
+    members = {(q.part.ref, q.num) for q in pin.net.pins}
+    shape = _shape(owner.part, pin)
+    best = None
+    for rise in rises:
+        y = round(start.y - rise, 4)
+        group = [_wire_rect((start.x, start.y, start.x, y))] if rise else []
+        drawn = {(owner.part.ref, q) for q in stacked}
+        hung, last = [], 0
+
+        for part, on, _, rot in start.hangs:
+            sat = Placed(part, free[part.ref], rot, {on.num}, text_left=d < 0)
+            ax, ay = _rotate(sat.sym.pins[on.num].x, sat.sym.pins[on.num].y, rot)
+            for k in range(last + 1, 25):
+                if (new := _fits(sat, start.x + d * k * 2.54, y, (ax, ay), taken + group)) is not None:
+                    group += new
+                    last = k
+                    hung.append((sat, round(start.x + d * k * 2.54, 4)))
+                    drawn.add((part.ref, on.num))
+                    break
+        tail = None  # (sat, x) of the end part
+        name = None
+        if start.end:
+            part, on, far = start.end
+            sym = free[part.ref]
+            rot = next((r for r in (90, 270, 0, 180) if _outward(sym.pins[on.num], r) == (180 + along) % 360), None)
+            if rot is not None:
+                named = net in POWER_NETS or not members <= drawn | {(part.ref, on.num)}
+                k0 = last
+                if named:
+                    for k0 in range(last + 1, 25):
+                        nx = round(start.x + d * k0 * 2.54, 4)
+                        rect = _end_rect(net, nx, y, 90, False)
+                        if not any(_overlap(rect, b) for b in taken + group):
+                            name, group = (net, nx, y, 90, shape), group + [rect]
+                            break
+                if name or not named:
+                    sat = Placed(part, sym, rot, {on.num})
+                    ax, ay = _rotate(sym.pins[on.num].x, sym.pins[on.num].y, rot)
+                    for k in range(k0 + 1, 25):
+                        if _fits(sat, start.x + d * k * 2.54, y, (ax, ay), taken + group) is not None:
+                            tail = (sat, round(start.x + d * k * 2.54, 4))
+                            drawn.add((part.ref, on.num))
+                            break
+                if tail is None:
+                    name, group = None, group[:-1] if name else group
+        if tail is None and (net in POWER_NETS or not members <= drawn):
+            for k in range(last + 1, 25):
+                ex = round(start.x + d * k * 2.54, 4)
+                rect = _end_rect(net, ex, y, along, False)
+                if not any(_overlap(rect, b) for b in taken + group):
+                    name = (net, ex, y, along, shape)
+                    break
+            else:
+                continue
+        xs = [x for _, x in hung] + ([name[1]] if name else []) + ([tail[1]] if tail else [])
+        if not xs:
+            continue
+        xs.sort(key=lambda x: d * x)
+        wires = ([(start.x, start.y, start.x, y)] if rise else []) + [(a, y, b, y) for a, b in pairwise([start.x, *xs])]
+        if any(_overlap(_wire_rect(w), b) for w in wires for b in taken):
+            continue
+        cost = rise + abs(xs[-1] - start.x)
+        if best is None or cost < best[0]:
+            dots = [(x, y) for x in xs[:-1]]  # where the wire runs on past a part or a name
+            best = (cost, hung, tail, name, wires, dots)
+    if best is None:
+        owner.wired -= stacked
+        return None
+    _, hung, tail, name, wires, dots = best
+    for sat, _ in hung + ([tail] if tail else []):
+        root.sats.append(sat)
+        del free[sat.part.ref]
+    root.wires += wires
+    root.junctions += dots
+    if name:
+        root.ends.append(name)
+    return tail[0] if tail else None
+
+
+def _beside(root: Placed, part, sym: Symbol, rot: int, near: tuple[float, float]) -> Placed:
+    """A hanging part that found no room on its wire: unwired, upright with its own symbols, at the
+    free spot in its box's cell nearest the pin it would hang off."""
+    taken = _elements(root)
+    box = Box()
+    for r in taken:
+        box.add(*r)
+    sat = Placed(part, sym, rot)
+    spots = []
+    for i in range(int((box.right - box.left) / 2.54) + 9):
+        for j in range(int((box.bottom - box.top) / 2.54) + 9):
+            x, y = _snap(box.left + i * 2.54), _snap(box.top + j * 2.54)
+            spots.append((abs(x - near[0]) + abs(y - near[1]), x, y))
+    for _, x, y in sorted(spots):
+        sat.x, sat.y = x, y
+        if not any(_overlap(_shift(a, x, y), b) for a in _elements(sat) for b in taken):
+            break
+    root.sats.append(sat)
+    return sat
+
+
 def _standalone(part, sym: Symbol) -> Placed:
     """A part with no satellites: a box upright; a 2-pin part between a rail and GND vertical, rail on
     top; any other 2-pin part horizontal, pin 1 on the left."""
@@ -407,8 +604,9 @@ def _standalone(part, sym: Symbol) -> Placed:
 
 
 def _cluster(block: list, syms: Symbols) -> list[Placed]:
-    """One block's parts in creation order, each 2-pin part wired to a box where it can be, else to
-    another 2-pin part (a resistor in series with an LED)."""
+    """One block's parts in creation order, each 2-pin part wired to a box where it can be: in line
+    as a lone neighbour (`_attach`), or on a wire from a pin (`_chain`), hanging or in series; else
+    to another 2-pin part (a resistor in series with an LED)."""
     for part in block:
         _check_stacks(part, syms.get(lib_id_of(part)))
     free = {part.ref: syms.get(lib_id_of(part)) for part in block if len(part.pins) == 2}
@@ -417,6 +615,65 @@ def _cluster(block: list, syms: Symbols) -> list[Placed]:
         if len(part.pins) > 2:
             anchors[part.ref] = Placed(part, syms.get(lib_id_of(part)), 0)
             _attach(anchors[part.ref], free)
+    # Free 2-pin parts join a wire from the box created last before them with a pin on their net
+    # (tag.py creates decoupling right after its IC), else the first one after them.
+    order = [p.ref for p in block]
+    by_ref = {p.ref: p for p in block}
+    boxes = [anchors[r] for r in order if r in anchors]
+    starts: dict[tuple[str, str], tuple[Placed, Start]] = {}
+    wanted: dict[str, tuple[Placed, Start, int]] = {}  # hanging parts, for `_beside`
+    for i, part in enumerate(block):
+        if part.ref not in free:
+            continue
+        before = [a for a in boxes if order.index(a.part.ref) < i]
+        placed = False
+        for a in [*reversed(before), *(a for a in boxes if a not in before)]:
+            for on, far, rot in _options(part, free[part.ref]):
+                for s in _starts(a, _net_of(on)):
+                    root, start = starts.setdefault((s.owner.part.ref, s.pin.num), (a, s))
+                    if rot is not None:
+                        start.hangs.append((part, on, far, rot))
+                        wanted[part.ref] = (root, start, rot)
+                    elif start.end is None:
+                        start.end = (part, on, far)
+                    else:
+                        continue
+                    placed = True
+                    break
+                if placed:
+                    break
+            if placed:
+                break
+    claimed = {p.ref for _, s in starts.values() for p, *_ in s.hangs + ([s.end] if s.end else [])}
+
+    def nearest_side_first(item) -> tuple[bool, float]:
+        """Top pins' wires nest: the pin nearest the side they turn to rises least, so goes first."""
+        root, s = item
+        if s.out != 90:
+            return False, 0.0
+        left, _, right, _ = _body(root)
+        return True, -(1 if s.x >= (left + right) / 2 else -1) * s.x
+
+    for root, start in sorted(starts.values(), key=nearest_side_first):
+        tail = _chain(root, start, free)
+        while tail is not None:  # a series part's far pin carries the wire on
+            net = _net_of(next(q for q in tail.part.pins if q.num not in tail.wired))
+            nxt = _free_end(tail, net) if net and net not in POWER_NETS else None
+            if nxt is None:
+                break
+            for ref in [r for r in free if r not in claimed]:
+                for on, f, rot in _options(by_ref[ref], free[ref]):
+                    if _net_of(on) == net and rot is not None:
+                        nxt.hangs.append((by_ref[ref], on, f, rot))
+                    elif _net_of(on) == net and nxt.end is None:
+                        nxt.end = (by_ref[ref], on, f)
+            if not nxt.hangs and nxt.end is None:
+                break
+            tail = _chain(root, nxt, free)
+    for ref, (root, start, rot) in wanted.items():
+        if ref in free:
+            sym = free.pop(ref)
+            _beside(root, by_ref[ref], sym, rot, (start.x, start.y))
     for part in block:
         if part.ref in free or len(part.pins) < 2:
             anchors[part.ref] = _standalone(part, free.pop(part.ref, None) or syms.get(lib_id_of(part)))
@@ -558,6 +815,11 @@ class Sheet:
             item = ["global_label", Q(net), ["shape", shape], ["at", x, y, outward], _font(justify, size=LABEL_FONT)]
         self.items.append([*item, ["uuid", _uuid(self.key, ident)]])
 
+    def junction(self, x: float, y: float, ident: str) -> None:
+        self.items.append(
+            ["junction", ["at", x, y], ["diameter", 0], ["color", 0, 0, 0, 0], ["uuid", _uuid(self.key, ident)]]
+        )
+
     def no_connect(self, x: float, y: float, ident: str) -> None:
         self.items.append(["no_connect", ["at", x, y], ["uuid", _uuid(self.key, ident)]])
 
@@ -602,10 +864,12 @@ def _draw_part(sheet: Sheet, p: Placed, x0: float, y0: float, local: set[str]) -
     part, sym = p.part, p.sym
     ident = f"part/{part.tag}"
     (rx, ry, rj), (vx, vy, vj) = _ref_text_layout(p)
-    # KiCad turns field text with the symbol, so a field on a rotated symbol carries the same angle.
+    # KiCad turns field text with the symbol, so a field on a rotated symbol carries the same angle;
+    # upside down (180) it would read upside down, so it stays level.
+    angle = 0 if p.rot == 180 else p.rot
     props = [
-        _prop("Reference", part.ref, round(x0 + rx, 4), round(y0 + ry, 4), rj, angle=p.rot),
-        _prop("Value", str(part.value), round(x0 + vx, 4), round(y0 + vy, 4), vj, angle=p.rot),
+        _prop("Reference", part.ref, round(x0 + rx, 4), round(y0 + ry, 4), rj, angle=angle),
+        _prop("Value", str(part.value), round(x0 + vx, 4), round(y0 + vy, 4), vj, angle=angle),
         _prop("Footprint", part.footprint, x0, y0, hide=True),
         _prop("Datasheet", part.fields.get("Datasheet", ""), x0, y0, hide=True),
     ]
@@ -623,19 +887,31 @@ def _draw_part(sheet: Sheet, p: Placed, x0: float, y0: float, local: set[str]) -
         out = _outward(sp, p.rot)
         net = _net_of(pin)
         pin_id = f"{ident}/{pin.num}"
-        if net in POWER_NETS:
-            sheet.rail(net, x, y, out, pin_id, box=len(sym.pins) > 2)
-        elif net:
-            ex, ey = _rotate(STUB, 0, out)
-            ex, ey = round(x + ex, 4), round(y + ey, 4)
-            sheet.wire(x, y, ex, ey, f"{pin_id}/stub")
-            sheet.label(net, ex, ey, out, _shape(part, pin), pin_id, local=net in local)
-        elif net == "":
+        if net == "":
             sheet.no_connect(x, y, pin_id)
+        elif net:
+            _draw_end(sheet, net, x, y, out, _shape(part, pin), pin_id, local, box=len(sym.pins) > 2)
     for i, (wx0, wy0, wx1, wy1) in enumerate(p.wires):
         sheet.wire(round(x0 + wx0, 4), round(y0 + wy0, 4), round(x0 + wx1, 4), round(y0 + wy1, 4), f"{ident}/wire/{i}")
+    for i, (net, ex, ey, out, shape) in enumerate(p.ends):
+        _draw_end(sheet, net, round(x0 + ex, 4), round(y0 + ey, 4), out, shape, f"{ident}/end/{i}", local)
+    for i, (jx, jy) in enumerate(p.junctions):
+        sheet.junction(round(x0 + jx, 4), round(y0 + jy, 4), f"{ident}/junction/{i}")
     for sat in p.sats:
         _draw_part(sheet, sat, round(x0 + sat.x, 4), round(y0 + sat.y, 4), local)
+
+
+def _draw_end(
+    sheet: Sheet, net: str, x: float, y: float, out: int, shape: str, ident: str, local: set[str], box: bool = False
+) -> None:
+    """A rail symbol, or a label on a stub, at a pin end or a wire end pointing `out`."""
+    if net in POWER_NETS:
+        sheet.rail(net, x, y, out, ident, box=box)
+        return
+    ex, ey = _rotate(STUB, 0, out)
+    ex, ey = round(x + ex, 4), round(y + ey, 4)
+    sheet.wire(x, y, ex, ey, f"{ident}/stub")
+    sheet.label(net, ex, ey, out, shape, ident, local=net in local)
 
 
 def _check_stacks(part, sym: Symbol) -> None:

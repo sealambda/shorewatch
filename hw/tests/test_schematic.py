@@ -76,6 +76,27 @@ def test_a_lone_resistor_on_a_pin_is_wired_to_it(sheets):
     assert '"CHG_ISET"' not in text
 
 
+def test_two_pin_parts_sit_on_their_ic(board):
+    """Decoupling, pulls, straps and series parts are wired to their IC's pins. Only the LED and its
+    resistor stand apart (no IC pin on their nets), and only the charger's output capacitor sits
+    beside its IC unwired (the ILIM resistor's text covers the OUT row)."""
+    syms = schematic.Symbols()
+    hung, apart, beside = {}, set(), set()
+    for block in schematic._blocks(board).values():
+        for p in schematic._cluster(block, syms):
+            hung[p.part.tag] = {s.part.tag for s in p.sats}
+            beside |= {s.part.tag for s in p.sats if not s.wired}
+            if len(p.part.pins) == 2:
+                apart.add(p.part.tag)
+    assert {"c_ldo_in", "c_ldo_out", "r_ldo_en", "jp_3v3"} <= hung["u_ldo"]
+    assert {"c_sx_bulk", "c_sx", "c_vddh", "c_vbus_nrf", "r_vbus_nrf"} <= hung["u_mcu"]
+    assert {"c_gnss_bulk", "c_gnss", "c_gnss_bckp"} <= hung["u_gnss"]
+    assert {"r_gnss_pu", "r_gnss_g", "c_gnss_cgs", "c_gnss_cgd", "jp_gnss"} <= hung["q_gnss_switch"]
+    assert {"r_buzzer_pd", "bz_buzzer", "d_buzzer"} <= hung["q_buzzer"]
+    assert apart == {"d_led"}
+    assert beside == {"c_chg_out"}
+
+
 def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
     """Labels, power symbols and no-connect flags never share a point unless they name the same net,
     and nothing lands inside a wire, where KiCad would connect it."""
@@ -102,6 +123,9 @@ def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
             (_, x0, y0), (_, x1, y1) = sexp.find_all(sexp.find(wire, "pts"), "xy")
             wires.append((float(x0), float(y0), float(x1), float(y1)))
         ends = {(round(w[i], 3), round(w[i + 1], 3)) for w in wires for i in (0, 2)}
+        for j in sexp.find_all(tree, "junction"):
+            at = sexp.find(j, "at")
+            assert (round(float(at[1]), 3), round(float(at[2]), 3)) in ends, f"{name}: junction off a wire end"
         for x0, y0, x1, y1 in wires:
             steps = round(max(abs(x1 - x0), abs(y1 - y0)) / schematic.GRID)
             for i in range(1, steps):
