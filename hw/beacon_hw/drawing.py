@@ -277,7 +277,9 @@ def build(tag=None) -> str:
     dd = Place(207, 52, 2.0, *m_fr((d0 + d1) / 2, my, dz2 / 2), m_fr)
     q0, qt = dd.w(d0, 0, dz2)
     q1, qb = dd.w(d1, 0, -1)
-    sh.add(f'<clipPath id="detailD"><rect x="{q0:.2f}" y="{qt:.2f}" width="{q1 - q0:.2f}" height="{qb - qt:.2f}"/></clipPath>')
+    sh.add(
+        f'<clipPath id="detailD"><rect x="{q0:.2f}" y="{qt:.2f}" width="{q1 - q0:.2f}" height="{qb - qt:.2f}"/></clipPath>'
+    )
     _section(sh, tag, "y", my, "front", dd, clip="detailD")
     ux, uz0 = dd.w(sx, 0, 0)
     exs, _ = dd.w(ex, 0, 0)
