@@ -256,7 +256,7 @@
       "internal_id": "",
       "mfg": "",
       "mpn": "",
-      "sch_revision": ""
+      "sch_revision": "B"
     },
     "layer_pairs": [],
     "layer_presets": [],
@@ -764,13 +764,30 @@
       {
         "filename": "tag-rev-b.kicad_sch",
         "name": "tag-rev-b",
-        "uuid": "00000000-0000-0000-0000-000000000000"
+        "uuid": "7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7"
       }
     ],
     "used_designators": "",
     "variants": []
   },
-  "sheets": [],
+  "sheets": [
+    [
+      "7ae1bcb8-19e3-53b2-bafa-d64e7b9c41c7",
+      "tag-rev-b"
+    ],
+    [
+      "81f62257-c330-568d-a138-8494d9e5d0c3",
+      "Power: dock, charger, battery and 3.3 V"
+    ],
+    [
+      "7207cebf-8ddc-50a6-a281-79ffcc1450a5",
+      "RAK4630, GNSS, flash and debug"
+    ],
+    [
+      "e3cca874-d520-591a-8cf0-e5aef7130f18",
+      "Sensors and rider interface"
+    ]
+  ],
   "text_variables": {},
   "tuning_profiles": {
     "meta": {
