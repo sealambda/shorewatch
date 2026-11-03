@@ -254,6 +254,10 @@ hw-schematic: hw-tools
 hw-enclosure:
     cd hw && uv run python -m beacon_hw enclosure
 
+# README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci: render bytes vary.
+hw-images: hw-tools
+    cd hw && uv run python -m beacon_hw images
+
 # GNSS feed impedance with the EMerge field solver (ADR 0132): hw/validation/sim/gnss_feed_z0.md. About 3 minutes; not in ci.
 hw-em:
     uv run --locked --script hw/validation/sim/gnss_feed_z0.py

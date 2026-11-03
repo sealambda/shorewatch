@@ -4,6 +4,39 @@ A low-cost LoRa system that shows a spot's rescuers where every wing-foil and ki
 
 > **Awareness tool, not a certified distress device. In an emergency call 112.**
 
+<p align="center">
+  <img src="docs/images/tag-board.webp" alt="Rendered rider tag board, rev B: RAK4630 LoRa module, MAX-M10S GNSS, charger and buzzer on a 42 × 43 mm four-layer board" width="49%">
+  <img src="docs/images/tag-enclosure.webp" alt="Rendered tag enclosure, closed, with the SOS button in the lid" width="44%">
+</p>
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[Rider tag] -- LoRa --> M[Radio modem]
+  F[Tag out of station range] -. relayed by a nearby tag .-> T
+  M -- USB serial --> S[Shore station]
+  S -- its own Wi-Fi --> P[Phones and tablets]
+  S -- SEEN / help coming --> M
+```
+
+- **Tags** on each rider broadcast their GNSS position and state every 5–30 s. Alerts come from the SOS button and from automatic rules: stopped too long, impact, lost contact.
+- **The shore station** decodes, tracks and alarms, shows a live map on its own Wi-Fi, and sends the operator's acknowledgement back to the rider. A nearby rider's tag relays it when the station cannot reach the rider directly.
+- **One Rust core** (codec, crypto, state machine, scheduler) runs in the tag firmware, the simulator and the station.
+- **Simulation first.** A digital twin runs the real core against a modelled radio channel, so every feature, and every fault, is tested before hardware.
+
+## Hardware
+
+The rider tag, rev B: a 42 × 43 mm four-layer board with a RAK4630 module (nRF52840 and SX1262 LoRa), a u-blox MAX-M10S GNSS receiver, a LIS2DH12 accelerometer, an SPA06 barometer, a BQ24073 charger and a buzzer. It is designed as code and laid out in KiCad 10 ([spec 21](docs/spec/21-custom-boards.md)). It sits in a sealed, buoyant enclosure ([spec 23](docs/spec/23-enclosure-antennas-and-power.md)).
+
+| Top | Bottom |
+| --- | --- |
+| <img src="docs/images/tag-board-top.webp" alt="Rev B board, top side, rendered" width="100%"> | <img src="docs/images/tag-board-bottom.webp" alt="Rev B board, bottom side, rendered" width="100%"> |
+| <img src="docs/images/tag-copper-top.svg" alt="Rev B top copper layer" width="100%"> | <img src="docs/images/tag-copper-bottom.svg" alt="Rev B bottom copper layer, mirrored as seen from below" width="100%"> |
+| <img src="docs/images/tag-enclosure.webp" alt="Tag enclosure closed, with the SOS button in the lid" width="100%"> | <img src="docs/images/tag-enclosure-open.webp" alt="Tag enclosure open" width="100%"> |
+
+The bottom copper is mirrored, as seen from below. Enclosure colours are illustrative. `just hw-images` regenerates every image from the board and the enclosure code.
+
 The spec lives in [`docs/spec/`](docs/spec/README.md) and is the source of truth. Decisions are recorded in [`docs/decisions/`](docs/decisions/README.md), and working conventions in [`CLAUDE.md`](CLAUDE.md).
 
 ## Quickstart
@@ -53,6 +86,7 @@ Roaming tags (ADR 0051, 0015): `just sim-batch scenarios/upper-como-visitors.tom
 docs/spec/            spec split per section (authoritative)
 docs/decisions/       ADRs
 docs/procedures/      [HW] test procedures
+docs/images/          README renders (just hw-images)
 spec/test-vectors/    v0.json, modem-v0.json, check_vectors.py
 rust/core/            beacon-core: no_std codec, crypto, state machine, scheduler
 rust/sim/             beacon-sim: simulator and digital twin

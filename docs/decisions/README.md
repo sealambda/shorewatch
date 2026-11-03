@@ -118,5 +118,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0130](0130-receivers-beyond-the-pi.md) | Receivers beyond the Pi: the shore station stays Linux; one microcontroller console after v0 (station modem with a backup alarm, RIB console, pop-up station); the rules move into `beacon-core`; phones are viewers, never the alarm; network modes for viewers; the kiosk optional | Proposed |
 | [0131](0131-channel-plan-before-a-concentrator.md) | Capacity: the tags' channel plan first (I9, then I11), two station modems before a concentrator, the default channel moved to 869.4625 MHz before units leave the lab | Proposed |
 | [0132](0132-emerge-field-solver-for-the-gnss-feed.md) | The EMerge field solver checks the GNSS feed's impedance (48.5–51.3 Ω with 35 µm copper), offline and outside `ci`; LoRa-to-GNSS coupling stays a bench test | Proposed |
+| [0133](0133-path-traced-readme-renders.md) | README renders: Blender 5.2.3 Cycles (Homebrew, outside Nix) on KiCad's GLB of a board copy with real part models (RAKwireless's RAK4630, LCSC models with EasyEDA's watermark stripped), fetched once and never committed; outside `ci` | Proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
