@@ -5,6 +5,12 @@ import pytest
 from beacon_hw import images, sexp
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
+# Tests stay offline: the models are fetched once by `just hw-images` and never committed (ADR 0133), so CI lacks them.
+needs_models = pytest.mark.skipif(
+    not (images.CACHE / "rak4630" / "3D_RAK4630.stp").exists()
+    or not all((images.CACHE / lcsc / "clean.step").exists() for lcsc, _ in images.LCSC.values()),
+    reason="3D models not fetched into hw/.cache/3d (run just hw-images once)",
+)
 
 STEP = """DATA;
 #1 = CARTESIAN_POINT ( '', ( 0., 0., 0. ) ) ;
@@ -27,6 +33,7 @@ def test_strip_flat_drops_only_the_flat_solid():
 
 
 @needs_kicad
+@needs_models
 def test_board_copy_gives_every_modelless_part_a_model(tmp_path, monkeypatch):
     monkeypatch.setattr(images, "WORK", tmp_path)
     root = sexp.parse(images.board_copy().read_text())
