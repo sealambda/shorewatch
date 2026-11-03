@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 KICAD_VERSION = "10.0.7"
+BLENDER_VERSION = "5.2.3"  # README renders only (ADR 0133); like KiCad, installed outside Nix
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
 OUT_DIR = HW_DIR / "out"
@@ -38,6 +39,33 @@ def kicad_cli_version() -> str:
         return ""
     out = subprocess.run([exe, "version"], capture_output=True, text=True, check=False)
     return out.stdout.strip()
+
+
+def blender() -> str:
+    """The Blender executable: $BEACON_BLENDER, the macOS app, or `blender` on PATH."""
+    for candidate in (os.environ.get("BEACON_BLENDER"), "/Applications/Blender.app/Contents/MacOS/Blender"):
+        if candidate and Path(candidate).exists():
+            return candidate
+    return shutil.which("blender") or "blender"
+
+
+def blender_version() -> str:
+    """`5.2.3` from `Blender 5.2.3 LTS`, or an empty string when Blender is missing."""
+    try:
+        out = subprocess.run([blender(), "--version"], capture_output=True, text=True, check=False).stdout
+    except FileNotFoundError:
+        return ""
+    return out.split()[1] if out.startswith("Blender ") else ""
+
+
+def blender_datafiles() -> Path:
+    """Blender's bundled data files (studio HDRIs): <resources>/<major.minor>/datafiles."""
+    exe = Path(blender()).resolve()
+    version = ".".join(BLENDER_VERSION.split(".")[:2])
+    for root in (exe.parent.parent / "Resources", exe.parent, Path("/usr/share/blender")):
+        if (root / version / "datafiles").is_dir():
+            return root / version / "datafiles"
+    raise RuntimeError(f"Blender {version} data files not found next to {exe}")
 
 
 def configure() -> None:

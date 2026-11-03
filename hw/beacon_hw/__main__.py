@@ -10,6 +10,7 @@ Commands:
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
     enclosure  the tag enclosure's STEP and STL, renders and float report in hw/out/enclosure/
+    images   README renders of rev B and its enclosure in docs/images/
 """
 
 import argparse
@@ -153,6 +154,19 @@ def cmd_enclosure() -> int:
     return 1 if clashes else 0
 
 
+def cmd_images() -> int:
+    from beacon_hw import images
+
+    if (found := env.blender_version()) != env.BLENDER_VERSION:
+        print(
+            f"Blender {found or 'not found'}; ADR 0133 pins Blender {env.BLENDER_VERSION} (brew install --cask blender)"
+        )
+        return 1
+    for p in images.write_all():
+        print(f"wrote {p}")
+    return 0
+
+
 def cmd_tools() -> int:
     found = env.kicad_cli_version()
     if found != env.KICAD_VERSION:
@@ -165,7 +179,8 @@ def cmd_tools() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
     parser.add_argument(
-        "command", choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure"]
+        "command",
+        choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure", "images"],
     )
     parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
     args = parser.parse_args()
@@ -182,6 +197,7 @@ def main() -> int:
         "fab": cmd_fab,
         "schematic": cmd_schematic,
         "enclosure": cmd_enclosure,
+        "images": cmd_images,
     }
     return commands[args.command]()
 
