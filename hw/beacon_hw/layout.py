@@ -214,14 +214,28 @@ def drc(pcb: Path = PCB) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+FINISH = "OSP"  # procedure 09 orders OSP, and the Gerber job file carries the stack-up's finish (spec 21, F-014)
+
+
+def copper_finish(text: str) -> str:
+    m = re.search(r'\(copper_finish "([^"]*)"\)', text)
+    return m.group(1) if m else ""
+
+
 def board_checks(board: tag.Board) -> list[str]:
     if not PCB.exists():
         return [f"{PCB} missing"]
     if shutil.which("kicad-cli") is None:
         return ["kicad-cli not found"]
     errors, warnings = drc()
+    finish = copper_finish(PCB.read_text())
     return (
         [f"[drc] {e}" for e in errors]
         + [f"[drc warning] {w}" for w in warnings]
         + [f"[parity] {p}" for p in parity(board)]
+        + (
+            []
+            if finish == FINISH
+            else [f"[stackup] copper finish {finish!r}, not {FINISH}: set it in Board Setup (F-014)"]
+        )
     )
