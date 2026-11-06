@@ -78,6 +78,16 @@ class Propagation:
 
 
 @dataclass(frozen=True)
+class Sweep:
+    """Shore sweep (spec 12.2): candidate sites on land near the water."""
+
+    shore_m: float = 200.0
+    step_m: float = 150.0
+    heights_m: tuple[float, ...] = (3.0, 6.0, 12.0)
+    h_rx_m: float = 0.3
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     freq_hz: float
@@ -88,6 +98,7 @@ class Config:
     dem: Path
     link: Link = field(default_factory=Link)
     propagation: Propagation = field(default_factory=Propagation)
+    sweep: Sweep = field(default_factory=Sweep)
 
     def water_geometry(self) -> BaseGeometry:
         return load_polygon(self.water_polygon)
@@ -119,6 +130,9 @@ def load_config(path: Path | str) -> Config:
     for key in ("water", "land"):
         if key in prop:
             prop[key] = Ground(**prop[key])
+    sweep = dict(raw.get("sweep", {}))
+    if "heights_m" in sweep:
+        sweep["heights_m"] = tuple(float(h) for h in sweep["heights_m"])
     return Config(
         name=raw["name"],
         freq_hz=float(raw["freq_hz"]),
@@ -129,6 +143,7 @@ def load_config(path: Path | str) -> Config:
         dem=(base / spot["dem"]).resolve(),
         link=Link(**raw.get("link", {})),
         propagation=Propagation(**prop),
+        sweep=Sweep(**sweep),
     )
 
 
