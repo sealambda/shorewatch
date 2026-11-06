@@ -10,7 +10,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
 | One channel limits capacity | Roughly tens of riders per spot: a station position younger than 30 s for 97% of riding time at 30 riders and 94% at 45 (ADR 0010, 0013). Community growth hits this first | v0 and the pilot target a school with ≤ 30 tags (Giorgio, 2026-10-04), so capacity work (listen-before-talk with SX1262 CAD, a longer RIDING interval, several channels or an SX1302 concentrator) is post-v0. A mass event (many tags in ALERT at 5 s) is the dimensioning case; options are sized in 25.2 and 25.3. A concentrator adds nothing without a channel plan, and 869.525 MHz blocks a second channel in the sub-band (25.8, ADR 0131) |
 | The station host is a single point of failure for the alarm | A dead Pi, SD card or BEAM silences the shore: `radio_down` and `storage_down` are raised by the host itself | Nerves' read-only root, the startup guard and a permanent `:station` (ADR 0108); after v0, the console as station modem sounds SOS and ALERT itself when the host falls silent (20.9, ADR 0130) |
 | The station's Wi-Fi offers itself as the phones' internet gateway | Phones may route everything to a network without internet and lose their cellular data, so operators leave the network | `StationFw.Boot` hands out the access point as the router. Without the router option, iOS usually keeps cellular as its default route; Android varies [unverified]. Procedure 13 checks phones with and without it (M8, ADR 0130) |
-| Roaming tags reach stations that lack their key or are offline | A visiting rider's SOS goes unheard | v0 is a single deployment. The v1 key scheme must let an offline station decode an SOS from a tag it has never seen (ADR 0051) |
+| Roaming tags reach stations that lack their key or are offline | A visiting rider's SOS goes unheard | v0 is a single deployment. Each operator keeps its own key (6.4), so another operator's station never reads routine frames. Today it drops them unseen. It could show that an SOS-type frame arrived, with station work, until tags send unanswered distress as the open type (25.9, ADR 0137). The v1 key scheme must let an offline station decode an SOS from a tag it has never seen (ADR 0051) |
 | Visiting tags lack the spot's launch zones | Pre-alerts on a foreign beach | Before tags roam, zones come from the spot, at check-in or over the downlink (ADR 0051) |
 | Gamification rewards risk-taking | A safety product pushes riders beyond their level | Reward time on the water and progression; no open speed or distance-from-shore rankings (spec 20.7) |
 | Location data of identifiable riders, many of them minors | GDPR and Swiss FADP obligations | Opt-in, retention limits, pseudonymous IDs, aggregate-only public views. Consent and retention are open questions below |
@@ -153,3 +153,12 @@ Post-v0, before a deployment beyond about 30 tags:
 - [x] Station TX power: 14 dBm for v0 and the pilot, the downlink recovered with boosted RX, a mast-top modem and mast height; 22 dBm only with the station's own EN 300 220 test, if M8 shows unacknowledged riders (2026-10-13; ADR 0122)
 - [ ] An open protocol in the spirit of FANET: the specification's licence is decided with ADR 0002's licence, before any paid pilot; the manufacturer keeps the registry until a second maker appears (ADR 0051); keyless distress is decided with the v1 key scheme (25.6, ADR 0122)
 
+
+**Open questions from several stations and operators (2026-11-06, ADR 0137)**
+
+- [x] Keys: one per operator, even on a shared lake (Giorgio, 2026-11-06)
+- [ ] Areas of responsibility: who draws each operator's polygons, and do neighbouring operators agree on theirs?
+- [ ] `open_distress_after_s`: 60 s is a guess. ITU sets no closed-to-open timer; reported national MOB practice is 5–10 min, far slower than a lake rescue needs
+- [ ] May a station of another operator acknowledge an open distress over the air? Today no: no key the tag trusts, and a forged acknowledgement would silence an alert
+- [ ] Should tags relay another operator's open distress, unverified? It extends reach but amplifies forgeries
+- [ ] Forwarding frames to the tag's own operator over the internet needs a directory from tag ID to operator, which the global registry (ADR 0051) does not hold today

@@ -242,7 +242,7 @@ These change the tag's behaviour, not its bytes, but are cheapest before M6:
 
 **Not frame bytes, so they can wait:**
 - **Manufacturer ID blocks (25.6, tension 3).** What a range means is a table in the receivers (`IdKind`), not a byte on air. Tag firmware updates carry a new table (ADR 0053). Decide the layout when a second maker appears.
-- **A type for distress that receivers without the key can read (25.6, tensions 1 and 2).** Types 0x6–0xE are free and nothing competes for them, and a new type is additive. Decide it with the v1 key scheme (ADR 0051), which must already let an offline station decode an SOS from a tag it has never seen.
+- **A type for distress that receivers without the key can read (25.6, tensions 1 and 2).** Types 0x6–0xE are free and nothing competes for them, and a new type is additive. Decide it with the v1 key scheme (ADR 0051), which must already let an offline station decode an SOS from a tag it has never seen. With a key per operator it is also the only offline path between operators: tags switch to it when their own operator does not answer (25.9, ADR 0137).
 
 ### 25.8 Two modems or a concentrator (ADR 0131, proposed)
 
@@ -274,3 +274,23 @@ These change the tag's behaviour, not its bytes, but are cheapest before M6:
 - STATUS reports duty per sub-band.
 
 The bridge extends the chip's 32-bit microsecond timestamps to the u64 modem clock, and the duty ledger becomes per sub-band in the modem and the tags. The simulator comes first: a concentrator receiver, and finite SF rejection (F6).
+
+### 25.9 Several stations and operators on one lake (ADR 0137, proposed)
+
+Each operator has its own community key (6.4). Its stations and tags hold only that key. Who answers a distress follows GMDSS: the station whose area it is answers first, and the others step back. Nothing here waits on the internet, and no frame byte changes yet.
+
+**Between stations of one operator** (they can all read the frame). Every rule reads only the frame, so stations that cannot reach each other still reach the same answer:
+- **Areas of responsibility.** Each station has an area: a polygon in its configuration, with no default, drawn by the operator. A station holds every area of its operator, and areas do not overlap. An operator gives areas to all its stations or to none, and a station rejects a partial set when it loads. With none, every station answers as for "no position" below; for a single station that is today's behaviour.
+- **The position** is the frame's own, even with `fix_valid` = 0: such a frame still carries the last known position (6.2).
+- **Position in its own area:** the station answers in the usual slot, + 400 ms.
+- **Position in another station's area:** the station defers. It answers only a frame without `seen_received` whose `state_age` is at least `seen_defer_s` (10 s, initial guess), and then in the deferred slot, + 650 ms ± 50 ms. That slot fits between the station slot and the mobile slot (7.6), so the owning station and a deferring one never collide. A station that first hears a tag already a minute into an unanswered ALERT steps in at once.
+- **No position, or outside every area:** the frame carries no position (`lat` = `lon` = 0 with `fix_valid` = 0, 6.2), or its position falls in no area. Every station that hears it answers at once, in its configured `no_position_slot` (+ 400 or + 650 ms). Two stations get two slots; with more, the extra ones rely on capture.
+- **Coordination.** The station that acknowledges coordinates the incident: normally the area's owner, or a deferring station that had to step in.
+- **Online.** Stations of one operator share the frames they verify, plus receive time, RSSI and SNR, and drop duplicates by (`src_id`, `seq`). Each station shows which of them hear the tag and which is coordinating. A station without the link behaves exactly as above.
+
+**Between operators** (neither can read the other's frames):
+- **Closed loop, then open loop.** A tag in ALERT or SOS first sends under its operator's key. If `seen_received` is still 0 after `open_distress_after_s` (60 s, initial guess), it sends its ALERT and SOS frames as the open distress type (25.7), which any receiver can read. It keeps doing so until it leaves ALERT or SOS, and the first frame after that is also open, so every station that raised an alarm sees it end (a self-cancel). This waits for the open distress type, which comes with the v1 key scheme.
+- **What the open type must keep:** the operator's MIC and the flags (`seen_received`, `responder_coming`, `resolved_remotely`). The tag's own stations still verify it, answer it with SEENs and coordinate through it, so going open never cuts the tag off from its operator.
+- **A receiver of another operator** shows an open distress as *unverified*, sounds its alarm, and never answers it over the air: it holds no key the tag trusts. Its help is a boat.
+- **Possible now, with station work but no format change:** the type nibble is cleartext, so another operator's station could show "SOS from tag 0x…, position unreadable" with RSSI. Today it drops the frame when the MIC fails (6.4) and shows nothing. An ALERT is a BEACON whose state is encrypted, so it stays invisible until the open type exists.
+- **No relaying between operators.** A tag cannot verify another operator's inner MIC, so it does not relay those frames (7.9).
