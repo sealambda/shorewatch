@@ -51,7 +51,7 @@ beamPackages.mixRelease {
         ../station/config
       ];
     };
-    hash = "sha256-MMKb94/TEXi6waZmfQtHLVkdWF2peMm9EB7PXJtRbTM=";
+    hash = "sha256-kNRDR5Uy8U+s6hGIRz9h6Hays4AmEJgrhAYjMgBi8Ws=";
   };
 
   # Same for assets/package-lock.json.
