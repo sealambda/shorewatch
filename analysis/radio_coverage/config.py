@@ -19,6 +19,7 @@ class Site:
     lon: float
     antenna_height_m: float
     note: str = ""
+    above_water: bool = False  # height above the water level, not the DEM surface (spec 12.2)
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,12 @@ def load_config(path: Path | str) -> Config:
     )
 
 
+def _one_height(s: dict) -> bool:
+    if ("antenna_height_m" in s) == ("antenna_above_water_m" in s):
+        raise ValueError(f"site {s.get('name')}: give exactly one of antenna_height_m, antenna_above_water_m")
+    return True
+
+
 def load_sites(path: Path | str) -> tuple[list[Site], bool]:
     """Returns the sites and whether the file is marked as placeholder."""
     raw = tomllib.loads(Path(path).read_text())
@@ -155,9 +162,11 @@ def load_sites(path: Path | str) -> tuple[list[Site], bool]:
             name=s["name"],
             lat=float(s["lat"]),
             lon=float(s["lon"]),
-            antenna_height_m=float(s["antenna_height_m"]),
+            antenna_height_m=float(s.get("antenna_height_m", s.get("antenna_above_water_m"))),
             note=s.get("note", ""),
+            above_water="antenna_above_water_m" in s,
         )
         for s in raw["site"]
+        if _one_height(s)
     ]
     return sites, bool(raw.get("placeholder", False))
