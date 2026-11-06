@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [[package]]
@@ -28,6 +28,7 @@ name = "beacon-analysis"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "beacon-coverage" },
     { name = "fitdecode" },
     { name = "mapbox-vector-tile" },
     { name = "matplotlib" },
@@ -47,6 +48,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "beacon-coverage", directory = "../rust/coverage" },
     { name = "fitdecode", specifier = "==0.10.0" },
     { name = "mapbox-vector-tile", specifier = "==2.1.0" },
     { name = "matplotlib", specifier = "==3.10.9" },
@@ -63,6 +65,17 @@ dev = [
     { name = "pytest", specifier = "==8.4.2" },
     { name = "pytest-cov", specifier = "==7.0.0" },
 ]
+
+[[package]]
+name = "beacon-coverage"
+version = "0.1.0"
+source = { directory = "../rust/coverage" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy" }]
 
 [[package]]
 name = "certifi"

@@ -8,7 +8,7 @@ h_rx_m = [0.3, 1.0, 1.8]          # rider antenna: in water, vest, helmet while 
 grid_m = 30.0                     # output pixel size (spec 12: 30 m grid)
 
 [spot]
-water_polygon = "../../scenarios/upper-como/water.geojson"   # PLACEHOLDER outline
+water_polygon = "../../scenarios/upper-como/water.geojson"   # basemap water cut at the spot box (ADR 0014)
 bbox_margin_deg = 0.03            # DEM bbox = water polygon bounds + margin
 dem = "../data/dem/upper-como.tif"
 

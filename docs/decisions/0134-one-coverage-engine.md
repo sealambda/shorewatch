@@ -45,7 +45,7 @@ Separate implementations would drift, and only one is validated (ADR 0040: close
 ## Consequences
 
 - Spec 4 (layout, toolchain), 12.2, 14 (Setup, spot file), 17 (M3), 19 (open questions), 20.6 (planner).
-- Tooling, when built: maturin in the Nix shell, pinned pyo3 and numpy, a `just` recipe for the wheel. `just ci` runs the coverage vectors in Rust, the NIF and Python.
+- Tooling: maturin pinned in the crate's `pyproject.toml`, which uv fetches and runs with the Nix shell's cargo, so `analysis/` needs no recipe of its own; pyo3 and numpy pinned exactly. `just vectors-check` checks the path vectors from Python alone, `rust-host` runs them in Rust, and `analysis-test` the grid parity.
 - `beacon-coverage` joins the NIF's Nerves cross-compile. Its computing time on the Pi is measured when it is built; if it is too slow, the Setup preview uses a coarser grid.
 - `just spot` cuts the spot's DEM and water mask in the ADR 0007 format, shipped with the spot.
 - The planner's size grows with the regions: about 3 heights × one candidate per 150 m of shore, one small two-band PNG each.

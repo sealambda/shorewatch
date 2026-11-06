@@ -26,7 +26,7 @@ from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 
 from .config import Config, Site, load_config
-from .model import Dem, site_pathloss, water_pixels
+from .model import Dem, engine_pathloss, water_pixels
 from .raster_io import Grid
 from .run import summarise
 
@@ -78,7 +78,7 @@ def sweep(cfg: Config, dem: Dem, grid: Grid, mask: np.ndarray, cands: np.ndarray
             print(f"candidate {i}/{len(cands)}", file=sys.stderr)
         for h in sw.heights_m:
             site = Site(f"c{i:04d}", float(lat), float(lon), h)
-            loss = site_pathloss(one, site, dem, grid, mask)[sw.h_rx_m]
+            loss = engine_pathloss(one, site, dem, grid, mask)[sw.h_rx_m]
             row = summarise(one, site, sw.h_rx_m, loss, grid, mask)
             row.update(lat=round(float(lat), 6), lon=round(float(lon), 6))
             rows.append(row)
