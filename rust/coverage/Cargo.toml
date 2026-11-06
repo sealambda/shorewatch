@@ -6,10 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-[lib]
-# rlib for the station NIF, cdylib for the Python extension (built by maturin, `python` feature).
-crate-type = ["rlib", "cdylib"]
-
 [features]
 python = ["dep:pyo3", "dep:numpy"]
 

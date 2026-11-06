@@ -1,8 +1,11 @@
 //! Rustler NIF exposing `beacon-core` to the station (spec 14.1 `Station.Codec`).
 //!
 //! The wire formats live in `beacon-core`; this crate only converts between
-//! Erlang terms and core types. Every function is short and allocation-light,
-//! so they run as normal (non-dirty) NIFs.
+//! Erlang terms and core types. Every codec function is short and
+//! allocation-light, so they run as normal (non-dirty) NIFs. The coverage layer
+//! (`coverage`, spec 12.2) is the exception: it runs on a dirty CPU scheduler.
+
+mod coverage;
 
 use beacon_core::airtime::{LoraModulation, airtime_us as core_airtime};
 use beacon_core::crypto::{KEY_LEN, Keys};

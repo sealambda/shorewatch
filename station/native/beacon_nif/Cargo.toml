@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 beacon-core = { path = "../../../rust/core" }
+beacon-coverage = { path = "../../../rust/coverage" }
 rustler = "0.38"
 
 [lints.clippy]

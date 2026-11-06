@@ -140,7 +140,8 @@ defmodule Station.Config do
        when role in ["launch_zone", "station" | @shore_roles] do
     match?(%{"type" => "Point", "coordinates" => c} when is_list(c), g) and
       position?(g["coordinates"]) and
-      (role != "launch_zone" or radius?(Map.get(props, "radius_m")))
+      (role != "launch_zone" or radius?(Map.get(props, "radius_m"))) and
+      (role != "station" or one_height?(props))
   end
 
   defp valid_feature?(%{"properties" => %{"role" => role}})
@@ -148,6 +149,14 @@ defmodule Station.Config do
        do: false
 
   defp valid_feature?(_), do: true
+
+  # A station's antenna height is above the DEM surface or above the water, never both (spec 12.2).
+  defp one_height?(props) do
+    heights = Enum.map(["antenna_height_m", "antenna_above_water_m"], &Map.get(props, &1))
+
+    Enum.count(heights, &(&1 != nil)) <= 1 and
+      Enum.all?(heights, &(&1 == nil or (is_number(&1) and &1 >= 0)))
+  end
 
   defp radius?(nil), do: true
   defp radius?(r), do: is_number(r) and r > 0
@@ -194,7 +203,8 @@ defmodule Station.Config do
             lat: lat * 1.0,
             lon: lon * 1.0,
             name: get_in(f, ["properties", "name"]) || "station",
-            antenna_height_m: get_in(f, ["properties", "antenna_height_m"])
+            antenna_height_m: get_in(f, ["properties", "antenna_height_m"]),
+            antenna_above_water_m: get_in(f, ["properties", "antenna_above_water_m"])
           }
 
         _ ->

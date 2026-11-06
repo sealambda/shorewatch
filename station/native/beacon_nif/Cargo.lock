@@ -26,10 +26,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "beacon-coverage"
+version = "0.1.0"
+
+[[package]]
 name = "beacon_nif"
 version = "0.1.0"
 dependencies = [
  "beacon-core",
+ "beacon-coverage",
  "rustler",
 ]
 
