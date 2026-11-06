@@ -128,6 +128,21 @@ defmodule Station.Twin do
     end
   end
 
+  @doc """
+  The control line that puts the twin's station receiver `id` where the spot's
+  station is (spec 11.4, ADR 0135), or `nil` when the spot station has no height.
+  """
+  def move_command(id, spot_station) do
+    case Station.Coverage.station(spot_station) do
+      %{lat: lat, lon: lon, height_m: h, above_water: w} ->
+        ref = if w, do: "water", else: "surface"
+        "station 0x#{Integer.to_string(id, 16)} at #{lat} #{lon} #{h} #{ref}"
+
+      nil ->
+        nil
+    end
+  end
+
   @doc "World state from `GET /state`."
   def state(twin) do
     with {:ok, 200, body} <- request(:get, twin.control <> "/state", nil),

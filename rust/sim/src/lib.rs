@@ -21,5 +21,6 @@ pub mod rng;
 pub mod scenario;
 pub mod station;
 pub mod sweep;
+pub mod terrain;
 pub mod twin;
 pub mod world;
