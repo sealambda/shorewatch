@@ -27,5 +27,5 @@ The scenario can already sample a coverage raster, but only one computed beforeh
 ## Consequences
 
 - Spec 11.4. `beacon-sim` depends on `beacon-coverage`.
-- A move takes about 2.5 s on a laptop for upper Como: both rider heights over the whole 479 × 594 DEM grid. Riders keep the old rasters until the new ones are in place. The control port answers one request at a time, so other control calls wait behind a move.
+- A move takes about 1 s for the whole of Lake Como (1502 × 1376 DEM) on a 14-core laptop. Only the water and 300 m of shore are computed, in row bands on every core; over the whole grid on one core it was about 20 s. Riders keep the old rasters until the new ones are in place. The control port answers one request at a time, so other control calls wait behind a move.
 - The twin's terrain and the Setup layer use one model, one DEM and one link budget, so what Setup estimates is what the twin's riders experience, before shadow fading.

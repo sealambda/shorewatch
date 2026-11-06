@@ -4,6 +4,7 @@ estimated bands, all taken from `coverage.toml` so the station keeps no copy
 of these initial guesses.
 
     uv run python -m radio_coverage.station_assets --out ../station/priv/basemap/coverage
+    uv run python -m radio_coverage.station_assets --area lake-como   # the whole lake
 
 Writes `dem.f32` (row-major little-endian float32 heights, NaN filled with the
 water level as `Dem.load` does), `water.u8` (1 inside the water polygon) and
@@ -15,11 +16,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from .config import Config, load_config
+from .fetch_dem import fetch
 from .model import Dem
 
 FORMAT = 1
@@ -67,10 +70,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=here / "coverage.toml")
     ap.add_argument("--out", type=Path, default=here.parents[1] / "station" / "priv" / "basemap" / "coverage")
+    ap.add_argument("--area", help="a spot under scenarios/<area>/ with its water.geojson, e.g. lake-como")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
+    if args.area:
+        water = here.parents[1] / "scenarios" / args.area / "water.geojson"
+        if not water.exists():
+            raise SystemExit(f"{water} missing: run `just spot scenarios/{args.area}/spot.toml` first")
+        cfg = replace(cfg, water_polygon=water, dem=cfg.dem.parent / f"{args.area}.tif")
     if not cfg.dem.exists():
-        raise SystemExit(f"DEM {cfg.dem} missing: run `just dem` (radio_coverage.fetch_dem) first")
+        print(f"fetching the DEM for {cfg.dem.name} (online, once)", file=sys.stderr)
+        fetch(cfg.dem_bbox(), cfg.dem.stem, cfg.dem.parent)
     meta = write(args.out, cfg, Dem.load(cfg.dem, cfg.water_geometry()))
     print(f"wrote {args.out}: {meta['rows']} × {meta['cols']}, water level {meta['water_level_m']:.1f} m")
     return 0

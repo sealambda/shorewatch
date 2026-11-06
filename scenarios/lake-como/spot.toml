@@ -1,0 +1,21 @@
+# The whole of Lake Como (spec 12.2, ADR 0135): coverage assets for the twin and
+# Setup anywhere on the lake. `just spot scenarios/lake-como/spot.toml` takes the
+# water from a basemap extract of this box; the station and launch spot are
+# upper Como's (spot.placeholder.toml), simulation assumptions, not a survey.
+name = "lake-como"
+placeholder = true
+origin = { lat = 46.0, lon = 9.25 }
+# The largest lake inside this box (min_lon, min_lat, max_lon, max_lat): Como's
+# three arms, from Como and Lecco up to Sorico; Lago di Mezzola stays out.
+bbox = [9.05, 45.79, 9.45, 46.20]
+simplify_m = 10
+shore_merge_m = 300
+water_polygon = "scenarios/lake-como/water.geojson"
+station_spot = "scenarios/lake-como/spot.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+
+[[station_site]]
+name = "site-a"
+lat = 46.148633
+lon = 9.330871
+antenna_height_m = 12

@@ -68,7 +68,8 @@ def mosaic(tiles: list[Path], bbox: tuple[float, float, float, float], out: Path
     """Merges `tiles` and crops to bbox (west, south, east, north)."""
     srcs = [rasterio.open(t) for t in tiles]
     try:
-        data, transform = merge(srcs, bounds=bbox)
+        # A row past the tiles' edge is no data, not sea level (it was filled with 0).
+        data, transform = merge(srcs, bounds=bbox, nodata=float("nan"))
         profile = srcs[0].profile.copy()
     finally:
         for s in srcs:
