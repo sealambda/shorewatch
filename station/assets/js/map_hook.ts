@@ -33,7 +33,7 @@ interface Spot {
 }
 
 // StationWeb.BasemapController.assets/0: URL paths, nil when not installed.
-interface Assets {
+export interface Assets {
   basemap: string | null
   glyphs: string | null
 }
@@ -98,7 +98,7 @@ interface Palette {
 }
 
 // Colours live in app.css only; read them from its custom properties.
-function palette(): Palette {
+export function palette(): Palette {
   const css = getComputedStyle(document.documentElement)
   const c = (name: string) => css.getPropertyValue(`--color-${name}`).trim()
   const ink = c("ink")
@@ -169,7 +169,7 @@ function flavor(p: Palette): Flavor {
   }
 }
 
-function style({ basemap, glyphs }: Assets, p: Palette): maplibregl.StyleSpecification {
+export function style({ basemap, glyphs }: Assets, p: Palette): maplibregl.StyleSpecification {
   const origin = location.origin
   const s: maplibregl.StyleSpecification = {
     version: 8,

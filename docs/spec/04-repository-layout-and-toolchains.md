@@ -15,7 +15,7 @@ beacon/
 ├── rust/
 │   ├── Cargo.toml            host workspace: core, sim, tools, coverage
 │   ├── core/                 package beacon-core (ADR 0001): no_std, no alloc: codec, crypto, state machine, scheduler
-│   ├── coverage/             package beacon-coverage: P.526 engine for Python (pyo3) and the station NIF (12.2, planned)
+│   ├── coverage/             package beacon-coverage: P.526 engine for Python (pyo3) and the station NIF (12.2)
 │   ├── sim/                  simulator, digital twin, HIL bridge, replay
 │   ├── tools/                provisioning CLI, image signer, test-vector generator, rib-cli
 │   ├── fw-boot/              Bootloader: embassy-boot, USB DFU, signed images (own target)

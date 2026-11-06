@@ -64,9 +64,9 @@ defmodule Station.CoverageTest do
     write_assets(assets)
     start_supervised!({Coverage, precompute: false})
 
-    assert Coverage.layer(@station) == :pending
-    assert Coverage.layer(@station) == :pending
-    assert_receive {:coverage, key, {:ok, layer}}, 10_000
+    assert {:pending, key} = Coverage.layer(@station)
+    assert Coverage.layer(@station) == {:pending, key}
+    assert_receive {:coverage, ^key, {:ok, layer}}, 10_000
     assert layer.key == key and layer.url == "/coverage/" <> key
     assert [[9.3, 46.2], [east, 46.2], [east, south], [9.3, south]] = layer.corners
     assert_in_delta east, 9.3 + @n * @px, 1.0e-9
@@ -102,9 +102,30 @@ defmodule Station.CoverageTest do
     write_assets(assets)
     start_supervised!({Coverage, precompute: false})
     far = %{@station | lat: 47.0}
-    assert :pending = Coverage.layer(far)
-    assert_receive {:coverage, _key, {:error, :out_of_range}}, 10_000
+    assert {:pending, key} = Coverage.layer(far)
+    assert_receive {:coverage, ^key, {:error, :out_of_range}}, 10_000
     assert Process.whereis(Coverage)
+  end
+
+  test "a newer request replaces the queued one, and its asker is told", %{assets: assets} do
+    write_assets(assets)
+    start_supervised!({Coverage, precompute: false})
+    # Hold the worker slot so requests queue.
+    :sys.replace_state(Coverage, &%{&1 | running: {"busy", make_ref(), self()}})
+    {:pending, a} = Coverage.layer(@station)
+    {:pending, b} = Coverage.layer(%{@station | height_m: 6.0})
+    assert a != b
+    assert_receive {:coverage, ^a, {:error, :superseded}}
+    assert %{queued: {^b, _}} = :sys.get_state(Coverage)
+  end
+
+  test "the cache is cleared at start", %{assets: assets} do
+    write_assets(assets)
+    File.mkdir_p!(Coverage.cache_dir())
+    old = Coverage.file(String.duplicate("b", 64))
+    File.write!(old, "from an older firmware")
+    start_supervised!({Coverage, precompute: false})
+    refute File.exists?(old)
   end
 
   test "without assets the layer is unavailable" do
@@ -115,8 +136,8 @@ defmodule Station.CoverageTest do
   test "a changed spot prunes other cached layers", %{assets: assets} do
     write_assets(assets)
     start_supervised!({Coverage, precompute: false})
-    :pending = Coverage.layer(@station)
-    assert_receive {:coverage, key, {:ok, _}}, 10_000
+    {:pending, key} = Coverage.layer(@station)
+    assert_receive {:coverage, ^key, {:ok, _}}, 10_000
     stale = Coverage.file(String.duplicate("a", 64))
     File.write!(stale, "old")
 

@@ -10,7 +10,8 @@ defmodule Station.Coverage do
   - **One at a time.** One raster computes; a newer request replaces a queued
     one, so anyone on the Wi-Fi can open Setup without queueing work.
   - **Cached** as `<key>.png` in the data directory, keyed by the engine
-    version, the assets and the station, and pruned when the spot changes.
+    version, the assets and the station, pruned when the spot changes and
+    cleared at start, so a firmware update never serves an old layer.
 
   Results go out on `topic/0` as `{:coverage, key, {:ok, layer} | {:error, reason}}`.
   """
@@ -34,10 +35,11 @@ defmodule Station.Coverage do
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc """
-  The layer for `station`: `{:ok, layer}` when cached, `:pending` when it is
-  being computed (a message on `topic/0` follows), or `{:error, reason}`.
+  The layer for `station`: `{:ok, layer}` when cached, `{:pending, key}` when it
+  is being computed (`{:coverage, key, result}` follows on `topic/0`; a failure
+  is not cached, so asking again computes again), or `{:error, reason}`.
   """
-  @spec layer(station) :: {:ok, layer} | :pending | {:error, atom}
+  @spec layer(station) :: {:ok, layer} | {:pending, String.t()} | {:error, atom}
   def layer(station) do
     GenServer.call(__MODULE__, {:layer, station})
   catch
@@ -81,8 +83,11 @@ defmodule Station.Coverage do
   # ------------------------------------------------------------------ server
 
   @impl true
+  # Removes only the configured cache directory, our own files.
+  # sobelow_skip ["Traversal.FileModule"]
   def init(opts) do
     :ok = Phoenix.PubSub.subscribe(Station.PubSub, "config")
+    _ = File.rm_rf(cache_dir())
     state = %{assets: load_assets(assets_dir()), running: nil, queued: nil}
     if Keyword.get(opts, :precompute, true), do: send(self(), :precompute)
     {:ok, state}
@@ -91,8 +96,8 @@ defmodule Station.Coverage do
   @impl true
   def handle_call({:layer, station}, _from, state) do
     case request(station, state) do
-      {:start, key, st} -> {:reply, :pending, start(state, key, st)}
-      {:queue, key, st} -> {:reply, :pending, %{state | queued: {key, st}}}
+      {:start, key, st} -> {:reply, {:pending, key}, start(state, key, st)}
+      {:queue, key, st} -> {:reply, {:pending, key}, enqueue(state, key, st)}
       other -> {:reply, other, state}
     end
   end
@@ -125,7 +130,7 @@ defmodule Station.Coverage do
          {:start, key, st} <- request(s, state) do
       start(state, key, st)
     else
-      {:queue, key, st} -> %{state | queued: {key, st}}
+      {:queue, key, st} -> enqueue(state, key, st)
       _ -> state
     end
   end
@@ -134,12 +139,20 @@ defmodule Station.Coverage do
     with {:ok, key} <- key(station, state) do
       cond do
         File.regular?(file(key)) -> {:ok, layer(key, state.assets)}
-        match?({^key, _, _}, state.running) or match?({^key, _}, state.queued) -> :pending
+        match?({^key, _, _}, state.running) or match?({^key, _}, state.queued) -> {:pending, key}
         state.running == nil -> {:start, key, station}
         true -> {:queue, key, station}
       end
     end
   end
+
+  # A newer request replaces the queued one; whoever asked for that one is told.
+  defp enqueue(%{queued: {old, _}} = state, key, station) when old != key do
+    _ = Phoenix.PubSub.broadcast(Station.PubSub, @topic, {:coverage, old, {:error, :superseded}})
+    %{state | queued: {key, station}}
+  end
+
+  defp enqueue(state, key, station), do: %{state | queued: {key, station}}
 
   defp key(_station, %{assets: nil}), do: {:error, :no_assets}
 

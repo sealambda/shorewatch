@@ -20,6 +20,7 @@ Procedures for tasks that need physical hardware (spec 1, 17 M6). Claude writes 
 | 13 | [Field station on a Raspberry Pi 4 (Nerves)](13-nerves-station.md) | M8 | Awaiting Giorgio |
 | 14 | [A blue pill as the SWD probe, flashed through an FT2232H](14-bluepill-cmsis-dap-probe.md) | M6 | Awaiting Giorgio |
 | 15 | [Capture bench: which frame survives a collision](15-capture-bench.md) | M6 | Awaiting a third radio |
+| 16 | [Coverage layer on the Pi, and the acceptance boat run](16-coverage-on-the-pi-and-boat-run.md) | M3, M8 | Awaiting Giorgio |
 
 Open bench findings, to fix later: [findings.md](findings.md).
 

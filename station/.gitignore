@@ -50,5 +50,8 @@ npm-debug.log
 # Optional offline basemap, produced by scripts/fetch_basemap.sh (large, regenerable).
 /priv/basemap/
 
+# Cached coverage layers, next to the dev database (Station.Coverage, spec 12.2).
+/coverage/
+
 # Dialyzer PLTs (mix dialyzer); CI caches this directory.
 /priv/plts/
