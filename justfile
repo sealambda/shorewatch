@@ -34,10 +34,12 @@ conformance: vectors-check
 # Regenerate spec/test-vectors/*.json (bump the protocol version if bytes change).
 vectors:
     cargo run {{m}} -q -p beacon-tools --bin vecgen
+    uv run --python 3.12 spec/test-vectors/coverage_vectors.py
 
 # Fail if the committed vectors differ from what vecgen produces.
 vectors-check:
     cargo run {{m}} -q -p beacon-tools --bin vecgen -- --check
+    uv run --python 3.12 spec/test-vectors/coverage_vectors.py --check
 
 # Run beacon-core tests only (M1 acceptance).
 test-core:
@@ -362,7 +364,7 @@ dem:
 coverage: dem
     cd analysis && uv run python -m radio_coverage.run
 
-# Shore sweep: candidate station sites along the water, ranked, with a second station (spec 12.2; about 10 min).
+# Shore sweep: candidate station sites along the water, ranked, with a second station (spec 12.2; about 3 min).
 coverage-sweep: dem
     cd analysis && uv run python -m radio_coverage.sweep
 

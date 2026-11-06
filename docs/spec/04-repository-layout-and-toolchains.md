@@ -33,7 +33,7 @@ Every tool comes from the Nix dev shell in `flake.nix` (`nix develop`), pinned b
 
 | Area | Toolchain | Notes |
 | --- | --- | --- |
-| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | cargo-nextest (doctests through `cargo test --doc`), clippy, proptest. For `beacon-coverage` (12.2, when built): maturin from the Nix shell |
+| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | cargo-nextest (doctests through `cargo test --doc`), clippy, proptest. `beacon-coverage` (12.2) builds for Python with maturin, pinned in `rust/coverage/pyproject.toml`; uv fetches it and builds the extension with the shell's cargo when `analysis/` syncs |
 | Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
 | Station | Current stable Elixir/OTP, Node.js, esbuild, TypeScript (`tsc`), biome, tailwind and the `pmtiles` CLI for the build-time basemap, from the Nix shell; Phoenix + LiveView, Rustler | No CDN: TypeScript bundled with esbuild, which strips types without checking them, so `tsc --noEmit` checks them; map assets cut locally by `just basemap` (ADR 0028). `nix build .#station` builds the release offline in the Nix sandbox; `nixosModules.station` runs it on NixOS (ADR 0069) |
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |

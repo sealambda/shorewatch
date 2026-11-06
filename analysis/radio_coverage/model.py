@@ -98,11 +98,16 @@ def site_pathloss(
     land = p526.Medium(prop.land.permittivity, prop.land.conductivity_s_per_m)
     vertical = prop.polarization.lower().startswith("v")
 
-    for start in range(0, idx.size, batch):
-        sel = idx[start : start + batch]
+    # Each path has its own interior points, max(1, ceil(d / step) - 1), so a path's loss never
+    # depends on its neighbours (spec 12.2). Paths sorted by distance share a count in runs.
+    n_pts = np.maximum(1, np.ceil(d_m.ravel()[idx] / prop.profile_step_m).astype(np.int64) - 1)
+    edges = np.r_[0, np.flatnonzero(np.diff(n_pts)) + 1, idx.size]
+    chunks = [(s, min(s + batch, b)) for a, b in zip(edges[:-1], edges[1:]) for s in range(a, b, batch)]
+    for start, end in chunks:
+        sel = idx[start:end]
         plat, plon = lat.ravel()[sel], lon.ravel()[sel]
         dist_m = d_m.ravel()[sel]
-        n = max(1, int(np.ceil(dist_m.max() / prop.profile_step_m)) - 1)
+        n = int(n_pts[start])
         t = np.arange(1, n + 1) / (n + 1)
         qlat = site.lat + t[None, :] * (plat - site.lat)[:, None]
         qlon = site.lon + t[None, :] * (plon - site.lon)[:, None]
@@ -134,3 +139,33 @@ def site_pathloss(
             )
             out[h_rx][sel] = loss
     return {h: v.reshape(grid.height, grid.width) for h, v in out.items()}
+
+
+def engine_pathloss(cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndarray) -> dict[float, np.ndarray]:
+    """`site_pathloss` computed by the Rust engine, `beacon_coverage` (spec 12.2)."""
+    import beacon_coverage
+
+    if not dem.contains(site.lat, site.lon):
+        raise ValueError(f"site {site.name} lies outside the DEM")
+    t, prop = dem.transform, cfg.propagation
+    if t.b != 0.0 or t.d != 0.0:
+        raise ValueError("the engine takes north-up DEMs only")
+    planes = beacon_coverage.site_pathloss(
+        heights=np.ascontiguousarray(dem.heights, dtype=np.float64),
+        water=np.ascontiguousarray(dem.water, dtype=bool),
+        transform=(t.a, t.c, t.e, t.f),
+        water_level=dem.water_level,
+        grid=(grid.west, grid.north, grid.dlon, grid.dlat, grid.width, grid.height),
+        target=np.ascontiguousarray(mask, dtype=bool),
+        site=(site.lat, site.lon, site.antenna_height_m),
+        h_rx_m=list(cfg.h_rx_m),
+        freq_hz=cfg.freq_hz,
+        k_factor=prop.k_factor,
+        water_medium=(prop.water.permittivity, prop.water.conductivity_s_per_m),
+        land_medium=(prop.land.permittivity, prop.land.conductivity_s_per_m),
+        vertical=prop.polarization.lower().startswith("v"),
+        profile_step_m=prop.profile_step_m,
+        max_range_m=prop.max_range_m,
+        rx_ground=prop.rx_ground,
+    )
+    return dict(zip(cfg.h_rx_m, planes, strict=True))

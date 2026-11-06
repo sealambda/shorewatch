@@ -17,7 +17,7 @@ import numpy as np
 
 from . import overlay
 from .config import Config, Site, load_config, load_sites
-from .model import Dem, haversine_m, site_pathloss, water_pixels
+from .model import Dem, engine_pathloss, haversine_m, water_pixels
 from .raster_io import Grid, write_pathloss
 
 MODEL_ID = "p526-bullington"  # ADR 0007 enumeration; detail in the sidecar
@@ -57,7 +57,7 @@ def run(cfg: Config, sites: list[Site], placeholder: bool, out: Path, compress: 
     tag = " [PLACEHOLDER SITE]" if placeholder else ""
     for site in sites:
         print(f"{site.name}: computing {mask.sum()} water pixels × {len(cfg.h_rx_m)} heights", file=sys.stderr)
-        losses = site_pathloss(cfg, site, dem, grid, mask)
+        losses = engine_pathloss(cfg, site, dem, grid, mask)
         for h_rx, loss in losses.items():
             stem = f"{site.name}-h{h_rx:.1f}"
             sidecar = {

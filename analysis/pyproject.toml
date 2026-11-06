@@ -5,6 +5,7 @@ description = "Offline analysis tools: spot geometry (spec 11.2), coverage model
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
 dependencies = [
+    "beacon-coverage",
     "fitdecode==0.10.0",
     "mapbox-vector-tile==2.1.0",
     "matplotlib==3.10.9",
@@ -24,6 +25,10 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+# The Rust engine (spec 12.2), built by maturin from the workspace; needs cargo (Nix shell).
+beacon-coverage = { path = "../rust/coverage" }
 
 [tool.pytest.ini_options]
 testpaths = ["radio_coverage/tests", "tests"]

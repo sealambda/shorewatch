@@ -52,3 +52,7 @@ The spherical-Earth term is why the full delta-Bullington form was chosen over p
 - The model is a median prediction. The simulator adds Xσ shadow fading (spec 11.1), and M8 field data calibrates it.
 - Signal-Server stays available as an optional cross-check (Docker), not a dependency.
 - Copernicus GLO-30 is a surface model (DSM): buildings and trees at the site raise the effective antenna base. `antenna_height_m` is therefore measured above the DSM surface, which matches a mast on a roof.
+
+## History
+
+- 2026-11-06: each path gets its own profile points (spec 12.2). Before, a batch of 1024 paths shared the point count of its longest path. The placeholder summary moved by at most 0.1 dB and 0.1 percentage points. The Signal-Server comparison above was not re-run.
