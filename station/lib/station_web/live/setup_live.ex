@@ -1,13 +1,14 @@
 defmodule StationWeb.SetupLive do
   @moduledoc """
   Setup (spec 14.4): device registry (ID ↔ label/profile), spot config as a
-  GeoJSON upload, radio config, alarm test, operator PIN, link status and the
-  way to the survey page (14.8).
+  GeoJSON upload, the station's position with its estimated coverage (12.2),
+  radio config, alarm test, operator PIN, link status and the way to the
+  survey page (14.8).
   """
   use StationWeb, :live_view
 
-  alias Station.{Config, Roster}
-  alias StationWeb.{LiveCommon, OperatorAuth}
+  alias Station.{Config, Coverage, Roster}
+  alias StationWeb.{BasemapController, LiveCommon, OperatorAuth, Present}
 
   @radio_fields ~w(freq_hz sf bw_khz cr preamble sync_word tx_power_dbm)a
 
@@ -16,16 +17,57 @@ defmodule StationWeb.SetupLive do
     if connected?(socket) do
       {:ok, _} = :timer.send_interval(2000, :status)
       LiveCommon.subscribe()
+      :ok = Phoenix.PubSub.subscribe(Station.PubSub, Coverage.topic())
     end
 
-    {:ok,
-     socket
-     |> assign(:page_title, "Setup")
-     |> LiveCommon.assign_alerts()
-     |> assign(:spot_text, "")
-     |> assign(:radio_error, nil)
-     |> allow_upload(:spot, accept: :any, max_entries: 1, max_file_size: 2_000_000)
-     |> assign_all()}
+    socket =
+      socket
+      |> assign(:page_title, "Setup")
+      |> LiveCommon.assign_alerts()
+      |> assign(:spot_text, "")
+      |> assign(:radio_error, nil)
+      |> assign(:map_assets, BasemapController.assets())
+      |> allow_upload(:spot, accept: :any, max_entries: 1, max_file_size: 2_000_000)
+      |> assign_all()
+      |> assign_coverage()
+
+    {:ok, if(connected?(socket), do: request_coverage(socket), else: socket)}
+  end
+
+  # The pin starts at the spot's station; 6 m is only the form's default height.
+  defp assign_coverage(socket) do
+    [lon, lat] = Present.spot_for_map(socket.assigns.spot).center
+    start = %{lat: lat * 1.0, lon: lon * 1.0, height_m: 6.0, above_water: false}
+    cov = Map.merge(start, Coverage.station(socket.assigns.spot.station) || %{})
+    assign(socket, cov: cov, cov_status: :none, cov_key: nil, cov_layer: nil)
+  end
+
+  defp request_coverage(socket) do
+    case Coverage.layer(socket.assigns.cov) do
+      {:ok, layer} ->
+        show_layer(socket, layer)
+
+      # The old bands go while the new ones compute: never one position's bands under another's pin.
+      {:pending, key} ->
+        socket
+        |> assign(cov_status: :pending, cov_key: key, cov_layer: nil)
+        |> push_event("coverage_layer", %{url: nil, corners: nil})
+
+      {:error, reason} ->
+        hide_layer(socket, reason)
+    end
+  end
+
+  defp show_layer(socket, layer) do
+    socket
+    |> assign(cov_status: :ok, cov_key: layer.key, cov_layer: layer)
+    |> push_event("coverage_layer", layer)
+  end
+
+  defp hide_layer(socket, reason) do
+    socket
+    |> assign(cov_status: {:error, reason}, cov_key: nil, cov_layer: nil)
+    |> push_event("coverage_layer", %{url: nil, corners: nil})
   end
 
   defp assign_all(socket) do
@@ -90,6 +132,36 @@ defmodule StationWeb.SetupLive do
   end
 
   def handle_event("validate_spot", _params, socket), do: {:noreply, socket}
+
+  # Trying positions needs no PIN: one raster computes at a time (12.2). Saving does.
+  def handle_event("coverage_move", %{"lat" => lat, "lon" => lon}, socket)
+      when is_number(lat) and is_number(lon) do
+    cov = %{socket.assigns.cov | lat: lat * 1.0, lon: lon * 1.0}
+    {:noreply, socket |> assign(:cov, cov) |> request_coverage()}
+  end
+
+  def handle_event("coverage_height", %{"cov" => %{"height" => h, "reference" => ref}}, socket) do
+    case Float.parse(h) do
+      {m, ""} when m >= 0 and m <= 200 ->
+        cov = %{socket.assigns.cov | height_m: m, above_water: ref == "water"}
+        {:noreply, socket |> assign(:cov, cov) |> request_coverage()}
+
+      _ ->
+        {:noreply, assign(socket, :cov_status, {:error, :bad_height})}
+    end
+  end
+
+  def handle_event("coverage_save", _params, socket) do
+    OperatorAuth.guarded(socket, fn ->
+      case Config.put_spot(with_station(socket.assigns.spot.geojson, socket.assigns.cov)) do
+        {:ok, _} ->
+          {:noreply, socket |> put_flash(:info, "Station position saved") |> assign_all()}
+
+        {:error, msg} ->
+          {:noreply, put_flash(socket, :error, "Station position not saved: #{msg}")}
+      end
+    end)
+  end
 
   # The path is LiveView's temporary upload file.
   # sobelow_skip ["Traversal.FileModule"]
@@ -204,6 +276,13 @@ defmodule StationWeb.SetupLive do
 
   def handle_info(:roster_changed, socket),
     do: {:noreply, assign(socket, :devices, Roster.list_devices())}
+
+  def handle_info({:coverage, key, result}, %{assigns: %{cov_key: key}} = socket) do
+    case result do
+      {:ok, layer} -> {:noreply, show_layer(socket, layer)}
+      {:error, reason} -> {:noreply, hide_layer(socket, reason)}
+    end
+  end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 
@@ -372,6 +451,84 @@ defmodule StationWeb.SetupLive do
           </.form>
         </section>
 
+        <section id="coverage" class="panel lg:col-span-2">
+          <h2 class="font-extrabold text-lg">Station position and estimated coverage</h2>
+          <p class="text-sm max-w-[70ch]">
+            Drag the station pin and set the antenna height to compare positions. The station
+            redraws the estimate when the pin is dropped.
+          </p>
+          <div
+            id="coverage-map"
+            phx-hook="CoverageMap"
+            phx-update="ignore"
+            class="h-96 mt-2 rounded-md border-2 border-ink"
+            data-station={Jason.encode!([@cov.lon, @cov.lat])}
+            data-basemap={@map_assets.basemap}
+            data-glyphs={@map_assets.glyphs}
+            data-layer={@cov_layer && Jason.encode!(@cov_layer)}
+          >
+          </div>
+          <p class="text-sm mt-2 max-w-[70ch]">
+            <b>Estimated from terrain, not measured.</b>
+            A rider inside the band can still be out of reach: waves, a low or covered tag, boats
+            and weather all cut range. Darker green is estimated covered, lighter is marginal.
+          </p>
+          <details
+            id="coverage-assumptions"
+            phx-mounted={JS.ignore_attributes("open")}
+            class="text-sm mt-1 max-w-[70ch]"
+          >
+            <summary class="cursor-pointer font-bold">Assumptions</summary>
+            <p class="mt-1">
+              ITU-R P.526 delta-Bullington over the Copernicus 30 m surface model; a rider's
+              antenna 0.3 m above the water; covered means a median signal 15 dB above the
+              radio's sensitivity, marginal means above it. A median estimate, not calibrated
+              until the M8 field measurements. A station goes into service on a measured boat
+              run, never on this estimate (spec 12.2).
+            </p>
+            <p class="mt-1 text-ink-2">
+              Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence
+              and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA;
+              all rights reserved. The organisations in charge of the Copernicus programme incur
+              no liability for any use of it.
+            </p>
+          </details>
+          <p id="coverage-status" class="text-sm mt-2" role="status">
+            {coverage_status(@cov_status)}
+          </p>
+          <.form
+            for={%{}}
+            as={:cov}
+            id="coverage-form"
+            phx-change="coverage_height"
+            phx-submit="coverage_save"
+            class="mt-2 flex flex-wrap items-end gap-3"
+          >
+            <label class="text-sm font-bold">
+              Antenna height (m)
+              <input
+                type="number"
+                name="cov[height]"
+                value={@cov.height_m}
+                min="0"
+                max="200"
+                step="0.5"
+                class="input-hc block w-28"
+              />
+            </label>
+            <label class="text-sm font-bold">
+              above
+              <select name="cov[reference]" class="input-hc block">
+                <option value="surface" selected={not @cov.above_water}>
+                  the ground or roof
+                </option>
+                <option value="water" selected={@cov.above_water}>the water</option>
+              </select>
+            </label>
+            <button class="btn-hc" disabled={not @can_act}>Save station position</button>
+          </.form>
+        </section>
+
         <section id="radio" class="panel">
           <h2 class="font-extrabold text-lg">Radio</h2>
           <p class="text-sm text-ink-2 mb-2">
@@ -461,5 +618,47 @@ defmodule StationWeb.SetupLive do
       %{replay_rejected: n} -> n
       _ -> 0
     end
+  end
+
+  defp coverage_status(:none), do: ""
+  defp coverage_status(:pending), do: "Computing the estimated coverage…"
+  defp coverage_status(:ok), do: "Estimated coverage shown."
+
+  defp coverage_status({:error, :no_assets}),
+    do: "No coverage data on this station: build it with `just coverage-assets`."
+
+  defp coverage_status({:error, :out_of_range}), do: "The station is outside the elevation data."
+  defp coverage_status({:error, :bad_height}), do: "The antenna height must be 0–200 m."
+
+  defp coverage_status({:error, :superseded}),
+    do: "Someone else asked for another position meanwhile: drop the pin again."
+
+  defp coverage_status({:error, :unavailable}), do: "The coverage engine is not running."
+  defp coverage_status({:error, reason}), do: "No coverage estimate (#{inspect(reason)})."
+
+  # The spot with its station feature moved and its height set, one height key only.
+  defp with_station(%{"features" => features} = fc, cov) do
+    {old, rest} = Enum.split_with(features, &(get_in(&1, ["properties", "role"]) == "station"))
+
+    props =
+      case old do
+        [%{"properties" => p} | _] -> p
+        _ -> %{"role" => "station", "name" => "station"}
+      end
+      |> Map.drop(["antenna_height_m", "antenna_above_water_m"])
+      |> Map.put(
+        if(cov.above_water, do: "antenna_above_water_m", else: "antenna_height_m"),
+        cov.height_m
+      )
+
+    point = [Float.round(cov.lon, 6), Float.round(cov.lat, 6)]
+
+    station = %{
+      "type" => "Feature",
+      "properties" => props,
+      "geometry" => %{"type" => "Point", "coordinates" => point}
+    }
+
+    %{fc | "features" => rest ++ [station]}
   end
 end
