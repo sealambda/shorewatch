@@ -39,8 +39,7 @@ The one risk that can sink the concept is a submerged or low antenna losing most
   - a station decode refreshes a tag's position age even when the replay window drops the frame, so `flash_fail` runs overstate freshness after the reset (11.2).
 - **Station, memory in the soak (2026-10-22):** `just soak` passes, but BEAM memory grows by about 6–7 MB per simulated hour (100 → 144 MB over 8 h), and none of it is in processes, binaries or ETS: it is `:system`. The likely cause is SQLite, which exqlite allocates through the BEAM, inside the soak's single sandbox transaction, an artefact of the test. Unconfirmed: check it on the Pi (procedure 13) by watching `:erlang.memory(:system)` over a day, or with a soak outside the sandbox.
 - **Station, replay windows not restored at start-up:** the Tracker logs an error and starts every tag with a fresh window, so frames from before the restart would be accepted again (spec 6.5). Failing closed would make the station refuse every tag, SOS included, until someone resets it. Which is right is Giorgio's call (ADR 0060 amendment).
-- **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).
-- **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
+- **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).- **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
 **Known issues (Power of Ten review of 2026-10-11, ADR 0039 and 0075)**
 
@@ -141,7 +140,13 @@ Post-v0, before a deployment beyond about 30 tags:
 - [ ] The channel plan: I9 slots first, then I11; I10 not preferred, because a relay and a single-radio RIB would hear only half the fleet (ADR 0131)
 - [ ] A concentrator only if two channels are not enough (25.8). If it comes: ChirpStack Concentratord or `sx1302_hal` directly, and that library's licence, since it would ship in the product
 
-**Open questions from the radio protocol review (2026-10-13, section 25)**
+**Open questions from coverage planning (2026-11-06, ADR 0134)**
+
+- [ ] Legal review before the planner goes public, by a lawyer for the EU, Italy and Switzerland. Neither the EU Product Liability Directive (2024/2853) nor Swiss product liability law lets a disclaimer limit liability to an injured person. What limits it is a product presented honestly and installations measured, not estimated (12.2). The review covers the planner's page and terms, the layer's label, sales copy (never "covers your whole spot") and the intended-use statement (ADR 0120). It belongs with the licence decision before any paid pilot (ADR 0002)
+- [x] Runtime data for the planner: none. It is precomputed and served from our own host (Giorgio, 2026-11-06)
+- [x] Publishing the engine: fine either way (Giorgio, 2026-11-06). The data notices are in 12.2: Copernicus WorldDEM-30 with its no-liability sentence, OpenStreetMap under the ODbL with the water masks offered on request
+- [x] Where the planner lives: `web/planner/` in this repository, a monorepo that can hand parts out later (Giorgio, 2026-11-06)
+ (2026-10-13, section 25)**
 
 - [x] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF, both adopted. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (Giorgio took the recommendations, 2026-10-13; 25.7, ADR 0122)
 - [x] Before M6: the first distress frame repeated after its RX window, and boosted RX gain on tags, adopted; congestion back-off not yet, because the 30-rider wind drop holds without it (2026-10-13; ADR 0122)

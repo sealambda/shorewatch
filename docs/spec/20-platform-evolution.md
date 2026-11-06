@@ -60,6 +60,7 @@ It uses the RAK4630 stamp module, the module inside the RAK4631, so the firmware
 **Safety from data already collected**
 
 - **Coverage from traffic.** Every frame is a coverage sample: position, RSSI and SNR, with seq gaps as misses. It keeps the section 12 model calibrated and shows where riders go against where the station hears them, which tells you where a second station belongs.
+- **Public coverage planner.** A static page on the commercial website where a prospective school places a station on its shore and sees the estimated coverage, precomputed per region with the engine of 12.2 (`web/planner/`).
 - **Tuning labels.** Rider cancels of PRE\_ALERT and operator resolutions label events for section 13 tuning on real sessions.
 - **Fleet wind drop.** Many riders going RIDING → STOPPED in one area within minutes means the wind has died. The station raises a spot-wide WATCH before single drift alerts fire.
 

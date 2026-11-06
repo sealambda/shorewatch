@@ -1,6 +1,6 @@
 # 0040 — Coverage propagation tool: P.526 delta-Bullington in numpy
 
-Date: 2026-10-03 · Status: Accepted
+Date: 2026-10-03 · Status: Accepted · The engine moves to Rust and `p526.py` becomes its reference, if [0134](0134-one-coverage-engine.md) is accepted
 
 ## Context
 
