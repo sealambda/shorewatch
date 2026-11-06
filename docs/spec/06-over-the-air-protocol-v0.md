@@ -56,7 +56,7 @@ Without a current fix, the tag still transmits its last known position with `fix
 
 ### 6.4 Crypto
 
-- **Key.** One AES-128 community key K per deployment, provisioned on every tag, station and future RIB app. Modems never hold it.
+- **Key.** One AES-128 community key K per deployment, provisioned on every tag, station and future RIB app. A deployment is one operator's: each operator has its own key, even when several share a lake (Giorgio, 2026-11-06; 25.9). Modems never hold it.
 - **Derived keys.** K\_enc = AES-ECB(K, 0x01 ‖ 0x00×15); K\_mic = AES-ECB(K, 0x02 ‖ 0x00×15).
 - **Encryption.** AES-128-CTR with K\_enc. Counter block = 0x01 ‖ `ver_type` ‖ `src_id` (3) ‖ `seq` (3) ‖ 0x00×7 ‖ block index (1 byte, starting at 1).
 - **Integrity.** MIC = first 4 bytes of AES-CMAC(K\_mic, header ‖ ciphertext). Receivers verify before decrypting and drop failures, counting them as foreign or corrupt.
