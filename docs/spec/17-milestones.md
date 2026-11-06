@@ -40,7 +40,7 @@ Acceptance: capacity curves produced; ADR fixing SF and beacon intervals.
 - [x] `raster` model in the simulator
 - [x] Shore sweep ranking candidate sites (12.2)
 - [x] `beacon-coverage` engine with its Python build, checked against `p526.py` by path vectors and grid parity; the pipeline and the sweep run on it (12.2)
-- [ ] Its station NIF build (12.2)
+- [x] Its station NIF build: `Station.Coverage` computes and caches the layer (12.2)
 - [ ] Coverage layer in Setup and `antenna_above_water_m` in the spot file (12.2); not needed for acceptance
 
 Acceptance: coverage comparison of Giorgio's candidate sites; ADR ranking them. Needs input: the site list.

@@ -73,6 +73,7 @@ defmodule StationWeb.Router do
   scope "/", StationWeb do
     get "/basemap/spot.pmtiles", BasemapController, :show
     get "/basemap/assets/*path", BasemapController, :asset
+    get "/coverage/:key", CoverageController, :show
   end
 
   # Other scopes may use custom stacks.

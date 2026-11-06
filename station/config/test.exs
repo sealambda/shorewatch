@@ -20,6 +20,7 @@ config :station, StationWeb.Endpoint,
 # Tests start the pipeline themselves (Station.PipelineCase) on a manual clock.
 config :station,
   start_pipeline: false,
+  start_coverage: false,
   skip_migrations: true,
   clock_mode: :manual,
   # SQLite refuses `PRAGMA synchronous` inside a transaction, and the sandbox

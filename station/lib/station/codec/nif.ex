@@ -20,6 +20,9 @@ defmodule Station.Codec.Nif do
   @impl true
   def modem_decode(_block, _direction), do: :erlang.nif_error(:nif_not_loaded)
 
+  @doc "Coverage bands per DEM pixel (spec 12.2), on a dirty CPU scheduler. See `Station.Coverage`."
+  def coverage_bands(_dem, _water, _model, _station), do: :erlang.nif_error(:nif_not_loaded)
+
   @doc "LoRa time on air in µs (spec 5); `cr` is the denominator 5–8."
   def airtime_us(_sf, _bw_khz, _cr, _preamble, _payload_len),
     do: :erlang.nif_error(:nif_not_loaded)

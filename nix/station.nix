@@ -23,8 +23,8 @@ beamPackages.mixRelease {
   pname = "station";
   inherit version;
 
-  # beacon_nif depends on rust/core by path, and rust/core inherits from the
-  # rust/ workspace manifest.
+  # beacon_nif depends on rust/core and rust/coverage by path, and both inherit
+  # from the rust/ workspace manifest.
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
@@ -32,6 +32,7 @@ beamPackages.mixRelease {
       ../rust/Cargo.toml
       ../rust/Cargo.lock
       ../rust/core
+      ../rust/coverage
     ];
   };
   sourceRoot = "source/station";

@@ -15,7 +15,7 @@ defmodule Station.Application do
         {Ecto.Migrator,
          repos: Application.fetch_env!(:station, :ecto_repos), skip: skip_migrations?()},
         {Phoenix.PubSub, name: Station.PubSub}
-      ] ++ pipeline() ++ [StationWeb.Endpoint]
+      ] ++ pipeline() ++ coverage() ++ [StationWeb.Endpoint]
 
     opts = [strategy: :one_for_one, name: Station.Supervisor]
     Supervisor.start_link(children, opts)
@@ -54,5 +54,10 @@ defmodule Station.Application do
 
   # The station is an offline appliance: it creates and migrates its SQLite
   # database at boot. Tests migrate through the `mix test` alias instead.
+  # Outside the pipeline: the coverage layer never touches the alarm path (spec 12.2).
+  defp coverage do
+    if Application.get_env(:station, :start_coverage, true), do: [Station.Coverage], else: []
+  end
+
   defp skip_migrations?, do: Application.get_env(:station, :skip_migrations, false)
 end
