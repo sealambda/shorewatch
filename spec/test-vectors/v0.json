@@ -460,12 +460,80 @@
         "reason": 0,
         "speed_mps": 31.0,
         "state": 2,
-        "state_age_s": 3000
+        "state_age_s": 30000
       },
       "name": "saturation",
       "seq": 2003,
       "src_id": 291,
       "type": "BEACON"
+    },
+    {
+      "description": "state_age 1800 s is 180, the first 5-minute step (ADR 0136)",
+      "fields": {
+        "battery": 70,
+        "course": 0,
+        "fix_age": 1,
+        "flags": 1,
+        "h_acc": 3,
+        "lat": 4287511,
+        "lon": 419430,
+        "reason": 0,
+        "speed": 0,
+        "state": 2,
+        "state_age": 180
+      },
+      "frame_hex": "01230100d40700d508ad995ccdb32fbf8a8a48f7af71fa3877",
+      "input": {
+        "battery": 70,
+        "course_deg": 0.0,
+        "fix_age_s": 1,
+        "flags": 1,
+        "h_acc_m": 3,
+        "lat_deg": 46.0,
+        "lon_deg": 9.0,
+        "reason": 0,
+        "speed_mps": 0.0,
+        "state": 2,
+        "state_age_s": 1800
+      },
+      "name": "state_age_coarse_start",
+      "seq": 2004,
+      "src_id": 291,
+      "type": "BEACON"
+    },
+    {
+      "description": "state_age 7265 s rounds down to 198, 2 h (ADR 0136)",
+      "fields": {
+        "battery": 40,
+        "course": 0,
+        "fix_age": 1,
+        "flags": 1,
+        "h_acc": 3,
+        "lat": 4287511,
+        "lon": 419430,
+        "reason": 5,
+        "speed": 2,
+        "state": 5,
+        "state_age": 198
+      },
+      "frame_hex": "02230100d50700ccdb42d48b11cb06a74435f1da63f7355cce",
+      "input": {
+        "battery": 40,
+        "course_deg": 0.0,
+        "fix_age_s": 1,
+        "flags": 1,
+        "h_acc_m": 3,
+        "lat_deg": 46.0,
+        "lon_deg": 9.0,
+        "reason": 5,
+        "speed_mps": 0.2,
+        "state": 5,
+        "state_age_s": 7265
+      },
+      "name": "state_age_coarse",
+      "seq": 2005,
+      "src_id": 291,
+      "type": "SOS"
     },
     {
       "description": "SEEN level 1 from 0xf00001",

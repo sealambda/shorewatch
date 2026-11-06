@@ -60,7 +60,12 @@ defmodule Station.Tracker do
               # The newest frame came inside a RELAY (spec 14.9): `%{id,
               # rssi, snr}` of the relayer and how it heard the tag; nil
               # once a direct frame arrives.
-              via: nil
+              via: nil,
+              # When the current state started, UTC (spec 14.7 "Time in
+              # state", ADR 0136): see `state_since/5`.
+              state_since: nil,
+              # The start came from a saturated `state_age`: only a bound.
+              state_since_capped: false
 
     def delivery_ratio(%__MODULE__{window: w, first_seq: f}),
       do: Station.ReplayWindow.recent_delivery(w, f)
@@ -215,6 +220,13 @@ defmodule Station.Tracker do
         track =
           for {f, _row, t} <- Enum.reverse(frames), Frame.position?(f), do: track_point(f, t)
 
+        # Rebuilt without logging: these state changes were logged when heard.
+        {_, since, capped} =
+          Enum.reduce(frames, {nil, nil, false}, fn {f, r, _t}, {prev, since, capped} ->
+            {s, c, _new?} = state_since(prev, since, capped, f, r.received_at)
+            {f, s, c}
+          end)
+
         :ets.insert(
           @table,
           {id,
@@ -241,7 +253,9 @@ defmodule Station.Tracker do
                fix_ms:
                  Enum.reduce(frames, nil, fn {f, _, t}, acc ->
                    if f.flags.fix_valid, do: t, else: acc || t
-                 end)
+                 end),
+               state_since: since,
+               state_since_capped: capped
            }}
         )
     end
@@ -315,11 +329,12 @@ defmodule Station.Tracker do
     case ReplayWindow.accept(tag.window, frame.seq) do
       {{:accept, gap}, window} ->
         now_ms = Map.get(meta, :host_ms, Clock.now_ms())
-        tag = accept(tag, frame, meta, window, gap, now_ms)
-        :ets.insert(@table, {id, tag})
-        persist(tag, frame, meta)
-        broadcast(tag)
-        {:reply, {:accepted, tag}, state}
+        {new, new_state?} = accept(tag, frame, meta, window, gap, now_ms)
+        :ets.insert(@table, {id, new})
+        persist(new, frame, meta)
+        if new_state?, do: log_state(tag, new, frame, meta)
+        broadcast(new)
+        {:reply, {:accepted, new}, state}
 
       {:duplicate, _} when is_map_key(meta, :via) ->
         # A relayed copy says nothing about this tag's own link (14.9).
@@ -483,12 +498,15 @@ defmodule Station.Tracker do
     # A relayed frame is not a link sample: its RSSI and SNR are the
     # relayer's (spec 14.9).
     via = meta[:via]
+    at = meta[:received_at] || Clock.utc_now()
 
-    %{
+    {since, capped, new_state?} = date_state(tag, frame, at, newest?)
+
+    tag = %{
       tag
       | frame: if(newest? or tag.frame == nil, do: frame, else: tag.frame),
         last_seen_ms: now_ms,
-        last_seen_at: meta[:received_at] || Clock.utc_now(),
+        last_seen_at: at,
         rssi: if(via, do: tag.rssi, else: meta[:rssi]),
         snr: if(via, do: tag.snr, else: meta[:snr]),
         via: if(newest?, do: via, else: tag.via),
@@ -504,8 +522,88 @@ defmodule Station.Tracker do
         # A new emergency starts with a clean slate of third-party SEENs.
         seen_by: if(Frame.emergency?(frame), do: tag.seen_by, else: %{}),
         episode: episode,
-        remote_resolution: remote_resolution(tag, frame, episode)
+        remote_resolution: remote_resolution(tag, frame, episode),
+        state_since: since,
+        state_since_capped: capped
     }
+
+    {tag, new_state?}
+  end
+
+  # Only the newest frame dates the state; a late one says nothing about now.
+  defp date_state(%Tag{frame: %Frame{}} = tag, _frame, _at, false),
+    do: {tag.state_since, tag.state_since_capped, false}
+
+  defp date_state(tag, frame, at, _newest?),
+    do: state_since(tag.frame, tag.state_since, tag.state_since_capped, frame, at)
+
+  # Time in state (spec 14.7, ADR 0136): `{since, capped, new_state?}` after
+  # `frame`, received at `at`, follows `prev` whose state started at `since`.
+  # `state_age` is the start of its step, so `at - state_age` is never before
+  # the true start: a new state starts there, and later frames of the same
+  # state only move it earlier.
+  @doc false
+  def state_since(prev, since, capped, %Frame{} = frame, %DateTime{} = at) do
+    start = DateTime.add(at, -wall_ms(frame.state_age_s), :millisecond)
+    frame_capped = Frame.state_age_capped?(frame)
+
+    cond do
+      new_state?(prev, since, frame, at) -> {start, frame_capped, true}
+      DateTime.compare(start, since) == :lt -> {start, frame_capped, false}
+      true -> {since, capped, false}
+    end
+  end
+
+  # The tag entered a state the station had not dated yet: its first frame, a
+  # different state, or the same one left and re-entered, shown as for
+  # episodes (14.3) or by a `state_age` step that cannot reach back to `since`.
+  defp new_state?(nil, _since, _frame, _at), do: true
+  defp new_state?(_prev, nil, _frame, _at), do: true
+
+  defp new_state?(prev, since, frame, at) do
+    prev.state != frame.state or
+      frame.state_age_s < prev.state_age_s or
+      (prev.flags.seen_received and not frame.flags.seen_received) or
+      started_after?(frame, since, at)
+  end
+
+  defp started_after?(frame, since, at) do
+    case Frame.state_age_step_s(frame) do
+      nil ->
+        false
+
+      step ->
+        reach_s = frame.state_age_s + step + state_since_slack_s()
+        DateTime.compare(DateTime.add(at, -wall_ms(reach_s), :millisecond), since) == :gt
+    end
+  end
+
+  # Rule-clock seconds → wall-clock ms, as `last_seen_at` ages are scaled
+  # back (ADR 0072): `Station.Clock.wall_ms/1` floors at 1 ms.
+  defp wall_ms(rule_s), do: round(rule_s * 1000 / Clock.time_scale())
+
+  defp state_since_slack_s,
+    do: Application.get_env(:station, __MODULE__, [])[:state_since_slack_s] || 10
+
+  # Spec 14.7, ADR 0136: one `tag_state` event per new state, off the SEEN
+  # path (batched by `Station.Store`).
+  defp log_state(%Tag{frame: prev}, %Tag{} = tag, frame, meta) do
+    payload =
+      %{
+        device_id: tag.id,
+        seq: frame.seq,
+        state: frame.state,
+        reason: frame.reason,
+        from: prev && prev.state,
+        # `Events` would flatten a DateTime struct into its fields.
+        since: DateTime.to_iso8601(tag.state_since),
+        since_capped: tag.state_since_capped,
+        via: meta[:via] && meta.via.id,
+        test_mode: frame.flags.test_mode
+      }
+      |> Map.merge(if Frame.position?(frame), do: %{lat: frame.lat, lon: frame.lon}, else: %{})
+
+    Station.Events.log_async(:tag_state, payload)
   end
 
   # The no-fix clock (ADR 0129): restarts at the newest frame with a fix.

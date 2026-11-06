@@ -128,8 +128,15 @@ def fields_from_input(i: dict) -> dict:
         "battery": i["battery"],
         "fix_age": sat(i["fix_age_s"]),
         "h_acc": sat(i["h_acc_m"]),
-        "state_age": sat(i["state_age_s"] // 10),
+        "state_age": state_age(i["state_age_s"]),
     }
+
+
+def state_age(s: int) -> int:
+    """Spec 6.2, ADR 0136: 10 s steps to 1799 s, then 5 min steps from 1800 s, to 255."""
+    if s < 1800:
+        return s // 10
+    return min(255, 180 + (s - 1800) // 300)
 
 
 def decode(k_enc: bytes, k_mic: bytes, b: bytes) -> dict | str:

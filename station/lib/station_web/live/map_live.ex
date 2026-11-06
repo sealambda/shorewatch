@@ -643,7 +643,9 @@ defmodule StationWeb.MapLive do
         </summary>
         <dl class="grid grid-cols-2 gap-px bg-line border border-line rounded-lg overflow-hidden text-sm tabular-nums">
           <.fact label="Tag">{@sel.hex}</.fact>
-          <.fact label="Time in state">{Present.fmt_age(@sel.time_in_state_s)}</.fact>
+          <.fact label="Time in state">
+            {if @sel.time_in_state_capped, do: "over "}{Present.fmt_age(@sel.time_in_state_s)}
+          </.fact>
           <.fact label="Last seen">{Present.fmt_age(@sel.last_seen_s)} ago</.fact>
           <.fact label="Fix">
             {cond do
