@@ -36,11 +36,9 @@ defmodule Station.EventsTest do
   end
 
   test "recent and by_kind list the newest first" do
+    # No sleeps: ULIDs keep their order within a millisecond.
     {:ok, a} = Events.log(:first)
-    # ULIDs order by millisecond.
-    Process.sleep(2)
     {:ok, b} = Events.log(:second)
-    Process.sleep(2)
     {:ok, c} = Events.log(:first)
 
     assert Enum.map(Events.recent(), & &1.id) == [c.id, b.id, a.id]
