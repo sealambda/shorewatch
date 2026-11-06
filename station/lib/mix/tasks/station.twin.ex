@@ -5,6 +5,10 @@ defmodule Mix.Tasks.Station.Twin do
   the dashboard. Lines typed on stdin go to the twin's control interface
   (`sos 7`, `crash 3`, `wind_drop`, `kill 12`, `submerge 4 30`, `press 5 short`).
 
+  With the station's coverage assets (`just coverage-assets`), the twin's
+  station links run over that terrain, and the simulated antenna follows the
+  station point and height saved in Setup (spec 11.4, ADR 0135).
+
       mix station.twin ../scenarios/upper-como-30.toml --speed 20
 
   Options:
@@ -38,12 +42,26 @@ defmodule Mix.Tasks.Station.Twin do
     Mix.Task.run("compile")
 
     Mix.shell().info("Starting twin for #{scenario} …")
+    terrain = Station.Coverage.assets_dir()
+
+    terrain_args =
+      if File.regular?(Path.join(terrain, "coverage.json")) do
+        Mix.shell().info("Twin radio: terrain from #{terrain} (ADR 0135)")
+        ["--terrain", terrain]
+      else
+        Mix.shell().info(
+          "Twin radio: the scenario's model, without terrain. `just coverage-assets` adds it."
+        )
+
+        []
+      end
 
     twin =
       case Station.Twin.start(
              scenario: Path.expand(scenario),
              speed: opts[:speed] || 20,
-             cmd: opts[:sim_cmd]
+             cmd: opts[:sim_cmd],
+             args: terrain_args
            ) do
         {:ok, t} -> t
         {:error, e} -> Mix.raise("twin failed: #{inspect(e)}")
@@ -87,9 +105,26 @@ defmodule Mix.Tasks.Station.Twin do
     Mix.Task.run("app.start")
     if opts[:demo_names], do: check_in_demo_names(twin)
 
+    # The simulated antenna follows the spot's station, now and on every change.
+    :ok = Phoenix.PubSub.subscribe(Station.PubSub, "config")
+    follow(twin, r.id, Station.Config.spot().station)
+
     {:ok, _} = Task.start(fn -> relay_stdin(twin) end)
     Process.flag(:trap_exit, true)
-    wait(twin)
+    wait(twin, r.id)
+  end
+
+  defp follow(twin, id, spot_station) do
+    case Station.Twin.move_command(id, spot_station) do
+      nil ->
+        Mix.shell().info("Twin station not moved: the spot's station has no antenna height")
+
+      line ->
+        case Station.Twin.command(twin, line) do
+          {:ok, _} -> Mix.shell().info("Twin: " <> line)
+          err -> Mix.shell().error("Twin refused `#{line}`: #{inspect(err)}")
+        end
+    end
   end
 
   # Synthetic, alphabetical so nobody mistakes them for real riders.
@@ -135,7 +170,7 @@ defmodule Mix.Tasks.Station.Twin do
   end
 
   # p10: allow R1 -- tail recursion that ends when the twin exits (development task) (ADR 0075).
-  defp wait(twin) do
+  defp wait(twin, id) do
     port = twin.port
 
     receive do
@@ -145,10 +180,14 @@ defmodule Mix.Tasks.Station.Twin do
       {^port, {:data, {:eol, line}}} ->
         require Logger
         Logger.debug("twin: " <> line)
-        wait(twin)
+        wait(twin, id)
+
+      {:spot_changed, spot} ->
+        follow(twin, id, spot.station)
+        wait(twin, id)
 
       _ ->
-        wait(twin)
+        wait(twin, id)
     end
   end
 

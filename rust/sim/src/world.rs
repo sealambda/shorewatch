@@ -7,6 +7,7 @@
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
+use std::sync::Arc;
 
 use beacon_core::CoreError;
 use beacon_core::airtime::{self, LoraModulation};
@@ -221,6 +222,8 @@ pub struct StationSim {
     pub modem: Option<VirtualModem>,
     ledger: beacon_core::duty::DutyLedger,
     rasters: Vec<(f64, Raster)>,
+    /// Sequence of the last station move applied (ADR 0135).
+    placed_seq: u64,
     /// Transmissions the internal responder accepted, `(start_ms, end_ms)`.
     accepted: Vec<(u64, u64)>,
     /// Next SHORE (batch stations, ADR 0113), and its jitter stream, apart
@@ -285,6 +288,56 @@ pub struct World {
     pub hil_out: Vec<(u64, Vec<u8>)>,
     /// HIL: last on-spot position of each real tag (ADR 0016).
     hil_pos: HashMap<u32, LatLon>,
+    /// Twin terrain (ADR 0135): station rasters are computed from it.
+    terrain: Option<Arc<crate::terrain::Terrain>>,
+    /// Station moves issued so far; a move older than the one applied is dropped.
+    move_seq: u64,
+}
+
+/// A station move with its rasters still to compute (spec 11.4, ADR 0135).
+pub struct StationMove {
+    j: usize,
+    seq: u64,
+    ll: LatLon,
+    height_m: f64,
+    above_water: bool,
+    terrain: Option<Arc<crate::terrain::Terrain>>,
+    h_rx: Vec<f64>,
+}
+
+/// A station move ready to apply.
+pub struct PlacedStation {
+    j: usize,
+    seq: u64,
+    ll: LatLon,
+    height_m: f64,
+    rasters: Option<Vec<(f64, Raster)>>,
+}
+
+impl StationMove {
+    /// Computes the rasters, when the twin has terrain; seconds for a large spot.
+    ///
+    /// # Errors
+    /// A site outside the DEM.
+    pub fn compute(self) -> Result<PlacedStation, String> {
+        let rasters = match &self.terrain {
+            Some(t) => Some(t.rasters(
+                self.ll.lat,
+                self.ll.lon,
+                self.height_m,
+                self.above_water,
+                &self.h_rx,
+            )?),
+            None => None,
+        };
+        Ok(PlacedStation {
+            j: self.j,
+            seq: self.seq,
+            ll: self.ll,
+            height_m: self.height_m,
+            rasters,
+        })
+    }
 }
 
 impl World {
@@ -493,6 +546,7 @@ impl World {
                 }),
                 ledger: beacon_core::duty::DutyLedger::hourly(100),
                 rasters,
+                placed_seq: 0,
                 accepted: Vec::new(),
                 next_shore_ms,
                 shore_rng,
@@ -567,6 +621,8 @@ impl World {
         }
 
         let mut w = World {
+            terrain: None,
+            move_seq: 0,
             mode,
             proj,
             water,
@@ -2136,6 +2192,10 @@ impl World {
                 });
             }
             Some("modem") => self.modem_command(&parts)?,
+            Some("station") => {
+                let placed = self.station_move(line)?.compute()?;
+                self.place_station(placed);
+            }
             Some("pause") => self.paused = true,
             Some("resume") => self.paused = false,
             Some(other) => return Err(format!("unknown command {other:?}")),
@@ -2470,6 +2530,112 @@ impl World {
     }
 
     /// `modem <receiver id> <fault>` (spec 11.8, ADR 0110).
+    /// Station links over the station's own terrain from now on (ADR 0135).
+    ///
+    /// # Errors
+    /// A station outside the DEM.
+    pub fn use_terrain(&mut self, terrain: crate::terrain::Terrain) -> Result<(), String> {
+        self.terrain = Some(Arc::new(terrain));
+        for j in 0..self.stations.len() {
+            let (ll, h) = (self.stations[j].ll, self.stations[j].cfg.antenna_height_m);
+            let placed = self.station_move_for(j, ll, h, false).compute()?;
+            self.place_station(placed);
+        }
+        Ok(())
+    }
+
+    fn station_move_for(
+        &mut self,
+        j: usize,
+        ll: LatLon,
+        height_m: f64,
+        above_water: bool,
+    ) -> StationMove {
+        let r = &self.sc.radio;
+        let mut h_rx = vec![r.tag_in_water_height_m, r.tag_antenna_height_m];
+        h_rx.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        self.move_seq = self.move_seq.saturating_add(1);
+        StationMove {
+            j,
+            seq: self.move_seq,
+            ll,
+            height_m,
+            above_water,
+            terrain: self.terrain.clone(),
+            h_rx,
+        }
+    }
+
+    /// Parses and checks `station <id> at <lat> <lon> <height_m> [surface|water]`
+    /// (spec 11.4). The rasters are computed by [`StationMove::compute`], off the
+    /// twin's world thread, and applied by [`World::place_station`].
+    ///
+    /// # Errors
+    /// An unknown station, a malformed command or values out of range.
+    pub fn station_move(&mut self, line: &str) -> Result<StationMove, String> {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let id_s = parts.get(1).ok_or("missing station id")?;
+        let id = match id_s.strip_prefix("0x").or_else(|| id_s.strip_prefix("0X")) {
+            Some(h) => u32::from_str_radix(h, 16),
+            None => id_s.parse(),
+        }
+        .map_err(|e| format!("station id {id_s:?}: {e}"))?;
+        let j = self
+            .stations
+            .iter()
+            .position(|s| s.id == id)
+            .ok_or_else(|| format!("no station with ID {id:#X}"))?;
+        if parts.first() != Some(&"station") || parts.get(2) != Some(&"at") {
+            return Err("usage: station <id> at <lat> <lon> <height_m> [surface|water]".into());
+        }
+        let num = |i: usize, what: &str| -> Result<f64, String> {
+            let v: f64 = parts
+                .get(i)
+                .ok_or(format!("missing {what}"))?
+                .parse()
+                .map_err(|e: std::num::ParseFloatError| format!("{what}: {e}"))?;
+            if v.is_finite() {
+                Ok(v)
+            } else {
+                Err(format!("{what} must be finite"))
+            }
+        };
+        let (lat, lon, h) = (num(3, "lat")?, num(4, "lon")?, num(5, "height")?);
+        if !(-90.0..=90.0).contains(&lat)
+            || !(-180.0..=180.0).contains(&lon)
+            || !(0.0..=500.0).contains(&h)
+        {
+            return Err(format!("station at {lat}, {lon}, {h} m: out of range"));
+        }
+        let above_water = match parts.get(6).copied() {
+            None | Some("surface") => false,
+            Some("water") => true,
+            Some(other) => {
+                return Err(format!(
+                    "height reference must be surface|water, got {other:?}"
+                ));
+            }
+        };
+        Ok(self.station_move_for(j, LatLon::new(lat, lon), h, above_water))
+    }
+
+    /// Applies a computed move, unless a newer move of the same station was applied first.
+    pub fn place_station(&mut self, p: PlacedStation) {
+        let pos = self.proj.to_xy(p.ll);
+        let Some(s) = self.stations.get_mut(p.j) else {
+            return;
+        };
+        if p.seq < s.placed_seq {
+            return;
+        }
+        s.placed_seq = p.seq;
+        (s.ll, s.pos, s.cfg.antenna_height_m) = (p.ll, pos, p.height_m);
+        if let Some(r) = p.rasters {
+            s.rasters = r;
+            s.cfg.model = Some(PathLossModel::Raster);
+        }
+    }
+
     fn modem_command(&mut self, parts: &[&str]) -> Result<(), String> {
         let id_s = parts.get(1).ok_or("missing receiver id")?;
         let id = match id_s.strip_prefix("0x").or_else(|| id_s.strip_prefix("0X")) {
@@ -2739,6 +2905,89 @@ max_distance_m = 1000
     }
 
     const STATION: Node = Node::Station(0);
+
+    /// Coverage assets (spec 12.2) for a flat 200 m lake at 6 arcsec, 46.10–46.20 N,
+    /// 9.28–9.40 E, cut by a 400 m ridge along 9.34 E.
+    fn ridge_assets(dir: &std::path::Path) {
+        let px = 6.0 / 3600.0;
+        let (rows, cols) = (60_usize, 72_usize);
+        let mut dem = Vec::new();
+        for _ in 0..rows {
+            for c in 0..cols {
+                let lon = 9.28 + (c as f64 + 0.5) * px;
+                let h: f32 = if (lon - 9.34).abs() < px {
+                    400.0
+                } else {
+                    200.0
+                };
+                dem.extend_from_slice(&h.to_le_bytes());
+            }
+        }
+        std::fs::write(dir.join("dem.f32"), dem).unwrap();
+        std::fs::write(dir.join("water.u8"), vec![1_u8; rows * cols]).unwrap();
+        let meta = serde_json::json!({
+            "format": 1, "rows": rows, "cols": cols, "transform": [px, 9.28, -px, 46.20],
+            "water_level_m": 200.0, "h_rx_m": 0.3, "freq_hz": 869_525_000.0, "k_factor": 4.0 / 3.0,
+            "profile_step_m": 30.0, "max_range_m": 25_000.0, "rx_ground": "dem", "vertical": true,
+            "water_medium": [80.0, 0.01], "land_medium": [22.0, 0.003],
+            "covered_max_loss_db": 130.0, "marginal_max_loss_db": 145.0
+        });
+        std::fs::write(dir.join("coverage.json"), meta.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_moved_station_hears_over_its_new_terrain() {
+        let dir = tempfile::tempdir().unwrap();
+        ridge_assets(dir.path());
+        let mut w = fault_world();
+        w.use_terrain(crate::terrain::Terrain::load(dir.path()).unwrap())
+            .unwrap();
+        assert_eq!(w.stations[0].cfg.model, Some(PathLossModel::Raster));
+        assert_eq!(w.stations[0].rasters.len(), 2); // in the water and riding
+        let behind_ridge = LatLon::new(46.149, 9.37);
+        let before = w.stations[0].rasters[0].1.sample(behind_ridge);
+        w.command("station 0xF00001 at 46.149 9.38 12").unwrap();
+        let after = w.stations[0].rasters[0].1.sample(behind_ridge);
+        assert!(
+            before > after + 20.0,
+            "behind the ridge {before} dB, beside it {after} dB"
+        );
+        assert_eq!(w.stations[0].ll, LatLon::new(46.149, 9.38));
+        assert_eq!(w.stations[0].pos, w.proj.to_xy(LatLon::new(46.149, 9.38)));
+        // Off the DEM: refused, and the station stays where it was.
+        assert!(w.command("station 0xF00001 at 46.5 9.38 12").is_err());
+        assert_eq!(w.stations[0].ll, LatLon::new(46.149, 9.38));
+    }
+
+    #[test]
+    fn an_older_move_finishing_late_is_dropped() {
+        let mut w = fault_world();
+        let old = w.station_move("station 0xF00001 at 46.16 9.36 20").unwrap();
+        let new = w.station_move("station 0xF00001 at 46.17 9.37 8").unwrap();
+        w.place_station(new.compute().unwrap());
+        w.place_station(old.compute().unwrap());
+        assert_eq!(w.stations[0].ll, LatLon::new(46.17, 9.37));
+    }
+
+    #[test]
+    fn station_command_moves_and_rejects_bad_input() {
+        let mut w = fault_world();
+        w.command("station 0xF00001 at 46.16 9.36 20 water")
+            .unwrap();
+        assert_eq!(w.stations[0].ll, LatLon::new(46.16, 9.36));
+        assert!((w.stations[0].cfg.antenna_height_m - 20.0).abs() < 1e-9);
+        for bad in [
+            "station",
+            "station 0xF00002 at 46.16 9.36 20",
+            "station 0xF00001 near 46.16 9.36 20",
+            "station 0xF00001 at 95 9.36 20",
+            "station 0xF00001 at 46.16 9.36 -1",
+            "station 0xF00001 at 46.16 9.36 NaN",
+            "station 0xF00001 at 46.16 9.36 20 roof",
+        ] {
+            assert!(w.command(bad).is_err(), "{bad}");
+        }
+    }
 
     fn rx_count(evs: &[ModemEvent]) -> usize {
         evs.iter()

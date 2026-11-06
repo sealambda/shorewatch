@@ -80,6 +80,10 @@ enum Cmd {
         /// Exit after this many wall-clock seconds.
         #[arg(long)]
         exit_after_s: Option<f64>,
+        /// The station's coverage assets (`just coverage-assets`): station links
+        /// over terrain, computed with beacon-coverage (spec 11.4, ADR 0135).
+        #[arg(long)]
+        terrain: Option<PathBuf>,
     },
     /// Replay recorded GPX/FIT sessions through the real tag state machine (spec 13).
     Replay {
@@ -294,6 +298,7 @@ fn main() -> ExitCode {
             tx_late_tolerance_ms,
             log,
             exit_after_s,
+            terrain,
         } => run_twin(
             &scenario,
             &twin::TwinOpts {
@@ -302,6 +307,7 @@ fn main() -> ExitCode {
                 seed,
                 tx_late_tolerance_ms,
                 hil_modem: None,
+                terrain,
             },
             log,
             exit_after_s,

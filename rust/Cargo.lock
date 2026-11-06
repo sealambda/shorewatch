@@ -124,6 +124,7 @@ name = "beacon-sim"
 version = "0.1.0"
 dependencies = [
  "beacon-core",
+ "beacon-coverage",
  "chrono",
  "clap",
  "fitparser",

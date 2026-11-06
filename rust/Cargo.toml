@@ -14,3 +14,4 @@ publish = false
 
 [workspace.dependencies]
 beacon-core = { path = "core" }
+beacon-coverage = { path = "coverage" }

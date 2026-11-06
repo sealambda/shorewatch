@@ -28,6 +28,8 @@ pub struct TwinOpts {
     pub tx_late_tolerance_ms: u64,
     /// HIL bridge (spec 11.5): serial path of a real modem.
     pub hil_modem: Option<PathBuf>,
+    /// The station's coverage assets: station links over terrain (ADR 0135).
+    pub terrain: Option<PathBuf>,
 }
 
 impl Default for TwinOpts {
@@ -38,6 +40,7 @@ impl Default for TwinOpts {
             seed: None,
             tx_late_tolerance_ms: 0,
             hil_modem: None,
+            terrain: None,
         }
     }
 }
@@ -63,6 +66,11 @@ enum Input {
     Control(ControlReq, Sender<(u16, Value)>),
     /// A message from the real modem (HIL).
     Hil(ModemOwned),
+    /// A station move whose rasters a worker computed (ADR 0135).
+    Placed(
+        Result<crate::world::PlacedStation, String>,
+        Sender<(u16, Value)>,
+    ),
 }
 
 /// The real modem joined to the twin (spec 11.5).
@@ -191,6 +199,9 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
     let seed = opts.seed.unwrap_or(sc.seed);
     let keys = beacon_core::crypto::Keys::derive(&sc.community_key()?);
     let mut world = World::new(sc, seed, Mode::Twin)?;
+    if let Some(dir) = &opts.terrain {
+        world.use_terrain(crate::terrain::Terrain::load(dir)?)?;
+    }
     world.tx_late_tolerance_ms = opts.tx_late_tolerance_ms;
     let key = world.key_hex();
     let stop = Arc::new(AtomicBool::new(false));
@@ -293,6 +304,7 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
     let speed = opts.speed.max(0.001);
     {
         let stop = stop.clone();
+        let back = in_tx.clone();
         threads.push(std::thread::spawn(move || {
             let mut clock = Clock {
                 speed,
@@ -306,6 +318,7 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
                 &nodes,
                 &mut clock,
                 &in_rx,
+                &back,
                 &log_tx,
                 &stop,
                 hil.as_mut(),
@@ -379,6 +392,7 @@ fn main_loop(
     nodes: &[Node],
     clock: &mut Clock,
     input: &Receiver<Input>,
+    back: &Sender<Input>,
     log: &Sender<Value>,
     stop: &AtomicBool,
     mut hil: Option<&mut Hil>,
@@ -397,6 +411,33 @@ fn main_loop(
             match inp {
                 Input::Host(i, msg) => {
                     world.host_message(nodes[i], msg.as_msg(), now_us);
+                }
+                // A station move computes its rasters on a worker, never on the
+                // world thread: modems keep answering meanwhile (ADR 0135).
+                Input::Control(ControlReq::Cmd(line), reply)
+                    if line.trim_start().starts_with("station ") =>
+                {
+                    match world.station_move(&line) {
+                        Ok(mv) => {
+                            let back = back.clone();
+                            std::thread::spawn(move || {
+                                let _ = back.send(Input::Placed(mv.compute(), reply));
+                            });
+                        }
+                        Err(e) => {
+                            let _ = reply.send((400, json!({"ok": false, "error": e})));
+                        }
+                    }
+                }
+                Input::Placed(placed, reply) => {
+                    let r = match placed {
+                        Ok(p) => {
+                            world.place_station(p);
+                            (200, json!({"ok": true}))
+                        }
+                        Err(e) => (400, json!({"ok": false, "error": e})),
+                    };
+                    let _ = reply.send(r);
                 }
                 Input::Control(req, reply) => {
                     let r = control(world, clock, req);
