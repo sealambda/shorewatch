@@ -13,8 +13,9 @@ beacon/
 │   └── procedures/           [HW] test procedures
 ├── spec/test-vectors/        JSON vectors shared by Rust and Elixir
 ├── rust/
-│   ├── Cargo.toml            host workspace: core, sim, tools
+│   ├── Cargo.toml            host workspace: core, sim, tools, coverage
 │   ├── core/                 package beacon-core (ADR 0001): no_std, no alloc: codec, crypto, state machine, scheduler
+│   ├── coverage/             package beacon-coverage: P.526 engine for Python (pyo3) and the station NIF (12.2, planned)
 │   ├── sim/                  simulator, digital twin, HIL bridge, replay
 │   ├── tools/                provisioning CLI, image signer, test-vector generator, rib-cli
 │   ├── fw-boot/              Bootloader: embassy-boot, USB DFU, signed images (own target)
@@ -23,6 +24,7 @@ beacon/
 ├── station/                  Phoenix app; native/beacon_nif = Rustler wrapper of core
 ├── station_fw/               Nerves firmware wrapping station (M8)
 ├── analysis/                 Python: coverage pipeline, replay labelling, plots
+├── web/planner/              public coverage planner: static site of precomputed overlays (12.2, planned)
 ├── hw/                       custom boards as code: SKiDL netlists, checks, KiCad project (section 21)
 └── scenarios/                TOML scenarios, GeoJSON spot files, sample tracks, map extracts
 ```
@@ -31,7 +33,7 @@ Every tool comes from the Nix dev shell in `flake.nix` (`nix develop`), pinned b
 
 | Area | Toolchain | Notes |
 | --- | --- | --- |
-| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | cargo-nextest (doctests through `cargo test --doc`), clippy, proptest |
+| Rust host | Current stable, pinned in `rust-toolchain.toml`, which the Nix shell reads through rust-overlay | cargo-nextest (doctests through `cargo test --doc`), clippy, proptest. For `beacon-coverage` (12.2, when built): maturin from the Nix shell |
 | Firmware | Same toolchain + `thumbv7em-none-eabihf`, probe-rs, defmt | Firmware crates carry their own `.cargo/config.toml` and `memory.x` |
 | Station | Current stable Elixir/OTP, Node.js, esbuild, TypeScript (`tsc`), biome, tailwind and the `pmtiles` CLI for the build-time basemap, from the Nix shell; Phoenix + LiveView, Rustler | No CDN: TypeScript bundled with esbuild, which strips types without checking them, so `tsc --noEmit` checks them; map assets cut locally by `just basemap` (ADR 0028). `nix build .#station` builds the release offline in the Nix sandbox; `nixosModules.station` runs it on NixOS (ADR 0069) |
 | Analysis | Python 3.12, managed with `uv` | numpy, rasterio, plotly; GDAL via Docker if needed |
