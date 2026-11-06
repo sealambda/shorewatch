@@ -59,8 +59,9 @@ pub enum RxGround {
 pub struct Site {
     pub lat: f64,
     pub lon: f64,
-    /// Above the DEM surface, m.
+    /// Antenna height, m, above the DEM surface or, with `above_water`, above the water level.
     pub antenna_height_m: f64,
+    pub above_water: bool,
 }
 
 /// Raster settings beyond the path model.
@@ -69,6 +70,15 @@ pub struct Raster {
     pub profile_step_m: f64,
     pub max_range_m: f64,
     pub rx_ground: RxGround,
+}
+
+/// `min(ground, antenna)`; the reference's `np.minimum`.
+fn minimum_ground(ground: f64, antenna: f64) -> f64 {
+    if ground.is_nan() || antenna.is_nan() {
+        f64::NAN
+    } else {
+        ground.min(antenna)
+    }
 }
 
 fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
@@ -192,8 +202,15 @@ pub fn site_pathloss(
         return Err(Error::SiteOutsideDem);
     }
     let mut out: Vec<Vec<f64>> = h_rx_m.iter().map(|_| vec![f64::NAN; n_px]).collect();
-    let g_site = dem.height(site.lat, site.lon);
-    let hts = g_site + site.antenna_height_m;
+    // Above the water, the ground under the mast is clamped to the antenna, so a
+    // 30 m DSM pixel on a cliff never buries it (spec 12.2, Site height reference).
+    let (g_site, hts) = if site.above_water {
+        let hts = dem.water_level + site.antenna_height_m;
+        (minimum_ground(dem.height(site.lat, site.lon), hts), hts)
+    } else {
+        let g = dem.height(site.lat, site.lon);
+        (g, g + site.antenna_height_m)
+    };
     let (mut di, mut hi) = (Vec::new(), Vec::new());
     let cells = (0..grid.height).flat_map(|r| (0..grid.width).map(move |c| (r, c)));
     for (i, (row, col)) in cells
@@ -311,6 +328,7 @@ mod tests {
             lat: 46.2 - 10.0 / 3600.0,
             lon: 9.3 + 10.0 / 3600.0,
             antenna_height_m: 12.0,
+            above_water: false,
         };
         let out = site_pathloss(
             &dem(&h, &w),
@@ -344,6 +362,7 @@ mod tests {
             lat: 46.19,
             lon: 9.31,
             antenna_height_m: 12.0,
+            above_water: false,
         };
         let target = vec![true; 400];
         let run = |d: &Dem, t: &[bool], s: &Site, r: &Raster| {

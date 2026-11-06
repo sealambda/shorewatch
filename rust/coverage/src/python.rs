@@ -17,7 +17,8 @@ fn err(e: Error) -> PyErr {
 }
 
 fn slice<'a, T: numpy::Element>(a: &'a PyReadonlyArray2<'_, T>, what: &str) -> PyResult<&'a [T]> {
-    a.as_slice().map_err(|_| PyValueError::new_err(format!("{what} must be C-contiguous")))
+    a.as_slice()
+        .map_err(|_| PyValueError::new_err(format!("{what} must be C-contiguous")))
 }
 
 /// Path loss (dB) from a site to every `target` pixel of the grid, one
@@ -36,7 +37,7 @@ fn site_pathloss<'py>(
     water_level: f64,
     grid: (f64, f64, f64, f64, usize, usize),
     target: PyReadonlyArray2<'py, bool>,
-    site: (f64, f64, f64),
+    site: (f64, f64, f64, bool),
     h_rx_m: Vec<f64>,
     freq_hz: f64,
     k_factor: f64,
@@ -49,20 +50,67 @@ fn site_pathloss<'py>(
 ) -> PyResult<Vec<Bound<'py, PyArray2<f64>>>> {
     let [rows, cols] = <[usize; 2]>::try_from(heights.shape()).map_err(|_| err(Error::Shape))?;
     let (a, c, e, f) = transform;
-    let dem = Dem { heights: slice(&heights, "heights")?, water: slice(&water, "water")?, rows, cols, a, c, e, f, water_level };
+    let dem = Dem {
+        heights: slice(&heights, "heights")?,
+        water: slice(&water, "water")?,
+        rows,
+        cols,
+        a,
+        c,
+        e,
+        f,
+        water_level,
+    };
     let (west, north, dlon, dlat, width, height) = grid;
-    let grid = Grid { west, north, dlon, dlat, width, height };
-    let (lat, lon, antenna_height_m) = site;
-    let medium = |(permittivity, conductivity)| Medium { permittivity, conductivity };
-    let params = Params { freq_hz, k_factor, water: medium(water_medium), land: medium(land_medium), vertical };
+    let grid = Grid {
+        west,
+        north,
+        dlon,
+        dlat,
+        width,
+        height,
+    };
+    let (lat, lon, antenna_height_m, above_water) = site;
+    let medium = |(permittivity, conductivity)| Medium {
+        permittivity,
+        conductivity,
+    };
+    let params = Params {
+        freq_hz,
+        k_factor,
+        water: medium(water_medium),
+        land: medium(land_medium),
+        vertical,
+    };
     let rx_ground = match rx_ground {
         "dem" => RxGround::Dem,
         "water_level" => RxGround::WaterLevel,
-        other => return Err(PyValueError::new_err(format!("rx_ground {other:?}: \"dem\" or \"water_level\""))),
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "rx_ground {other:?}: \"dem\" or \"water_level\""
+            )));
+        }
     };
-    let raster = Raster { profile_step_m, max_range_m, rx_ground };
-    let planes = grid::site_pathloss(&dem, &grid, slice(&target, "target")?, &Site { lat, lon, antenna_height_m }, &h_rx_m, &params, &raster)
-        .map_err(err)?;
+    let raster = Raster {
+        profile_step_m,
+        max_range_m,
+        rx_ground,
+    };
+    let planes = grid::site_pathloss(
+        &dem,
+        &grid,
+        slice(&target, "target")?,
+        &Site {
+            lat,
+            lon,
+            antenna_height_m,
+            above_water,
+        },
+        &h_rx_m,
+        &params,
+        &raster,
+    )
+    .map_err(err)?;
     planes
         .into_iter()
         .map(|p| {

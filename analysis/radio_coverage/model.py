@@ -93,7 +93,12 @@ def site_pathloss(
     out = {h: np.full(grid.height * grid.width, np.nan, dtype=np.float64) for h in cfg.h_rx_m}
 
     g_site = float(dem.height(site.lat, site.lon))
-    hts_val = g_site + site.antenna_height_m
+    if site.above_water:
+        # The ground under the mast is clamped to the antenna, so a DSM pixel on a cliff never buries it.
+        hts_val = dem.water_level + site.antenna_height_m
+        g_site = min(g_site, hts_val)
+    else:
+        hts_val = g_site + site.antenna_height_m
     water = p526.Medium(prop.water.permittivity, prop.water.conductivity_s_per_m)
     land = p526.Medium(prop.land.permittivity, prop.land.conductivity_s_per_m)
     vertical = prop.polarization.lower().startswith("v")
@@ -157,7 +162,7 @@ def engine_pathloss(cfg: Config, site: Site, dem: Dem, grid: Grid, mask: np.ndar
         water_level=dem.water_level,
         grid=(grid.west, grid.north, grid.dlon, grid.dlat, grid.width, grid.height),
         target=np.ascontiguousarray(mask, dtype=bool),
-        site=(site.lat, site.lon, site.antenna_height_m),
+        site=(site.lat, site.lon, site.antenna_height_m, site.above_water),
         h_rx_m=list(cfg.h_rx_m),
         freq_hz=cfg.freq_hz,
         k_factor=prop.k_factor,

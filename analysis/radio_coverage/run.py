@@ -66,6 +66,7 @@ def run(cfg: Config, sites: list[Site], placeholder: bool, out: Path, compress: 
                     "lat": site.lat,
                     "lon": site.lon,
                     "antenna_height_m": site.antenna_height_m,
+                    "above_water": site.above_water,
                 },
                 "h_rx_m": h_rx,
                 "freq_hz": cfg.freq_hz,
