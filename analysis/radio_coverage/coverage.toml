@@ -32,3 +32,9 @@ max_range_m = 25_000.0
 rx_ground = "dem"                 # "dem" or "water_level" (median DEM inside the water polygon)
 water = { permittivity = 80.0, conductivity_s_per_m = 0.01 }   # fresh water
 land = { permittivity = 22.0, conductivity_s_per_m = 0.003 }   # ITU-R P.452 land
+
+[sweep]                           # shore sweep (spec 12.2); initial guesses
+shore_m = 200.0                   # candidates on land within this distance of the water
+step_m = 150.0                    # one candidate per step × step cell
+heights_m = [3.0, 6.0, 12.0]      # station antenna above the DEM surface
+h_rx_m = 0.3                      # rider in the water: the worst case

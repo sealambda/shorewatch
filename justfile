@@ -362,6 +362,10 @@ dem:
 coverage: dem
     cd analysis && uv run python -m radio_coverage.run
 
+# Shore sweep: candidate station sites along the water, ranked, with a second station (spec 12.2; about 10 min).
+coverage-sweep: dem
+    cd analysis && uv run python -m radio_coverage.sweep
+
 # Spot geometry: water from the basemap (needs `just basemap`), plus the station spot file (ADR 0014).
 spot file="scenarios/upper-como/spot.placeholder.toml":
     cd analysis && uv run python spot.py ../{{file}}

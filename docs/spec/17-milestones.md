@@ -38,7 +38,7 @@ Acceptance: capacity curves produced; ADR fixing SF and beacon intervals.
 
 - [x] DEM fetch, propagation tool per the section 12 decision rule, rasters and overlays
 - [x] `raster` model in the simulator
-- [ ] Shore sweep ranking candidate sites (12.2)
+- [x] Shore sweep ranking candidate sites (12.2)
 - [ ] `beacon-coverage` engine for Python and the station NIF, checked against `p526.py` vectors (12.2)
 - [ ] Coverage layer in Setup and `antenna_above_water_m` in the spot file (12.2); not needed for acceptance
 
