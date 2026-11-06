@@ -84,6 +84,10 @@ enum Cmd {
         /// over terrain, computed with beacon-coverage (spec 11.4, ADR 0135).
         #[arg(long)]
         terrain: Option<PathBuf>,
+        /// Exit when stdin closes. The station's twin task passes it: its pipe
+        /// closes however the station ends, so the twin never outlives it.
+        #[arg(long)]
+        exit_on_eof: bool,
     },
     /// Replay recorded GPX/FIT sessions through the real tag state machine (spec 13).
     Replay {
@@ -150,6 +154,7 @@ fn run_twin(
     opts: &twin::TwinOpts,
     log: bool,
     exit_after_s: Option<f64>,
+    exit_on_eof: bool,
 ) -> Result<(), String> {
     let sc = Scenario::load(scenario)?;
     let h = twin::start(sc, opts)?;
@@ -157,8 +162,11 @@ fn run_twin(
         println!("{line}");
     }
     let _ = std::io::stdout().flush();
-    // Commands on stdin (ADR 0006 grammar); EOF just stops reading.
+    // Commands on stdin (ADR 0006 grammar). EOF stops reading, and with
+    // --exit-on-eof stops the twin.
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<String>();
+    let eof = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let eof_seen = eof.clone();
     std::thread::spawn(move || {
         let stdin = std::io::stdin();
         let mut line = String::new();
@@ -168,6 +176,7 @@ fn run_twin(
             }
             line.clear();
         }
+        eof_seen.store(true, std::sync::atomic::Ordering::Relaxed);
     });
     let t0 = std::time::Instant::now();
     loop {
@@ -185,7 +194,8 @@ fn run_twin(
             }
         }
         let _ = std::io::stdout().flush();
-        if exit_after_s.is_some_and(|s| t0.elapsed().as_secs_f64() >= s) {
+        let closed = exit_on_eof && eof.load(std::sync::atomic::Ordering::Relaxed);
+        if closed || exit_after_s.is_some_and(|s| t0.elapsed().as_secs_f64() >= s) {
             h.stop();
             return Ok(());
         }
@@ -299,6 +309,7 @@ fn main() -> ExitCode {
             log,
             exit_after_s,
             terrain,
+            exit_on_eof,
         } => run_twin(
             &scenario,
             &twin::TwinOpts {
@@ -311,6 +322,7 @@ fn main() -> ExitCode {
             },
             log,
             exit_after_s,
+            exit_on_eof,
         ),
         Cmd::Hil {
             modem,
@@ -326,6 +338,7 @@ fn main() -> ExitCode {
             },
             log,
             None,
+            false,
         ),
         Cmd::Replay {
             tracks,

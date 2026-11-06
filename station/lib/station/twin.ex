@@ -29,8 +29,20 @@ defmodule Station.Twin do
     speed = Keyword.get(opts, :speed, 20)
     extra = Keyword.get(opts, :args, [])
 
+    # --exit-on-eof: the port's pipe closes however this VM ends, Ctrl-C and
+    # kill -9 included, so the simulator never outlives the station.
     line =
-      Enum.join([cmd, "twin", shell_quote(scenario), "--speed", to_string(speed) | extra], " ")
+      Enum.join(
+        [
+          cmd,
+          "twin",
+          shell_quote(scenario),
+          "--speed",
+          to_string(speed),
+          "--exit-on-eof" | extra
+        ],
+        " "
+      )
 
     sh = System.find_executable("sh")
 
