@@ -204,6 +204,46 @@ fn twin_prints_discovery_lines_and_exits() {
 }
 
 #[test]
+fn twin_exits_when_its_stdin_closes() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let sc = scenario("upper-como-30-riders-wind-drop.toml");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sim"))
+        .args([
+            "twin",
+            &sc,
+            "--speed",
+            "10",
+            "--exit-on-eof",
+            "--exit-after-s",
+            "60",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("\"ready\"") {
+        line.clear();
+        assert!(
+            out.read_line(&mut line).unwrap() > 0,
+            "twin ended before ready"
+        );
+    }
+    drop(child.stdin.take()); // the station going away
+    let t0 = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        assert!(
+            t0.elapsed().as_secs() < 10,
+            "twin still running 10 s after stdin closed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
 fn regress_reports_missing_scenarios() {
     let tmp = tempfile::tempdir().unwrap();
     let o = sim(&["regress", "--scale", "0.001", "--dir", "."], tmp.path());
