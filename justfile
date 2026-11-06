@@ -368,6 +368,10 @@ coverage: dem
 coverage-sweep: dem
     cd analysis && uv run python -m radio_coverage.sweep
 
+# The station's coverage assets next to the basemap: DEM, water mask and band limits (spec 12.2).
+coverage-assets: dem
+    cd analysis && uv run python -m radio_coverage.station_assets
+
 # Spot geometry: water from the basemap (needs `just basemap`), plus the station spot file (ADR 0014).
 spot file="scenarios/upper-como/spot.placeholder.toml":
     cd analysis && uv run python spot.py ../{{file}}
