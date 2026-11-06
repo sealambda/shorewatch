@@ -171,6 +171,26 @@ defmodule Station.RestartTest do
     assert Enum.map(Tracker.get(@a).link, & &1.snr) == [-6.0, 4.0]
   end
 
+  test "when a state started survives a restart, with no new tag_state event (ADR 0136)", %{
+    fake: fake
+  } do
+    stopped = [state: :stopped] ++ @on_water
+    receive_frame(fake, position_frame(@a, 1, [state_age_s: 400] ++ stopped), 1_000_000)
+    Clock.advance(20_000)
+    receive_frame(fake, position_frame(@a, 2, [state_age_s: 420] ++ stopped), 2_000_000)
+    since = Tracker.get(@a).state_since
+
+    restart_pipeline(fake, 60_000)
+    assert Tracker.get(@a).state_since == since
+    refute Tracker.get(@a).state_since_capped
+
+    Clock.advance(10_000)
+    receive_frame(fake, position_frame(@a, 3, [state_age_s: 490] ++ stopped), 3_000_000)
+    assert Tracker.get(@a).state_since == since
+    Station.Store.flush()
+    assert length(Station.Events.by_kind("tag_state")) == 1
+  end
+
   test "a seq jump after a reboot is not counted as lost frames (ADR 0092)", %{fake: fake} do
     riding = [state: :riding] ++ @on_water
     receive_frame(fake, position_frame(@b, 1, riding), 1_000_000, snr_x10: 40)

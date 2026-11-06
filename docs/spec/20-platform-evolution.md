@@ -120,6 +120,7 @@ The downlink takes a reserved message type, so it needs a protocol version bump,
 Before the first tag is sold, rented or lent (section 22):
 
 - [ ] Self-declared CE on the sold version: EN 300 220-2 V3.3.1, EN 300 328 (or the module's results), EN 303 413, EN 301 489, EN 62368-1, the RF-exposure calculation, EN 18031-2. Technical file and DoC (ADR 0058)
+- [ ] Over-the-air and modem protocols v0 frozen: from the first unit out, any change bumps the version field (ADR 0111)
 - [ ] Authenticated provisioning over USB and BLE, with no password-less option (22.4)
 - [ ] Airtime capped at 10 % over any 6 minutes, for the RF-exposure exclusion (22.2)
 - [ ] Vulnerability handling: security contact, SBOM, CRA Art. 14 reporting (22.4)

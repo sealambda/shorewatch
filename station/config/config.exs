@@ -101,7 +101,11 @@ config :station, Station.Responder,
 # SHORE beacon (spec 6.8, ADR 0113): every period_s ± 10% (initial guess).
 config :station, Station.Shore, period_s: 60
 
-config :station, Station.Tracker, track_window_s: 1800, link_window_s: 300
+# state_since_slack_s: spec 14.7 time in state, relay and queueing delays (initial guess).
+config :station, Station.Tracker,
+  track_window_s: 1800,
+  link_window_s: 300,
+  state_since_slack_s: 10
 
 # Live map (spec 14.4, ADR 0074; initial guesses). Tails and the heading cue
 # are in rule-clock seconds, like the track they are cut from.

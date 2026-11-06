@@ -322,7 +322,10 @@ defmodule StationWeb.Present do
       rider: Roster.rider_name(tag.id),
       level: tag_level(tag, levels),
       state: f && f.state,
-      time_in_state_s: f && f.state_age_s,
+      # Counted from when the state started (spec 14.7, ADR 0136), so it
+      # grows between frames and past the frame field's cap.
+      time_in_state_s: seen_age_s(tag.state_since, now),
+      time_in_state_capped: tag.state_since_capped,
       # The last known reading (ADR 0090): a frame's unknown 255 does not hide it.
       battery: tag.last_battery && elem(tag.last_battery, 0),
       low_battery: tag.last_battery && elem(tag.last_battery, 1),

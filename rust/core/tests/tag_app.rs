@@ -831,14 +831,21 @@ fn transmitted_position_matches_the_fix() {
 }
 
 #[test]
-fn state_age_counts_ten_second_units() {
-    // Spec 6.2: time in current state in 10 s units, saturating.
+fn state_age_counts_ten_seconds_then_five_minutes() {
+    // Spec 6.2, ADR 0136: 10 s steps for the first half hour, then 5 min
+    // steps, saturating at 6 h 45 min.
     let mut r = Rig::new();
     r.run(125, Some(0));
     assert_eq!(r.app.state(), State::Idle);
     assert_eq!(r.app.position(r.now).state_age, 12);
+    // 125 + 5000 s = 5125 s: 30 min plus 11 whole 5-minute steps.
+    let p = r.app.position(r.now + Duration::from_secs(5000));
+    assert_eq!(p.state_age, 191);
+    assert_eq!(p.state_age_s(), 5100);
     assert_eq!(
-        r.app.position(r.now + Duration::from_secs(5000)).state_age,
+        r.app
+            .position(r.now + Duration::from_secs(30_000))
+            .state_age,
         255
     );
 }

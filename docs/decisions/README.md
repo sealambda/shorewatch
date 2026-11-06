@@ -121,5 +121,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0133](0133-path-traced-readme-renders.md) | README renders: Blender 5.2.3 Cycles (Homebrew, outside Nix) on KiCad's GLB of a board copy with real part models (RAKwireless's RAK4630, LCSC models with EasyEDA's watermark stripped), fetched once and never committed; outside `ci` | Proposed |
 | [0134](0134-one-coverage-engine.md) | One coverage engine in Rust (`beacon-coverage`) for Python (pyo3, maturin) and the station NIF, `p526.py` kept as its reference through vectors; browsers only show images; a shore sweep for M3, a cached coverage layer in Setup only, a precomputed self-hosted planner in `web/planner/`; site height above the water; no GNSS on the modem for it (amends 0040) | Proposed |
 | [0135](0135-twin-follows-the-station.md) | The twin's station follows Setup: `sim twin --terrain` computes station rasters with `beacon-coverage` from the station's own coverage assets; a `station … at` control command moves a receiver; `mix station.twin` forwards spot changes; scenarios unchanged | Proposed |
+| [0136](0136-state-age-scale-and-state-since.md) | `state_age` on a two-step scale to 6 h 45 min; the station keeps when each state started and logs `tag_state` events | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

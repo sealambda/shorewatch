@@ -852,7 +852,7 @@ impl TagApp {
             battery: self.battery,
             fix_age,
             h_acc,
-            state_age: units::sat_u8(self.machine.time_in_state(now).as_secs() / 10),
+            state_age: units::state_age_from_s(self.machine.time_in_state(now).as_secs()),
         }
     }
 

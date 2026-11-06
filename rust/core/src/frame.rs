@@ -223,7 +223,8 @@ pub struct Position {
     pub fix_age: u8,
     /// Estimated horizontal accuracy in metres, saturating.
     pub h_acc: u8,
-    /// Time in current state in 10 s units, saturating.
+    /// Time in current state on the two-step scale of
+    /// [`units::state_age_from_s`] (ADR 0136).
     pub state_age: u8,
 }
 
@@ -258,9 +259,11 @@ impl Position {
     pub fn course_deg(&self) -> f64 {
         f64::from(self.course) * 360.0 / 256.0
     }
+    /// Seconds in the current state, the start of the value's step (6.2,
+    /// ADR 0136). At [`units::STATE_AGE_SATURATED`] it is a lower bound.
     #[must_use]
     pub fn state_age_s(&self) -> u32 {
-        u32::from(self.state_age) * 10
+        units::state_age_to_s(self.state_age)
     }
     /// SOS or ALERT: the frames a tag relays (7.9).
     #[must_use]
@@ -344,6 +347,46 @@ pub mod units {
     #[must_use]
     pub fn sat_u8(v: u64) -> u8 {
         u8::try_from(v).unwrap_or(u8::MAX)
+    }
+
+    /// `state_age` values below this count 10 s steps (6.2, ADR 0136).
+    pub const STATE_AGE_FINE_STEPS: u8 = 180;
+    /// Seconds per step below [`STATE_AGE_FINE_STEPS`].
+    pub const STATE_AGE_FINE_S: u32 = 10;
+    /// Seconds per step from [`STATE_AGE_FINE_STEPS`] on.
+    pub const STATE_AGE_COARSE_S: u32 = 300;
+    /// Where the 5-minute steps start: [`STATE_AGE_FINE_STEPS`] ×
+    /// [`STATE_AGE_FINE_S`] (30 min).
+    pub const STATE_AGE_COARSE_FROM_S: u32 = 1800;
+    /// `state_age` meaning "at least [`state_age_to_s`] of it".
+    pub const STATE_AGE_SATURATED: u8 = u8::MAX;
+
+    /// Time in state → `state_age` (6.2, ADR 0136): 10 s steps to
+    /// 29 min 50 s, then 5 min steps from 30 min, rounded down, saturating
+    /// at 255 (6 h 45 min).
+    #[must_use]
+    pub fn state_age_from_s(s: u64) -> u8 {
+        let coarse_from = u64::from(STATE_AGE_COARSE_FROM_S);
+        if s < coarse_from {
+            return sat_u8(s.checked_div(u64::from(STATE_AGE_FINE_S)).unwrap_or(0));
+        }
+        let coarse = s
+            .saturating_sub(coarse_from)
+            .checked_div(u64::from(STATE_AGE_COARSE_S))
+            .unwrap_or(0);
+        sat_u8(u64::from(STATE_AGE_FINE_STEPS).saturating_add(coarse))
+    }
+
+    /// `state_age` → seconds at the start of its step (6.2, ADR 0136).
+    #[must_use]
+    pub fn state_age_to_s(v: u8) -> u32 {
+        if v < STATE_AGE_FINE_STEPS {
+            u32::from(v).saturating_mul(STATE_AGE_FINE_S)
+        } else {
+            u32::from(v.saturating_sub(STATE_AGE_FINE_STEPS))
+                .saturating_mul(STATE_AGE_COARSE_S)
+                .saturating_add(STATE_AGE_COARSE_FROM_S)
+        }
     }
 
     /// `v / div`, rounded half away from zero, saturating to i8.
@@ -1320,7 +1363,41 @@ mod tests {
         assert_eq!(q.lon_deg(), 135.0);
         assert_eq!(q.speed_mps(), 25.5);
         assert_eq!(q.course_deg(), 90.0);
-        assert_eq!(q.state_age_s(), 2550);
+        assert_eq!(q.state_age_s(), 24_300);
+    }
+
+    #[test]
+    fn state_age_has_two_steps() {
+        // Spec 6.2, ADR 0136: 10 s steps to 29 min 50 s, then 5 min steps.
+        use units::{state_age_from_s as enc, state_age_to_s as dec};
+        let cases = [
+            (0, 0),
+            (9, 0),
+            (125, 12),
+            (1799, 179),
+            (1800, 180),
+            (2099, 180),
+            (2100, 181),
+            (7265, 198),
+            (24_299, 254),
+            (24_300, 255),
+            (u64::MAX, 255),
+        ];
+        for (s, v) in cases {
+            assert_eq!(enc(s), v, "{s} s");
+        }
+        assert_eq!(dec(179), 1790);
+        assert_eq!(dec(180), 1800);
+        assert_eq!(dec(198), 7200);
+        assert_eq!(dec(254), 24_000);
+        // Every value decodes to the start of its own step, and the scale
+        // only grows, so a lower value still means a re-entered state (14.3).
+        for v in 0..=u8::MAX {
+            assert_eq!(enc(u64::from(dec(v))), v);
+            if v > 0 {
+                assert!(dec(v) > dec(v - 1));
+            }
+        }
     }
 
     #[test]

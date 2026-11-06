@@ -120,9 +120,39 @@ defmodule Station.Frame do
       battery: if(f.battery == 255, do: nil, else: f.battery),
       fix_age_s: f.fix_age,
       h_acc_m: f.h_acc,
-      state_age_s: f.state_age * 10
+      state_age_s: state_age_to_s(f.state_age)
     }
   end
+
+  # `state_age` (6.2, ADR 0136): 10 s steps below 180, then 5 min steps from
+  # 30 min; 255 means at least 6 h 45 min. Mirrors `beacon_core::frame::units`.
+  @state_age_fine_steps 180
+  @state_age_saturated 255
+
+  @doc "Seconds at the start of a `state_age` value's step (6.2, ADR 0136)."
+  def state_age_to_s(v) when v < @state_age_fine_steps, do: v * 10
+  def state_age_to_s(v), do: 1800 + (v - @state_age_fine_steps) * 300
+
+  @doc "Time in state in seconds → `state_age`, rounded down, saturating."
+  def state_age_from_s(s) when s < 1800, do: div(s, 10)
+
+  def state_age_from_s(s),
+    do: min(@state_age_saturated, @state_age_fine_steps + div(s - 1800, 300))
+
+  @doc "True when the frame's `state_age` is saturated: its value is only a lower bound."
+  def state_age_capped?(%__MODULE__{fields: %{state_age: @state_age_saturated}}), do: true
+  def state_age_capped?(_), do: false
+
+  @doc """
+  Length in seconds of the frame's `state_age` step, 10 or 300: the true time
+  in state is below `state_age_s` plus this. Nil when saturated (no bound).
+  """
+  def state_age_step_s(%__MODULE__{fields: %{state_age: @state_age_saturated}}), do: nil
+
+  def state_age_step_s(%__MODULE__{fields: %{state_age: v}}) when v < @state_age_fine_steps,
+    do: 10
+
+  def state_age_step_s(%__MODULE__{}), do: 300
 
   def state_atom(code), do: Map.get(@states, code, :unknown)
   def state_code(atom), do: Map.fetch!(@state_codes, atom)
@@ -168,7 +198,7 @@ defmodule Station.Frame do
       battery: Keyword.get(opts, :battery, 80),
       fix_age: min(Keyword.get(opts, :fix_age_s, 0), 255),
       h_acc: min(Keyword.get(opts, :h_acc_m, 3), 255),
-      state_age: min(div(Keyword.get(opts, :state_age_s, 0), 10), 255)
+      state_age: state_age_from_s(Keyword.get(opts, :state_age_s, 0))
     }
   end
 end
