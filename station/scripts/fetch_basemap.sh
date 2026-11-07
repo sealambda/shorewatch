@@ -11,7 +11,8 @@
 #   fonts/, sprites/   glyphs and sprites for the @protomaps/basemaps style
 #
 # Usage: scripts/fetch_basemap.sh [BBOX] [SOURCE]
-#   BBOX    min_lon,min_lat,max_lon,max_lat (default: upper Lake Como placeholder)
+#   BBOX    min_lon,min_lat,max_lon,max_lat (default: the whole of Lake Como,
+#           scenarios/lake-como/spot.toml's bbox, as the coverage assets)
 #   SOURCE  a Protomaps daily build URL, e.g. https://build.protomaps.com/20261001.pmtiles
 #           (default: yesterday's build)
 #   BASEMAP_OUT=dir  write there instead of priv/basemap, e.g. a second test
@@ -19,7 +20,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-BBOX="${1:-9.25,46.08,9.42,46.19}"
+BBOX="${1:-9.05,45.79,9.45,46.20}"
 SOURCE="${2:-https://build.protomaps.com/$(date -u -v-1d +%Y%m%d 2>/dev/null || date -u -d yesterday +%Y%m%d).pmtiles}"
 OUT="${BASEMAP_OUT:-priv/basemap}"
 # protomaps/basemaps-assets, pinned (ADR 0028).

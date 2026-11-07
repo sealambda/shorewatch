@@ -128,7 +128,7 @@ SQLite runs in WAL mode with `synchronous=NORMAL` (the `ecto_sqlite3` defaults):
 
 **Offline maps:** `just basemap` runs online, once, at build time and stores everything the map draws apart from live data under `priv/basemap` (ADR 0028):
 
-- a PMTiles extract of the spot's bounding box from the Protomaps OpenStreetMap basemap, drawn with the pinned `@protomaps/basemaps` light flavour, retinted for sunlight (ADR 0074);
+- a PMTiles extract of a bounding box from the Protomaps OpenStreetMap basemap, by default the whole of Lake Como (`scenarios/lake-como/spot.toml`'s box, the same as the coverage assets), so every station and area on the lake has a map, drawn with the pinned `@protomaps/basemaps` light flavour, retinted for sunlight (ADR 0074);
 - the glyphs and sprites that style needs, from a pinned `protomaps/basemaps-assets` commit.
 
 On the basemap the station draws the launch zones, the station, the range rings, the spot's shore places (14.7), the basemap's ferry routes and the tags; the basemap already shows the water and the piers. The basemap's icon layers (shields, one-way arrows, points of interest) and its administrative boundaries are left out (ADR 0086). Each file is optional: without them the map draws the spot's water polygon on a plain background instead. Show OpenStreetMap and Protomaps attribution.
