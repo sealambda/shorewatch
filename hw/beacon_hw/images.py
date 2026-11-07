@@ -24,6 +24,11 @@ from beacon_hw import board3d, enclosure, env, sexp
 DOCS = env.HW_DIR.parent / "docs" / "images"
 WORK = env.OUT_DIR / "images"
 CACHE = env.HW_DIR / ".cache" / "3d"
+# What the renders show. `hw check` (CI) flags the images stale when these drift from the stamp `write_all` leaves.
+# shortcut: the render code (this file, blender_scene.py, enclosure.py) is not hashed, so a lint fix needs no
+# re-render; re-render by hand after a change that alters the pictures.
+STAMP = DOCS / "inputs.sha256"
+INPUTS = [board3d.PCB, board3d.PCB.with_suffix(".kicad_pro"), board3d.PARTS]
 
 # RAKwireless's model (forum.rakwireless.com/t/rak4630-footprint-3d-model/13625): y up, a corner at the origin.
 RAK4630 = (
@@ -272,8 +277,16 @@ def renders(pcb: Path) -> list[Path]:
     return [_publish(p) for p in out]
 
 
+def stamp() -> str:
+    """The inputs' sha256 in `sha256sum` format, paths from the repo root (`sha256sum -c` there checks it too)."""
+    root = env.HW_DIR.parent
+    return "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root)}\n" for p in INPUTS)
+
+
 def write_all() -> list[Path]:
     DOCS.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("KICAD10_3DMODEL_DIR", str(env.kicad_shared_dir() / "3dmodels"))
     pcb = board_copy()
-    return copper(pcb) + renders(pcb)
+    out = copper(pcb) + renders(pcb)
+    STAMP.write_text(stamp())  # last: a failed render leaves the old stamp, so the check still fails
+    return out + [STAMP]

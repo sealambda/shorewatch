@@ -256,7 +256,7 @@ hw-schematic: hw-tools
 hw-enclosure:
     cd hw && uv run python -m beacon_hw enclosure
 
-# README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci: render bytes vary.
+# README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci (render bytes vary); hw-check flags them stale via docs/images/inputs.sha256.
 hw-images: hw-tools
     cd hw && uv run python -m beacon_hw images
 

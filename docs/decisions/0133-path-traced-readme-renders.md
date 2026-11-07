@@ -26,6 +26,7 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
   - the solder mask is a tinted, glossy film, so traces, pours and tented vias show through it; exposed copper is bare, as the ordered OSP finish leaves it (F-014).
 - **The models are fetched once, online, into `hw/.cache/3d/`, and never committed.** This is unlike spec 4's committed library parts. These models feed pictures, not builds, and redistributing third-party models would raise a licence question an open repository should not have to answer.
 - **Not in `just ci`.** Renders take minutes and their bytes vary between runs.
+- **An input stamp keeps them current.** `just hw-images` writes last the sha256 of the board, its project and `hw/parts/enclosure.toml` into `docs/images/inputs.sha256`, and `just hw-check` (in CI) reports the renders stale when the stamp differs. The output bytes vary, so the inputs are hashed, not the images. The render code is left out, so a lint fix does not force a re-render; a raw-byte hash also flags a no-op KiCad re-save.
 
 ## Alternatives
 
@@ -36,6 +37,6 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
 
 ## Consequences
 
-- Rendering needs Blender 5.2.3 and, once, the network. `hw-check` and CI need neither.
+- Rendering needs Blender 5.2.3 and, once, the network. `hw-check` and CI need neither, but they fail until the renders are redone after a board or enclosure change.
 - KiCad's own 3D viewer still shows bare pads for the five parts until their footprints reference the models (`images.py`, shortcut).
 - Each regeneration adds about 1 MB to the repository's history.

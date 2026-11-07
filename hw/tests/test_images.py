@@ -54,3 +54,16 @@ def test_paste_places_pads_like_kicad():
     assert all(b.x0 < p["x"] < b.x1 and b.y0 < p["y"] < b.y1 for p in pads)
     # C14 sits at (17.5, 33) turned -90: its pad 1, at (-0.48, 0) in the footprint, lands at y = -(33 - 0.48).
     assert any(abs(p["x"] - 17.5) < 1e-6 and abs(p["y"] + 32.52) < 1e-6 and p["angle"] == 270 for p in pads)
+
+
+def test_stamp_changes_with_any_input(monkeypatch, tmp_path):
+    files = [tmp_path / "hw" / f"in{i}" for i in range(2)]
+    files[0].parent.mkdir()
+    for f in files:
+        f.write_text("x")
+    monkeypatch.setattr(images.env, "HW_DIR", tmp_path / "hw")
+    monkeypatch.setattr(images, "INPUTS", files)
+    before = images.stamp()
+    assert before == images.stamp() and before.endswith("  hw/in1\n")
+    files[1].write_text("y")
+    assert images.stamp() != before
