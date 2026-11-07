@@ -278,8 +278,10 @@ defmodule Station.Config do
       Enum.find(points, &is_nil(get_in(&1, ["properties", "station_id"])))
   end
 
+  # The default spot file goes the boot path too: a shared file whose areas
+  # leave this station out must not stop it from starting (14.10).
   defp parse_spot!(json) do
-    {:ok, s} = parse_spot(json)
+    {:ok, s} = json |> Jason.decode!() |> parse_spot_lenient()
     s
   end
 

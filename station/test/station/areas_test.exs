@@ -1,6 +1,7 @@
 defmodule Station.AreasTest do
   @moduledoc "Areas of responsibility (spec 14.10, ADR 0137): the rule, the spot checks."
-  use ExUnit.Case, async: true
+  # async: false: one test points the default spot file elsewhere.
+  use ExUnit.Case, async: false
 
   alias Station.{Areas, Config, Frame}
 
@@ -136,6 +137,29 @@ defmodule Station.AreasTest do
           assert spot.areas == []
           assert spot.station.lat == 46.15
         end)
+
+      assert log =~ "ignoring all areas"
+    end
+
+    @tag :tmp_dir
+    test "a shared spot file without this station's area boots without areas", %{tmp_dir: dir} do
+      path = Path.join(dir, "spot.geojson")
+      File.write!(path, Jason.encode!(fc([area("0xF00002", poly(9.35, 9.42))])))
+      old = Application.get_env(:station, :spot_file)
+      Application.put_env(:station, :spot_file, path)
+
+      on_exit(fn ->
+        if old,
+          do: Application.put_env(:station, :spot_file, old),
+          else: Application.delete_env(:station, :spot_file)
+
+        :persistent_term.erase({Config, :spot})
+      end)
+
+      :persistent_term.erase({Config, :spot})
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> assert Config.spot().areas == [] end)
 
       assert log =~ "ignoring all areas"
     end
