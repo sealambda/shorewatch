@@ -18,7 +18,7 @@ The station is an Elixir/Phoenix LiveView app that works fully offline. It reads
 | `Station.Tracker` | Live per-tag state in ETS: last frame, 30-minute track ring buffer, link stats (RSSI, SNR, delivery ratio from seq gaps), 5-minute link history, last known battery, when the current state started (14.7), replay window. Logs each state change as a `tag_state` event |
 | `Station.Rules` | Station-side detection (14.2), run on every frame and on a 1 s tick |
 | `Station.Alerts` | Alert lifecycle raised → acknowledged → responding → resolved; persistence; PubSub to the UI |
-| `Station.Responder` | Builds SEEN with the station's `src_id` and persisted seq; schedules TX at `rx_done_us` + 400 ms |
+| `Station.Responder` | Builds SEEN with the station's `src_id` and persisted seq; schedules TX at `rx_done_us` + 400 ms, or in the deferred slot inside another station's area (14.10) |
 | `Station.Shore` | Sends the SHORE beacon (6.8, ADR 0113) every `shore_period_s` (60 s, initial guess) ± 10% on the rule clock, from the Responder's seq reservation. A busy or duty-capped TX is retried a second later; SEENs always come first, so it also waits a second while any TX is pending at the modem. Logs another station's SHORE as a neighbour heard (`neighbour_heard` event) |
 | `Station.Alarm` | Behaviour with `Console` (dev) and `StationFw.Relay` (Nerves relay driving siren and strobe, 14.6) implementations; pattern per level |
 | `Station.Roster` | Maps tag IDs to rider names for the day; check-in and check-out |
@@ -243,3 +243,19 @@ A RELAY (6.7) carries two frames, and the station handles each as its own sender
 - **It is not a link sample.** A relayed frame adds nothing to the distressed tag's link history, weak-link counts or survey rows (14.8). Its RSSI and SNR are the relayer's (6.7), not the station's.
 - **The operator sees the path.** The drawer and the alert card say "via <relayer's rider name or ID>", with the relayer's RSSI and SNR, and the relayer's last position is drawn as a small ink mark joined to the tag by a dotted line. The `frames` row records `via_id`, and its RSSI and SNR are the relayer's (6.7). The RELAY itself is stored as the relayer's `relay` row.
 - **The Responder** answers a relayed SOS or ALERT exactly as a direct one, at the RELAY's `rx_done_us` + 400 ms, with `target_seq` = the inner frame's seq. The relayer passes the SEEN back (7.9).
+
+### 14.10 Several stations of one operator (ADR 0137)
+
+One operator's stations share its community key (6.4), so each can read and answer every one of its tags. Areas of responsibility decide which of them answers, from the frame alone, so stations that cannot reach each other still decide the same way.
+
+- **Areas in the spot.** An area is a spot feature with `role` = `"area"` (Polygon or MultiPolygon) and `properties.station_id` (an integer, or a string such as `"0xF00001"`). Every station of the operator loads the same set. The spot may also carry one `station` point per station, each with its `station_id`. A station draws and follows the point with its own ID, else the first point without one.
+- **Checks when the spot is saved.** It is refused when an area has no valid `station_id`, a station has two areas, two areas overlap (a shared edge is not an overlap), or areas exist but none is this station's. That last one is the partial set: a station without an area would answer at + 400 ms inside another's area. At boot a stored spot whose areas fail these checks loses all of its areas, with an error in the log, and the station answers as without areas.
+- **Whose area.** The frame's own position, even with `fix_valid` = 0 (6.2). A frame with no position (6.2, ADR 0026) is in no area. A point exactly on a shared edge belongs to exactly one area: point-in-polygon counts crossings half-open.
+- **Which slot** (7.6):
+  - **In this station's area:** the shore slot, + 400 ms, as for a single station.
+  - **In another station's area:** level 1 only for a frame without `seen_received` whose `state_age` is at least `seen_defer_s` (10 s, initial guess), in the deferred slot, + 650 ms ± 50 ms. Operator levels 2 and 3 are never held back, and also go in the deferred slot, so they never collide with the owner's level 1.
+  - **No position, or in no area:** `no_position_slot`, `own` (+ 400 ms, the default) or `deferred` (+ 650 ms). With two stations and no areas, giving one of them `deferred` keeps their SEENs apart.
+- **A new state restarts the wait.** `state_age` restarts when a tag goes from ALERT to SOS, so a deferring station that has not answered waits `seen_defer_s` again. The owner gets the first seconds of every episode.
+- **The drawer shows the rule** for the selected tag: this station's area, another station's area (with when this station steps in), or no area.
+- **Shared code.** `beacon_core::areas` holds the decision for the simulator. The station implements it in `Station.Areas`. Both pass `spec/test-vectors/areas-v0.json`.
+- `seen_defer_s`, `deferred_slot_ms` and `no_position_slot` are `Station.Responder` settings. The simulator reads them from `beacon_core::params::SchedParams` and the scenario (11.2).

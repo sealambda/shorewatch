@@ -237,6 +237,9 @@ pub struct RunMetrics {
     pub lost_contact_false_watch_per_rider_hour: f64,
     pub seen_sent: u64,
     pub seen_dropped_duty: u64,
+    /// Shore SEENs lost to a collision at their target tag (ADR 0137).
+    #[serde(default)]
+    pub seen_lost_collision: u64,
     pub ribs: Vec<RibRecord>,
     pub incidents: Vec<Incident>,
     /// `PRE_ALERT` entries by cause (`StopTimer`, `ImpactStillness`).
@@ -496,6 +499,8 @@ pub struct Summary {
     pub prealert_ashore: u64,
     pub seen_sent: u64,
     pub seen_dropped_duty: u64,
+    #[serde(default)]
+    pub seen_lost_collision: u64,
     /// Weak-link warning ahead of lost contact (ADR 0092): `n` lost-contact
     /// alerts at WATCH, `detected` of them warned, and the lead-time
     /// percentiles.
@@ -679,6 +684,7 @@ impl Summary {
             s.prealert_ashore += r.prealert_ashore;
             s.seen_sent += r.seen_sent;
             s.seen_dropped_duty += r.seen_dropped_duty;
+            s.seen_lost_collision += r.seen_lost_collision;
         }
         let ribs: Vec<&RibRecord> = runs
             .iter()

@@ -1,0 +1,51 @@
+# Two stations of one operator on upper Lake Como, with areas of
+# responsibility split at 9.35° E (spec 14.10, ADR 0137). Site A is the
+# placeholder site-a; site B at Colico and both areas are simulation
+# placeholders, not sites or polygons anyone has drawn. The stations load the
+# same spot.geojson: `just twin-stations` starts one twin and a dashboard per
+# station.
+name = "two-stations"
+seed = 137
+duration_s = 7200
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+areas = "spot.geojson"
+
+[radio]
+freq_hz = 869525000
+sf = 7
+bw_khz = 125
+tag_tx_power_dbm = 22
+
+[channel]
+model = "log_distance"
+n = 2.8
+sigma_db = 6.0
+mount_loss_db = 3.0
+submerged = "drop"
+capture_db = 6.0
+background_rate_hz = 0.0
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }  # site-a (spot.geojson)
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[[station]]
+id = 0xF00002
+pos = { lat = 46.137577, lon = 9.368267 }  # site-b, Colico (spot.geojson)
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 20
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3500

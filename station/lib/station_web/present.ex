@@ -297,6 +297,20 @@ defmodule StationWeb.Present do
 
   defp cfg(key), do: Application.fetch_env!(:station, __MODULE__)[key]
 
+  # Who answers this distress (14.10): nil without areas or emergency, else
+  # `:own`, `:none` (in no area) or the owning station's hex ID.
+  defp area(f) do
+    areas = Config.spot().areas
+
+    if f && areas != [] && Station.Frame.emergency?(f),
+      do: area_label(Station.Areas.owner(areas, f))
+  end
+
+  defp area_label(nil), do: :none
+
+  defp area_label(id),
+    do: if(id == Config.station_id(), do: :own, else: Roster.format_id(id))
+
   @doc "Row data for roster and drawer."
   # A flat field map: each `f && f.x` counts as a branch.
   # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
@@ -352,6 +366,7 @@ defmodule StationWeb.Present do
       # The newest frame came inside a RELAY: who passed it on, and how well
       # they heard the tag (spec 14.9).
       via: tag.via && Map.put(tag.via, :name, Roster.display_name(tag.via.id)),
+      area: area(f),
       stale: stale,
       evidence: stale && evidence(tag),
       # The board's mark points where the map's does.
@@ -436,6 +451,15 @@ defmodule StationWeb.Present do
   @doc "\"via Ben · −97 dBm / −4.5 dB\": the relayer and how it heard the tag (spec 14.9)."
   def fmt_via(%{name: name, rssi: rssi, snr: snr}),
     do: "via #{name} · #{fmt_db(rssi)} dBm / #{fmt_db(snr)} dB"
+
+  @doc "Who answers this distress over the air (spec 14.10)."
+  def fmt_area(:own), do: "In this station's area: this station answers."
+  def fmt_area(:none), do: "In no station's area: every station answers."
+
+  def fmt_area(owner) do
+    s = Keyword.get(Application.get_env(:station, Station.Responder, []), :seen_defer_s, 10)
+    "In station #{owner}'s area: this station answers only if no SEEN gets through for #{s} s."
+  end
 
   def fmt_db(nil), do: "–"
   def fmt_db(x), do: :erlang.float_to_binary(x * 1.0, decimals: 1)

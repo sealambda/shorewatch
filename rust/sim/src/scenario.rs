@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use beacon_core::geo::LatLon;
 use serde::{Deserialize, Serialize};
 
 /// Development community key (the test-vector key, ADR 0006).
@@ -69,6 +70,10 @@ pub struct Spot {
     pub launch_zones: Vec<Zone>,
     #[serde(default = "d_wind")]
     pub wind_from_deg: f64,
+    /// A station spot GeoJSON whose `area` features, keyed by
+    /// `properties.station_id`, are the stations' areas (14.10, ADR 0137).
+    #[serde(default)]
+    pub areas: Option<String>,
 }
 
 fn d_wind() -> f64 {
@@ -259,6 +264,9 @@ pub struct Station {
     /// stations only: in the twin the station host sends it.
     #[serde(default = "d_shore_period")]
     pub shore_period_s: u8,
+    /// Slot for a frame without a position or outside every area (14.10).
+    #[serde(default)]
+    pub no_position_slot: beacon_core::areas::Slot,
 }
 
 fn d_shore_period() -> u8 {
@@ -688,6 +696,66 @@ impl Scenario {
         Ok(s)
     }
 
+    /// Each station's area from `[spot] areas` (14.10, ADR 0137): none, or
+    /// exactly one Polygon per station, none overlapping.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read, an area is malformed, or the set
+    /// is partial, duplicated or overlapping.
+    pub fn areas(&self) -> Result<Vec<(u32, Vec<LatLon>)>, String> {
+        let Some(p) = &self.spot.areas else {
+            return Ok(Vec::new());
+        };
+        let path = self.resolve(p);
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        let mut out: Vec<(u32, Vec<LatLon>)> = Vec::new();
+        let features = v["features"].as_array().map_or(&[][..], Vec::as_slice);
+        for f in features
+            .iter()
+            .filter(|f| f["properties"]["role"] == "area")
+        {
+            let id = match &f["properties"]["station_id"] {
+                serde_json::Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+                serde_json::Value::String(s) => s
+                    .strip_prefix("0x")
+                    .and_then(|h| u32::from_str_radix(h, 16).ok()),
+                _ => None,
+            }
+            .ok_or("area without a station_id")?;
+            let ring: Vec<LatLon> = f["geometry"]["coordinates"][0]
+                .as_array()
+                .filter(|_| f["geometry"]["type"] == "Polygon")
+                .ok_or(format!("area of {id:#x}: expected a Polygon"))?
+                .iter()
+                .filter_map(|q| Some(LatLon::new(q[1].as_f64()?, q[0].as_f64()?)))
+                .collect();
+            if ring.len() < 4 {
+                return Err(format!("area of {id:#x}: ring too short"));
+            }
+            if out.iter().any(|(o, _)| *o == id) {
+                return Err(format!("two areas for station {id:#x}"));
+            }
+            if let Some((o, _)) = out
+                .iter()
+                .find(|(_, r)| beacon_core::areas::overlap(r, &ring))
+            {
+                return Err(format!("areas of {o:#x} and {id:#x} overlap"));
+            }
+            out.push((id, ring));
+        }
+        // All or none: a station without an area would answer in its own slot
+        // inside another's (14.10).
+        for st in &self.stations {
+            if !out.is_empty() && !out.iter().any(|(o, _)| *o == st.id) {
+                return Err(format!("station {:#x} has no area", st.id));
+            }
+        }
+        Ok(out)
+    }
+
     /// Resolves a path from the scenario: absolute, relative to the scenario
     /// file, relative to the current directory, or relative to the repo root.
     #[must_use]
@@ -871,6 +939,48 @@ pub fn repo_root() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Areas come all or none, one per station, never overlapping (14.10).
+    #[test]
+    fn areas_are_all_or_none_and_disjoint() {
+        let sc =
+            Scenario::load(&repo_root().join("scenarios/regression/two-stations.toml")).unwrap();
+        let ids: Vec<u32> = sc.areas().unwrap().iter().map(|a| a.0).collect();
+        assert_eq!(ids, [0xF0_0001, 0xF0_0002]);
+        let dir = tempfile::tempdir().unwrap();
+        let write = |areas: &str| {
+            let p = dir.path().join("spot.geojson");
+            std::fs::write(
+                &p,
+                format!(r#"{{"type":"FeatureCollection","features":[{areas}]}}"#),
+            )
+            .unwrap();
+            let mut s = sc.clone();
+            s.spot.areas = Some(p.display().to_string());
+            s.areas()
+        };
+        let area = |id: &str, lon0: f64, lon1: f64| {
+            format!(
+                r#"{{"type":"Feature","properties":{{"role":"area","station_id":"{id}"}},"geometry":{{"type":"Polygon","coordinates":[[[{lon0},46.0],[{lon1},46.0],[{lon1},46.2],[{lon0},46.2],[{lon0},46.0]]]}}}}"#
+            )
+        };
+        let a = area("0xF00001", 9.25, 9.35);
+        let partial = write(&a).unwrap_err();
+        assert!(partial.contains("0xf00002 has no area"), "{partial}");
+        let overlapping = write(&format!("{a},{}", area("0xF00002", 9.30, 9.42))).unwrap_err();
+        assert!(overlapping.contains("overlap"), "{overlapping}");
+        assert_eq!(
+            write(&format!("{a},{}", area("0xF00002", 9.35, 9.42)))
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(
+            write(&format!("{a},{a}"))
+                .unwrap_err()
+                .contains("two areas")
+        );
+    }
 
     /// The spec 11.2 example parses unchanged.
     #[test]

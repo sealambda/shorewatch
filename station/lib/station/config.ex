@@ -5,9 +5,13 @@ defmodule Station.Config do
 
   The spot is one GeoJSON FeatureCollection whose features carry
   `properties.role`: `"water"`, `"boundary"` (Polygon/MultiPolygon),
-  `"launch_zone"` (Point + `radius_m`), `"station"` (Point) and the shore places
+  `"launch_zone"` (Point + `radius_m`), `"station"` (Point), `"area"`
+  (Polygon/MultiPolygon + `station_id`, 14.10) and the shore places
   `"marina"`, `"slipway"` and `"ferry_pier"` (Point, map only). It is stored in
   the `config` table and cached in `:persistent_term` for the hot paths.
+
+  A spot shared by several stations carries one `station` point per station,
+  each with its `station_id`; this station uses its own (14.10).
   """
   use GenServer
   require Logger
@@ -75,7 +79,7 @@ defmodule Station.Config do
   # Shore places: drawn on the map, read by no rule (spec 14.7, ADR 0086).
   @shore_roles ~w(marina slipway ferry_pier)
 
-  @doc "Parsed spot: `%{water, boundary, launch_zones, station, places, geojson, name}`."
+  @doc "Parsed spot: `%{water, boundary, launch_zones, station, areas, places, geojson, name}`."
   def spot do
     case :persistent_term.get(@spot_key, nil) do
       nil -> parse_spot!(default_spot_geojson())
@@ -103,7 +107,9 @@ defmodule Station.Config do
       when is_list(features) do
     case Enum.reject(features, &valid_feature?/1) do
       [] ->
-        build_spot(fc, features)
+        with {:ok, spot} <- build_spot(fc, features),
+             :ok <- Station.Areas.check(spot.areas, station_id()),
+             do: {:ok, spot}
 
       [bad | _] ->
         role = get_in(bad, ["properties", "role"]) || "unknown"
@@ -126,7 +132,18 @@ defmodule Station.Config do
       Logger.error("spot: ignoring feature with invalid geometry: #{inspect(f["properties"])}")
     end
 
-    build_spot(fc, good)
+    {:ok, spot} = build_spot(fc, good)
+
+    # A partial or overlapping set at boot loses every area: each station then
+    # answers in its own slot, which only risks a collision (14.10).
+    case Station.Areas.check(spot.areas, station_id()) do
+      :ok ->
+        {:ok, spot}
+
+      {:error, why} ->
+        Logger.error("spot: ignoring all areas of responsibility: #{why}")
+        {:ok, %{spot | areas: []}}
+    end
   end
 
   def parse_spot_lenient(other), do: parse_spot(other)
@@ -135,6 +152,9 @@ defmodule Station.Config do
   defp valid_feature?(%{"properties" => %{"role" => role}, "geometry" => g})
        when role in ["water", "boundary"],
        do: valid_area?(g)
+
+  defp valid_feature?(%{"properties" => %{"role" => "area"} = props, "geometry" => g}),
+    do: valid_area?(g) and Station.Areas.station_id(props["station_id"]) != nil
 
   defp valid_feature?(%{"properties" => %{"role" => role} = props, "geometry" => g})
        when role in ["launch_zone", "station" | @shore_roles] do
@@ -145,7 +165,7 @@ defmodule Station.Config do
   end
 
   defp valid_feature?(%{"properties" => %{"role" => role}})
-       when role in ["water", "boundary", "launch_zone", "station" | @shore_roles],
+       when role in ["water", "boundary", "area", "launch_zone", "station" | @shore_roles],
        do: false
 
   defp valid_feature?(_), do: true
@@ -197,8 +217,8 @@ defmodule Station.Config do
       end
 
     station =
-      case Map.get(by_role, "station", []) do
-        [%{"geometry" => %{"type" => "Point", "coordinates" => [lon, lat | _]}} = f | _] ->
+      case own_station(Map.get(by_role, "station", [])) do
+        %{"geometry" => %{"type" => "Point", "coordinates" => [lon, lat | _]}} = f ->
           %{
             lat: lat * 1.0,
             lon: lon * 1.0,
@@ -231,10 +251,31 @@ defmodule Station.Config do
        boundary: geom.("boundary") || geom.("water"),
        launch_zones: zones,
        station: station,
+       areas: areas(Map.get(by_role, "area", [])),
        places: places,
        placeholder: Enum.any?(features, &get_in(&1, ["properties", "placeholder"])),
        geojson: fc
      }}
+  end
+
+  defp areas(features) do
+    for f <- features do
+      %{
+        station_id: Station.Areas.station_id(f["properties"]["station_id"]),
+        name: f["properties"]["name"],
+        geometry: f["geometry"]
+      }
+    end
+  end
+
+  # This station's point: the one with its `station_id`, else the first with
+  # none (a single-station spot), else none (14.10).
+  defp own_station(points) do
+    id = station_id()
+    sid = &Station.Areas.station_id(get_in(&1, ["properties", "station_id"]))
+
+    Enum.find(points, &(sid.(&1) == id)) ||
+      Enum.find(points, &is_nil(get_in(&1, ["properties", "station_id"])))
   end
 
   defp parse_spot!(json) do

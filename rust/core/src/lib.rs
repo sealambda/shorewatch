@@ -25,6 +25,7 @@
 extern crate std;
 
 pub mod airtime;
+pub mod areas;
 pub mod buf;
 pub mod crypto;
 pub mod duty;

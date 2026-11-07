@@ -235,3 +235,65 @@ fn fwimage_cases_verify_as_recorded() {
         }
     }
 }
+
+/// Areas of responsibility (spec 14.10, ADR 0137): the decision both the
+/// simulator and the station make, from `areas-v0.json`.
+#[test]
+fn areas_v0() {
+    use beacon_core::areas::{self, Area, Slot};
+    use beacon_core::frame::{Flags, Position};
+    use beacon_core::params::SchedParams;
+
+    let v = load("areas-v0.json");
+    let p = SchedParams::v0();
+    assert_eq!(p.seen_defer.as_secs(), u(&v, "seen_defer_s"));
+    let rings: Vec<(u32, Vec<geo::LatLon>)> = v["areas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            let ring = a["ring"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|q| geo::LatLon::new(q[1].as_f64().unwrap(), q[0].as_f64().unwrap()))
+                .collect();
+            (u32::try_from(u(a, "station_id")).unwrap(), ring)
+        })
+        .collect();
+    let list: Vec<Area> = rings
+        .iter()
+        .map(|(id, r)| Area {
+            station_id: *id,
+            ring: r,
+        })
+        .collect();
+    let slot = |s: &str| match s {
+        "own" => Slot::Own,
+        "deferred" => Slot::Deferred,
+        _ => panic!("slot {s}"),
+    };
+    for c in v["cases"].as_array().unwrap() {
+        let mut flags = Flags(0);
+        flags.set(Flags::FIX_VALID, c["fix_valid"].as_bool().unwrap());
+        flags.set(Flags::SEEN_RECEIVED, c["seen_received"].as_bool().unwrap());
+        let pos = Position {
+            lat: geo::lat_to_i24(c["lat"].as_f64().unwrap()),
+            lon: geo::lon_to_i24(c["lon"].as_f64().unwrap()),
+            state: 4,
+            flags,
+            state_age: u8::try_from(u(c, "state_age")).unwrap(),
+            ..Position::default()
+        };
+        let got = areas::answer(
+            u32::try_from(u(c, "station_id")).unwrap(),
+            &list,
+            &pos,
+            u8::try_from(u(c, "level")).unwrap(),
+            slot(c["no_position_slot"].as_str().unwrap()),
+            &p,
+        );
+        let want = c["expect"].as_str().map(slot);
+        assert_eq!(got, want, "{}", c["name"]);
+    }
+}

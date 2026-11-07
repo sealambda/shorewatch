@@ -1,6 +1,6 @@
 # 0137 — Several stations and operators on one lake, after GMDSS: areas of responsibility, then closed and open distress
 
-Date: 2026-11-06 · Status: Proposed. Keys per operator decided by Giorgio, 2026-11-06 · Spec 6.4, 19, 25.7, 25.9
+Date: 2026-11-06 · Status: Accepted, 2026-11-07: the two-station gate passed (Giorgio: accept if it passes). Implemented within one operator; the open distress type waits for the v1 key scheme, and the online link between stations is a follow-up. Keys per operator decided by Giorgio, 2026-11-06 · Spec 6.4, 7.6, 11.2, 11.4, 14.10, 16, 19, 25.7, 25.9
 
 ## Context
 
@@ -48,6 +48,7 @@ Maritime radio solved both problems for DSC, the digital calling of the Global M
   - It answers only a frame without `seen_received` whose `state_age` (ADR 0136) is at least `seen_defer_s` (10 s, initial guess), and then at + 650 ms ± 50 ms.
   - That slot ends by about 752 ms, before the mobile slot opens at + 850 ms. So a deferring station never collides with the owner, who keeps answering at + 400 ms.
   - Because the timing comes from `state_age`, a station that first hears the tag a minute into an unanswered ALERT steps in at once.
+  - Operator levels 2 and 3 from a station outside its area are never held back, and go in the deferred slot, so they never collide with the owner's level 1 (Giorgio, 2026-11-07).
 - **No position, or outside every area:** the frame carries no position at all (`lat` = `lon` = 0 with `fix_valid` = 0, 6.2), or its position falls in no area. Every station that hears the frame answers at once, as Circ.959 does for a VHF alert without a position. Each answers in its configured `no_position_slot` (+ 400 or + 650 ms).
 - **Coordination.** The station that acknowledges coordinates (Circ.959): the owner, or a deferring station that had to step in.
 - **Online.** With a link, an operator's stations share the frames they verify, plus receive metadata, and drop duplicates by (`src_id`, `seq`). Each dashboard shows which stations hear the tag and which one coordinates. Without the link nothing changes.
@@ -91,11 +92,17 @@ Maritime radio solved both problems for DSC, the digital calling of the Global M
 ## Consequences
 
 - **Effect on ADR 0051** ("a tag works at every station"). Across operators, a tag's routine traffic never works at another operator's station; its distress does, once the open type exists. Until then, another operator's station drops the frame when its MIC fails (6.4). With station work, and no format change, it could show that an SOS-type frame arrived, from the cleartext type nibble: no position, and ALERT not at all (spec 19).
-- **Gate for acceptance:** a two-station simulator scenario. The scenario format accepts several stations, but none uses two yet. It compares answering all at once, fixed per-station offsets, and areas with deferral, on time to `seen_received` and on SEEN collisions.
-- **When accepted:**
-  - spec 7.6 gains the deferred slot;
-  - spec 14 gains the areas, the deferral, `no_position_slot` and the dashboard view across stations;
-  - `beacon_core::params` gains `seen_defer_s`, `open_distress_after_s` and `no_position_slot`.
+- **The gate** is `scenarios/regression/two-stations.toml` in `sim regress` (spec 16): two stations 3 km apart that both hear the upper lake, 4 SOS per run, 100 runs, the same seeds three ways. At acceptance:
+
+  | | SEENs lost to collision at the tag, per SOS | SEENs sent | SEEN round trip, p95 / p99 | SEEN within 30 s |
+  | --- | --- | --- | --- | --- |
+  | Every station at + 400 ms | 1.40 | 1161 | 12.6 s / 18.8 s | 99.5% |
+  | Per-station slots, no areas | 0.16 | 820 | 2.6 s / 3.2 s | 100% |
+  | Areas with deferral | 0.085 | 465 | 3.0 s / 7.5 s | 100% |
+
+  Areas lose a sixteenth as many SEENs as all-answer, and send 43% fewer than per-station slots. Their tail is longer than per-station slots' when the owner cannot reach the tag, since the other station waits `seen_defer_s`; `state_age`'s 10 s step is the least that wait can be. Per-station slots stop at two stations and name no coordinator, so they stay the rule only for a frame without a position.
+- **Where it lives:** `beacon_core::areas` for the simulator, `Station.Areas` in the station, both checked against `spec/test-vectors/areas-v0.json`; `SchedParams` gains `deferred_slot` and `seen_defer`; `no_position_slot` is per station (scenario, `Station.Responder` setting, `BEACON_NO_POSITION_SLOT`). The twin runs one modem per station, and `just twin-stations` serves a dashboard per station (11.4).
+- **Not yet:** `open_distress_after_s` and the open type, which need bytes (25.7); the online link between stations and the dashboard view across them; showing another operator's SOS from the cleartext type nibble.
 - **Open questions** (spec 19):
   - who draws the polygons;
   - the escalation delay;
@@ -111,3 +118,8 @@ Read on 2026-11-06:
 - [ITU-R M.541-11](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.541-11-202311-I!!MSW-E.docx) (11/2023), A1-3.3, A1-3.4, A6.
 - [ITU-R M.493-16](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.493-16-202312-I!!PDF-E.pdf) (12/2023), §16 and table A1-4.3.
 - [ITU-R M.2135-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.2135-1-202302-I!!PDF-E.pdf) (02/2023), annex 2, A2-1.
+
+## History
+
+- 2026-11-06: proposed, docs only.
+- 2026-11-07: accepted after the two-station gate; implemented within one operator, with operator levels from outside the area in the deferred slot.

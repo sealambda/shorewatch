@@ -68,7 +68,7 @@ The wing and kite parameters, and every other profile's, live in section 24 (24.
 - The scheduler enforces the duty-cycle ledger (360 s of airtime per rolling hour). In normal operation tags stay below 1.5%.
 - **Continuous reception (ADR 0112):** the tag receives whenever it is not transmitting, in every state, while its battery is at or above `critical_battery_pct`. Below it, the tag listens only in RX windows.
 - **RX window:** after every transmission in ALERT or SOS, the tag listens from TX end + 200 ms to TX end + 1500 ms. With continuous reception the window is already open, but its timing still defines the responder slots.
-- **Responder slots:** the shore station transmits SEEN at its RX timestamp + 400 ms, mobile responders at + 900 ms, and a relaying tag at + 1300 ms (7.9), each with ±50 ms jitter, so all three fit in one window without colliding.
+- **Responder slots:** the shore station transmits SEEN at its RX timestamp + 400 ms, mobile responders at + 900 ms, and a relaying tag at + 1300 ms (7.9), each with ±50 ms jitter, so all three fit in one window without colliding. A shore station that defers to another station's area answers in the **deferred slot**, + 650 ms ± 50 ms (`deferred_slot`), which ends before the mobile slot opens (14.10, ADR 0137).
 - On receiving SEEN, the tag sets `seen_received` (level ≥ 1) or `responder_coming` (level 2) in its following frames, which tells the station the loop is closed: responders stop repeating a level once the tag's frames acknowledge it (14.3, ADR 0009). It keeps transmitting at the SOS or ALERT rate so rescuers keep getting positions.
 - GNSS runs continuously at 1 Hz during a session; power-save modes come after M6 measurements.
 

@@ -10,9 +10,13 @@ defmodule Station.Twin do
 
   The twin's stdout carries JSON lines: one `receiver` per station / RIB, then
   `ready` with the control URL. Later lines are logged at debug level.
+
+  Another station host attaches to a running twin with `attach/1`, which reads
+  the same lines from `GET /discovery`: one twin, one station VM per station
+  receiver (14.10, ADR 0137).
   """
 
-  defstruct [:port, :os_pid, :control, :speed, :key, receivers: [], log: []]
+  defstruct [:port, :os_pid, :control, :speed, :key, :spot, receivers: [], log: []]
 
   @default_cmd "cargo run -q --release --manifest-path ../rust/Cargo.toml -p beacon-sim --bin sim --"
 
@@ -80,7 +84,7 @@ defmodule Station.Twin do
             loop(%{twin | receivers: twin.receivers ++ [r]}, deadline)
 
           {:ready, r} ->
-            {:ok, %{twin | control: r.control, speed: r.speed, key: r.key}}
+            {:ok, %{twin | control: r.control, speed: r.speed, key: r.key, spot: r.spot}}
 
           :other ->
             loop(%{twin | log: Enum.take([line | twin.log], 50)}, deadline)
@@ -99,14 +103,44 @@ defmodule Station.Twin do
   @doc "Parses one stdout line of the twin."
   def parse_line(line) do
     case Jason.decode(line) do
-      {:ok, %{"event" => "receiver"} = m} ->
-        {:receiver, %{kind: m["kind"], id: m["id"], pty: m["pty"]}}
+      {:ok, m} -> parse_event(m)
+      _ -> :other
+    end
+  end
 
-      {:ok, %{"event" => "ready"} = m} ->
-        {:ready, %{control: m["control"], speed: (m["speed"] || 1) * 1.0, key: m["key"]}}
+  defp parse_event(%{"event" => "receiver"} = m) do
+    slot = if m["no_position_slot"] == "deferred", do: :deferred, else: :own
+    {:receiver, %{kind: m["kind"], id: m["id"], pty: m["pty"], no_position_slot: slot}}
+  end
 
-      _ ->
-        :other
+  defp parse_event(%{"event" => "ready"} = m) do
+    {:ready,
+     %{control: m["control"], speed: (m["speed"] || 1) * 1.0, key: m["key"], spot: m["spot"]}}
+  end
+
+  defp parse_event(_), do: :other
+
+  @doc """
+  Attaches to a twin another process started, from its control URL: no port
+  of its own, so `stop/1` leaves the twin running.
+  """
+  def attach(control) do
+    with {:ok, 200, body} <- request(:get, control <> "/discovery", nil),
+         {:ok, lines} when is_list(lines) <- Jason.decode(body),
+         events = Enum.map(lines, &parse_event/1),
+         {:ready, r} <- List.last(events) do
+      receivers = for {:receiver, x} <- events, do: x
+
+      {:ok,
+       %__MODULE__{
+         control: r.control,
+         speed: r.speed,
+         key: r.key,
+         spot: r.spot,
+         receivers: receivers
+       }}
+    else
+      err -> {:error, {:discovery, err}}
     end
   end
 
@@ -124,6 +158,20 @@ defmodule Station.Twin do
     Application.put_env(:station, :modem_device, r.pty)
     Application.put_env(:station, :time_scale, twin.speed)
     Application.put_env(:station, :station_id, r.id)
+
+    # The scenario's spot, with every station's area (14.10), and this
+    # station's slot for frames in no area.
+    if twin.spot, do: Application.put_env(:station, :spot_file, twin.spot)
+
+    Application.put_env(
+      :station,
+      Station.Responder,
+      Keyword.put(
+        Application.get_env(:station, Station.Responder, []),
+        :no_position_slot,
+        r.no_position_slot
+      )
+    )
 
     if twin.key,
       do: Application.put_env(:station, :community_key, Base.decode16!(twin.key, case: :mixed))
@@ -160,6 +208,8 @@ defmodule Station.Twin do
     with {:ok, 200, body} <- request(:get, twin.control <> "/state", nil),
          do: {:ok, Jason.decode!(body)}
   end
+
+  def stop(%__MODULE__{port: nil}), do: :ok
 
   def stop(%__MODULE__{port: port, os_pid: os_pid}) do
     if Port.info(port), do: Port.close(port)

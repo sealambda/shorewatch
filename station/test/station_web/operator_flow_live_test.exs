@@ -63,6 +63,41 @@ defmodule StationWeb.OperatorFlowLiveTest do
       assert html =~ "Mobile #F10001 answered level 2"
     end
 
+    test "the drawer says which station's area a distress is in (spec 14.10)", %{
+      conn: conn,
+      fake: fake
+    } do
+      area = fn id, lon0, lon1 ->
+        ~s({"type":"Feature","properties":{"role":"area","station_id":"#{id}"},"geometry":{"type":"Polygon","coordinates":[[[#{lon0},46.08],[#{lon1},46.08],[#{lon1},46.19],[#{lon0},46.19],[#{lon0},46.08]]]}})
+      end
+
+      {:ok, _} =
+        Station.Config.put_spot(
+          ~s({"type":"FeatureCollection","features":[#{area.("0xF00001", 9.25, 9.35)},#{area.("0xF00002", 9.35, 9.42)}]})
+        )
+
+      receive_frame(fake, position_frame(0x1A, 1, state: :sos, lat: 46.14, lon: 9.30), 1_000_000)
+
+      receive_frame(
+        fake,
+        position_frame(0x1B, 1, state: :alert, lat: 46.14, lon: 9.40),
+        1_100_000
+      )
+
+      receive_frame(
+        fake,
+        position_frame(0x1C, 1, state: :riding, lat: 46.14, lon: 9.40),
+        1_200_000
+      )
+
+      {:ok, _, html} = live(conn, ~p"/?tag=26")
+      assert html =~ "In this station&#39;s area: this station answers."
+      {:ok, _, html} = live(conn, ~p"/?tag=27")
+      assert html =~ "In station #F00002&#39;s area: this station answers only if"
+      {:ok, view, _} = live(conn, ~p"/?tag=28")
+      refute has_element?(view, "#drawer-area"), "only a distress says who answers"
+    end
+
     test "INFO alerts never chime; WATCH and above do (spec 14.2, 14.7)", %{
       conn: conn,
       fake: fake

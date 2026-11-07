@@ -11,7 +11,10 @@ defmodule Station.Responder do
     SOS after a resolved ALERT whose next beacon was lost, is answered from
     level 1: a Resolved never cancels an emergency it was not given for.
   * SEEN is scheduled on the modem clock at `rx_done_us + 400 ms ± 50 ms`
-    (shore slot), independent of the rule clock.
+    (shore slot), independent of the rule clock. With areas of responsibility
+    in the spot, a frame in another station's area is answered only as
+    `Station.Areas.slot/6` allows, in the deferred slot, + 650 ms (14.10,
+    ADR 0137).
   * The station's `src_id` comes from config (0xF00000–0xF0FFFF). Its sequence
     counter follows spec 6.5: `seq_reserved` is persisted in the `config`
     table (+1024, with `synchronous=FULL`, ADR 0093) at start-up, and topped up right after a transmission once
@@ -23,7 +26,7 @@ defmodule Station.Responder do
   use GenServer
   require Logger
 
-  alias Station.{Codec, Config, Events, Frame, Radio, Tracker}
+  alias Station.{Areas, Codec, Config, Events, Frame, Radio, Tracker}
 
   @seq_key "responder_seq_reserved"
   @seq_limit 0x1000000
@@ -91,11 +94,12 @@ defmodule Station.Responder do
       episode = Map.get(meta, :episode, Map.get(s.episodes, id, 0))
       s = %{s | episodes: Map.put(s.episodes, id, episode)}
       level = current_level(s, id)
+      slot = area_slot(s, frame, level)
 
-      if acknowledged?(frame, level) do
+      if acknowledged?(frame, level) or is_nil(slot) do
         {:noreply, s}
       else
-        {:noreply, send_seen(s, frame, level, meta)}
+        {:noreply, send_seen(s, frame, level, meta, slot)}
       end
     else
       # The tag left its emergency: forget any operator level.
@@ -157,9 +161,22 @@ defmodule Station.Responder do
       end
   end
 
-  defp send_seen(s, frame, level, meta) do
+  # 14.10: the slot this station answers in, or nil to leave it to the
+  # area's owner.
+  defp area_slot(s, frame, level) do
+    Areas.slot(
+      s.station_id,
+      Config.spot().areas,
+      frame,
+      level,
+      Keyword.get(cfg(), :no_position_slot, :own),
+      Keyword.get(cfg(), :seen_defer_s, 10)
+    )
+  end
+
+  defp send_seen(s, frame, level, meta, slot) do
     case seq_ready(s) do
-      {:ok, s} -> send_seen_now(s, frame, level, meta)
+      {:ok, s} -> send_seen_now(s, frame, level, meta, slot)
       {:error, s} -> s
     end
   end
@@ -186,9 +203,9 @@ defmodule Station.Responder do
     end
   end
 
-  defp send_seen_now(s, frame, level, meta) do
+  defp send_seen_now(s, frame, level, meta, slot) do
     {:ok, bytes} = Codec.encode_seen(s.station_id, s.seq, frame.src_id, frame.seq, level, 1)
-    tx_at = tx_at_us(meta.rx_done_us)
+    tx_at = tx_at_us(meta.rx_done_us, slot)
 
     info = %{
       target_id: frame.src_id,
@@ -196,6 +213,7 @@ defmodule Station.Responder do
       level: level,
       seq: s.seq,
       tx_at_us: tx_at,
+      slot: slot,
       # The relayer, for a frame heard inside a RELAY (spec 14.9).
       via_id: meta[:via] && meta.via.id
     }
@@ -206,9 +224,14 @@ defmodule Station.Responder do
     top_up(%{s | seq: s.seq + 1, sent: s.sent + 1})
   end
 
-  @doc "Shore slot: rx_done + 400 ms ± 50 ms (spec 7.6)."
-  def tx_at_us(rx_done_us) do
-    slot = Keyword.get(cfg(), :shore_slot_ms, 400)
+  @doc "Shore slot rx_done + 400 ms, or deferred slot + 650 ms, ± 50 ms (spec 7.6, 14.10)."
+  def tx_at_us(rx_done_us, slot \\ :own) do
+    slot =
+      case slot do
+        :own -> Keyword.get(cfg(), :shore_slot_ms, 400)
+        :deferred -> Keyword.get(cfg(), :deferred_slot_ms, 650)
+      end
+
     j = Keyword.get(cfg(), :slot_jitter_ms, 50)
     jitter_us = :rand.uniform(2 * j * 1000 + 1) - 1 - j * 1000
     rx_done_us + slot * 1000 + jitter_us

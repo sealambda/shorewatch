@@ -7,7 +7,7 @@ use std::path::Path;
 use beacon_sim::regress::{self, Check};
 use beacon_sim::scenario::repo_root;
 
-const ROWS: [(&str, bool); 15] = [
+const ROWS: [(&str, bool); 24] = [
     ("position_fresh_30s", true),
     ("station_delivery_ratio", false),
     ("babbling_tag_position_fresh_30s", false),
@@ -23,6 +23,15 @@ const ROWS: [(&str, bool); 15] = [
     ("relay_airtime_share", false),
     ("relay_mass_position_fresh_30s", true),
     ("no_relay_without_distress", true),
+    ("two_stations_all_answer_seen_30s", false),
+    ("two_stations_all_answer_seen_p99_s", false),
+    ("two_stations_all_answer_seen_lost", false),
+    ("two_stations_slots_seen_30s", false),
+    ("two_stations_slots_seen_p99_s", false),
+    ("two_stations_slots_seen_lost", false),
+    ("two_stations_areas_seen_30s", true),
+    ("two_stations_areas_seen_p99_s", false),
+    ("two_stations_areas_seen_lost", true),
 ];
 
 /// Copies the regression scenarios into `dir`, shortened so the debug-build
@@ -35,6 +44,10 @@ fn copy_scenarios(dir: &Path, edit: impl Fn(&str, &mut toml::Table)) {
         let name = e.file_name().to_string_lossy().to_string();
         let mut t: toml::Table = std::fs::read_to_string(e.path()).unwrap().parse().unwrap();
         t["spot"]["water_polygon"] = water.display().to_string().into();
+        if t["spot"].get("areas").is_some() {
+            let areas = repo_root().join("scenarios/two-stations/spot.geojson");
+            t["spot"]["areas"] = areas.display().to_string().into();
+        }
         // The crash is at 300 s; the RIB needs a few minutes to get there.
         let duration: i64 = if name == "crash-dispatch.toml" {
             1200
@@ -90,7 +103,9 @@ fn every_gating_row_fails_when_its_scenario_breaks() {
             );
         }
         // Path loss so steep that nothing reaches the station or the tag.
-        "sos-los.toml" => {
+        // two-stations: no SEEN gets through and none collides, so the
+        // comparison loses its premise.
+        "sos-los.toml" | "two-stations.toml" => {
             t.insert("channel".into(), toml::toml! { n = 5.0 }.into());
         }
         // A 20 s lost-contact timer fires on ordinary frame loss, and an

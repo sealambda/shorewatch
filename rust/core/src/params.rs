@@ -243,6 +243,11 @@ pub struct SchedParams {
     /// Responder slots after the received frame's `rx_done`.
     pub shore_slot: Duration,
     pub mobile_slot: Duration,
+    /// A station answering inside another station's area (14.10, ADR 0137).
+    pub deferred_slot: Duration,
+    /// A station holds back in another station's area until the frame's
+    /// `state_age` reaches this without `seen_received` (14.10). Initial guess.
+    pub seen_defer: Duration,
     /// ± jitter on responder slots.
     pub slot_jitter: Duration,
     /// A SEEN may acknowledge any of the last this-many frames.
@@ -275,6 +280,8 @@ impl SchedParams {
             rx_close_after: Duration::from_millis(1500),
             shore_slot: Duration::from_millis(400),
             mobile_slot: Duration::from_millis(900),
+            deferred_slot: Duration::from_millis(650),
+            seen_defer: Duration::from_secs(10),
             slot_jitter: Duration::from_millis(50),
             seen_seq_window: 64,
             emergency_repeat_spread: Duration::from_secs(1),
@@ -593,6 +600,28 @@ mod tests {
         }
         assert!(!c.add_zone(Circle::new(46.0, 9.0, 100.0)));
         assert_eq!(c.zones().count(), MAX_ZONES);
+    }
+
+    #[test]
+    fn deferred_slot_fits_between_shore_and_mobile_slots() {
+        // 7.6, 14.10: a SEEN in the shore slot ends before the deferred slot
+        // can start, and one in the deferred slot before the mobile slot can.
+        let s = SchedParams::v0();
+        let seen = Duration::from_millis(
+            u64::from(crate::airtime::airtime_us(
+                &RadioConfig::tag_v0().modulation(),
+                crate::frame::SEEN_FRAME_LEN,
+            )) / 1000
+                + 1,
+        );
+        let j = s.slot_jitter.as_millis();
+        assert!(
+            (s.shore_slot + s.slot_jitter + seen).as_millis() < s.deferred_slot.as_millis() - j
+        );
+        assert!(
+            (s.deferred_slot + s.slot_jitter + seen).as_millis() < s.mobile_slot.as_millis() - j
+        );
+        assert!(s.deferred_slot + s.slot_jitter + seen < s.rx_close_after);
     }
 
     #[test]
