@@ -629,6 +629,10 @@ defmodule StationWeb.MapLive do
           <LiveCommon.level_mark level={:alert} glyph="exclaim" class="size-5 shrink-0" />
           Impact detected.
         </p>
+        <p :if={@sel.area} id="drawer-area" class="flex items-center gap-1.5">
+          <LiveCommon.glyph name="tower" class="size-5 shrink-0" />
+          {Present.fmt_area(@sel.area)}
+        </p>
         <p :if={@sel.via} class="flex items-center gap-1.5 font-bold">
           <LiveCommon.glyph name="tower" class="size-5 shrink-0" /> Heard {Present.fmt_via(@sel.via)}.
         </p>

@@ -1,0 +1,24 @@
+{
+ "version": 0,
+ "description": "Areas of responsibility (spec 14.10, ADR 0137): whether a station answers an SOS or ALERT frame, and in which slot. Hand-written; beacon_core::areas and Station.Areas both read it. Rings are [lon, lat]; state_age is the raw byte (6.2); expect is own, deferred or null (hold back). seen_defer_s = 10.",
+ "seen_defer_s": 10,
+ "areas": [
+  {"station_id": 15728641, "ring": [[9.25, 46.08], [9.35, 46.08], [9.35, 46.19], [9.25, 46.19], [9.25, 46.08]]},
+  {"station_id": 15728642, "ring": [[9.35, 46.08], [9.42, 46.08], [9.42, 46.19], [9.35, 46.19], [9.35, 46.08]]}
+ ],
+ "cases": [
+  {"name": "own area answers in the shore slot", "station_id": 15728641, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "own", "expect": "own"},
+  {"name": "another's area, fresh: hold back", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "own", "expect": null},
+  {"name": "another's area, 9 s: still hold back", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "deferred", "expect": null},
+  {"name": "another's area, unanswered 10 s: step in deferred", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 1, "level": 1, "no_position_slot": "own", "expect": "deferred"},
+  {"name": "another's area, unanswered 30 min: step in deferred", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 180, "level": 1, "no_position_slot": "own", "expect": "deferred"},
+  {"name": "another's area, answered: hold back", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": true, "state_age": 5, "level": 1, "no_position_slot": "own", "expect": null},
+  {"name": "another's area, operator level 2: deferred at once", "station_id": 15728642, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": true, "state_age": 0, "level": 2, "no_position_slot": "own", "expect": "deferred"},
+  {"name": "another's area, operator level 3: deferred at once", "station_id": 15728641, "lat": 46.12, "lon": 9.40, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 3, "no_position_slot": "own", "expect": "deferred"},
+  {"name": "last known position without fix still counts", "station_id": 15728641, "lat": 46.12, "lon": 9.40, "fix_valid": false, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "own", "expect": null},
+  {"name": "no position: the configured slot", "station_id": 15728642, "lat": 0.0, "lon": 0.0, "fix_valid": false, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "deferred", "expect": "deferred"},
+  {"name": "no position, own slot", "station_id": 15728641, "lat": 0.0, "lon": 0.0, "fix_valid": false, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "own", "expect": "own"},
+  {"name": "outside every area: the configured slot", "station_id": 15728642, "lat": 46.00, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "deferred", "expect": "deferred"},
+  {"name": "station without an area of its own stays back in another's", "station_id": 15728643, "lat": 46.14, "lon": 9.30, "fix_valid": true, "seen_received": false, "state_age": 0, "level": 1, "no_position_slot": "own", "expect": null}
+ ]
+}

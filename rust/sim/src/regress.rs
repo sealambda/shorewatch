@@ -332,6 +332,91 @@ pub fn run_all(dir: &Path, scale: f64, threads: usize) -> Result<Vec<Check>, Str
         pass: baseline_relays == 0.0,
         samples: None,
     });
+
+    // Two stations of one operator (ADR 0137): areas of responsibility
+    // against every station in the shore slot, and against per-station
+    // slots without areas. Same seeds for all three.
+    let areas = load(dir, "two-stations.toml")?;
+    let mut all = areas.clone();
+    all.spot.areas = None;
+    all.name = format!("{}-all-answer", areas.name);
+    let mut slots = all.clone();
+    slots.name = format!("{}-slots", areas.name);
+    if let Some(b) = slots.stations.get_mut(1) {
+        b.no_position_slot = beacon_core::areas::Slot::Deferred;
+    }
+    let runs = n(100);
+    let mut lost = Vec::new();
+    let names = [
+        [
+            "two_stations_all_answer_seen_30s",
+            "two_stations_all_answer_seen_p99_s",
+            "two_stations_all_answer_seen_lost",
+        ],
+        [
+            "two_stations_slots_seen_30s",
+            "two_stations_slots_seen_p99_s",
+            "two_stations_slots_seen_lost",
+        ],
+        [
+            "two_stations_areas_seen_30s",
+            "two_stations_areas_seen_p99_s",
+            "two_stations_areas_seen_lost",
+        ],
+    ];
+    for (k, (sc, [n30, n99, nlost])) in [&all, &slots, &areas].into_iter().zip(names).enumerate() {
+        let r = batch::run_many(sc, runs, threads)?;
+        let seen: Vec<Option<f64>> = r
+            .iter()
+            .flat_map(|m| &m.sos)
+            .map(crate::metrics::Episode::seen_latency)
+            .collect();
+        let per_episode =
+            r.iter().map(|m| m.seen_lost_collision).sum::<u64>() as f64 / seen.len().max(1) as f64;
+        lost.push(per_episode);
+        let gating = k == 2;
+        let seen_30s = Latency::share_within(&seen, 30.0);
+        out.push(Check {
+            name: n30,
+            scenario: sc.name.clone(),
+            runs,
+            threshold: if gating {
+                ">= 0.99 of SOS episodes"
+            } else {
+                "report only"
+            }
+            .into(),
+            value: seen_30s,
+            pass: !gating || seen_30s.is_some_and(|v| v >= 0.99),
+            gating,
+            samples: Some(seen.len()),
+        });
+        out.push(Check {
+            name: n99,
+            scenario: sc.name.clone(),
+            runs,
+            threshold: "report only".into(),
+            value: Latency::of(seen).p99,
+            pass: true,
+            gating: false,
+            samples: None,
+        });
+        out.push(Check {
+            name: nlost,
+            scenario: sc.name.clone(),
+            runs,
+            threshold: if gating {
+                "< 1/4 of all-answer (shore SEENs lost to collision at the tag per SOS)"
+            } else {
+                "report only (shore SEENs lost to collision at the tag per SOS)"
+            }
+            .into(),
+            value: Some(per_episode),
+            pass: !gating || lost.first().is_some_and(|a| per_episode < a / 4.0),
+            gating,
+            samples: None,
+        });
+    }
     Ok(out)
 }
 

@@ -214,4 +214,78 @@ defmodule Station.ResponderTest do
     log = ExUnit.CaptureLog.capture_log(fn -> restart_responder() end)
     assert log =~ "outside 0xF00000"
   end
+
+  describe "areas of responsibility (spec 14.10, ADR 0137)" do
+    # This station is 0xF00001 (config.exs): west of 9.35° E is its area.
+    setup do
+      ring = fn lon0, lon1 ->
+        [[[lon0, 46.08], [lon1, 46.08], [lon1, 46.19], [lon0, 46.19], [lon0, 46.08]]]
+      end
+
+      area = fn id, lon0, lon1 ->
+        %{
+          "type" => "Feature",
+          "properties" => %{"role" => "area", "station_id" => id},
+          "geometry" => %{"type" => "Polygon", "coordinates" => ring.(lon0, lon1)}
+        }
+      end
+
+      {:ok, _} =
+        Station.Config.put_spot(%{
+          "type" => "FeatureCollection",
+          "features" => [area.("0xF00001", 9.25, 9.35), area.("0xF00002", 9.35, 9.42)]
+        })
+
+      :ok
+    end
+
+    defp offset(fake, rx_done_us), do: List.last(seen_txs(fake)).tx_at_us - rx_done_us
+
+    test "own area: shore slot", %{fake: fake} do
+      receive_frame(fake, position_frame(0x50, 1, state: :sos, lat: 46.14, lon: 9.30), 1_000_000)
+      assert offset(fake, 1_000_000) in 350_000..450_000
+    end
+
+    test "another's area: held back until unanswered for 10 s, then the deferred slot",
+         %{fake: fake} do
+      east = [state: :sos, lat: 46.14, lon: 9.40]
+      receive_frame(fake, position_frame(0x51, 1, east ++ [state_age_s: 5]), 1_000_000)
+      assert seen_txs(fake) == []
+
+      receive_frame(fake, position_frame(0x51, 2, east ++ [state_age_s: 10]), 6_000_000)
+      assert [%{seen: %{target_seq: 2, level: 1}}] = seen_txs(fake)
+      assert offset(fake, 6_000_000) in 600_000..700_000
+
+      answered = east ++ [state_age_s: 20, flags: [fix_valid: true, seen_received: true]]
+      receive_frame(fake, position_frame(0x51, 3, answered), 11_000_000)
+      assert length(seen_txs(fake)) == 1, "the owner answered: stay back"
+    end
+
+    test "another's area: an operator level goes at once, in the deferred slot", %{fake: fake} do
+      east = [state: :sos, lat: 46.14, lon: 9.40]
+      receive_frame(fake, position_frame(0x52, 1, east), 1_000_000)
+      Responder.set_level(0x52, 2)
+      receive_frame(fake, position_frame(0x52, 2, east), 6_000_000)
+      assert [%{seen: %{level: 2}}] = seen_txs(fake)
+      assert offset(fake, 6_000_000) in 600_000..700_000
+    end
+
+    test "no position: the configured slot", %{fake: fake} do
+      none = [state: :sos, flags: [fix_valid: false]]
+      receive_frame(fake, position_frame(0x53, 1, none), 1_000_000)
+      assert offset(fake, 1_000_000) in 350_000..450_000
+
+      cfg = Application.get_env(:station, Station.Responder, [])
+      on_exit(fn -> Application.put_env(:station, Station.Responder, cfg) end)
+
+      Application.put_env(
+        :station,
+        Station.Responder,
+        Keyword.put(cfg, :no_position_slot, :deferred)
+      )
+
+      receive_frame(fake, position_frame(0x53, 2, none), 6_000_000)
+      assert offset(fake, 6_000_000) in 600_000..700_000
+    end
+  end
 end

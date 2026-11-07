@@ -42,6 +42,15 @@ if id = System.get_env("BEACON_STATION_ID") do
   config :station, station_id: n
 end
 
+# The slot for a distress frame without a position or in no area (14.10):
+# "deferred" on the second of two stations without areas keeps their SEENs apart.
+case System.get_env("BEACON_NO_POSITION_SLOT") do
+  nil -> :ok
+  "own" -> config :station, Station.Responder, no_position_slot: :own
+  "deferred" -> config :station, Station.Responder, no_position_slot: :deferred
+  _ -> raise "BEACON_NO_POSITION_SLOT must be own or deferred"
+end
+
 if codec = System.get_env("BEACON_CODEC") do
   config :station, codec_backend: String.to_existing_atom(codec)
 end

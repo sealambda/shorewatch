@@ -333,10 +333,15 @@ station:
 twin scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="20":
     cd station && mix station.twin ../{{scenario}} --speed {{speed}} --demo-names
 
+# Several stations of one operator (14.10, ADR 0137): one twin, a dashboard per station at http://localhost:4000, :4001, …
+twin-stations scenario="scenarios/two-stations/two-stations.toml" speed="20":
+    cd station && mix station.twin ../{{scenario}} --speed {{speed}} --all-stations --demo-names
+
 # End to end (spec 16): station vs the real twin at 20x (SOS round trip, lost contact, drifting, RIB).
 e2e: _mix-bootstrap
     cargo build -q --release --manifest-path rust/Cargo.toml -p beacon-sim
-    cd station && mix deps.get --quiet && mix test.e2e
+    # The second station of the two-station test runs as a dev VM (ADR 0137).
+    cd station && mix deps.get --quiet && MIX_ENV=dev mix compile && mix test.e2e
 
 # Soak (spec 16): a school day of twin time against the station, a fault an hour; about 24 min, not in CI. hours=1 for a quick look.
 soak hours="8" speed="20": _mix-bootstrap

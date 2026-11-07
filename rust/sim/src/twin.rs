@@ -50,6 +50,8 @@ pub struct ReceiverInfo {
     pub kind: &'static str,
     pub id: u32,
     pub pty: PathBuf,
+    /// A station's `no_position_slot` from the scenario (14.10).
+    pub no_position_slot: Option<beacon_core::areas::Slot>,
 }
 
 /// Control requests answered by the twin loop.
@@ -87,6 +89,9 @@ pub struct TwinHandle {
     pub control_url: String,
     pub key: String,
     pub speed: f64,
+    /// The scenario's `[spot] areas` file, resolved: the stations load the
+    /// same spot, so their areas match the batch stations' (14.10).
+    pub spot: Option<PathBuf>,
     input: Sender<Input>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
@@ -137,16 +142,44 @@ impl TwinHandle {
     /// Discovery lines exactly as `sim twin` prints them (ADR 0006).
     #[must_use]
     pub fn discovery_lines(&self) -> Vec<String> {
-        let mut v: Vec<String> = self
-            .receivers
-            .iter()
-            .map(|r| {
-                json!({"event": "receiver", "kind": r.kind, "id": r.id, "pty": r.pty}).to_string()
-            })
-            .collect();
-        v.push(json!({"event": "ready", "control": self.control_url, "speed": self.speed, "key": self.key}).to_string());
-        v
+        discovery(
+            &self.receivers,
+            &self.control_url,
+            self.speed,
+            &self.key,
+            self.spot.as_ref(),
+        )
+        .iter()
+        .map(Value::to_string)
+        .collect()
     }
+}
+
+/// The discovery objects: one `receiver` each, then `ready` (ADR 0006).
+/// `GET /discovery` serves them too, so more station hosts can attach.
+fn discovery(
+    receivers: &[ReceiverInfo],
+    control: &str,
+    speed: f64,
+    key: &str,
+    spot: Option<&PathBuf>,
+) -> Vec<Value> {
+    let mut v: Vec<Value> = receivers
+        .iter()
+        .map(|r| {
+            let mut o = json!({"event": "receiver", "kind": r.kind, "id": r.id, "pty": r.pty});
+            if let (Some(slot), Some(m)) = (r.no_position_slot, o.as_object_mut()) {
+                m.insert("no_position_slot".into(), json!(slot));
+            }
+            o
+        })
+        .collect();
+    let mut ready = json!({"event": "ready", "control": control, "speed": speed, "key": key});
+    if let (Some(p), Some(m)) = (spot, ready.as_object_mut()) {
+        m.insert("spot".into(), json!(p));
+    }
+    v.push(ready);
+    v
 }
 
 /// Twin clock: simulation µs from the wall clock, with pause support.
@@ -197,6 +230,12 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
         return Err("the HIL bridge runs in real time: use --speed 1".into());
     }
     let seed = opts.seed.unwrap_or(sc.seed);
+    let spot = sc.spot.areas.as_ref().map(|p| sc.resolve(p));
+    let slots: Vec<(u32, beacon_core::areas::Slot)> = sc
+        .stations
+        .iter()
+        .map(|s| (s.id, s.no_position_slot))
+        .collect();
     let keys = beacon_core::crypto::Keys::derive(&sc.community_key()?);
     let mut world = World::new(sc, seed, Mode::Twin)?;
     if let Some(dir) = &opts.terrain {
@@ -220,6 +259,10 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
             kind,
             id: *id,
             pty: pty.path.clone(),
+            no_position_slot: slots
+                .iter()
+                .find(|s| *kind == "station" && s.0 == *id)
+                .map(|s| s.1),
         });
         threads.push(spawn_host_reader(
             pty.reader()?,
@@ -294,8 +337,15 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
     {
         let in_tx = in_tx.clone();
         let stop = stop.clone();
+        let found = discovery(
+            &infos,
+            &control_url,
+            opts.speed.max(0.001),
+            &key,
+            spot.as_ref(),
+        );
         threads.push(std::thread::spawn(move || {
-            http_loop(&server, &in_tx, &stop);
+            http_loop(&server, &in_tx, &stop, &found);
         }));
     }
 
@@ -330,6 +380,7 @@ pub fn start(sc: Scenario, opts: &TwinOpts) -> Result<TwinHandle, String> {
         control_url,
         key,
         speed,
+        spot,
         input: in_tx,
         stop,
         threads,
@@ -545,7 +596,12 @@ fn control(world: &mut World, clock: &mut Clock, req: ControlReq) -> (u16, Value
     }
 }
 
-fn http_loop(server: &tiny_http::Server, input: &Sender<Input>, stop: &AtomicBool) {
+fn http_loop(
+    server: &tiny_http::Server,
+    input: &Sender<Input>,
+    stop: &AtomicBool,
+    discovery: &[Value],
+) {
     while !stop.load(Ordering::Relaxed) {
         let mut req = match server.recv_timeout(StdDuration::from_millis(200)) {
             Ok(Some(r)) => r,
@@ -567,6 +623,9 @@ fn http_loop(server: &tiny_http::Server, input: &Sender<Input>, stop: &AtomicBoo
             _ => None,
         };
         let (code, v) = match creq {
+            None if req.method() == &tiny_http::Method::Get && parts == ["discovery"] => {
+                (200, Value::Array(discovery.to_vec()))
+            }
             Some(c) => {
                 let (tx, rx) = mpsc::channel();
                 if input.send(Input::Control(c, tx)).is_err() {

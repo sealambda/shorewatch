@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use beacon_core::Instant;
+use beacon_core::areas::{self, Area, Slot};
 use beacon_core::crypto::Keys;
 use beacon_core::frame::{self, Frame, IdKind, MsgType, ResponderKind, Seen, Shore};
 use beacon_core::geo::{Circle, LatLon};
@@ -99,6 +100,10 @@ pub struct StationModel {
     /// Decode threshold of the spreading factor: margin = SNR − this.
     snr_threshold_db: f64,
     rng: SimRng,
+    /// Every station's area of this operator (14.10), and the slot for a
+    /// frame in none.
+    areas: Vec<(u32, Vec<LatLon>)>,
+    no_position_slot: Slot,
     pub rejected: u64,
     /// Tag frames the replay window refused (6.5).
     pub replayed: u64,
@@ -117,9 +122,19 @@ impl StationModel {
             sched: SchedParams::v0(),
             snr_threshold_db: crate::channel::snr_threshold_db(7),
             rng,
+            areas: Vec::new(),
+            no_position_slot: Slot::Own,
             rejected: 0,
             replayed: 0,
         }
+    }
+
+    /// Areas of responsibility (14.10, ADR 0137).
+    #[must_use]
+    pub fn with_areas(mut self, areas: Vec<(u32, Vec<LatLon>)>, no_position_slot: Slot) -> Self {
+        self.areas = areas;
+        self.no_position_slot = no_position_slot;
+        self
     }
 
     /// Link margins are measured against this decode threshold (the
@@ -292,6 +307,24 @@ impl StationModel {
             if self.rules.seen_until_acknowledged && acked {
                 return out;
             }
+            let list: Vec<Area> = self
+                .areas
+                .iter()
+                .map(|(id, ring)| Area {
+                    station_id: *id,
+                    ring,
+                })
+                .collect();
+            let Some(slot) = areas::answer(
+                self.id,
+                &list,
+                &pos,
+                level,
+                self.no_position_slot,
+                &self.sched,
+            ) else {
+                return out;
+            };
             let seen = Frame::seen(
                 self.id,
                 self.seq,
@@ -304,9 +337,9 @@ impl StationModel {
             );
             if let Ok(fb) = frame::encode(&self.keys, &seen) {
                 self.seq += 1;
-                let at = sched::responder_tx_at(
+                let at = sched::slot_tx_at(
                     Instant::from_millis(rx_done_ms),
-                    ResponderKind::Shore,
+                    slot.delay(&self.sched),
                     &self.sched,
                     &mut self.rng,
                 );

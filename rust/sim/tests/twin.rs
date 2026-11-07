@@ -350,3 +350,35 @@ fn registry_ids_and_visitor_keys_go_on_air() {
     );
     h.stop();
 }
+
+/// Several stations of one operator (14.10, ADR 0137): one pty each, their
+/// `no_position_slot`, and the scenario's spot, also over `GET /discovery`,
+/// so each station host can attach to the one twin.
+#[test]
+fn two_stations_are_discoverable_over_http() {
+    let path = beacon_sim::scenario::repo_root().join("scenarios/two-stations/two-stations.toml");
+    let mut sc = Scenario::load(&path).unwrap();
+    sc.stations[1].no_position_slot = beacon_core::areas::Slot::Deferred;
+    let h = twin::start(sc, &TwinOpts::default()).unwrap();
+    let ids: Vec<u32> = h.receivers.iter().map(|r| r.id).collect();
+    assert_eq!(ids, [0xF0_0001, 0xF0_0002]);
+    assert!(
+        h.spot
+            .as_ref()
+            .unwrap()
+            .ends_with("two-stations/spot.geojson")
+    );
+
+    let (code, v) = http(&h.control_url, "GET", "/discovery", "");
+    assert_eq!(code, 200);
+    let lines: Vec<Value> = h
+        .discovery_lines()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(v, Value::Array(lines));
+    assert_eq!(v[0]["no_position_slot"], "own");
+    assert_eq!(v[1]["no_position_slot"], "deferred");
+    assert!(v[2]["spot"].as_str().unwrap().ends_with("spot.geojson"));
+    h.stop();
+}

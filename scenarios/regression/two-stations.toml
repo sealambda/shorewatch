@@ -1,0 +1,56 @@
+# Spec 16 rows "two stations" (ADR 0137): two stations of one operator, both
+# hearing the whole upper lake, answer distress. `sim regress` runs it three
+# ways: areas of responsibility (this file), every station in the shore slot,
+# and per-station slots without areas. It compares SEENs lost to collision at
+# the tag and SEEN round trips. Sites and areas are placeholders
+# (scenarios/two-stations/spot.geojson).
+name = "regression-two-stations"
+seed = 1370
+duration_s = 600
+
+[spot]
+origin = { lat = 46.15, lon = 9.35 }
+water_polygon = "../upper-como/water.geojson"
+launch_zones = [{ lat = 46.149109, lon = 9.333255, radius_m = 70 }]
+wind_from_deg = 200
+areas = "../two-stations/spot.geojson"
+
+[[station]]
+id = 0xF00001
+pos = { lat = 46.148633, lon = 9.330871 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[[station]]
+id = 0xF00002
+pos = { lat = 46.137577, lon = 9.368267 }
+antenna_height_m = 12
+antenna_gain_dbi = 3
+cable_loss_db = 1.5
+
+[riders]
+count = 12
+profile_mix = { wing = 0.6, kite = 0.4 }
+start_on_water = true
+max_distance_m = 3500
+
+[[events]]
+at_s = 120
+kind = "sos"
+rider = 1
+
+[[events]]
+at_s = 240
+kind = "sos"
+rider = 2
+
+[[events]]
+at_s = 360
+kind = "sos"
+rider = 3
+
+[[events]]
+at_s = 480
+kind = "sos"
+rider = 4

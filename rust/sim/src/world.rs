@@ -367,6 +367,7 @@ impl World {
             None => None,
         };
         let centroid = water.as_ref().map_or((0.0, 0.0), Polygon::centroid);
+        let areas = sc.areas()?;
         let zones: Vec<Circle> = sc
             .spot
             .launch_zones
@@ -540,6 +541,7 @@ impl World {
                         rng::stream(seed, 5000 + j as u64),
                     )
                     .with_snr_threshold(channel::snr_threshold_db(sc.radio.sf))
+                    .with_areas(areas.clone(), s.no_position_slot)
                 }),
                 modem: (mode == Mode::Twin).then(|| {
                     VirtualModem::new(station_radio, rng::stream(seed, MODEM_RNG | j as u64))
@@ -1738,6 +1740,17 @@ impl World {
                     continue;
                 }
                 let (outcome, rssi, snr) = self.receive(&tx, Node::Tag(i));
+                // A shore SEEN for this tag lost at the tag to a collision:
+                // what two stations answering in one slot cost (ADR 0137).
+                if outcome == Outcome::Collision
+                    && matches!(tx.src, Node::Station(_))
+                    && frame::decode(&self.keys, &tx.bytes)
+                        .ok()
+                        .and_then(|f| f.seen_body().map(|b| b.target_id))
+                        == Some(self.tags[i].id)
+                {
+                    self.metrics.seen_lost_collision += 1;
+                }
                 if outcome == Outcome::Decoded {
                     let rx = RxFrame {
                         bytes: &tx.bytes,

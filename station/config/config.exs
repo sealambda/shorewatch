@@ -96,7 +96,13 @@ config :station, Station.Responder,
   # spec 7.6: shore slot rx_done + 400 ms ± 50 ms
   shore_slot_ms: 400,
   slot_jitter_ms: 50,
-  seq_reserve_step: 1024
+  seq_reserve_step: 1024,
+  # spec 14.10, ADR 0137: inside another station's area, the deferred slot
+  # rx_done + 650 ms, only once the tag is unanswered for `seen_defer_s`
+  # (initial guess). Without a position or in no area: `no_position_slot`.
+  deferred_slot_ms: 650,
+  seen_defer_s: 10,
+  no_position_slot: :own
 
 # SHORE beacon (spec 6.8, ADR 0113): every period_s ± 10% (initial guess).
 config :station, Station.Shore, period_s: 60

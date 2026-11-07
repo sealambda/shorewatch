@@ -82,7 +82,16 @@ pub fn responder_tx_at(
     p: &SchedParams,
     rng: &mut impl Rng,
 ) -> Instant {
-    let base = slot_delay(kind, p);
+    slot_tx_at(rx_done, slot_delay(kind, p), p, rng)
+}
+
+/// `rx_done` + `base` ± the slot jitter: one draw from `rng`.
+pub fn slot_tx_at(
+    rx_done: Instant,
+    base: Duration,
+    p: &SchedParams,
+    rng: &mut impl Rng,
+) -> Instant {
     let j = p.slot_jitter.as_millis();
     let span = NonZeroU64::MIN.saturating_add(j.saturating_mul(2));
     let offset = rng.next_u64() % span;
