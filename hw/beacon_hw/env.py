@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-KICAD_VERSION = "10.0.7"
+KICAD_VERSION = "10.0.8"
 BLENDER_VERSION = "5.2.3"  # README renders only (ADR 0133); like KiCad, installed outside Nix
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
