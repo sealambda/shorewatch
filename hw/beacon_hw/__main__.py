@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from beacon_hw import checks, env, export, fab, footprints, layout, schematic, symbols, tag
+from beacon_hw import checks, env, export, fab, footprints, images, layout, schematic, symbols, tag
 
 
 def _write_outputs(board: tag.Board) -> None:
@@ -41,6 +41,8 @@ def cmd_check() -> int:
         stale.append(f"{export.PINMAP_RS} (run `just hw-pins`)")
     if _stale(export.REVIEW_MD, export.review(board)):
         stale.append(f"{export.REVIEW_MD} (run `just hw-review`)")
+    if _stale(images.STAMP, images.stamp()):
+        stale.append(f"{images.DOCS} renders (run `just hw-images`)")
     for s in stale:
         print(f"[stale] {s}")
     pcb = layout.board_checks(board) + [f"[jlc] {p}" for p in fab.problems(board)]
