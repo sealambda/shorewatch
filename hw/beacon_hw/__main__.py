@@ -2,6 +2,7 @@
 
 Commands:
     check    run every design rule, verify generated files are current, write hw/out/
+    images-stale  fail when docs/images/ renders are older than their inputs (hw-check's last step)
     pins     regenerate rust/fw-board/src/tag_rev_b.rs
     review   regenerate hw/tag/review.md
     tools    fail unless the pinned KiCad version is installed
@@ -41,8 +42,6 @@ def cmd_check() -> int:
         stale.append(f"{export.PINMAP_RS} (run `just hw-pins`)")
     if _stale(export.REVIEW_MD, export.review(board)):
         stale.append(f"{export.REVIEW_MD} (run `just hw-review`)")
-    if _stale(images.STAMP, images.stamp()):
-        stale.append(f"{images.DOCS} renders (run `just hw-images`)")
     for s in stale:
         print(f"[stale] {s}")
     pcb = layout.board_checks(board) + [f"[jlc] {p}" for p in fab.problems(board)]
@@ -169,6 +168,13 @@ def cmd_images() -> int:
     return 0
 
 
+def cmd_images_stale() -> int:
+    if _stale(images.STAMP, images.stamp()):
+        print(f"[stale] {images.DOCS} renders (run `just hw-images`)")
+        return 1
+    return 0
+
+
 def cmd_tools() -> int:
     found = env.kicad_cli_version()
     if found != env.KICAD_VERSION:
@@ -182,7 +188,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
     parser.add_argument(
         "command",
-        choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure", "images"],
+        choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure", "images", "images-stale"],
     )
     parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
     args = parser.parse_args()
@@ -200,6 +206,7 @@ def main() -> int:
         "schematic": cmd_schematic,
         "enclosure": cmd_enclosure,
         "images": cmd_images,
+        "images-stale": cmd_images_stale,
     }
     return commands[args.command]()
 

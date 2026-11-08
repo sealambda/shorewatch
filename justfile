@@ -231,6 +231,7 @@ hw-tools:
 hw-check: hw-tools
     cd hw && uv run python -m beacon_hw check
     cd hw && uv run pytest -q
+    cd hw && uv run python -m beacon_hw images-stale  # last: only render (heavy) once the board passes
 
 # Route a Specctra DSN exported from rev B's board with the pinned, offline Freerouting (fetched once online); import the SES in KiCad.
 hw-route dsn ses:
@@ -256,7 +257,7 @@ hw-schematic: hw-tools
 hw-enclosure:
     cd hw && uv run python -m beacon_hw enclosure
 
-# README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci (render bytes vary); hw-check flags them stale via docs/images/inputs.sha256.
+# README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci (render bytes vary); hw-check flags them stale via docs/images/inputs.sha256, after its design checks and tests pass.
 hw-images: hw-tools
     cd hw && uv run python -m beacon_hw images
 
