@@ -1,5 +1,7 @@
 ## 2. Project overview
 
+**Name.** The product's public and commercial name is **Shorewatch**. `beacon` stays the internal codename for crates, packages and the repository's code (ADR 0002). Public text never calls the product a beacon: the word suggests a certified distress device.
+
 A low-cost LoRa system that shows a spot's rescuers where every wing-foil and kite rider is, and raises an alarm when one needs help, with no dependency on internet or cellular coverage.
 
 Riders on lakes and coasts are hard to see. Typical incidents are the wind shutting off and leaving riders stranded, gear failure, and injury after a crash at speed. PLBs and satellite messengers are expensive and alert distant services or contacts, not the people with a boat 500 m away.
