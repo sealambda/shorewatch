@@ -67,7 +67,7 @@ A new episode is answered from level 1, so a Resolved never cancels an emergency
 
 ### 14.4 UI
 
-The dashboard is called **Shorewatch** (ADR 0074).
+The dashboard carries the product name, **Shorewatch** (ADR 0074, ADR 0002).
 
 - **Live map (default):** a light day-chart basemap (14.5), the station, the launch zones, and range rings at 250 m, 500 m and 1 km from the station. A marker per tag. A rider with an open alert, a stale rider and the selected rider carry their name beside the marker at every zoom; other riders from `names_min_zoom` (15, initial guess). At the fleet's zoom the names on the map are then the ones the operator needs, instead of thirty names that collide and are culled at random (ADR 0128).
   - **Shore and traffic (ADR 0086).** What a RIB crew or the beach needs, and nothing else: ferry routes as thin magenta lines (chart convention), and the spot's marinas and slipways as small ink marks and its ferry piers as magenta ones, with their names from zoom 14. They sit under every rider mark and name. Administrative boundaries are not drawn: over water they read as routes.
