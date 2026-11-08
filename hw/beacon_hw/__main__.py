@@ -188,7 +188,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="beacon_hw")
     parser.add_argument(
         "command",
-        choices=["check", "pins", "review", "tools", "route", "jlc", "fab", "schematic", "enclosure", "images", "images-stale"],
+        choices=[
+            "check",
+            "pins",
+            "review",
+            "tools",
+            "route",
+            "jlc",
+            "fab",
+            "schematic",
+            "enclosure",
+            "images",
+            "images-stale",
+        ],
     )
     parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
     args = parser.parse_args()
