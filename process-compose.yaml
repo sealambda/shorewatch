@@ -1,0 +1,65 @@
+# The twin demo, one terminal per component (spec 11.4, ADR 0138). Start it with
+# `just twin` or `just twin-stations`. In the TUI, Tab focuses a process's terminal
+# and Ctrl-A Esc leaves it. Environment, read by bash when each command runs:
+# SCENARIO, SPEED, TWIN_PORT (the twin's control port), STATION_2 (station-2's ID).
+version: "0.5"
+is_strict: true
+# Commands expand ${VAR:-default} in bash at start, not when the file is loaded.
+# The scenario path is made absolute: the twin hands its spot file to the stations,
+# which run in station/.
+disable_env_expansion: true
+
+processes:
+  # Type control commands here: `sos 7`, `kill 12`, `wind_drop`, `modem 0xF00001 deaf 300`.
+  twin:
+    command: >-
+      terrain="$(dirname "${BEACON_BASEMAP:-station/priv/basemap/spot.pmtiles}")/coverage";
+      scenario="$(realpath "${SCENARIO:-scenarios/upper-como-30-riders-wind-drop.toml}")" || exit 1;
+      exec cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim --
+      twin "$scenario" --speed "${SPEED:-20}"
+      --control "127.0.0.1:${TWIN_PORT:-7700}" --log
+      $([ -f "$terrain/coverage.json" ] && echo --terrain "$terrain")
+    is_interactive: true
+    readiness_probe:
+      exec:
+        command: curl -sf "http://127.0.0.1:${TWIN_PORT:-7700}/discovery" >/dev/null
+      period_seconds: 1
+      # A first build of the simulator happens before process-compose starts (just twin).
+      failure_threshold: 120
+
+  # IEx on the station's VM; the dashboard at http://localhost:4000.
+  station:
+    working_dir: station
+    command: >-
+      exec iex -S mix station.twin --attach "http://127.0.0.1:${TWIN_PORT:-7700}"
+      --watch --demo-names --port 4000
+    is_interactive: true
+    depends_on:
+      twin:
+        condition: process_healthy
+
+  # A second station of the same twin (just twin-stations, 14.10), at http://localhost:4001.
+  station-2:
+    disabled: true
+    working_dir: station
+    command: >-
+      exec iex -S mix station.twin --attach "http://127.0.0.1:${TWIN_PORT:-7700}"
+      --station-id "${STATION_2:-0xF00002}" --demo-names --port 4001
+    is_interactive: true
+    depends_on:
+      twin:
+        condition: process_healthy
+
+  # Virtual RIB console on the scenario's first RIB (spec 11.4); start it from the TUI.
+  rib:
+    disabled: true
+    command: >-
+      control="http://127.0.0.1:${TWIN_PORT:-7700}";
+      rib="$(curl -sf "$control/discovery" | jq -c 'first(.[] | select(.event == "receiver" and .kind == "rib"))')";
+      [ -n "$rib" ] || { echo "the scenario has no RIB" >&2; exit 1; };
+      exec cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-tools --bin rib-cli --
+      --pty "$(jq -r .pty <<<"$rib")" --control "$control" --id "$(jq -r .id <<<"$rib")" --auto
+    is_interactive: true
+    depends_on:
+      twin:
+        condition: process_healthy

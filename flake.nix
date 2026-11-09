@@ -65,6 +65,11 @@
             (beam pkgs).elixir
             (rust pkgs)
             pkgs.just
+            # The twin demo, a terminal per component (just twin, ADR 0138): curl for the
+            # readiness probe, jq to find the RIB's pty.
+            pkgs.process-compose
+            pkgs.curl
+            pkgs.jq
             # Station assets: npm ci, then the same esbuild and tailwind the package uses.
             pkgs.nodejs_24
             pkgs.esbuild

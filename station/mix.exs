@@ -31,7 +31,7 @@ defmodule Station.MixProject do
       # so CI can cache them. With :unmatched_returns, a dropped result is either
       # matched, handled, or discarded explicitly with `_ =`.
       dialyzer: [
-        plt_add_apps: [:mix, :ex_unit],
+        plt_add_apps: [:mix, :ex_unit, :iex],
         plt_local_path: "priv/plts",
         plt_core_path: "priv/plts",
         flags: [:unmatched_returns, :error_handling, :extra_return, :missing_return, :underspecs]
