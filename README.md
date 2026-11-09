@@ -2,35 +2,35 @@
 
 **Open hardware and software that show a wind-sports spot's own rescuers where every rider is, and raise the alarm when one needs help. It needs no phone signal and no internet.**
 
-Wing-foil and kite riders wear a small LoRa tag. A box on the shore hears every tag, shows a live map on its own Wi-Fi, and sounds an alarm when a rider presses SOS, stops for too long, crashes hard or goes silent. The person with the boat sees who, where and how long ago.
+Wing-foil and kite riders wear a small LoRa tag. A station on the shore hears every tag, shows a live map, and sounds an alarm when a rider presses SOS, stops for too long, crashes hard or goes silent. Ashore or on a RIB, rescuers see who, where and how long ago.
 
 > **Intended use and limits.** Shorewatch helps a spot's own rescuers notice and find riders. It does not alert emergency services, it can miss alerts, and it is not a certified distress device. Keep your normal safety cover. **In an emergency, call 112.**
 
 > [!WARNING]
-> **Status: prototype, not yet built.** Everything below works **in simulation**. The tag board is designed but not yet manufactured. No tag has transmitted over the air, been worn, or been in the water, and nothing has been measured. It is not CE-marked and not for sale. Do not use it as safety cover. [What works today](#status) · [What we still need to prove](#has-it-been-tested-on-the-water)
+> **Status: prototype, not yet built.** Everything below works **in simulation**. The tag board is designed but not yet manufactured. [What works today](#status) · [What we still need to prove](#has-it-been-tested-on-the-water)
 
 <p align="center">
   <img src="docs/images/station-dashboard.webp" alt="Shorewatch dashboard during a simulated SOS on Lake Como: a red SOS card for rider Giulia, 1.5 km east-south-east, with Seen, Responding and Resolved buttons and a grid of 30 riders; on the map, the station, range rings, the launch zone, ferry routes, rider arrows with trails, and Giulia's SOS marker with a help-coming badge" width="100%">
 </p>
-<p align="center"><sub>The station dashboard during a simulated SOS: the digital twin, 30 riders with synthetic names, after the wind drops. The scenario's virtual rescue boat answered automatically, so the tag reports that help is coming.</sub></p>
+<p align="center"><sub>The station dashboard during a simulated SOS. The rider Giulia asked for help, the signal was detected by the station and acknowledged. Now she knows the request was received.</sub></p>
 
 <p align="center">
   <img src="docs/images/tag-board.webp" alt="Rendered rider tag board, rev B: RAK4630 LoRa module, MAX-M10S GNSS, charger and buzzer on a 42 × 43 mm four-layer board" width="49%">
   <img src="docs/images/tag-enclosure.webp" alt="Rendered tag enclosure, closed, with the SOS button in the lid" width="44%">
 </p>
-<p align="center"><sub>The rider tag, rev B: the 42 × 43 mm board and its enclosure. These are renders generated from the design files, not photographs. Nothing has been built yet.</sub></p>
+<p align="center"><sub>The rider tag, rev B: the 42 × 43 mm board and its enclosure.</sub></p>
 
 ## Why
 
-On lakes and coasts, riders are hard to see from shore. The common incidents are ordinary: the wind dies and leaves riders stranded far out, gear breaks, or someone is hurt in a crash at speed. The help that matters is usually a school's or club's boat about 500 m away. Existing devices don't serve that boat. Personal locator beacons and satellite messengers alert a distant rescue centre or a contact list, cost hundreds of euros per rider, and need the rider to act. Phones are rarely usable from the water.
+On lakes and coasts, riders are hard to see from shore. The common incidents are ordinary: the wind dies and leaves riders stranded far out, gear breaks, or someone is hurt in a crash at speed. The help that matters is usually a school's or club's RIB 500 m away. Existing devices don't serve that scenario. Personal locator beacons and satellite messengers alert a distant rescue centre or a contact list, cost hundreds of euros per rider, and need the rider to act. Phones are hardly usable from the water.
 
-Shorewatch is built for the boat on the beach. It tracks every rider all the time, raises alerts automatically, and keeps every part of the system on site.
+Shorewatch is built for the boat on the beach. It tracks every rider all the time, raises alerts automatically, and doesn't need the Internet.
 
 ## What happens
 
 1. **The rider wears a tag** on the helmet, vest or board. It sends its position every 5–30 s, more often when something is wrong.
-2. **Something goes wrong.** The rider holds the button for SOS, or the tag notices a stop that lasts too long or a hard impact. For automatic alerts, the tag first beeps a pre-alert, and the rider can cancel it with one press if they're fine.
-3. **The shore alarms.** Every phone and tablet on the station's Wi-Fi shows the rider in red with distance, bearing and how fresh the position is. A siren on the hut is planned.
+2. **Something goes wrong.** The rider holds the button for SOS, or the tag notices a long stop, or a hard impact. The rider can cancel automatic alerts with one press if they're fine.
+3. **The shore alarms.** Every phone and tablet on the station's Wi-Fi shows the rider in red with distance, bearing and how fresh the position is.
 4. **The rider hears the answer.** Within about a second, the station's radio answers automatically, and the tag beeps twice: *the station has received your alarm*. This happens before a person has looked. When an operator taps **Responding**, or a rescue boat's receiver answers, the tag beeps four times: *help is coming*. If the station can't reach the rider directly, a nearby rider's tag relays the message.
 
 ## What you need at a spot
@@ -40,8 +40,6 @@ Shorewatch is built for the boat on the beach. It tracks every rider all the tim
 | Rider tag | 42 × 43 mm board (nRF52840 + SX1262 LoRa, u-blox GNSS, accelerometer, barometer, charger, buzzer) in a printed shell designed to seal and float, with a stainless SOS button | about €100–150 each at 10–20 units ([spec 18](docs/spec/18-hardware-bill-of-materials.md), [21.6](docs/spec/21-custom-boards.md)) |
 | Shore station | Raspberry Pi 4 running the station, a LoRa modem on USB, an outdoor 868 MHz antenna on a mast, a relay-driven siren or strobe | about €250–300 |
 | Screens | Any phone, tablet or laptop with a browser, on the station's own Wi-Fi | — |
-
-Prices come from published component and assembly fees and haven't been verified with real orders. Battery life is budgeted, not measured: about 21 hours on a 1000 mAh cell, at no more than 46 mA on average ([spec 10](docs/spec/10-firmware-tag-and-modem.md)). Tags are designed to charge and update through a sealed USB-C port. The port board hasn't been designed yet.
 
 ## Try it in simulation
 
@@ -55,7 +53,7 @@ just station-setup   # once, online: Elixir and npm packages
 just twin            # 30 riders, the wind drops, 20× speed
 ```
 
-Open http://localhost:4000, tap the page once to allow sound, then type `sos 7` in the terminal. More things to try:
+Open http://localhost:4000 and tap the page once to allow sound. The terminal shows each component under [process-compose](https://f1bonacc1.github.io/process-compose/): select `twin`, press Tab and type `sos 7` (Ctrl-A Esc leaves it); `station` is an IEx shell. More things to try:
 
 - `battery 9 3` or `ride_out 5`: a tag goes silent.
 - `modem 0xF00001 deaf 300`: break the station's own radio and watch it notice.

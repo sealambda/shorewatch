@@ -19,6 +19,11 @@ defmodule Mix.Tasks.Station.Twin do
 
       mix station.twin ../scenarios/two-stations/two-stations.toml --all-stations
 
+  **Under IEx (ADR 0138).** `iex -S mix station.twin --attach <control> --watch`
+  joins a twin running in its own terminal (`just twin` runs both under
+  process-compose): IEx keeps stdin, and twin commands are typed into the
+  twin's own terminal instead.
+
   Options:
 
     * `--speed` – twin speed-up, also the station's rule-clock scale (default 20)
@@ -30,7 +35,9 @@ defmodule Mix.Tasks.Station.Twin do
       name, so the demo shows riders rather than tag IDs (ADR 0074)
     * `--all-stations` – also run every other station receiver, one VM each
     * `--attach` – the control URL of a running twin to join instead of
-      starting one; needs `--station-id`. Exits when stdin closes
+      starting one; the first station receiver unless `--station-id`. Exits
+      when stdin closes, except under IEx
+    * `--watch` – run the asset watchers and code reloader when attached
   """
   use Mix.Task
 
@@ -45,10 +52,12 @@ defmodule Mix.Tasks.Station.Twin do
           port: :integer,
           demo_names: :boolean,
           all_stations: :boolean,
-          attach: :string
+          attach: :string,
+          watch: :boolean
         ]
       )
 
+    iex? = iex?(opts)
     Mix.Task.run("compile")
     port = opts[:port] || 4000
 
@@ -61,20 +70,7 @@ defmodule Mix.Tasks.Station.Twin do
     id = opts[:station_id] && parse_id(opts[:station_id])
     r = Station.Twin.apply_station_env(twin, id)
 
-    endpoint =
-      Keyword.merge(Application.get_env(:station, StationWeb.Endpoint, []),
-        server: true,
-        http: [ip: {0, 0, 0, 0}, port: port]
-      )
-
-    # One set of asset watchers is enough: the attached VMs serve what the
-    # first one builds.
-    endpoint =
-      if twin.port,
-        do: endpoint,
-        else: Keyword.merge(endpoint, watchers: [], code_reloader: false)
-
-    Application.put_env(:station, StationWeb.Endpoint, endpoint)
+    put_endpoint(port, twin.port || opts[:watch])
 
     hex = Integer.to_string(r.id, 16)
     Mix.shell().info("Station #{hex} on #{r.pty}, rule clock ×#{twin.speed}")
@@ -113,9 +109,55 @@ defmodule Mix.Tasks.Station.Twin do
       do: Mix.shell().info("Station #{hex} ready"),
       else: Mix.shell().error("Station #{hex}: no modem link after 30 s")
 
+    serve(iex?, twin, r.id, others)
+  end
+
+  # IEx owns stdin and starts its shell only once this task returns, so only
+  # a station attached to a twin running elsewhere can run under it.
+  defp iex?(opts) do
+    iex? = Code.ensure_loaded?(IEx) and IEx.started?()
+
+    if iex? and (is_nil(opts[:attach]) or opts[:all_stations]),
+      do: Mix.raise("under IEx, attach to a running twin: --attach <control> (`just twin`)")
+
+    iex?
+  end
+
+  # One set of asset watchers is enough: the attached VMs serve what the
+  # first one builds, unless one of them is the first (`--watch`).
+  defp put_endpoint(port, watch?) do
+    endpoint =
+      Keyword.merge(Application.get_env(:station, StationWeb.Endpoint, []),
+        server: true,
+        http: [ip: {0, 0, 0, 0}, port: port]
+      )
+
+    endpoint =
+      if watch?,
+        do: endpoint,
+        else: Keyword.merge(endpoint, watchers: [], code_reloader: false)
+
+    Application.put_env(:station, StationWeb.Endpoint, endpoint)
+  end
+
+  # Under IEx the shell starts when this returns, so a process of its own
+  # follows the spot; otherwise stdin carries twin commands.
+  defp serve(true, twin, id, others) do
+    :ok = Phoenix.PubSub.unsubscribe(Station.PubSub, "config")
+
+    {:ok, _} =
+      Task.start(fn ->
+        :ok = Phoenix.PubSub.subscribe(Station.PubSub, "config")
+        wait(twin, id, others)
+      end)
+
+    :ok
+  end
+
+  defp serve(false, twin, id, others) do
     {:ok, _} = Task.start(fn -> relay_stdin(twin) end)
     Process.flag(:trap_exit, true)
-    wait(twin, r.id, others)
+    wait(twin, id, others)
   end
 
   defp start_twin(args, opts) do

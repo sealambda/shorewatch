@@ -330,13 +330,19 @@ basemap *args:
 station:
     cd station && mix phx.server
 
-# M5 demo: offline dashboard at http://localhost:4000 vs `sim twin` at 20x, riders under synthetic names; type `sos 7`, `kill 12`, `wind_drop`.
-twin scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="20":
-    cd station && mix station.twin ../{{scenario}} --speed {{speed}} --demo-names
+# M5 demo under process-compose (ADR 0138): `sim twin` at 20x and the station in IEx, each in its own terminal, riders under synthetic names.
+# Dashboard at http://localhost:4000; type `sos 7`, `kill 12`, `wind_drop` in the twin's terminal (Tab focuses it, Ctrl-A Esc leaves). `rib` starts from the TUI.
+twin scenario="scenarios/upper-como-30-riders-wind-drop.toml" speed="20": _twin-build
+    SCENARIO="{{scenario}}" SPEED="{{speed}}" process-compose up --port 7701
 
-# Several stations of one operator (14.10, ADR 0137): one twin, a dashboard per station at http://localhost:4000, :4001, …
-twin-stations scenario="scenarios/two-stations/two-stations.toml" speed="20":
-    cd station && mix station.twin ../{{scenario}} --speed {{speed}} --all-stations --demo-names
+# Several stations of one operator (14.10, ADR 0137): one twin, a dashboard per station at http://localhost:4000 and :4001.
+twin-stations scenario="scenarios/two-stations/two-stations.toml" speed="20": _twin-build
+    SCENARIO="{{scenario}}" SPEED="{{speed}}" process-compose up --port 7701 twin station station-2
+
+# Build before process-compose starts, so a first build or a compile error shows in this terminal.
+_twin-build: _mix-bootstrap
+    cargo build -q --release {{m}} -p beacon-sim -p beacon-tools
+    cd station && mix compile
 
 # End to end (spec 16): station vs the real twin at 20x (SOS round trip, lost contact, drifting, RIB).
 e2e: _mix-bootstrap
