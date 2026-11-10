@@ -42,7 +42,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 **Footprints** come from one of three places:
 - KiCad 10's library.
 - Generated from the datasheet drawing (`hw/beacon_hw/footprints.py`): the RAK4630 and the MLT-8540H.
-- Imported with `easyeda2kicad`, checked against the datasheet drawing and committed under `hw/lib/`: the SPA06-003 and the H5VU13U.
+- Imported with `easyeda2kicad`, checked against the datasheet drawing and committed under `hw/lib/`: the H5VU13U.
 
   The EasyEDA RAK4630 footprint was wrong: its side pads overlapped and every pad sat 0.13 mm off RAK's land pattern.
 
@@ -114,12 +114,11 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 | Function | nRF52840 | Pad | Note |
 | --- | --- | --- | --- |
-| I2C SDA / SCL | P0.13 / P0.14 | 4 / 5 | IMU 0x6A; 4.7 kΩ pull-ups. The unfitted LIS2DH12 (0x19) and SPA06-003 (0x77) footprints sit on the bus too (ADR 0139) |
+| I2C SDA / SCL | P0.13 / P0.14 | 4 / 5 | IMU 0x6A, the only device on the bus; 4.7 kΩ pull-ups |
 | GNSS UART: nRF RX / TX | P0.15 / P0.16 | 6 / 7 | 1 kΩ in series with nRF TX |
 | GNSS EXTINT | P0.05 | 40 | |
 | GNSS power, active low | P1.02 | 26 | Same pin as WisBlock's GNSS power enable |
 | 3V3 enable | P0.20 | 10 | 1 MΩ pull-down |
-| Accelerometer INT1 / INT2 | P0.17 / P1.01 | 8 / 25 | To the unfitted LIS2DH12 footprint; the firmware leaves both pins disconnected |
 | IMU INT1 / INT2 | P0.21 / P0.19 | 11 / 9 | INT1 carries the impact interrupt, on the WisBlock's accelerometer pin (ADR 0139) |
 | QSPI flash CS, SCK, IO0–IO3 | P0.26, P0.03, P0.30, P0.29, P0.28, P0.02 | 34, 29, 33, 32, 31, 30 | The WisBlock slot SPI pins (ADR 0054). Nordic limits P0.02, P0.03 and P0.28–P0.30 to standard drive and 10 kHz near its radio (PS Table 61); accepted with the firmware mitigations of 21.7 (ADR 0124) |
 | SOS button | P0.31 | 39 | As on the bench (spec 10); through 1 kΩ, with an ESD array at the pad |
@@ -129,6 +128,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 | Status LED, active low | P1.03 | 27 | |
 | Charger CHG / PGOOD, active low | P0.24 / P0.25 | 23 / 24 | Open drain; nRF pull-ups |
 | SWD and reset | SWDIO, SWDCLK, P0.18 | 19, 18, 17 | Tag-Connect TC2030 footprint; its VCC pin is VDD_NRF |
+| Free | P0.17 / P1.01 | 8 / 25 | Unconnected since the LIS2DH12 was removed (ADR 0139) |
 
 **GNSS (21.5).** MAX-M10S on UART:
 - VCC and V_IO together on GNSS_3V3; V_BCKP on 3V3, for hot starts while GNSS_3V3 is off.
@@ -137,7 +137,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 **Sensors and storage**
 - **LSM6DSVETR IMU** (ADR 0139), ±16 g plus gyroscope, the one motion sensor. Its wake-up function raises the impact interrupt on INT1. SA0 is tied low: address 0x6A. JLCPCB places it on Economic PCBA, unlike the LSM6DSV32X it replaced, which has the same package and pinout.
-- **Not fitted on rev B** (ADR 0139): the LIS2DH12 accelerometer (U5, SA0 high, 0x19) and the SPA06-003 barometer (U7, SDO to 3V3 through 100 kΩ, 0x77), with their capacitors and that pull-up. The footprints stay until rev C, without solder paste.
+- **Removed before the order** (ADR 0139): the LIS2DH12 accelerometer and the SPA06-003 barometer, with their capacitors and the barometer's pull-up. Their references (U5, U7, C16, C19, R13) are retired, so no other part was renumbered (21.9).
 - **P25Q32SH 4 MB QSPI NOR flash** for session logs (ADR 0050). Deep power-down 0.3 µA typical, 5 µA maximum.
 
 **Rider interface**
@@ -167,7 +167,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended (ADR 0139 left out the LIS2DH12 and the SPA06-003), so about $37 in loading fees per order on Economic.
+**The BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003), so about $37 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
@@ -177,6 +177,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - Economic reflows at a fixed 255 ± 5 °C. The MAX-M10S integration manual recommends a 245 °C peak and warns that exceeding the recommended profile "may permanently damage the device" (Table 46, p. 85); the U.FL allows 250 °C (Hirose). RAK publishes no reflow limit for the RAK4630.
 - JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard". Since ADR 0139 no part on the BOM is "Standard Only", so only these reflow limits argue for Standard.
 - Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
+- **Rails go on the top and bottom edges** (the 42 mm ones). Breaking a rail off flexes the board beside it, and a flexed ceramic capacitor cracks. No capacitor is within 3.2 mm of those two edges. On the right edge C5 (10 µF, across the break line) is 1.0 mm in and the battery connector 0.65 mm; on the left the GNSS DC block C21 is 1.7 mm in and the U.FL 0.5 mm (pad edge to board edge).
 
 **Other notes:**
 - The MAX-M10S is MSL 4.
@@ -246,7 +247,7 @@ The board checks have planted-fault tests on copies of the board: a pad moved to
 
 **Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. They come from rev B (ADR 0067, 21.9).
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
-- Not-fitted footprints get no paste: the Gerbers are plotted from a copy of the board without their paste apertures (ADR 0139), since KiCad plots paste for DNP footprints. The board keeps its library footprints.
+- Not-fitted footprints (the bias-T) get no paste: the Gerbers are plotted from a copy of the board without their paste apertures (ADR 0139), since KiCad plots paste for DNP footprints. The board keeps its library footprints.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
 - Pads that share a number (a connector's ground pads) are fitted as a set: their centroid sets the shift, and each JLC pad is scored against the nearest of ours with its number.
@@ -271,6 +272,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 - In KiCad, live through Konnect or by hand. KiCad's own Python on the closed board only does what the IPC API cannot: bulk removal, rule areas, the title block, the stack-up and the Specctra session import. Never text edits.
 - Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-b.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
 - SKiDL numbers parts in creation order, so a part added after the layout is created at the end of `tag.build()` (re-entering its block's `Group`); anywhere else it would renumber every later part and the import would scramble the board (ADR 0124).
+- A part removed after the layout retires its reference where it was created (`retire` in `tag.build()`), so the later parts keep theirs. KiCad's Python then removes its footprint, the tracks of the nets that die with it and the stubs it leaves, on the closed board (ADR 0139).
 - Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (`just hw-route`, 21.8), then cleaned up by hand.
 
 **Targets.**

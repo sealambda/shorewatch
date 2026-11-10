@@ -6,7 +6,7 @@ live in `PARAMS`. `build()` returns a fresh SKiDL circuit.
 
 Power tree:
 
-    dock VBUS ─ TVS ─┬─ 10 Ohm ─ RAK4630 VBUS (USB detect)
+    dock VBUS ─ TVS ─┬─ 2.2 Ohm ─ RAK4630 VBUS (USB detect)
                      ├─ 100 kOhm ─ BQ24073 EN1 (USB500 only while docked)
                      └─ BQ24073 IN ── OUT = VSYS (4.4 V on USB, else VBAT)
     LiPo ─ JP1 ─ reverse FET ─ VBAT ── BQ24073 BAT
@@ -24,6 +24,7 @@ import builtins
 from dataclasses import dataclass
 
 from skidl import Group, Net
+from skidl.utilities import get_unique_name
 
 from beacon_hw import parts
 
@@ -51,7 +52,7 @@ PARAMS = {
 NET_VMAX = {
     # USB 2.0 VBUS is 5.25 V; 5.5 V leaves margin for chargers at the top of their range.
     "VBUS": 5.5,
-    # Behind the 10 Ohm filter; never above VBUS.
+    # Behind the 2.2 Ohm filter; never above VBUS.
     "VBUS_NRF": 5.5,
     # EN1 = VBUS x 285 kOhm / (100 kOhm + 285 kOhm) against its internal pull-down; at most VBUS.
     "CHG_EN1": 5.5,
@@ -123,6 +124,12 @@ def build() -> Board:
     def testpoint(net: str, tag: str):
         tp = parts.board_only("TestPoint", tag)
         tp[1] += n[net]
+
+    def retire(*prefixes: str):
+        """Burn the next reference of each prefix where a part was removed after the layout: SKiDL
+        numbers in creation order, so every later part keeps the reference the board knows (spec 21.9)."""
+        for prefix in prefixes:
+            get_unique_name(circuit.parts, "ref", prefix)
 
     # --- Dock connector, ESD and charger (spec 21.4 "Power") -------------------------------
     with Group("usb_charger"):
@@ -208,7 +215,6 @@ def build() -> Board:
             5: "I2C_SCL",
             6: "GNSS_TXD",  # nRF RX <- GNSS TXD
             7: "GNSS_RXD_MCU",  # nRF TX -> 1 kOhm -> GNSS RXD
-            8: "ACC_INT1",
             9: "IMU_INT2",
             10: "EN_3V3",
             11: "IMU_INT1",
@@ -220,7 +226,6 @@ def build() -> Board:
             21: "3V3",
             23: "CHG_N",
             24: "PGOOD_N",
-            25: "ACC_INT2",
             26: "GNSS_EN_N",
             27: "LED_K",
             28: "VIB_DRV",
@@ -240,6 +245,7 @@ def build() -> Board:
             mcu[pad] += n[net]
         mcu[14, 16, 22, 35, 36, 38, 42] += gnd
         mcu[12] += nc  # P0.10 (NFC2) unused and undriven: 1-10 uA flow between NFC pads driven apart
+        mcu[8, 25] += nc  # P0.17 and P1.01, free since the LIS2DH12 went (ADR 0139)
         mcu[15, 37] += nc  # RF pads disconnected on the IPEX build
         cap("10u", "0603", "3V3", "c_sx_bulk")
         cap("100n", "0402", "3V3", "c_sx")
@@ -312,18 +318,7 @@ def build() -> Board:
         res("4.7k", "I2C_SDA", "3V3", "r_sda")
         res("4.7k", "I2C_SCL", "3V3", "r_scl")
 
-        # Not fitted on rev B (ADR 0139): the IMU raises the impact interrupt. The footprint stays until
-        # rev C, so no later reference renumbers (spec 21.9).
-        acc = parts.make("lis2dh12", "u_accel", dnp=True)
-        acc[9, 10] += n["3V3"]
-        acc[5, 6, 7, 8] += gnd
-        acc[2] += n["3V3"]  # CS high: I2C
-        acc[3] += n["3V3"]  # SA0 high: address 0x19, no current through the internal pull-up
-        acc[1] += n["I2C_SCL"]
-        acc[4] += n["I2C_SDA"]
-        acc[12] += n["ACC_INT1"]
-        acc[11] += n["ACC_INT2"]
-        cap("100n", "0402", "3V3", "c_accel", dnp=True)
+        retire("U", "C")  # U5 and C16: the LIS2DH12 and its capacitor, removed (ADR 0139)
 
         imu = parts.make("lsm6dsv", "u_imu")
         imu[5, 8] += n["3V3"]
@@ -339,17 +334,7 @@ def build() -> Board:
         cap("100n", "0402", "3V3", "c_imu_vdd")
         cap("100n", "0402", "3V3", "c_imu_vddio")
 
-        baro = parts.make("spa06", "u_baro", dnp=True)  # not fitted on rev B, as the accelerometer (ADR 0139)
-        baro[8, 6] += n["3V3"]
-        baro[1, 7] += gnd
-        baro[2] += n["3V3"]  # CSB high: I2C
-        # SDO high: address 0x77. SDO is also the interrupt output, whose polarity follows this strap
-        # (SPA06-003 data sheet 4.4), so it is pulled up rather than tied to the rail (ADR 0059).
-        baro[5] += n["BARO_SDO"]
-        res("100k", "BARO_SDO", "3V3", "r_baro_sdo", dnp=True)
-        baro[3] += n["I2C_SDA"]
-        baro[4] += n["I2C_SCL"]
-        cap("100n", "0402", "3V3", "c_baro", dnp=True)
+        retire("U", "R", "C")  # U7, R13 and C19: the SPA06-003, its SDO pull-up and its capacitor (ADR 0139)
 
     # --- Session-log flash on QSPI ----------------------------------------------------------
     with Group("flash"):
@@ -474,11 +459,8 @@ _NET_NAMES = (
     "GNSS_SAW",
     "GNSS_VCC_RF",
     "GNSS_BIAS",
-    "ACC_INT1",
-    "ACC_INT2",
     "IMU_INT1",
     "IMU_INT2",
-    "BARO_SDO",
     "QSPI_SCK",
     "QSPI_CS",
     "QSPI_IO0",

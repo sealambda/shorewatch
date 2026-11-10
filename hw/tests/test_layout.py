@@ -208,6 +208,6 @@ def test_gerber_copy_drops_paste_only_on_parts_not_fitted(tmp_path):
         ref = next(str(p[2]) for p in sexp.find_all(fp, "property") if p[1] == "Reference")
         dnp = "dnp" in (sexp.find(fp, "attr") or [])[1:]
         pasted[ref] = (dnp, any("F.Paste" in (sexp.find(pad, "layers") or []) for pad in sexp.find_all(fp, "pad")))
-    assert pasted["U5"] == (True, False)  # the unfitted LIS2DH12 (ADR 0139)
+    assert pasted["L1"] == (True, False)  # the unfitted bias-T inductor
     assert pasted["U6"] == (False, True)
     assert not any(has for dnp, has in pasted.values() if dnp)

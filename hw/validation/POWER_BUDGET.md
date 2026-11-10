@@ -25,7 +25,7 @@ Typical datasheet values unless marked. PDF page numbers are the file's own page
 | Buzzer BZ1 | Sounding, 2.7 kHz half duty | ≤ 100 mA rated at 3.6 V | `mlt-8540h.pdf` p. 2 (review/io-connectors.md 2.2) |
 | Motor (LCM1027A, ADR 0083 candidate) | Running / start | 80 mA / 120 mA max | `lcm1027a2445f.pdf` p. 1 (review/io-connectors.md 3.1) |
 | Status LED D5 | On | 0.5–1.7 mA | review/io-connectors.md 4.1 |
-| Sensors U5–U7, flash U8 | Session (accel at ODR, others idle) / flash deep power-down | < 0.1 mA / 0.3 µA (5 µA max) | review/sensors-flash.md |
+| IMU U6, flash U8 | Session (accel at ODR, others idle) / flash deep power-down | < 0.1 mA / 0.3 µA (5 µA max) | review/sensors-flash.md |
 
 ## Peak simultaneous current
 

@@ -18,7 +18,7 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
    It refuses to write anything unless rev B has no DRC errors or warnings, full netlist parity, a landing JLC offset for every assembled part, and no assembled part on the bottom. `hw/out/fab/` should then contain exactly:
    - `tag-rev-b-gerbers.zip`: 10 layers (F/In1/In2/B.Cu, F.Paste, F/B.Silkscreen, F/B.Mask, Edge.Cuts), the drill file `tag-rev-b.drl`, its drill map and the job file;
    - `tag-rev-b-bom.csv`: a header and 30 part lines;
-   - `tag-rev-b-cpl.csv`: a header and 57 placements, all `Top`.
+   - `tag-rev-b-cpl.csv`: a header and 55 placements, all `Top`.
 4. **Open the zip in KiCad's Gerber viewer** (GerbView). Check that the layers line up, the outline is closed, holes sit on their pads, and the bottom silkscreen (test-pad and jumper labels, revision, the Sealambda mark) reads mirrored, as seen from below.
 
 ## Order options (JLCPCB)
@@ -34,7 +34,7 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
 | Quantity | 5 |
 | PCB assembly | Yes: **Economic** (or Standard, depending on step 1), top side only |
 | Tooling holes | Added by JLCPCB |
-| Edge rails | If JLCPCB asks, let it add them. Parts close to the edge (centre to edge): R16 0.75 mm, C5 1.0 mm, D5 and R17 1.5 mm, D4 1.75 mm, J3 2.25 mm. **C5 is a 10 µF 0603 ceramic** on the LDO output (`3V3_LDO`), within the 2.5 mm that snapping a rail flexes: ask JLCPCB whether the rail on that edge can avoid flexing C5, or tell Claude to move C5 in |
+| Edge rails | Standard PCBA needs them (the board is under 70 × 70 mm). Ask for the rails on the **top and bottom edges** (the 42 mm ones: J1's dock pads at the top, J5's motor pads at the bottom). Breaking a rail off flexes the board beside it: no ceramic capacitor is within 3.2 mm of those edges (nearest parts, pad edge to board edge: D4 1.15 mm, D5 1.3 mm, R17 1.4 mm, Q4 2.0 mm). **Not left and right:** C5, a 10 µF 0603 on the LDO output lying across the break line, is 1.0 mm from the right edge, and J2, BZ1 and J3 are 0.5–0.7 mm from theirs |
 | Confirm parts placement | **Yes** |
 
 Upload `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv` when asked.
@@ -54,7 +54,7 @@ JLCPCB shows each part on the board. The CPL corrections (`hw/parts/jlc_cpl.toml
 | U2 | RT9080 LDO | Pin 1 (VIN) as in the footprint |
 | U3 | RAK4630 | Pin 1 where the silkscreen dot is |
 | U4 | MAX-M10S | Pin-1 marker matches |
-| U6 | LSM6DSVETR | Pin-1 marker matches. U5 and U7 are not fitted (ADR 0139): no part in JLC's preview |
+| U6 | LSM6DSVETR | Pin-1 marker matches. There is no U5 or U7: both were removed (ADR 0139) |
 | U8 | P25Q32SH flash | Pin-1 dot matches |
 | Q1–Q4 | AO3401A / AO3400A | Three legs on the three pads, gate on pad 1 |
 | J3 | U.FL | Centre contact on the pad the 0.36 mm RF track reaches |

@@ -6,10 +6,6 @@
 
 use crate::rak4631::Gpio;
 
-/// Net `ACC_INT1`.
-pub const ACC_INT1: Gpio = Gpio::new(0, 17);
-/// Net `ACC_INT2`.
-pub const ACC_INT2: Gpio = Gpio::new(1, 1);
 /// Net `BUZZER_DRV`.
 pub const BUZZER_DRV: Gpio = Gpio::new(0, 4);
 /// Net `CHG_CE`.
