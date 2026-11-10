@@ -255,7 +255,7 @@
 				)
 			)
 		)
-		(property "beacon_bom" "fit"
+		(property "beacon_bom" "dnp"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -296,7 +296,7 @@
 		)
 		(path "/8e31927d-bd51-5636-a308-f6245f859b09/c2fcd8fd-6170-5e83-ab93-321a71d7d72c")
 		(sheetname "/sensors1/")
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.1 -1.4)
@@ -5537,7 +5537,7 @@
 				)
 			)
 		)
-		(property "beacon_bom" "fit"
+		(property "beacon_bom" "dnp"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -5591,7 +5591,7 @@
 		)
 		(path "/8e31927d-bd51-5636-a308-f6245f859b09/6e62b7bd-a424-53d9-95ac-0f4498e5aa6a")
 		(sheetname "/sensors1/")
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.107836 -0.36)
@@ -5783,7 +5783,7 @@
 				)
 			)
 		)
-		(property "beacon_bom" "fit"
+		(property "beacon_bom" "dnp"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -5824,7 +5824,7 @@
 		)
 		(path "/8e31927d-bd51-5636-a308-f6245f859b09/2597cb44-15e3-5bbc-a16c-0fddab351eb3")
 		(sheetname "/sensors1/")
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start 1.1 1.1)
@@ -8039,7 +8039,7 @@
 				)
 			)
 		)
-		(property "beacon_bom" "fit"
+		(property "beacon_bom" "dnp"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -8093,7 +8093,7 @@
 		)
 		(path "/8e31927d-bd51-5636-a308-f6245f859b09/7985f0d2-7439-5eb8-8c70-3213e138270f")
 		(sheetname "/sensors1/")
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.107836 -0.36)
@@ -16572,7 +16572,7 @@
 				)
 			)
 		)
-		(property "Value" "LSM6DSV32XTR"
+		(property "Value" "LSM6DSVETR"
 			(at 0 2.2 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -16606,7 +16606,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22461202"
+		(property "LCSC" "C41785564"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -16618,7 +16618,7 @@
 				)
 			)
 		)
-		(property "MPN" "LSM6DSV32XTR"
+		(property "MPN" "LSM6DSVETR"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -16642,7 +16642,7 @@
 				)
 			)
 		)
-		(property "beacon_key" "lsm6dsv32x"
+		(property "beacon_key" "lsm6dsv"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -19267,7 +19267,7 @@
 				)
 			)
 		)
-		(property "beacon_bom" "fit"
+		(property "beacon_bom" "dnp"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -19321,7 +19321,7 @@
 		)
 		(path "/8e31927d-bd51-5636-a308-f6245f859b09/ea743c0f-ef1e-585c-8c24-5cd7e97c7af7")
 		(sheetname "/sensors1/")
-		(attr smd)
+		(attr smd exclude_from_pos_files exclude_from_bom dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.153641 -0.38)

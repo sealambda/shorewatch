@@ -15,7 +15,7 @@ A sport profile tells one tag how to judge its rider: which detectors run, with 
 | `escalation` | `T_cancel` default for detectors without their own; the 7.1 intervals stay common to every profile |
 | `mount` | A mount location from 24.4 |
 | `station_rules` | The receiver-side rules (24.2) that apply, with per-profile parameters; the others keep the 14.2 values |
-| `requires` | Capabilities the tag must report (ADR 0119): `accel`, `imu`, `pressure`, `haptic`, `ble`, as found by the boot self-test. A profile is refused at provisioning on a tag without them |
+| `requires` | Capabilities the tag must report (ADR 0119): `accel`, `imu`, `haptic`, `ble`, as found by the boot self-test. A profile is refused at provisioning on a tag without them |
 
 The machine (ADR 0115):
 
@@ -33,8 +33,6 @@ The machine (ADR 0115):
 | `impact` | An impact ≥ `G_impact` in ACTIVE or STOPPED, then speed < `v_stop` or no usable speed for `speed_stale_after` within `t_impact_window` (7.8, ADR 0008) | As `stopped_timeout` | `impact` (2) | `G_impact`, `t_impact_window`, `T_cancel_impact`, `speed_stale_after` (3 s) | Accelerometer, GNSS |
 
 | `capsize` (ADR 0116) | Heel > `theta_capsize` (90°) for `t_capsize` (60 s), or > `theta_turtle` (150°, turtled) for `t_turtle` (20 s); heel from the 1 s mean gravity vector against the reference `g0` taken with `level` | Heel < `theta_righted` (60°) for `t_righted` (10 s), or a short press | `capsize` (3) | `T_cancel_capsize` 120 s, `T_cancel_turtle` 40 s; the angles stored as squared cosines, so the test is integer-only: θ > 90° ⇔ g·g0 < 0 | Accelerometer, a stored `g0` |
-
-| `submersion` (ADR 0119) | Pressure at least `p_submerged` (1 kPa, about 10 cm of water) above a slow atmospheric baseline for `t_submerged` (15 s) | Back at the baseline for 10 s, or a short press | `submersion` (4) | `T_cancel_submersion` 30 s; the baseline follows only slow changes (time constant 10 min) | `pressure` capability: rev B's barometer if the 23.9 check passes, otherwise a rev C sealed sensor |
 
 **Receiver-side** (station rules, 14.2; in `core` once the RIB app is built, ADR 0115):
 

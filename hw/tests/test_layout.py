@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 
-from beacon_hw import fab, footprints, layout, parts, tag
+from beacon_hw import fab, footprints, layout, parts, sexp, tag
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -199,3 +199,15 @@ def test_bottom_parts_catches_an_assembled_part_flipped(board, tmp_path):
     flipped = tmp_path / "flipped.kicad_pcb"
     flipped.write_text(_edit_footprint(layout.PCB.read_text(), ref, '(layer "F.Cu")', '(layer "B.Cu")'))
     assert fab.bottom_parts(board, flipped) == [f"{ref}: assembled but on the bottom"]
+
+
+def test_gerber_copy_drops_paste_only_on_parts_not_fitted(tmp_path):
+    root = sexp.parse(fab.without_dnp_paste(layout.PCB, tmp_path / "plot.kicad_pcb").read_text())
+    pasted = {}
+    for fp in sexp.find_all(root, "footprint"):
+        ref = next(str(p[2]) for p in sexp.find_all(fp, "property") if p[1] == "Reference")
+        dnp = "dnp" in (sexp.find(fp, "attr") or [])[1:]
+        pasted[ref] = (dnp, any("F.Paste" in (sexp.find(pad, "layers") or []) for pad in sexp.find_all(fp, "pad")))
+    assert pasted["U5"] == (True, False)  # the unfitted LIS2DH12 (ADR 0139)
+    assert pasted["U6"] == (False, True)
+    assert not any(has for dnp, has in pasted.values() if dnp)

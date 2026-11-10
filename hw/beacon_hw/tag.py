@@ -81,7 +81,7 @@ BLOCKS = {
 }
 
 # I2C 7-bit addresses set by the address straps below.
-I2C_ADDR = {"lis2dh12": 0x19, "lsm6dsv32x": 0x6A, "spa06": 0x77}
+I2C_ADDR = {"lsm6dsv": 0x6A}
 
 
 @dataclass
@@ -103,8 +103,8 @@ def build() -> Board:
     n = {name: Net(name) for name in _NET_NAMES}
     gnd = n["GND"]
 
-    def cap(value: str, pkg: str, net: str, tag: str):
-        c = parts.passive("C", value, pkg, tag)
+    def cap(value: str, pkg: str, net: str, tag: str, dnp: bool = False):
+        c = parts.passive("C", value, pkg, tag, dnp=dnp)
         c[1] += n[net]
         c[2] += gnd
         return c
@@ -312,7 +312,9 @@ def build() -> Board:
         res("4.7k", "I2C_SDA", "3V3", "r_sda")
         res("4.7k", "I2C_SCL", "3V3", "r_scl")
 
-        acc = parts.make("lis2dh12", "u_accel")
+        # Not fitted on rev B (ADR 0139): the IMU raises the impact interrupt. The footprint stays until
+        # rev C, so no later reference renumbers (spec 21.9).
+        acc = parts.make("lis2dh12", "u_accel", dnp=True)
         acc[9, 10] += n["3V3"]
         acc[5, 6, 7, 8] += gnd
         acc[2] += n["3V3"]  # CS high: I2C
@@ -321,9 +323,9 @@ def build() -> Board:
         acc[4] += n["I2C_SDA"]
         acc[12] += n["ACC_INT1"]
         acc[11] += n["ACC_INT2"]
-        cap("100n", "0402", "3V3", "c_accel")
+        cap("100n", "0402", "3V3", "c_accel", dnp=True)
 
-        imu = parts.make("lsm6dsv32x", "u_imu")
+        imu = parts.make("lsm6dsv", "u_imu")
         imu[5, 8] += n["3V3"]
         imu[6, 7] += gnd
         imu[12] += n["3V3"]  # CS high: I2C
@@ -337,17 +339,17 @@ def build() -> Board:
         cap("100n", "0402", "3V3", "c_imu_vdd")
         cap("100n", "0402", "3V3", "c_imu_vddio")
 
-        baro = parts.make("spa06", "u_baro")
+        baro = parts.make("spa06", "u_baro", dnp=True)  # not fitted on rev B, as the accelerometer (ADR 0139)
         baro[8, 6] += n["3V3"]
         baro[1, 7] += gnd
         baro[2] += n["3V3"]  # CSB high: I2C
         # SDO high: address 0x77. SDO is also the interrupt output, whose polarity follows this strap
         # (SPA06-003 data sheet 4.4), so it is pulled up rather than tied to the rail (ADR 0059).
         baro[5] += n["BARO_SDO"]
-        res("100k", "BARO_SDO", "3V3", "r_baro_sdo")
+        res("100k", "BARO_SDO", "3V3", "r_baro_sdo", dnp=True)
         baro[3] += n["I2C_SDA"]
         baro[4] += n["I2C_SCL"]
-        cap("100n", "0402", "3V3", "c_baro")
+        cap("100n", "0402", "3V3", "c_baro", dnp=True)
 
     # --- Session-log flash on QSPI ----------------------------------------------------------
     with Group("flash"):

@@ -1,6 +1,6 @@
 # 0054 — Growth hardware: log flash, BLE antenna, sealed connector and an evaluation tag
 
-Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05). The WisBlock builds are superseded by ADR 0055: the growth parts are on the rev A board. The magnetic connector is superseded by ADR 0080: a sealed USB-C.
+Date: 2026-10-05 · Status: Accepted (Giorgio, 2026-10-05). The WisBlock builds are superseded by ADR 0055: the growth parts are on the rev A board. The magnetic connector is superseded by ADR 0080: a sealed USB-C. The barometer is dropped by ADR 0139.
 
 ## Context
 

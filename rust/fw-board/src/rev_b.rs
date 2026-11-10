@@ -4,8 +4,6 @@
 //! Sources:
 //! - [M10-ID] u-blox M10 SPG 5.10 Interface Description, UBX-21035062 R03
 //! - [M10-DS] MAX-M10S data sheet, UBX-20035208 R08
-//! - [LSM-DS] LSM6DSV32X data sheet, DS13511 Rev 2
-//! - [SPA-DS] Goertek SPA06-003 data sheet, Ver2.0
 //! - [NRF-PS] nRF52840 Product Specification, SAADC (internal VDDHDIV5 input)
 //! - [RT-DS] Richtek RT9080 data sheet, DS9080-05
 
@@ -35,18 +33,9 @@ pub const GNSS_BOOT_MS: u64 = 1000;
 /// Hold needed to wake from soft off (ADR 0057): the same 3 s as the SOS hold.
 pub const WAKE_HOLD_MS: u64 = 3000;
 
-/// LSM6DSV32X `WHO_AM_I` register and value ([LSM-DS] 9.13: "fixed at 70h").
-pub const IMU_WHO_AM_I_REG: u8 = 0x0F;
-pub const IMU_WHO_AM_I: u8 = 0x70;
-
-/// LIS2DH12 `WHO_AM_I` (register 0x0F) reads 0x33, as the LIS3DH does
-/// (hw/research/2026-10-06-parts.md, section 1.0); `lis3dh::WHO_AM_I_VALUE` applies.
-pub const ACCEL_WHO_AM_I: u8 = crate::lis3dh::WHO_AM_I_VALUE;
-
-/// SPA06-003 ID register 0x0D: `REV_ID` in bits 7..4, `PROD_ID` in bits 3..0, reset
-/// value 0x11 ([SPA-DS] register map). Only the product nibble is checked.
-pub const BARO_ID_REG: u8 = 0x0D;
-pub const BARO_PROD_ID: u8 = 0x1;
+/// LSM6DSVETR `WHO_AM_I` register and value (`lsm6dsv`, ADR 0139).
+pub const IMU_WHO_AM_I_REG: u8 = crate::lsm6dsv::WHO_AM_I;
+pub const IMU_WHO_AM_I: u8 = crate::lsm6dsv::WHO_AM_I_VALUE;
 
 /// SPI NOR "read identification" opcode (JEDEC RDID, P25Q32SH command table).
 /// The expected PUYA ID bytes are not in the short-form data sheet, so the

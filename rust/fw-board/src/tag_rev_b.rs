@@ -57,12 +57,8 @@ pub const SOS_BTN: Gpio = Gpio::new(0, 31);
 /// Net `VIB_DRV`.
 pub const VIB_DRV: Gpio = Gpio::new(1, 4);
 
-/// LIS2DH12 I2C address: SA0 strapped high.
-pub const ACCEL_I2C_ADDR: u8 = 0x19;
-/// LSM6DSV32X I2C address: SA0 strapped low.
+/// LSM6DSVETR I2C address: SA0 strapped low.
 pub const IMU_I2C_ADDR: u8 = 0x6A;
-/// SPA06-003 I2C address: SDO strapped high.
-pub const BARO_I2C_ADDR: u8 = 0x77;
 /// Buzzer drive frequency: the MLT-8540H resonance.
 pub const BUZZER_FREQ_HZ: u32 = 2700;
 /// Active-low outputs and inputs, as wired.

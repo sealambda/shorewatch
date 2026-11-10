@@ -1108,7 +1108,7 @@
 				)
 			)
 		)
-		(symbol "beacon:LSM6DSV32XTR"
+		(symbol "beacon:LSM6DSVETR"
 			(pin_names
 				(offset 0.508)
 			)
@@ -1124,7 +1124,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "LSM6DSV32XTR"
+			(property "Value" "LSM6DSVETR"
 				(at 8.128 -16.51 0)
 				(effects
 					(font
@@ -1142,7 +1142,7 @@
 					(hide yes)
 				)
 			)
-			(property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv32x.pdf"
+			(property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -1151,7 +1151,7 @@
 					(hide yes)
 				)
 			)
-			(symbol "LSM6DSV32XTR_0_1"
+			(symbol "LSM6DSVETR_0_1"
 				(rectangle
 					(start -7.62 15.24)
 					(end 7.62 -15.24)
@@ -1164,7 +1164,7 @@
 					)
 				)
 			)
-			(symbol "LSM6DSV32XTR_1_1"
+			(symbol "LSM6DSVETR_1_1"
 				(pin input line
 					(at -10.16 5.08 0)
 					(length 2.54)
@@ -2102,7 +2102,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "fc9f1108-a925-545e-bafa-ceeac0dbe353")
 		(property "Reference" "U5"
 			(at 34.29 33.02 0)
@@ -3022,7 +3022,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "c645a86f-9b28-5246-b610-fc2040da8b1a")
 		(property "Reference" "C16"
 			(at 58.842 26.67 0)
@@ -3158,7 +3158,7 @@
 		)
 	)
 	(symbol
-		(lib_id "beacon:LSM6DSV32XTR")
+		(lib_id "beacon:LSM6DSVETR")
 		(at 40.64 109.22 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3175,7 +3175,7 @@
 				(justify right bottom)
 			)
 		)
-		(property "Value" "LSM6DSV32XTR"
+		(property "Value" "LSM6DSVETR"
 			(at 29.21 90.17 0)
 			(effects
 				(font
@@ -3193,7 +3193,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv32x.pdf"
+		(property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv.pdf"
 			(at 40.64 109.22 0)
 			(effects
 				(font
@@ -3202,7 +3202,7 @@
 				(hide yes)
 			)
 		)
-		(property "MPN" "LSM6DSV32XTR"
+		(property "MPN" "LSM6DSVETR"
 			(at 40.64 109.22 0)
 			(effects
 				(font
@@ -3211,7 +3211,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C22461202"
+		(property "LCSC" "C41785564"
 			(at 40.64 109.22 0)
 			(effects
 				(font
@@ -4119,7 +4119,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "799821c6-e4ac-5a50-a5e2-0e458e31d91d")
 		(property "Reference" "U7"
 			(at 106.68 87.63 0)
@@ -4543,7 +4543,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "4ece2df6-2a9a-5205-a1a7-42126d6830a5")
 		(property "Reference" "R13"
 			(at 83.44 106.934 270)
@@ -4684,7 +4684,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "2f5301ca-a3ce-59be-9c68-700632d373c5")
 		(property "Reference" "C19"
 			(at 131.232 81.28 0)

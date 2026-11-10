@@ -22,6 +22,12 @@ pub const INT1_DURATION: u8 = 0x33;
 /// `OUT_X_L` with the auto-increment bit set, for a 6-byte burst read.
 pub const OUT_XYZ_AUTOINC: u8 = 0x28 | 0x80;
 
+/// The register read after INT1: the interrupt source, which also releases the latch
+/// (the interface `lsm6dsv` shares).
+pub const INT_SRC: u8 = INT1_SRC;
+/// The start of a 6-byte X, Y, Z burst read.
+pub const OUT_XYZ: u8 = OUT_XYZ_AUTOINC;
+
 /// Threshold LSB at ±16 g full scale, in mg.
 pub const THS_MG_PER_LSB_16G: u32 = 186;
 /// Output sensitivity in high-resolution mode at ±16 g, in mg per digit.

@@ -21,7 +21,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from beacon_hw import checks, env, export, footprints, layout, parts, tag
+from beacon_hw import checks, env, export, footprints, layout, parts, sexp, tag
 
 OFFSETS = env.HW_DIR / "parts" / "jlc_cpl.toml"
 EASYEDA_CACHE = env.HW_DIR / ".cache" / "easyeda"
@@ -221,6 +221,27 @@ def release_problems(board: tag.Board, pcb: Path = layout.PCB) -> list[str]:
     )
 
 
+def without_dnp_paste(pcb: Path, out: Path) -> Path:
+    """A copy of the board for the Gerbers whose not-fitted footprints have no paste apertures.
+
+    KiCad plots paste for DNP footprints. Paste on an empty 0.5 mm LGA land reflows into
+    bumps that can bridge neighbouring nets (ADR 0139). The board itself keeps its library
+    footprints, so DRC's library check stays clean.
+    """
+    root = sexp.parse(pcb.read_text())
+    for fp in sexp.find_all(root, "footprint"):
+        attr = sexp.find(fp, "attr")
+        if attr is None or "dnp" not in attr[1:]:
+            continue
+        for pad in sexp.find_all(fp, "pad"):
+            layers = sexp.find(pad, "layers")
+            if layers is not None:
+                layers[:] = [x for x in layers if x != "F.Paste"]
+    out.write_text(sexp.dump(root) + "\n")
+    shutil.copy(pcb.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
+    return out
+
+
 def write_fab(board: tag.Board, pcb_path: Path = layout.PCB) -> Path:
     """Gerbers and drill files zipped, the BOM and the corrected CPL, in a fresh hw/out/fab/."""
     shutil.rmtree(FAB_OUT, ignore_errors=True)
@@ -231,10 +252,13 @@ def write_fab(board: tag.Board, pcb_path: Path = layout.PCB) -> Path:
     layers = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
     # JLCPCB's KiCad guide: Protel extensions (kicad-cli's default) and silkscreen subtracted at the
     # solder mask; Excellon in mm, decimal, absolute origin, with a drill map.
+    plotted = without_dnp_paste(pcb_path, FAB_OUT / pcb_path.name)
     subprocess.run(
-        ["kicad-cli", "pcb", "export", "gerbers", "--subtract-soldermask", "-l", layers, "-o", str(gerbers) + "/", pcb],
+        ["kicad-cli", "pcb", "export", "gerbers", "--subtract-soldermask", "-l", layers, "-o", str(gerbers) + "/", str(plotted)],
         check=True,
     )
+    plotted.unlink()
+    plotted.with_suffix(".kicad_pro").unlink()
     subprocess.run(
         [
             "kicad-cli",

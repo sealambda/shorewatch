@@ -168,17 +168,17 @@
       (pin passive line (at 2.54 -15.24 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "8" (effects (font (size 1.27 1.27)))))
     )
   )
-  (symbol "LSM6DSV32XTR"
+  (symbol "LSM6DSVETR"
     (pin_names (offset 0.508))
     (exclude_from_sim no) (in_bom yes) (on_board yes)
     (property "Reference" "U" (at 8.128 16.51 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Value" "LSM6DSV32XTR" (at 8.128 -16.51 0) (effects (font (size 1.27 1.27)) (justify left)))
+    (property "Value" "LSM6DSVETR" (at 8.128 -16.51 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Footprint" "Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv32x.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "LSM6DSV32XTR_0_1"
+    (property "Datasheet" "https://www.st.com/resource/en/datasheet/lsm6dsv.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "LSM6DSVETR_0_1"
       (rectangle (start -7.62 15.24) (end 7.62 -15.24) (stroke (width 0.254) (type default)) (fill (type background)))
     )
-    (symbol "LSM6DSV32XTR_1_1"
+    (symbol "LSM6DSVETR_1_1"
       (pin input line (at -10.16 5.08 0) (length 2.54) (name "SA0" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
       (pin input line (at -10.16 2.54 0) (length 2.54) (name "SDX" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
       (pin input line (at -10.16 0 0) (length 2.54) (name "SCX" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))

@@ -5,7 +5,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 ### 21.1 Approach (ADR 0055)
 
 - **The custom board is the bench board** (rev A's circuit, built as rev B). It replaces the WisBlock standard and evaluation tags (ADR 0054).
-- **Every board carries the evaluation parts**: the IMU, the barometer and the vibration-motor driver.
+- **Every board carries the evaluation parts**: the IMU and the vibration-motor driver. No barometer (ADR 0139).
   - JLCPCB assembles one BOM per order. Two variants would mean two orders and twice the fixed fees (21.6).
   - Below about 15 boards, fitting everything costs less.
   - **Rev C** keeps one netlist and one layout, assembled as variants: each variant is a BOM and CPL column of do-not-place parts (`hw-fab --variant`), once volume makes a second order cheaper than unused parts. Which variants exist follows M8 and the M9 pilot (ADR 0119).
@@ -114,13 +114,13 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 
 | Function | nRF52840 | Pad | Note |
 | --- | --- | --- | --- |
-| I2C SDA / SCL | P0.13 / P0.14 | 4 / 5 | Accelerometer 0x19, IMU 0x6A, barometer 0x77; 4.7 kΩ pull-ups |
+| I2C SDA / SCL | P0.13 / P0.14 | 4 / 5 | IMU 0x6A; 4.7 kΩ pull-ups. The unfitted LIS2DH12 (0x19) and SPA06-003 (0x77) footprints sit on the bus too (ADR 0139) |
 | GNSS UART: nRF RX / TX | P0.15 / P0.16 | 6 / 7 | 1 kΩ in series with nRF TX |
 | GNSS EXTINT | P0.05 | 40 | |
 | GNSS power, active low | P1.02 | 26 | Same pin as WisBlock's GNSS power enable |
 | 3V3 enable | P0.20 | 10 | 1 MΩ pull-down |
-| Accelerometer INT1 / INT2 | P0.17 / P1.01 | 8 / 25 | INT1 as on the RAK1904 |
-| IMU INT1 / INT2 | P0.21 / P0.19 | 11 / 9 | |
+| Accelerometer INT1 / INT2 | P0.17 / P1.01 | 8 / 25 | To the unfitted LIS2DH12 footprint; the firmware leaves both pins disconnected |
+| IMU INT1 / INT2 | P0.21 / P0.19 | 11 / 9 | INT1 carries the impact interrupt, on the WisBlock's accelerometer pin (ADR 0139) |
 | QSPI flash CS, SCK, IO0–IO3 | P0.26, P0.03, P0.30, P0.29, P0.28, P0.02 | 34, 29, 33, 32, 31, 30 | The WisBlock slot SPI pins (ADR 0054). Nordic limits P0.02, P0.03 and P0.28–P0.30 to standard drive and 10 kHz near its radio (PS Table 61); accepted with the firmware mitigations of 21.7 (ADR 0124) |
 | SOS button | P0.31 | 39 | As on the bench (spec 10); through 1 kΩ, with an ESD array at the pad |
 | Buzzer PWM | P0.04 | 41 | |
@@ -136,9 +136,8 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 - The active-antenna bias-T (VCC_RF → 10 Ω → node → 27 nH → antenna side, 10 nF from the node to GND; integration manual Fig. 28) has footprints but is not fitted.
 
 **Sensors and storage**
-- **LIS2DH12 accelerometer.** Every register the LIS3DH plan in `fw-board` writes is identical (`hw/research/2026-10-06-parts.md`, section 1.0). SA0 is tied high: address 0x19, and no current through its internal pull-up.
-- **LSM6DSV32X IMU**, ±32 g plus gyroscope. Evaluation part.
-- **SPA06-003 barometer.** Evaluation part. For the submersion test it sits behind the enclosure's pressure vent. SDO sets the address (0x77) and is also the interrupt output, whose polarity follows the strap. So SDO goes to 3V3 through 100 kΩ rather than straight to the rail, and an enabled interrupt cannot drive against it (ADR 0059).
+- **LSM6DSVETR IMU** (ADR 0139), ±16 g plus gyroscope, the one motion sensor. Its wake-up function raises the impact interrupt on INT1. SA0 is tied low: address 0x6A. JLCPCB places it on Economic PCBA, unlike the LSM6DSV32X it replaced, which has the same package and pinout.
+- **Not fitted on rev B** (ADR 0139): the LIS2DH12 accelerometer (U5, SA0 high, 0x19) and the SPA06-003 barometer (U7, SDO to 3V3 through 100 kΩ, 0x77), with their capacitors and that pull-up. The footprints stay until rev C, without solder paste.
 - **P25Q32SH 4 MB QSPI NOR flash** for session logs (ADR 0050). Deep power-down 0.3 µA typical, 5 µA maximum.
 
 **Rider interface**
@@ -168,7 +167,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts): 32 lines, 14 of them extended (the SAW filter and the 2.2 Ω resistor added by ADR 0124), so about $43 in loading fees per order on Economic.
+**The BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended (ADR 0139 left out the LIS2DH12 and the SPA06-003), so about $37 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
@@ -176,7 +175,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 **Reflow temperature: Standard PCBA proposed** (ADR 0124; `hw/research/2026-10-15-jlc-reflow.md`).
 - Economic reflows at a fixed 255 ± 5 °C. The MAX-M10S integration manual recommends a 245 °C peak and warns that exceeding the recommended profile "may permanently damage the device" (Table 46, p. 85); the U.FL allows 250 °C (Hirose). RAK publishes no reflow limit for the RAK4630.
-- JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard".
+- JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard". Since ADR 0139 no part on the BOM is "Standard Only", so only these reflow limits argue for Standard.
 - Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
 
 **Other notes:**
@@ -195,13 +194,13 @@ Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just 
   - UBX-CFG-VALSET configuration; NAV-PVT unchanged.
   - Power through the active-low P1.02.
   - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off.
-- Accelerometer at 0x19 (was 0x18); register plan unchanged.
+- Impact interrupt from the LSM6DSVETR at 0x6A on INT1 (P0.21), `fw_board::lsm6dsv` (ADR 0139): wake-up at ≥ `G_impact` on any axis, gravity included, latched until `ALL_INT_SRC` is read; accelerometer only, 120 Hz normal mode, ±16 g; gyroscope off. The WisBlock build keeps the LIS3DH plan.
 - Battery via SAADC VDDHDIV5 instead of AIN3 and the divider factor.
 - Buzzer at 2.7 kHz on P0.04. Each sound ends with one PWM period at duty 0 with inverted polarity, then the PWM is disabled, so the MOSFET gate idles low. With normal polarity, duty 0 is high for the whole period. No NFC pin is used, so the rev A build leaves UICR.NFCPINS at its default; only the WisBlock build, whose buzzer is on P0.09, enables embassy-nrf's `nfc-pins-as-gpio`.
 - Charger status from CHG and PGOOD; CHG also holds the status LED on (10.8).
 - Status LED on P1.03, active low (`LED_ACTIVE_LOW`), driven as in 10.8.
 - Soft off (ADR 0057). Every EasyDMA peripheral (UARTE0, TWIM0, SPIM2, QSPI, SAADC, PWM0, USBD) is stopped and disabled first: the nRF52840 PS asks that EasyDMA transfers have ended before System OFF.
-- New drivers, all on the existing I2C and QSPI buses: LSM6DSV32X, SPA06-003 and the QSPI flash. v0 only identifies them in a boot self-test and parks the flash in deep power-down; the drivers proper come with the features that use them (spec 20).
+- New drivers, on the existing I2C and QSPI buses: the IMU and the QSPI flash. v0 identifies both in a boot self-test, uses the IMU only for the impact interrupt, and parks the flash in deep power-down; the logging drivers come with the features that use them (spec 20).
 - The parked flash's inputs are held at the rails: CS high, SCK and IO0–IO1 low, IO2 (WP#) and IO3 (HOLD#) high, by the nRF's pulls. Its 0.3 µA deep power-down figure assumes no input floats, and dropping embassy-nrf's QSPI driver leaves them floating.
 - **The flash driver proper (with the feature that logs, ADR 0124):**
   - the QSPI pins are set to standard drive after embassy-nrf's init, which selects high drive: Nordic limits P0.02, P0.03 and P0.28–P0.30 to standard drive and 10 kHz near its radio (PS Table 61);
@@ -247,10 +246,11 @@ The board checks have planted-fault tests on copies of the board: a pad moved to
 
 **Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. They come from rev B (ADR 0067, 21.9).
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
+- Not-fitted footprints get no paste: the Gerbers are plotted from a copy of the board without their paste apertures (ADR 0139), since KiCad plots paste for DNP footprints. The board keeps its library footprints.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
 - `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
 - Pads that share a number (a connector's ground pads) are fitted as a set: their centroid sets the shift, and each JLC pad is scored against the nearest of ours with its number.
-- Every assembled part lands. Notable corrections: U.FL 270° plus 0.76 mm, LIS2DH12, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°. The U.FL's EasyEDA footprint numbers its second ground pad 3 (`jlc_pads`); until 2026-10-29 the fit kept one ground pad per side and placed it 90° off and 1.6 mm away.
+- Every assembled part lands. Notable corrections: U.FL 270° plus 0.76 mm, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°. The U.FL's EasyEDA footprint numbers its second ground pad 3 (`jlc_pads`); until 2026-10-29 the fit kept one ground pad per side and placed it 90° off and 1.6 mm away.
 - **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. A part table maps JLC's pad numbers onto ours where they differ (`jlc_pads`), and the fit applies it: the LED's (C2286: JLC pin 1 = anode, ours = cathode) was placed reversed until ADR 0124. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are still checked in JLC's placement preview before paying (procedure 09).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:

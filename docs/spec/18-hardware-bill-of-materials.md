@@ -2,7 +2,7 @@
 
 The M6 bench is about €650–750: five assembled tags with their off-board parts, a WisBlock reference kit and tools. The enclosure prototypes and a NanoVNA add about €150 (section 23). Field additions for M8 are about €270–320 (without the mast-only arrester). Nothing needs buying before January 2027. Prices are approximate and unverified; check them at order time. The rev B board figure is an estimate from JLCPCB's published fees, not a quote (21.6).
 
-**Tag build (section 21, ADR 0055).** One custom board carries the module, GNSS, charger, accelerometer, IMU, barometer, log flash, buzzer and the motor driver. The parts below attach by connector or wire.
+**Tag build (section 21, ADR 0055).** One custom board carries the module, GNSS, charger, IMU, log flash, buzzer and the motor driver (ADR 0139). The parts below attach by connector or wire.
 
 **Bench (M6): five rev B tags, one reference kit**
 
@@ -20,7 +20,7 @@ The M6 bench is about €650–750: five assembled tags with their off-board par
 | IP67 enclosure, about 100 × 70 × 40 mm | 5 | Bench housing until the printed shell exists | €15 |
 | Printed shell, JLC3DP SLA (8001 translucent, dyed, for M8), moulded EPDM 70 O-ring 2.0 mm × about 81 mm ID, 4 × M3 × 8 ISO 7380 A4 screws, 4 × M3 A4 nuts and a 1/4"-20 316 hex nut | 5 sets | Tag enclosure prototypes (spec 23.2, 23.12, ADR 0083) | €20–35 |
 | 1/4"-20 mounts: 1/4"-to-GoPro adapters with GoPro-style helmet adhesive, chest/shoulder harness and board mounts, a 25 mm hook-and-loop arm strap, camera tethers | 1 set | M8 float test (spec 23.8) | €35 |
-| Adhesive ePTFE vent: Gore VE70308 (prototypes; Gore GAW331 by sample later) | 5 | Pressure equalisation for the barometer and the seal, and the buzzer's sound (spec 23.3) | about €4 |
+| Adhesive ePTFE vent: Gore VE70308 (prototypes; Gore GAW331 by sample later) | 5 | Pressure equalisation for the seal, and the buzzer's sound (spec 23.3) | about €4 |
 | USB-C: GCT USB4730-GF-A-KIT (receptacle and gasket) on a 1.2 mm port board carrying the CC1/CC2 5.1 kΩ (design pending) | 5 | Charge, provision, update and upload without opening the tag (ADR 0080, spec 23.6) | about €2 + board |
 | NanoVNA | 1 | LoRa antenna tuning inside the enclosure and worn (spec 23.9) | €60 |
 | Raspberry Pi Debug Probe (CMSIS-DAP) | 1 | SWD flashing with probe-rs | €15 |
