@@ -236,7 +236,7 @@ async fn main(spawner: Spawner) {
 
     // Impact interrupt on P0.21. WisBlock: RAK1904 INT1 in slot C, WB_IO3 (ADR 0038;
     // P0.17 is now the RAK12501's PPS, left unconfigured). Rev B: the LSM6DSVETR's
-    // INT1, `tag_rev_b::IMU_INT1`; the unfitted LIS2DH12's pins stay unconfigured (ADR 0139).
+    // INT1, `tag_rev_b::IMU_INT1` (ADR 0139).
     let imu_int = Input::new(p.P0_21, Pull::None);
 
     // Battery. WisBlock: AIN3 (P0.05) behind the RAK19007 divider, 3.0 V range

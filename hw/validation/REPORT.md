@@ -26,10 +26,30 @@ Giorgio's decisions and the fixes made since the run, in the netlist and spec (`
 Results: `just hw-check` is green (DRC 0 errors and 0 warnings, netlist parity, JLC offsets), and the tests pass, the enclosure collision test included. In `out/`: ERC 0; `lcsc.md` 34 of 34; `footprints.md` 79 footprints, 0 problems; `layout.md` 0 plane gaps. GNSS chain: 48.5–50.7 Ω as grounded CPW, 50.8–51.3 Ω as microstrip, from the EMerge field solver with 35 µm copper (`sim/gnss_feed_z0.md`).
 
 Still open before the order:
-- F-014 (OSP in Board Setup), F-009, F-044;
+- F-014 (OSP in Board Setup), F-009, F-044 (see 0.1 for their state after ADR 0139);
 - the order gate of ADR 0123: the firmware tested on the WisBlock reference kit (Giorgio);
 - Standard PCBA with JLC's measured reflow profile (F-001, ADR 0124);
 - the human checks of section 8 (battery polarity, the 1:1 print `out/top_1to1.pdf`, the impedance calculator, JLC's DFM upload).
+
+## 0.1 Status after the removal of U5 and U7 (ADR 0139, 2026-11-10)
+
+The LIS2DH12 (U5), the SPA06-003 (U7), C16, C19 and R13 are off the board, with the nets `ACC_INT1`, `ACC_INT2` and `BARO_SDO`. Their references are retired, so every other reference in this report still names the same part. The board was edited with KiCad's Python while closed: the five footprints, 28 tracks and vias of the three nets, 27 stubs KiCad's DRC reported as dangling and two 3V3 vias left with nothing to feed were removed; R12's pull-up got a 1 mm link to R11's 3V3 via (it had reached 3V3 through U7's pad), and SDA lost the dip it made to U5's pad.
+
+Re-run on the edited board:
+- `just hw-check`: DRC 0 errors and 0 warnings, netlist parity, schematic parity and ERC, 71 footprints, 55 placed parts, 30 BOM lines; the tests pass.
+- `just hw-fab`: BOM 30 lines, CPL 55 placements, 218 paste apertures (unchanged: the removed lands already had none).
+- `just fw-build`: both boards.
+- `scripts/layout_checks.py`: every track still has its plane underneath (0 gaps); the GNSS feed is unchanged.
+- DRC on a copy with JLC's limits (F-045): hole clearance 0.28 mm, text 1.0 / 0.15 mm, silkscreen clearance 0.15 mm. No via or plated hole is closer than 0.28 mm to other copper and no text fails. What it reports: the bare holes (H1–H3, J6's legs) sit 0.25 mm from the pours, which a refill at the new value moves, and four pairs of 0402 outlines are 0.12–0.14 mm apart on the silkscreen.
+
+Findings this changes: F-009 (the `ACC_INT2` track is gone), F-014 (the board says OSP, and `just hw-check` now fails if it does not), F-030 to F-033 and F-057 (moot), F-056 (U6 only).
+
+New from this pass:
+- **Rails on the top and bottom edges** (spec 21.6, procedure 09). Pad edge to board edge: C5, a 10 µF 0603 lying across the break line, is 1.0 mm from the right edge, J2 0.65 mm and BZ1 0.7 mm; C21 is 1.7 mm and J3 0.5 mm from the left. No capacitor is within 3.2 mm of the top or bottom edge. Procedure 09's list of edge distances was stale.
+- **C8** (100 nF on VSYS for the module's VBAT_NRF pad) is 3.2 mm from U3.44, pad edge to pad edge; it was 0.67 mm when this report was written. It decouples a module pad, with the module's own capacitors behind it (unverified, section 4), and the VSYS feed arrives between the two. Accepted, like C6 and C12 (F-046).
+- **C6 and C7** (3V3 at U3.20 and U3.21) reach ground through the top pour only: the nearest GND via is 3.9 mm and 3.2 mm from their ground pads. A via beside each is a small layout improvement, not made.
+
+Still open before the order: F-044, F-045 (two Board Setup fields), the order gate of ADR 0123, Standard PCBA (F-001) and the human checks of section 8.
 
 ## 1. Verdict: **not ready to order**
 
@@ -107,12 +127,12 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-006 | MAJOR | 3 | 3V3 vs VDD_NRF | I/O above VDD + 0.3 V at tolerance corners and low battery | review/u3-rak4630.md F2, u4-gnss.md F8, power.md F13; checked: PS PDF p. 155 (REG0 −10/+5 %) | Keep 3.3 V and measure (procedure 07 step 4); RAK's tie and a 3.0 V rail each break another limit (ADR 0124); one domain is a rev C candidate | ACCEPTED (PROPOSED): MEASURE |
 | F-007 | MINOR | 5 | GNSS_RF | 3.3 mm open stub (0.2 mm wide) to the unfitted L1 | review/u4-gnss.md F4; `out/layout.md` | Put L1's pad on the RF line | FIXED (no stub: L1 taps C21's pad) |
 | F-008 | MINOR | 3 | Bias-T R10, L1, C15 (DNP) | Topology and ratings differ from u-blox Fig. 28; short-circuit current too high | review/u4-gnss.md F3 | Redraw per Fig. 28 before fitting | FIXED |
-| F-009 | MINOR | 5 | Under U4 | Signal track and five vias under the module edge; top not grounded under it | review/u4-gnss.md F5 | Re-check on the final board; move ACC_INT2 | OPEN |
+| F-009 | MINOR | 5 | Under U4 | Signal track and five vias under the module edge; top not grounded under it | review/u4-gnss.md F5 | Re-check on the final board; move ACC_INT2 | FIXED for the track: ACC_INT2 removed (ADR 0139); only VDD_NRF, a DC net, still runs along U4's top edge |
 | F-010 | MINOR | 8 | U4, J3 paste | Paste 1:1, not u-blox's pattern; stencil 150 µm vs Hirose 0.10–0.12 mm | review/u4-gnss.md F7 | Paste per Table 45; choose 0.12 mm | OPEN |
 | F-011 | MINOR | 3 | U4.9, U4.18 | No access to RESET_N, SAFEBOOT_N | review/u4-gnss.md F9 | Two bottom test pads | OPEN |
 | F-012 | MINOR | 5 | U4, J3 vs U3 | RF parts 2.5–3.3 mm from the RAK4630 (manual: ≥ 5 mm) | review/u4-gnss.md F10 | Accept with the bench check, or move on rev C | OPEN |
 | F-013 | MINOR | 7 | JP3, procedures 06/07 | Cutting JP3 breaks the 0.2 Ω VCC limit; re-bridging bypasses the soft start | review/u4-gnss.md F11 | "GNSS off first" step in 06/07 | OPEN |
-| F-014 | MINOR | 8 | Board setup | Copper finish "HAL lead-free" vs procedure 09 OSP | review/u4-gnss.md F14 | Set OSP in Board Setup | OPEN: set OSP in Board Setup (the APIs cannot write the stack-up) |
+| F-014 | MINOR | 8 | Board setup | Copper finish "HAL lead-free" vs procedure 09 OSP | review/u4-gnss.md F14 | Set OSP in Board Setup | FIXED: the stack-up says OSP, and `just hw-check` fails if it does not |
 | F-015 | MINOR | 3 | QSPI P0.02, P0.03, P0.28–P0.30 | Nordic limits these to standard drive, ≤ 10 kHz (PS Table 61, footnote 322); embassy-nrf QSPI uses high drive at 8 MHz | review/u3-rak4630.md F3 (proposed MAJOR; downgraded: the RAK4630 itself runs SX1262 SPI at 8 MHz on the same class of pins, P1.10–P1.15) | Slow clock and standard drive; test BLE during flash traffic | ACCEPTED |
 | F-016 | MINOR | 3 | R6, D1 | TVS does not protect the VBUS pad; only the RC filter does | review/u3-rak4630.md F4, power.md F5 | Correct spec 21.4; accept the risk | OPEN |
 | F-017 | MINOR | docs | `footprints.py`, spec 21.2, ADR 0061 | "EasyEDA RAK4630 pads overlap" is false (only without rotation); the 0.13 mm offset is real | review/u3-rak4630.md F5 | Correct the three texts | OPEN |
@@ -128,10 +148,10 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-027 | MINOR | 3 | `tag.py` NET_VMAX | VSYS 4.4 → 4.5 V, VBAT 4.2 → 4.23 V, flyback peaks ignored | review/power.md F12, io-connectors.md F4 | Correct the limits | FIXED |
 | F-028 | MINOR | docs | ADR 0081 | Timer is 4–6 h, not 4–5 h; 1100 mAh near the minimum | review/power.md F15 | Correct; measure in M6 | OPEN |
 | F-029 | MINOR | 3 | U8 | Ships with QE = 0; a 1-byte WRSR clears QE | review/sensors-flash.md F2 | Driver note | OPEN |
-| F-030 | MINOR | 3 | C16 (U5) | LIS2DH12 decoupling below ST's recommendation | review/sensors-flash.md F3 | Add 10 µF + 100 nF Vdd_IO | MOOT: U5 and U7 not fitted (ADR 0139) |
-| F-031 | MINOR | 3 | C19 (U7) | One 100 nF for SPA06 VDD and VDDIO | review/sensors-flash.md F4 | Second 100 nF at pin 6 | MOOT: U5 and U7 not fitted (ADR 0139) |
-| F-032 | MINOR | 3 | R11, R12 | 4.7 kΩ under SPA06's 5 kΩ minimum | review/sensors-flash.md F5b | 5.1 kΩ | MOOT: U5 and U7 not fitted (ADR 0139) |
-| F-033 | MINOR | 8 | U7 | Vent hole must stay open | review/sensors-flash.md F7 | Assembly note | OPEN |
+| F-030 | MINOR | 3 | C16 (U5) | LIS2DH12 decoupling below ST's recommendation | review/sensors-flash.md F3 | Add 10 µF + 100 nF Vdd_IO | MOOT: U5 and U7 removed (ADR 0139) |
+| F-031 | MINOR | 3 | C19 (U7) | One 100 nF for SPA06 VDD and VDDIO | review/sensors-flash.md F4 | Second 100 nF at pin 6 | MOOT: U5 and U7 removed (ADR 0139) |
+| F-032 | MINOR | 3 | R11, R12 | 4.7 kΩ under SPA06's 5 kΩ minimum | review/sensors-flash.md F5b | 5.1 kΩ | MOOT: U5 and U7 removed (ADR 0139) |
+| F-033 | MINOR | 8 | U7 | Vent hole must stay open | review/sensors-flash.md F7 | Assembly note | MOOT: U5 and U7 removed (ADR 0139) |
 | F-034 | MINOR | docs | `p25q32sh.toml`, `rev_b.rs`, research | Built on the wrong document; RDID is 85 60 16 | review/sensors-flash.md F8 | Correct; self-test checks RDID | OPEN |
 | F-035 | MINOR | docs | Spec 21.4 | Flash DPD 0.3 µA typ, 5 µA max | review/sensors-flash.md F9 | State the maximum | FIXED |
 | F-036 | MINOR | 3 | U8 IO2/IO3 | No board pull-ups | review/sensors-flash.md F10 | Optional 100 kΩ | OPEN |
@@ -143,7 +163,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-042 | MINOR | 5 | D2 | ESD 6.6/8.7 mm of trace from the dock pads | review/io-connectors.md F11 | Within 2–3 mm | ACCEPTED: ESD at the receptacle belongs on the USB-C port board (ADR 0080) |
 | F-043 | MINOR | 4 | D2, D6 footprint | Pads larger than vendor layout; J4 GND unlabelled | review/io-connectors.md F12 | Vendor pads; label | OPEN |
 | F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | OPEN |
-| F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN |
+| F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN: the board passes at JLC's values on a copy (section 0.1). Hole clearance 0.28 mm and text 1.0 / 0.15 mm are Board Setup fields the APIs cannot write; refill after setting them |
 | F-046 | MINOR | 5 | C6, C12 | Decoupling 2.3 mm and 1.8 mm from their pins (spec 21.9: 1 mm) | `out/layout.md` | Move, or accept (C12 is bulk) | ACCEPTED: C6 and C12 are bulk; the 100 nF parts are within 1 mm |
 | F-047 | MINOR | 6.2 | `fw-tag` main.rs | Pins are literals, not tied to the generated `tag_rev_b.rs` (all match today) | review/firmware-pins.md | A check in `fw-tag` or `hw-check` | OPEN |
 | F-048 | MINOR | 0 | `scripts/fetch_datasheets.sh` | Fetched "similar product" datasheets for four parts | review/sensors-flash.md F1, power.md F10 | Fixed: pdfUrl from LCSC's API; all re-checked | FIXED |
@@ -154,8 +174,8 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-053 | QUESTION | 3 | EN1/EN2 | USB500 hard-wired before enumeration | review/power.md F14 | Accept for chargers | OPEN |
 | F-054 | QUESTION | 5 | R1 NTC | Measures board heat, not the cell | review/power.md F16 | Move near J2 / cell | OPEN |
 | F-055 | QUESTION | 3 | U2 | VOUT may exceed VIN + 0.3 V at unplug with no cell | review/power.md F17 | Scope; optional Schottky | OPEN |
-| F-056 | QUESTION | 5 | U5, U6 | Vias under the LGA centres | review/sensors-flash.md F5 | Tent; check TN0018 | OPEN |
-| F-057 | QUESTION | 3 | R13, U7 SDO | Address may move if the interrupt asserts; interrupt unusable anyway | review/sensors-flash.md F6 | Poll; 47 kΩ | OPEN |
+| F-056 | QUESTION | 5 | U5, U6 | Vias under the LGA centres | review/sensors-flash.md F5 | Tent; check TN0018 | OPEN for U6, now the only motion sensor: a GND via and the top pour sit under its body. U5 is removed (ADR 0139). Accepted for rev B, whose rule needs 6–8 g; a keep-out under the IMU is a rev C candidate |
+| F-057 | QUESTION | 3 | R13, U7 SDO | Address may move if the interrupt asserts; interrupt unusable anyway | review/sensors-flash.md F6 | Poll; 47 kΩ | MOOT: U5 and U7 removed (ADR 0139) |
 | F-058 | QUESTION | 7 | 3V3 | Ramp and power-cycle timing for flash POR (the SPA06 is not fitted, ADR 0139) | review/sensors-flash.md F11 | Scope at bring-up | OPEN |
 | F-059 | QUESTION | 3 | J5, 3V3 | Motor surge and noise on the SX1262's rail; no bulk cap | review/io-connectors.md F6 | Series R or VSYS feed | OPEN |
 | F-060 | QUESTION | 4 | BZ1 | Land pattern unverified (copy of EasyEDA) | review/io-connectors.md F7 | Measure a sample | OPEN |
@@ -198,7 +218,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 6.2 | Firmware pins | PASS | review/firmware-pins.md; F-047 |
 | 7 | Test points, isolation jumpers, SWD | PASS with findings | TP1–TP6, JP1–JP3, J6; F-011, F-013 |
 | 5 | Visual inspection of renders | PASS | Top and bottom renders (`kicad-cli pcb render`): no silkscreen over pads; bottom labels read correctly from below; J2's "+" sits by pad 1 (BATT_CONN) |
-| 8 | Fab outputs | PASS with findings | `just hw-fab` on the validated board: 10 Gerber layers, drill and map, job file; BOM 30 lines, all with LCSC numbers; CPL 57 placements, all Top. The job file carries "HAL lead-free" (F-014) and the CPL carries D5 at 180° (F-002); regenerate after the fixes |
+| 8 | Fab outputs | PASS with findings | `just hw-fab` on the validated board: 10 Gerber layers, drill and map, job file; BOM 30 lines, all with LCSC numbers; CPL 55 placements, all Top. The job file carries "HAL lead-free" (F-014) and the CPL carries D5 at 180° (F-002); regenerate after the fixes |
 | 8 | Gerber viewer inspection, fab DFM upload | UNVERIFIED | Giorgio (procedure 09 step 4) |
 
 ## 8. Human-only checks

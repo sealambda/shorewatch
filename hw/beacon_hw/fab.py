@@ -254,7 +254,18 @@ def write_fab(board: tag.Board, pcb_path: Path = layout.PCB) -> Path:
     # solder mask; Excellon in mm, decimal, absolute origin, with a drill map.
     plotted = without_dnp_paste(pcb_path, FAB_OUT / pcb_path.name)
     subprocess.run(
-        ["kicad-cli", "pcb", "export", "gerbers", "--subtract-soldermask", "-l", layers, "-o", str(gerbers) + "/", str(plotted)],
+        [
+            "kicad-cli",
+            "pcb",
+            "export",
+            "gerbers",
+            "--subtract-soldermask",
+            "-l",
+            layers,
+            "-o",
+            str(gerbers) + "/",
+            str(plotted),
+        ],
         check=True,
     )
     plotted.unlink()

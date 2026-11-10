@@ -40,7 +40,6 @@ RAK4630 = (
 LCSC = {
     "ublox_MAX": ("C4153167", 90),
     "MLT-8540H": ("C95298", 180),
-    "SPA06-003": ("C30589048", 0),
     "DFN1006-3L_H5VU13U": ("C20615795", 180),
     "JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal": ("C295747", 0),  # KiCad 10 ships no model for it
 }

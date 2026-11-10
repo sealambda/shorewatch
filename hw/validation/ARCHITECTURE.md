@@ -16,7 +16,7 @@ flowchart LR
   VSYS --> BUZ["BZ1 buzzer via Q3"]
   VSYS --> LDO["U2 RT9080 3.3 V<br/>EN = P0.20"] --> JP2["JP2"] --> V33["3V3"]
   V33 --> SX["U3 SX1262 supply (3V3 pads)"]
-  V33 --> SENS["U6 LSM6DSVETR, U8 P25Q32SH<br/>(U5, U7 not fitted, ADR 0139)"]
+  V33 --> SENS["U6 LSM6DSVETR, U8 P25Q32SH"]
   V33 --> BCKP["U4 V_BCKP"]
   V33 --> MOT["Motor J5 via Q4"]
   V33 --> SS["Q2 AO3401A soft start<br/>gate = P1.02"] --> JP3["JP3"] --> G33["GNSS_3V3 → U4 VCC, V_IO"]
@@ -30,8 +30,8 @@ flowchart LR
   NRF <-->|"UART P0.15 RX / P0.16 TX (1 kΩ)"| GNSS["U4 MAX-M10S"]
   NRF -->|"EXTINT P0.05, power P1.02"| GNSS
   GNSS -->|"RF_IN"| UFL["J3 U.FL → patch antenna"]
-  NRF <-->|"I2C P0.13/P0.14, 4.7 kΩ"| I2C["U5 0x19, U6 0x6A, U7 0x77"]
-  I2C -->|"INT P0.17, P1.01, P0.21, P0.19"| NRF
+  NRF <-->|"I2C P0.13/P0.14, 4.7 kΩ"| I2C["U6 0x6A"]
+  I2C -->|"INT P0.21, P0.19"| NRF
   NRF <-->|"QSPI P0.26 CS, P0.03 SCK, IO0–3"| FLASH["U8 P25Q32SH"]
   SOS["SOS button J4 → D6 ESD → 1 kΩ"] --> NRF
   NRF -->|"PWM P0.04"| Q3["Q3 → BZ1"]

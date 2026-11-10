@@ -3253,26 +3253,8 @@
 		)
 		(uuid "00ad55af-0944-5d88-b9da-b716a62506e9")
 	)
-	(wire
-		(pts
-			(xy 66.04 72.39)
-			(xy 68.58 72.39)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6c16ea9d-a4b9-50bf-b6a0-dd755f84017a")
-	)
-	(global_label "ACC_INT1"
-		(shape bidirectional)
-		(at 68.58 72.39 0)
-		(effects
-			(font
-				(size 1 1)
-			)
-			(justify left)
-		)
+	(no_connect
+		(at 66.04 72.39)
 		(uuid "e8b7d924-1681-50f3-bd62-f762e44918a5")
 	)
 	(wire
@@ -3591,26 +3573,8 @@
 		)
 		(uuid "8aa890cc-2f9c-5cb2-bad4-a6f71ebf8392")
 	)
-	(wire
-		(pts
-			(xy 66.04 85.09)
-			(xy 68.58 85.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d78d15da-f8ab-5578-a9fd-7271d9aae60d")
-	)
-	(global_label "ACC_INT2"
-		(shape bidirectional)
-		(at 68.58 85.09 0)
-		(effects
-			(font
-				(size 1 1)
-			)
-			(justify left)
-		)
+	(no_connect
+		(at 66.04 85.09)
 		(uuid "3844a377-4678-559f-abe6-359a318b93d6")
 	)
 	(wire

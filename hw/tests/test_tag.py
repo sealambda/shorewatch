@@ -71,9 +71,9 @@ def test_wired_no_connect_pin_is_caught(board):
 
 
 def test_ground_pin_on_another_net_is_caught(board):
-    acc = part(board, "u_accel")
-    acc[6].disconnect()
-    acc[6] += net(board, "3V3")
+    imu = part(board, "u_imu")
+    imu[6].disconnect()
+    imu[6] += net(board, "3V3")
     assert any(f.rule == "connections" and "ground pin" in f.message for f in run(board))
 
 
@@ -131,7 +131,7 @@ def test_pin_map_keeps_the_wisblock_pins_firmware_already_uses(board):
     pins = export.pinmap(board)
     assert pins["I2C_SDA"] == (0, 13) and pins["I2C_SCL"] == (0, 14)
     assert pins["SOS_BTN"] == (0, 31)
-    assert pins["ACC_INT1"] == (0, 17)
+    assert pins["IMU_INT1"] == (0, 21)  # the impact interrupt, on the WisBlock's accelerometer pin (ADR 0139)
     # QSPI flash on the WisBlock slot SPI pins (ADR 0054): CS P0.26, SCK P0.03, IO0 P0.30, IO1 P0.29.
     assert pins["QSPI_CS"] == (0, 26) and pins["QSPI_SCK"] == (0, 3)
     assert pins["QSPI_IO0"] == (0, 30) and pins["QSPI_IO1"] == (0, 29)
