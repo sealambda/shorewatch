@@ -171,14 +171,6 @@ dy = 0.0
 residual = 0.0
 lands = true
 
-[C110926]
-part = "LIS2DH12TR"
-rot = 270
-dx = 0.0
-dy = 0.0
-residual = 0.1175
-lands = true
-
 [C295747]
 part = "S2B-PH-SM4-TB(LF)(SN)"
 rot = 0
@@ -235,26 +227,18 @@ dy = 0.0
 residual = 0.0
 lands = true
 
-[C22461202]
-part = "LSM6DSV32XTR"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.0175
-lands = true
-
-[C30589048]
-part = "SPA06-003"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.0
-lands = true
-
 [C32315253]
 part = "RAK4630-8-SM-I"
 rot = 0
 dx = 0.0
 dy = 0.0
 residual = 0.13
+lands = true
+
+[C41785564]
+part = "LSM6DSVETR"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.0975
 lands = true

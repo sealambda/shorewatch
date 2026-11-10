@@ -54,7 +54,7 @@ JLCPCB shows each part on the board. The CPL corrections (`hw/parts/jlc_cpl.toml
 | U2 | RT9080 LDO | Pin 1 (VIN) as in the footprint |
 | U3 | RAK4630 | Pin 1 where the silkscreen dot is |
 | U4 | MAX-M10S | Pin-1 marker matches |
-| U5, U6, U7 | LIS2DH12, LSM6DSV32X, SPA06-003 | Pin-1 marker matches |
+| U6 | LSM6DSVETR | Pin-1 marker matches. U5 and U7 are not fitted (ADR 0139): no part in JLC's preview |
 | U8 | P25Q32SH flash | Pin-1 dot matches |
 | Q1–Q4 | AO3401A / AO3400A | Three legs on the three pads, gate on pad 1 |
 | J3 | U.FL | Centre contact on the pad the 0.36 mm RF track reaches |

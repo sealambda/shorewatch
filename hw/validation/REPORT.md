@@ -47,7 +47,7 @@ Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SH
 | --- | --- |
 | BLOCKER | 1 |
 | MAJOR | 5 |
-| MINOR | 41 (one already fixed: F-048) |
+| MINOR | 42 (one already fixed: F-048; F-063 added with ADR 0139) |
 | QUESTION | 15 |
 
 ## 3. Top issues: the blocker and the five majors
@@ -76,12 +76,11 @@ Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SH
 | BQ24073 package RGT0016B land pattern (datasheet only shows RGT0016C) | TI's RGT0016B drawing |
 | MLT-8540H land pattern (datasheet has none; ours copies EasyEDA) | A measured sample or Huaneng's land pattern |
 | ST TN0018 (vias under LGA packages) | st.com, which timed out |
-| SPA06 address latching with the SDO strap | Goertek, or the bench |
 | RAK4630 internal C42/C39, L10 fitted, factory REGOUT0, TCXO current | RAK, or the bench |
 | The Raspberry Pi Debug Probe's SWD level, VTref behaviour and TC2030 adapter | Its documentation (F-024) |
 | Soft-start ramp on real hardware, 3V3 rise and fall times, GNSS_3V3 when off | Scope at bring-up (procedure 07) |
 | AO3400A, AO3401A, H5VU13U pin numbers (drawings carry none; inferred from the pin-1 mark, EasyEDA agrees) | Accepted as inferred |
-| LIS2DH12 reel genuine (C110926 resolves to ST) | Top marking at incoming inspection |
+| LSM6DSVETR (C41785564) matches DS13476: ST's LSM6DSV datasheet lists only LSM6DSVTR, and LCSC attaches none (F-063) | ST or LCSC; `selftest imu … id 70` at bring-up (procedure 07) |
 | Nordic Online Power Profiler and Semtech LoRa calculator | Giorgio, parameters in `POWER_BUDGET.md` |
 
 ## 5. Questions for Giorgio
@@ -129,9 +128,9 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-027 | MINOR | 3 | `tag.py` NET_VMAX | VSYS 4.4 → 4.5 V, VBAT 4.2 → 4.23 V, flyback peaks ignored | review/power.md F12, io-connectors.md F4 | Correct the limits | FIXED |
 | F-028 | MINOR | docs | ADR 0081 | Timer is 4–6 h, not 4–5 h; 1100 mAh near the minimum | review/power.md F15 | Correct; measure in M6 | OPEN |
 | F-029 | MINOR | 3 | U8 | Ships with QE = 0; a 1-byte WRSR clears QE | review/sensors-flash.md F2 | Driver note | OPEN |
-| F-030 | MINOR | 3 | C16 (U5) | LIS2DH12 decoupling below ST's recommendation | review/sensors-flash.md F3 | Add 10 µF + 100 nF Vdd_IO | OPEN |
-| F-031 | MINOR | 3 | C19 (U7) | One 100 nF for SPA06 VDD and VDDIO | review/sensors-flash.md F4 | Second 100 nF at pin 6 | OPEN |
-| F-032 | MINOR | 3 | R11, R12 | 4.7 kΩ under SPA06's 5 kΩ minimum | review/sensors-flash.md F5b | 5.1 kΩ | OPEN |
+| F-030 | MINOR | 3 | C16 (U5) | LIS2DH12 decoupling below ST's recommendation | review/sensors-flash.md F3 | Add 10 µF + 100 nF Vdd_IO | MOOT: U5 and U7 not fitted (ADR 0139) |
+| F-031 | MINOR | 3 | C19 (U7) | One 100 nF for SPA06 VDD and VDDIO | review/sensors-flash.md F4 | Second 100 nF at pin 6 | MOOT: U5 and U7 not fitted (ADR 0139) |
+| F-032 | MINOR | 3 | R11, R12 | 4.7 kΩ under SPA06's 5 kΩ minimum | review/sensors-flash.md F5b | 5.1 kΩ | MOOT: U5 and U7 not fitted (ADR 0139) |
 | F-033 | MINOR | 8 | U7 | Vent hole must stay open | review/sensors-flash.md F7 | Assembly note | OPEN |
 | F-034 | MINOR | docs | `p25q32sh.toml`, `rev_b.rs`, research | Built on the wrong document; RDID is 85 60 16 | review/sensors-flash.md F8 | Correct; self-test checks RDID | OPEN |
 | F-035 | MINOR | docs | Spec 21.4 | Flash DPD 0.3 µA typ, 5 µA max | review/sensors-flash.md F9 | State the maximum | FIXED |
@@ -157,11 +156,12 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-055 | QUESTION | 3 | U2 | VOUT may exceed VIN + 0.3 V at unplug with no cell | review/power.md F17 | Scope; optional Schottky | OPEN |
 | F-056 | QUESTION | 5 | U5, U6 | Vias under the LGA centres | review/sensors-flash.md F5 | Tent; check TN0018 | OPEN |
 | F-057 | QUESTION | 3 | R13, U7 SDO | Address may move if the interrupt asserts; interrupt unusable anyway | review/sensors-flash.md F6 | Poll; 47 kΩ | OPEN |
-| F-058 | QUESTION | 7 | 3V3 | Ramp and power-cycle timing for SPA06 and flash POR | review/sensors-flash.md F11 | Scope at bring-up | OPEN |
+| F-058 | QUESTION | 7 | 3V3 | Ramp and power-cycle timing for flash POR (the SPA06 is not fitted, ADR 0139) | review/sensors-flash.md F11 | Scope at bring-up | OPEN |
 | F-059 | QUESTION | 3 | J5, 3V3 | Motor surge and noise on the SX1262's rail; no bulk cap | review/io-connectors.md F6 | Series R or VSYS feed | OPEN |
 | F-060 | QUESTION | 4 | BZ1 | Land pattern unverified (copy of EasyEDA) | review/io-connectors.md F7 | Measure a sample | OPEN |
 | F-061 | QUESTION | 3 | — | No reset button, no spare UART | review/io-connectors.md F13 | Accept | OPEN |
 | F-062 | QUESTION | 3 | BZ1 | No continuous-duty rating for a long alarm | review/io-connectors.md F14 | Ask Huaneng; bench | OPEN |
+| F-063 | MINOR | 3 | U6 | LSM6DSVETR (ADR 0139) has no datasheet of its own: DS13476 (LSM6DSV) lists only the order code LSM6DSVTR; pins, registers and limits are taken from it | `hw/parts/lsm6dsv.toml`; LCSC C41785564 has no pdfUrl; `lsm6dsv-lcsc-C5267399.pdf` is DS13476 Rev 5 | Ask ST or LCSC what the E suffix changes; check `WHO_AM_I` and the impact taps at bring-up (procedure 07, R4, R6) | OPEN |
 
 ## 7. Status per phase
 

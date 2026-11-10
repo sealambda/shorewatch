@@ -1,6 +1,6 @@
 # 0055 — Custom boards from the bench: rev A replaces the WisBlock tags
 
-Date: 2026-10-06 · Status: Accepted (Giorgio, 2026-10-06)
+Date: 2026-10-06 · Status: Accepted (Giorgio, 2026-10-06); ADR 0139 leaves the barometer and the LIS2DH12 off rev B, with one LSM6DSVETR IMU
 
 ## Context
 

@@ -104,7 +104,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0116](0116-dinghy-profile.md) | Dinghy profile: a capsize detector on the hull, receiver-side separation from a paired sailor tag | Proposed |
 | [0117](0117-other-water-profiles.md) | Windsurf, SUP, kayak and rowing are parameter profiles; swimmers carry the tag on the tow buoy | Proposed |
 | [0118](0118-event-tracking-is-a-separate-app.md) | Event tracking is a separate app reading the station's data, never inside the station or on LoRa | Proposed |
-| [0119](0119-one-board-variants-and-capabilities.md) | One board assembled as variants; capabilities found at boot; submersion sensing decided by M8 data; sealed charging stays USB-C (0080) | Proposed |
+| [0119](0119-one-board-variants-and-capabilities.md) | One board assembled as variants; capabilities found at boot; no submersion sensing (0139); sealed charging stays USB-C (0080) | Proposed |
 | [0120](0120-land-air-and-snow-are-non-goals.md) | Mountain and forest sports, paragliding and avalanche rescue are non-goals | Proposed |
 | [0121](0121-rev-b-as-a-modem.md) | Rev B runs as a modem too: image target 4, a rev B bootloader that takes both roles, the key wiped on conversion (amends 0102) | Proposed |
 | [0122](0122-radio-review-pre-freeze-amendments.md) | Before the freeze: a `resolved_remotely` flag latched by the station, type 0xF reserved for extension, the first emergency frame repeated after the RX window, boosted RX on the tag; no congestion back-off yet, station stays 14 dBm | Accepted |
@@ -124,5 +124,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0136](0136-state-age-scale-and-state-since.md) | `state_age` on a two-step scale to 6 h 45 min; the station keeps when each state started and logs `tag_state` events | Accepted |
 | [0137](0137-gmdss-rules-for-several-stations-and-operators.md) | Several stations and operators on one lake, after GMDSS: a key per operator; areas of responsibility, with the owning station answering and the others deferring to a + 650 ms slot; a tag unanswered for `open_distress_after_s` switches to the open distress type (closed then open loop, as for DSC man-overboard devices). Areas and deferral implemented; open distress waits for the v1 key scheme | Accepted |
 | [0138](0138-twin-demo-under-process-compose.md) | The twin demo runs under process-compose: the twin and each station (IEx, `mix station.twin --attach`) in a terminal of their own, the stations started once the twin answers; tests keep starting the twin from the station's VM | Proposed |
+| [0139](0139-one-imu-no-barometer.md) | One IMU on rev B: the LSM6DSVETR (Economic PCBA) raises the impact interrupt; the LIS2DH12 and the SPA06-003 barometer are not fitted, and submersion sensing is dropped | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

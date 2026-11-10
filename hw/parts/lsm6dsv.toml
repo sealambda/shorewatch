@@ -1,0 +1,36 @@
+# ST LSM6DSVETR 6-axis IMU (+/-16 g, gyroscope), LGA-14 2.5 x 3 mm: the one motion sensor and the impact
+# interrupt (ADR 0139). JLCPCB lists C41785564 as "Economic and Standard" (2026-11-10).
+# Datasheet: ST LSM6DSV, DS13476 Rev 5. It lists only the order code LSM6DSVTR, and LCSC attaches no
+# datasheet to C41785564; that the E variant matches DS13476 is unverified (ADR 0139, an open finding).
+# Pins: DS13476 Table 2 "Pin description" (mode 1, I2C), identical to the LSM6DSV32X it replaced.
+# Limits: Table 8 "Absolute maximum ratings" (Vdd -0.3 to 4.8 V; control pins -0.3 to Vdd_IO + 0.3 V).
+# SDx/SCx: "Connect to Vdd_IO or GND". OCS_Aux, SDO_Aux: "Connect to Vdd_IO or leave unconnected".
+# SA0 to GND: I2C address 0x6A. WHO_AM_I (0Fh) "fixed at 70h" (9.13).
+# Footprint checked: Figure 4 "Pin connections" (bottom view), mirrored, matches KiCad's LGA-14_3x2.5mm pad
+# order (pin 1 top left, 1-4 down the left side, anticlockwise), as for the LSM6DSV32X.
+
+key = "lsm6dsv"
+mpn = "LSM6DSVETR"
+lcsc = "C41785564"
+jlc = "extended"
+prefix = "U"
+footprint = "Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y"
+datasheet = "https://www.st.com/resource/en/datasheet/lsm6dsv.pdf"
+io_vmax = 3.6
+
+pins = [
+  [1,  "SA0",     "in",     "", 0],
+  [2,  "SDX",     "in",     "", 0],
+  [3,  "SCX",     "in",     "", 0],
+  [4,  "INT1",    "out",    "", 0],
+  [5,  "VDD_IO",  "pwr_in", "", 4.8],
+  [6,  "GND",     "gnd",    "", 0],
+  [7,  "GND",     "gnd",    "", 0],
+  [8,  "VDD",     "pwr_in", "", 4.8],
+  [9,  "INT2",    "out",    "", 0],
+  [10, "OCS_AUX", "nc",     "", 0],
+  [11, "SDO_AUX", "nc",     "", 0],
+  [12, "CS",      "in",     "", 0],
+  [13, "SCL",     "in",     "", 0],
+  [14, "SDA",     "io",     "", 0],
+]

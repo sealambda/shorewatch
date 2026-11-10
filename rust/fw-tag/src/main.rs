@@ -219,7 +219,7 @@ async fn main(spawner: Spawner) {
     };
 
     // I2C1: SDA P0.13, SCL P0.14 on both boards. WisBlock: the accelerometer;
-    // rev B: the accelerometer, the IMU and the barometer.
+    // rev B: the IMU.
     static TWIM_BUF: StaticCell<[u8; 32]> = StaticCell::new();
     static I2C_BUS: StaticCell<Mutex<CriticalSectionRawMutex, Twim<'static>>> = StaticCell::new();
     let mut twim_cfg = twim::Config::default();
@@ -234,12 +234,10 @@ async fn main(spawner: Spawner) {
     );
     let bus = I2C_BUS.init(Mutex::new(twim));
 
-    // Accelerometer INT1. WisBlock: RAK1904 in slot C, WB_IO3 = P0.21 (ADR 0038;
-    // P0.17 is now the RAK12501's PPS, left unconfigured). Rev B: LIS2DH12 INT1, P0.17.
-    #[cfg(feature = "board-wisblock")]
+    // Impact interrupt on P0.21. WisBlock: RAK1904 INT1 in slot C, WB_IO3 (ADR 0038;
+    // P0.17 is now the RAK12501's PPS, left unconfigured). Rev B: the LSM6DSVETR's
+    // INT1, `tag_rev_b::IMU_INT1`; the unfitted LIS2DH12's pins stay unconfigured (ADR 0139).
     let imu_int = Input::new(p.P0_21, Pull::None);
-    #[cfg(feature = "board-rev-b")]
-    let imu_int = Input::new(p.P0_17, Pull::None);
 
     // Battery. WisBlock: AIN3 (P0.05) behind the RAK19007 divider, 3.0 V range
     // ([RAK-BAT]), 40 µs acquisition for the high-impedance divider. Rev B: the

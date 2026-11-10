@@ -37,7 +37,7 @@ Shorewatch is built for the boat on the beach. It tracks every rider all the tim
 
 | Part | What it is | Rough cost (estimate, prototype quantities) |
 | --- | --- | --- |
-| Rider tag | 42 × 43 mm board (nRF52840 + SX1262 LoRa, u-blox GNSS, accelerometer, barometer, charger, buzzer) in a printed shell designed to seal and float, with a stainless SOS button | about €100–150 each at 10–20 units ([spec 18](docs/spec/18-hardware-bill-of-materials.md), [21.6](docs/spec/21-custom-boards.md)) |
+| Rider tag | 42 × 43 mm board (nRF52840 + SX1262 LoRa, u-blox GNSS, accelerometer and gyroscope, charger, buzzer) in a printed shell designed to seal and float, with a stainless SOS button | about €100–150 each at 10–20 units ([spec 18](docs/spec/18-hardware-bill-of-materials.md), [21.6](docs/spec/21-custom-boards.md)) |
 | Shore station | Raspberry Pi 4 running the station, a LoRa modem on USB, an outdoor 868 MHz antenna on a mast, a relay-driven siren or strobe | about €250–300 |
 | Screens | Any phone, tablet or laptop with a browser, on the station's own Wi-Fi | — |
 
@@ -83,7 +83,7 @@ The full design is in [`docs/spec/`](docs/spec/README.md), the source of truth. 
 
 ## Hardware
 
-Rev B of the rider tag is a 42 × 43 mm four-layer board: a RAK4630 module (nRF52840 and SX1262), a u-blox MAX-M10S GNSS receiver, a LIS2DH12 accelerometer, an SPA06 barometer, a BQ24073 charger and a buzzer. It is **designed and checked, and not yet manufactured** ([spec 21](docs/spec/21-custom-boards.md)). Its design review was tool-assisted and lists its open findings ([review report](hw/validation/REPORT.md)). An independent human review is welcome. The enclosure is designed to be sealed and to float. Its buoyancy is calculated, and none of the sealing, buoyancy or RF figures has been tested ([spec 23](docs/spec/23-enclosure-antennas-and-power.md)). The USB-C port board is not designed yet.
+Rev B of the rider tag is a 42 × 43 mm four-layer board: a RAK4630 module (nRF52840 and SX1262), a u-blox MAX-M10S GNSS receiver, an LSM6DSV accelerometer and gyroscope, a BQ24073 charger and a buzzer. It is **designed and checked, and not yet manufactured** ([spec 21](docs/spec/21-custom-boards.md)). Its design review was tool-assisted and lists its open findings ([review report](hw/validation/REPORT.md)). An independent human review is welcome. The enclosure is designed to be sealed and to float. Its buoyancy is calculated, and none of the sealing, buoyancy or RF figures has been tested ([spec 23](docs/spec/23-enclosure-antennas-and-power.md)). The USB-C port board is not designed yet.
 
 | Top | Bottom |
 | --- | --- |

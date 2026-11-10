@@ -16,7 +16,7 @@ flowchart LR
   VSYS --> BUZ["BZ1 buzzer via Q3"]
   VSYS --> LDO["U2 RT9080 3.3 V<br/>EN = P0.20"] --> JP2["JP2"] --> V33["3V3"]
   V33 --> SX["U3 SX1262 supply (3V3 pads)"]
-  V33 --> SENS["U5 LIS2DH12, U6 LSM6DSV32X,<br/>U7 SPA06-003, U8 P25Q32SH"]
+  V33 --> SENS["U6 LSM6DSVETR, U8 P25Q32SH<br/>(U5, U7 not fitted, ADR 0139)"]
   V33 --> BCKP["U4 V_BCKP"]
   V33 --> MOT["Motor J5 via Q4"]
   V33 --> SS["Q2 AO3401A soft start<br/>gate = P1.02"] --> JP3["JP3"] --> G33["GNSS_3V3 → U4 VCC, V_IO"]

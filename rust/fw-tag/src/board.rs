@@ -20,7 +20,14 @@ use fw_board::gnss::Receiver;
 #[cfg(feature = "board-wisblock")]
 pub use fw_board::rak4631::{BUZZER_FREQ_HZ, IMU_I2C_ADDR};
 #[cfg(feature = "board-rev-b")]
-pub use fw_board::tag_rev_b::{ACCEL_I2C_ADDR as IMU_I2C_ADDR, BUZZER_FREQ_HZ};
+pub use fw_board::tag_rev_b::{BUZZER_FREQ_HZ, IMU_I2C_ADDR};
+
+/// The impact sensor's register plan. Kit: the RAK1904's LIS3DH. Rev B: the
+/// LSM6DSVETR's wake-up function (ADR 0139).
+#[cfg(feature = "board-wisblock")]
+pub use fw_board::lis3dh as accel;
+#[cfg(feature = "board-rev-b")]
+pub use fw_board::lsm6dsv as accel;
 
 /// Status LED polarity (spec 10.8). Kit: the RAK19007 LEDs are active high
 /// ([RAK-BSP] `LED_STATE_ON 1`, `fw_board::rak4631::LED_GREEN`). Rev B: from the netlist.

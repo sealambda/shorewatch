@@ -3,8 +3,8 @@
 //! - GNSS: one UART task for the receiver the build selects (ADR 0038): the
 //!   WisBlock's RAK12501 (L76K) on `Serial1`, or rev B's MAX-M10S on UARTE0.
 //!   Both use nRF RX P0.15 and TX P0.16; the board decides how to power it.
-//! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev B LIS2DH12, register
-//!   compatible, on the shared I2C1 bus.
+//! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev B LSM6DSVETR (ADR 0139),
+//!   each through its register plan (`board::accel`), on the shared I2C1 bus.
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_nrf::buffered_uarte::BufferedUarte;
@@ -15,10 +15,9 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embedded_hal_async::i2c::I2c;
 use fw_board::gnss::{self, After, Receiver};
-use fw_board::lis3dh;
 use static_cell::StaticCell;
 
-use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR};
+use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR, accel};
 use crate::led::{self, Fault};
 use crate::shared::{self, AppEvent, IMU_THRESHOLD, Sensor};
 
@@ -226,7 +225,7 @@ async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
     }
 }
 
-/// Consecutive failed `INT1_SRC` reads before the accelerometer is reconfigured.
+/// Consecutive failed interrupt-source reads before the accelerometer is reconfigured.
 /// Initial guess: three reads span 600 ms, longer than an I2C glitch.
 const INT1_SRC_READ_ATTEMPTS: u8 = 3;
 
@@ -252,17 +251,14 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
             match embassy_futures::select::select(int1.wait_for_high(), IMU_THRESHOLD.wait()).await
             {
                 embassy_futures::select::Either::First(()) => {
-                    // Reading INT1_SRC releases the latched interrupt. A failed read
+                    // Reading the source releases the latched interrupt. A failed read
                     // leaves it latched, so the impact waits there: retry, and
                     // reconfigure (which clears the latch) only when the reads keep
                     // failing. Never post without IA (ADR 0039 #6).
                     let mut src = [0u8];
-                    if read_reg(&mut i2c, lis3dh::INT1_SRC, &mut src)
-                        .await
-                        .is_err()
-                    {
+                    if read_reg(&mut i2c, accel::INT_SRC, &mut src).await.is_err() {
                         failed_reads = failed_reads.saturating_add(1);
-                        defmt::error!("accelerometer INT1_SRC read failed ({})", failed_reads);
+                        defmt::error!("accelerometer source read failed ({})", failed_reads);
                         Timer::after_millis(200).await;
                         if failed_reads >= INT1_SRC_READ_ATTEMPTS {
                             // Cleared again if the reconfiguration works.
@@ -272,14 +268,14 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                         continue;
                     }
                     failed_reads = 0;
-                    if !lis3dh::impact_fired(src[0]) {
+                    if !accel::impact_fired(src[0]) {
                         defmt::warn!("INT1 high without an interrupt (src {:02x})", src[0]);
                         Timer::after_millis(200).await;
                         continue;
                     }
                     let mut raw = [0u8; 6];
-                    let peak = match read_reg(&mut i2c, lis3dh::OUT_XYZ_AUTOINC, &mut raw).await {
-                        Ok(()) => lis3dh::peak_g(&raw),
+                    let peak = match read_reg(&mut i2c, accel::OUT_XYZ, &mut raw).await {
+                        Ok(()) => accel::peak_g(&raw),
                         Err(()) => 0,
                     };
                     // The interrupt guarantees ≥ threshold at the time it
@@ -291,7 +287,7 @@ pub async fn imu_task(mut i2c: Bus, mut int1: Input<'static>) -> ! {
                     // clear it, so the ring is not a second impact (spec 10.1).
                     // A failed read leaves it latched, and it posts late.
                     Timer::after_millis(refractory).await;
-                    let _ = read_reg(&mut i2c, lis3dh::INT1_SRC, &mut src).await;
+                    let _ = read_reg(&mut i2c, accel::INT_SRC, &mut src).await;
                 }
                 embassy_futures::select::Either::Second(t) => {
                     threshold = t;
@@ -322,19 +318,19 @@ async fn configure_imu(i2c: &mut Bus, g: u8) -> Result<(), ()> {
 
 async fn configure_imu_regs(i2c: &mut Bus, g: u8) -> Result<(), ()> {
     let mut who = [0u8];
-    i2c.write_read(IMU_I2C_ADDR, &[lis3dh::WHO_AM_I], &mut who)
+    i2c.write_read(IMU_I2C_ADDR, &[accel::WHO_AM_I], &mut who)
         .await
         .map_err(|_| ())?;
-    if who[0] != lis3dh::WHO_AM_I_VALUE {
+    if who[0] != accel::WHO_AM_I_VALUE {
         defmt::error!("unexpected accelerometer WHO_AM_I {:02x}", who[0]);
         return Err(());
     }
-    for (reg, val) in lis3dh::impact_config(g) {
+    for (reg, val) in accel::impact_config(g) {
         i2c.write(IMU_I2C_ADDR, &[reg, val]).await.map_err(|_| ())?;
     }
     let mut src = [0u8];
     let _ = i2c
-        .write_read(IMU_I2C_ADDR, &[lis3dh::INT1_SRC], &mut src)
+        .write_read(IMU_I2C_ADDR, &[accel::INT_SRC], &mut src)
         .await;
     Ok(())
 }

@@ -9,7 +9,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 | Task | Responsibility |
 | --- | --- |
 | `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers (ADR 0038): the L76K (`gnss-l76k`, NMEA RMC + GGA, PCAS commands) or the MAX-M10S (`gnss-m10`, UBX NAV-PVT, CFG-VALSET) |
-| `imu` | Configure LIS3DH high-g interrupt at G\_impact; wake on INT; feed `Event::Impact`, at most one per `impact_refractory` (1 s, initial guess): a knock that rings is one impact |
+| `imu` | Configure the high-g interrupt at G\_impact (WisBlock: LIS3DH; rev B: the LSM6DSVETR's wake-up function, ADR 0139); wake on INT; feed `Event::Impact`, at most one per `impact_refractory` (1 s, initial guess): a knock that rings is one impact |
 | `button` | Debounce; classify a short press, a 1–3 s hold released, and 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
 | `radio` | Transmit frames; receive continuously between transmissions, or only in RX windows below critical battery (7.6, ADR 0112); feed `Event::Rx` and `Event::TxDone` |

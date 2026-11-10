@@ -13,7 +13,7 @@ use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
 use embedded_hal_async::i2c::I2c;
 use fw_board::rev_b;
-use fw_board::tag_rev_b::{ACCEL_I2C_ADDR, BARO_I2C_ADDR, IMU_I2C_ADDR, SOS_BTN};
+use fw_board::tag_rev_b::{IMU_I2C_ADDR, SOS_BTN};
 
 /// Raised by the console's `off` command (only reachable while docked).
 pub static SHUTDOWN: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -176,29 +176,11 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
     let mut ok = true;
     ok &= id_check(
         &mut i2c,
-        "accel LIS2DH12",
-        ACCEL_I2C_ADDR,
-        0x0F,
-        0xFF,
-        rev_b::ACCEL_WHO_AM_I,
-    )
-    .await;
-    ok &= id_check(
-        &mut i2c,
-        "imu LSM6DSV32X",
+        "imu LSM6DSV",
         IMU_I2C_ADDR,
         rev_b::IMU_WHO_AM_I_REG,
         0xFF,
         rev_b::IMU_WHO_AM_I,
-    )
-    .await;
-    ok &= id_check(
-        &mut i2c,
-        "baro SPA06-003",
-        BARO_I2C_ADDR,
-        rev_b::BARO_ID_REG,
-        0x0F,
-        rev_b::BARO_PROD_ID,
     )
     .await;
     let mut qcfg = qspi::Config::default();

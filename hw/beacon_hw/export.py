@@ -130,12 +130,8 @@ def pinmap_rs(board: tag.Board) -> str:
         lines.append(f"pub const {net}: Gpio = Gpio::new({port}, {pin});")
     lines += [
         "",
-        "/// LIS2DH12 I2C address: SA0 strapped high.",
-        f"pub const ACCEL_I2C_ADDR: u8 = 0x{tag.I2C_ADDR['lis2dh12']:02X};",
-        "/// LSM6DSV32X I2C address: SA0 strapped low.",
-        f"pub const IMU_I2C_ADDR: u8 = 0x{tag.I2C_ADDR['lsm6dsv32x']:02X};",
-        "/// SPA06-003 I2C address: SDO strapped high.",
-        f"pub const BARO_I2C_ADDR: u8 = 0x{tag.I2C_ADDR['spa06']:02X};",
+        "/// LSM6DSVETR I2C address: SA0 strapped low.",
+        f"pub const IMU_I2C_ADDR: u8 = 0x{tag.I2C_ADDR['lsm6dsv']:02X};",
         "/// Buzzer drive frequency: the MLT-8540H resonance.",
         f"pub const BUZZER_FREQ_HZ: u32 = {tag.PARAMS['buzzer_hz']};",
         "/// Active-low outputs and inputs, as wired.",

@@ -27,7 +27,7 @@ h5vu13u.pdf            LCSC:C20615795
 jst_s2b-ph-sm4-tb.pdf  LCSC:C295747
 kt-0603r.pdf           LCSC:C2286
 lis2dh12-lcsc-C110926.pdf LCSC:C110926
-lsm6dsv32x-lcsc-C22461202.pdf LCSC:C22461202
+lsm6dsv-lcsc-C5267399.pdf LCSC:C5267399
 max-m10s.pdf           https://www.u-blox.com/sites/default/files/MAX-M10S_DataSheet_UBX-20035208.pdf
 max-m10s-lcsc.pdf      LCSC:C4153167
 max-m10s-integration-manual.pdf https://content.u-blox.com/sites/default/files/MAX-M10S_IntegrationManual_UBX-20053088.pdf

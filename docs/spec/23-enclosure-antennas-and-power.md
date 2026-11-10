@@ -66,7 +66,7 @@ The shell has three openings, each made watertight by a standard part. Nothing e
 | --- | --- | --- | --- |
 | USB-C | GCT USB4730 on a port board, its silicone gasket pressed against the inside of the −y wall | Its gasket | 23.6. An outer pocket thins the wall to 1.0 mm at the port so the plug reaches the receptacle (UNVERIFIED: check on the fit print) |
 | SOS button | E-Switch PV0H240SS: 12 mm stainless, M12 × 0.75, 18 mm behind the panel | Its flange seal | In a 22 mm well 3 mm deep, with the actuator flush with the lid top. The well is the strap guard: a strap or a crash cannot hold the button for the 3 s an SOS takes (spec 7). The data sheet says IP65 and the web page IP67; 23.9 tests it |
-| Vent and buzzer port | Gore VE70308 adhesive ePTFE vent over a 2 mm hole in the lid | The membrane | One membrane equalises pressure (for the barometer, the seal, and to stop condensation being pumped in) and passes sound. No membrane publishes both a water-entry pressure of 100 kPa or more and a low acoustic loss. Gore GAW331 (30 m for 10 min, < 4 dB) is the candidate after the prototypes, from Gore samples |
+| Vent and buzzer port | Gore VE70308 adhesive ePTFE vent over a 2 mm hole in the lid | The membrane | One membrane equalises pressure (for the seal, and to stop condensation being pumped in) and passes sound. No membrane publishes both a water-entry pressure of 100 kPa or more and a low acoustic loss. Gore GAW331 (30 m for 10 min, < 4 dB) is the candidate after the prototypes, from Gore samples |
 
 The status LED (D5, bottom edge) shows through the translucent shell (E5).
 
@@ -268,8 +268,7 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 9. **Button.**
    - Can be pressed with cold, wet hands and with gloves.
    - Cannot be held down by a harness strap.
-10. **Barometer under water (ADR 0119).** Log the SPA06-003 at its fastest rate while the closed tag is dipped to 10 cm and to 50 cm for 30 s each, and lifted out. Record the pressure step and its time constant. A step of at least 0.5 kPa at 10 cm within 2 s means the vent-coupled barometer can drive the `submersion` detector. Otherwise rev C needs a sealed gel sensor on its own port, a fourth opening.
-11. **Socket, strap bars and rope loop** (23.8), first on a fit coupon of the base's bottom band, then on the shell.
+10. **Socket, strap bars and rope loop** (23.8), first on a fit coupon of the base's bottom band, then on the shell.
     - The A4 nut drops into its opening and slides over the detent by hand or with a screwdriver. Seated, it stays there with the tag shaken upside down. Pushed back, it comes out. Record the pocket width and detent height that work, and set `pocket_af` and `detent` to them.
     - A tripod screw tightened by hand, then to 2 N·m (*initial guess*): no crack in the shelf or the cap, and the tag does not turn on the plate under a firm twist by hand. Repeat with a screw 1 mm longer than the socket is deep, tightened by hand only: the cap holds.
     - Pull test: hang 10 kg (*initial guess*) from a 1/4"-20 eye screw in the socket for 1 min, then from a cord lark's-headed round each strap bar, then from a 25 mm strap through both bars. Nothing cracks.

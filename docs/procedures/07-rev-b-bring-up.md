@@ -59,9 +59,7 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    ```
    fw-tag 100 board rev-b
    start reason StartReason { button: false, vbus: false, raw: ... }
-   selftest accel LIS2DH12 @19 id 33 ok
-   selftest imu LSM6DSV32X @6a id 70 ok
-   selftest baro SPA06-003 @77 id 11 ok
+   selftest imu LSM6DSV @6a id 70 ok
    selftest flash RDID xx xx xx ok
    selftest pass
    charger input none charging no
@@ -75,7 +73,7 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    ```
    No `selftest pass` or `selftest FAIL` line within a few seconds means an I²C transaction hung: the watchdog does not reset for it (spec 10.6). Note which `selftest` lines did appear, power-cycle, and report it. `accelerometer stalled` means the same for the impact sensor.
    - Note the three flash RDID bytes. PUYA's manufacturer code is expected to be 0x85, but that is **unverified**: the short-form data sheet omits it.
-   - The baro ID's upper nibble is the chip revision and may differ.
+   - `selftest imu … id 70` also checks R4: the LSM6DSVETR answers as DS13476's LSM6DSV does. Another ID means the E variant differs; stop and report it.
    - "not provisioned" is expected until step 7.
 
 ## 4. Rails (R2)
@@ -113,7 +111,7 @@ With the firmware running, measure:
 
 1. Provision the tag over the dock USB (procedure 02).
 2. Run procedure 03 with the **WisBlock reference kit as the modem**.
-3. Check the impact interrupt: tap the board firmly and look for `impact N g`.
+3. Check the impact interrupt (R6, the IMU's wake-up function since ADR 0139): five firm taps give one `impact N g` line each, and gentle handling gives none.
 
 ## 8. Buzzer and button (R5)
 
