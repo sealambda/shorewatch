@@ -33,7 +33,9 @@ pins = [
   [14, "GND",        "gnd",    "",      0],
   [15, "RF_BT",      "nc",     "",      0],
   [16, "GND",        "gnd",    "",      0],
-  [17, "NRF_RESET",  "in",     "P0.18", 0],
+  # P0.18, a GPIO pad that UICR.PSELRESET makes the reset input (internal pull-up): "io", so KiCad's ERC
+  # takes the Tag-Connect's open-collector ~RESET as its only other pin without calling it undriven.
+  [17, "NRF_RESET",  "io",     "P0.18", 0],
   [18, "SWDCLK",     "in",     "SWDCLK", 0],
   [19, "SWDIO",      "io",     "SWDIO", 0],
   [20, "VBAT_SX",    "pwr_in", "",      3.9],
@@ -64,3 +66,11 @@ pins = [
   # nRF52840 VDDH: 2.5-5.5 V recommended, takes the battery directly (high-voltage mode).
   [44, "VBAT_NRF",   "pwr_in", "VDDH",  5.8],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap. SWD lines up with the
+# Tag-Connect, the UART with the GNSS and QSPI with the flash, so those nets are drawn as wires.
+[sides]
+top = ["VBUS", "", "", "", "VBAT_NRF", "", "", "", "VBAT_SX", "VBAT_IO_SX", "", "", "", "VDD_NRF"]
+left = ["NRF_RESET", "", "SWDCLK", "SWDIO", "", "USB-", "USB+", "", "P0.20", "P0.09", "P0.24", "P0.25", "", "P0.10", "P0.17", "P1.01"]
+right = ["P0.13", "P0.14", "", "P0.21", "P0.19", "", "P0.15", "", "P0.16", "", "P0.05", "", "P1.02", "", "", "", "P0.26", "P0.03", "P0.30", "P0.29", "P0.28", "P0.02", "", "P0.31", "P0.04", "P1.04", "P1.03"]
+bottom = ["GND", "", "", "RF_BT", "RF_LoRa"]

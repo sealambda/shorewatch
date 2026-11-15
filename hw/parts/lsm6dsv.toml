@@ -34,3 +34,10 @@ pins = [
   [13, "SCL",     "in",     "", 0],
   [14, "SDA",     "io",     "", 0],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap.
+[sides]
+top = ["VDD_IO", "", "", "", "VDD"]
+left = ["SCL", "SDA", "", "CS", "", "SA0", "SDX", "SCX"]
+right = ["INT1", "INT2", "", "OCS_AUX", "SDO_AUX"]
+bottom = ["GND"]

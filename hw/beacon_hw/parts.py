@@ -146,21 +146,25 @@ class BoardOnly:
     footprint: str
     pins: tuple[str, ...]
     prefix: str
+    symbol: str  # KiCad's own, matched by pad number (spec 21.2)
 
 
 _WIRE_PADS = "Connector_Wire:SolderWire-0.127sqmm_1x{n:02}_P3.7mm_D0.48mm_OD1mm"
 
 # Copper-only footprints, by symbol name.
 BOARD_ONLY = {
-    "SolderJumper_Bridged": BoardOnly("Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm", ("A", "B"), "JP"),
-    "TestPoint": BoardOnly("TestPoint:TestPoint_Pad_D1.0mm", ("TP",), "TP"),
-    "Dock": BoardOnly(_WIRE_PADS.format(n=4), ("VBUS", "D-", "D+", "GND"), "J"),
-    "Button": BoardOnly(_WIRE_PADS.format(n=2), ("SOS", "GND"), "J"),
-    "Motor": BoardOnly(_WIRE_PADS.format(n=2), ("POS", "NEG"), "J"),
+    "SolderJumper_Bridged": BoardOnly(
+        "Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm", ("A", "B"), "JP", "Jumper:SolderJumper_2_Bridged"
+    ),
+    "TestPoint": BoardOnly("TestPoint:TestPoint_Pad_D1.0mm", ("TP",), "TP", "Connector:TestPoint"),
+    "Dock": BoardOnly(_WIRE_PADS.format(n=4), ("VBUS", "D-", "D+", "GND"), "J", "Connector_Generic:Conn_01x04"),
+    "Button": BoardOnly(_WIRE_PADS.format(n=2), ("SOS", "GND"), "J", "Connector_Generic:Conn_01x02"),
+    "Motor": BoardOnly(_WIRE_PADS.format(n=2), ("POS", "NEG"), "J", "Connector_Generic:Conn_01x02"),
     "TC2030": BoardOnly(
         "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
         ("VCC", "SWDIO", "NRESET", "SWCLK", "GND", "SWO"),
         "J",
+        "Connector:Conn_ARM_SWD_TagConnect_TC2030-NL",
     ),
 }
 

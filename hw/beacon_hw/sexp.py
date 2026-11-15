@@ -27,7 +27,7 @@ def parse(text: str) -> list:
             done = stack.pop()
             stack[-1].append(done)
         elif quoted is not None:
-            stack[-1].append(Q(re.sub(r"\\(.)", r"\1", quoted)))
+            stack[-1].append(Q(re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], quoted)))
         else:
             stack[-1].append(atom)
     if len(stack) != 1 or len(stack[0]) != 1:
@@ -37,7 +37,7 @@ def parse(text: str) -> list:
 
 def _atom(a) -> str:
     if isinstance(a, Q):
-        return '"' + a.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return '"' + a.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
     if isinstance(a, float):
         text = f"{a:.4f}".rstrip("0").rstrip(".")
         return "0" if text in ("-0", "") else text

@@ -32,3 +32,10 @@ pins = [
   # Thermal pad: same potential as VSS.
   [17, "EP",    "gnd",     "", 0],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap. The three programming
+# resistors hang from the bottom, 7.62 mm apart so their text clears.
+[sides]
+left = ["IN", "", "", "EN1", "", "EN2", "TD", "", "CE", "TMR"]
+right = ["OUT", "", "", "BAT", "", "", "", "", "", "PGOOD", "CHG"]
+bottom = ["TS", "", "", "ISET", "", "", "ILIM", "", "", "VSS", "EP"]

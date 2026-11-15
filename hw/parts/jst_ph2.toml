@@ -10,6 +10,9 @@ prefix = "J"
 footprint = "Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2102031704_JST-S2B-PH-SM4-TB-LF-SN_C295747.pdf"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Connector_Generic_MountingPin:Conn_01x02_MountingPin"
+
 pins = [
   [1,    "BAT+", "passive", "", 0],
   [2,    "BAT-", "passive", "", 0],

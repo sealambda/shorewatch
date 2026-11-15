@@ -9,6 +9,9 @@ prefix = "D"
 footprint = "Diode_SMD:D_SOD-123"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811061725_ST-Semtech-1N4148W_C81598.pdf"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Diode:1N4148W"
+
 pins = [
   [1, "K", "passive", "", 75.0],
   [2, "A", "passive", "", 75.0],

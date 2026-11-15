@@ -1,10 +1,12 @@
-"""Generated schematic (spec 21.2, ADRs 0065 and 0103): symbols from the tables, checked against the netlist."""
+"""Generated schematic (spec 21.2, ADRs 0065, 0103 and 0141): drawn from the layout, checked against the netlist."""
 
+import copy
+import re
 import shutil
 
 import pytest
 
-from beacon_hw import env, parts, schematic, sexp, symbols, tag
+from beacon_hw import env, parts, schematic, schematic_layout, sexp, symbols, tag
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -19,13 +21,15 @@ def sheets(board) -> dict[str, str]:
     return schematic.render(board)
 
 
-def _table_keys() -> list[str]:
-    return sorted(p.stem for p in parts.table_dir().glob("*.toml") if p.stem not in parts.NOT_PARTS)
+def _table_keys(stock: bool) -> list[str]:
+    """Part tables drawn as our IC boxes, or (`stock`) with KiCad's own symbol."""
+    keys = sorted(p.stem for p in parts.table_dir().glob("*.toml") if p.stem not in parts.NOT_PARTS)
+    return [k for k in keys if ("symbol" in parts.load(k).extra) == stock]
 
 
-def test_every_table_pin_is_on_its_symbol_with_its_end_on_the_grid():
+def test_every_ic_pin_is_on_its_box_with_its_end_on_the_grid():
     syms = schematic.Symbols()
-    for key in _table_keys():
+    for key in _table_keys(stock=False):
         spec = parts.load(key)
         sym = syms.get(f"{symbols.LIB_NAME}:{spec.mpn}")
         assert set(sym.pins) == {p.num for p in spec.pins}, key
@@ -36,7 +40,7 @@ def test_every_table_pin_is_on_its_symbol_with_its_end_on_the_grid():
 
 def test_only_pins_sharing_a_name_and_role_are_stacked():
     syms = schematic.Symbols()
-    for key in _table_keys():
+    for key in _table_keys(stock=False):
         spec = parts.load(key)
         sym = syms.get(f"{symbols.LIB_NAME}:{spec.mpn}")
         at: dict[tuple[float, float], set] = {}
@@ -44,6 +48,26 @@ def test_only_pins_sharing_a_name_and_role_are_stacked():
             p = spec.pin(pin.num)
             at.setdefault((pin.x, pin.y), set()).add((p.name, p.role))
         assert all(len(v) == 1 for v in at.values()), key
+
+
+# A stock symbol's pin name -> the table names it may stand for. Pins whose stock name says nothing
+# (Pin_1, A1, unnamed) are matched by number only.
+_MEANS = {"K": {"K", "IO1", "IO2"}, "A": {"A", "GND"}, "G": {"G"}, "S": {"S"}, "D": {"D"}}
+_MEANS |= {"+": {"POS"}, "-": {"NEG"}, "In": {"SIG"}, "Ext": {"GND"}}
+
+
+def test_stock_symbols_match_their_tables_pad_for_pad():
+    """KiCad's symbol stands for our pad table: the same pad numbers, and the same pin where it names one."""
+    syms = schematic.Symbols()
+    for key in _table_keys(stock=True):
+        spec = parts.load(key)
+        sym = syms.get(spec.extra["symbol"])
+        assert set(sym.pins) == {p.num for p in spec.pins}, key
+        for num, pin in sym.pins.items():
+            if pin.name in _MEANS:
+                assert spec.pin(num).name in _MEANS[pin.name], (key, num, pin.name, spec.pin(num).name)
+    for name, b in parts.BOARD_ONLY.items():
+        assert set(syms.get(b.symbol).pins) == {str(i + 1) for i in range(len(b.pins))}, name
 
 
 def test_generated_files_are_current(board):
@@ -56,7 +80,7 @@ def test_render_is_repeatable(board, sheets):
     assert not any("(date" in text for text in sheets.values())
 
 
-def test_every_block_has_a_sheet_and_every_part_is_drawn_once(board, sheets):
+def test_every_part_is_drawn_once(board, sheets):
     refs = []
     for text in sheets.values():
         tree = sexp.parse(text)
@@ -66,54 +90,41 @@ def test_every_block_has_a_sheet_and_every_part_is_drawn_once(board, sheets):
                 refs.append(ref)
     assert sorted(refs) == sorted(p.ref for p in board.circuit.parts)
     assert set(sheets) == {f"{schematic.PROJECT}.kicad_sch"} | {
-        f"{schematic.PROJECT}_{k}.kicad_sch" for k in schematic.SHEETS
+        f"{schematic.PROJECT}_{k}.kicad_sch" for k in schematic_layout.SHEETS
     }
 
 
-def test_a_lone_resistor_on_a_pin_is_wired_to_it(sheets):
-    """R2 (ISET) is the only other member of its net: a wire, no label."""
+def test_a_resistor_on_a_pin_is_wired_to_it(sheets):
+    """R2 (ISET) hangs from its pin on a wire: the net needs no label."""
     text = sheets[f"{schematic.PROJECT}_power.kicad_sch"]
     assert '"CHG_ISET"' not in text
 
 
-def test_two_pin_parts_sit_on_their_ic(board):
-    """Decoupling, pulls, straps and series parts are wired to their IC's pins. Only the LED and its
-    resistor stand apart (no IC pin on their nets), and only the charger's output capacitor sits
-    beside its IC unwired (the ILIM resistor's text covers the OUT row)."""
-    syms = schematic.Symbols()
-    hung, apart, beside = {}, set(), set()
-    for block in schematic._blocks(board).values():
-        for p in schematic._cluster(block, syms):
-            hung[p.part.tag] = {s.part.tag for s in p.sats}
-            beside |= {s.part.tag for s in p.sats if not s.wired and len(s.part.pins) == 2}
-            if len(p.part.pins) == 2:
-                apart.add(p.part.tag)
-    assert {"c_ldo_in", "c_ldo_out", "r_ldo_en", "jp_3v3"} <= hung["u_ldo"]
-    assert {"c_sx_bulk", "c_sx", "c_vddh", "c_vbus_nrf", "r_vbus_nrf"} <= hung["u_mcu"]
-    assert {"c_gnss_bulk", "c_gnss", "c_gnss_bckp"} <= hung["u_gnss"]
-    assert {"r_gnss_pu", "r_gnss_g", "c_gnss_cgs", "c_gnss_cgd", "jp_gnss"} <= hung["q_gnss_switch"]
-    assert {"r_buzzer_pd", "bz_buzzer", "d_buzzer"} <= hung["q_buzzer"]
-    assert apart == {"d_led"}
-    assert beside == {"c_chg_out"}
+def _with_layout(monkeypatch, sheet: str, edit) -> None:
+    """Render from a copy of the layout with `edit` applied to one sheet."""
+    sheets = copy.deepcopy(schematic_layout.SHEETS)
+    edit(sheets[sheet])
+    monkeypatch.setattr(schematic.schematic_layout, "SHEETS", sheets)
 
 
-def test_a_capacitor_hangs_from_the_pin_it_decouples(board, monkeypatch):
-    """Two capacitors on one rail of one IC: each on the pin `tag.py` names (IMU, radio, GNSS)."""
-    hung = {}
-    chain = schematic._chain
+def test_a_part_the_layout_does_not_place_stops_the_build(board, monkeypatch):
+    _with_layout(monkeypatch, "power", lambda s: s["parts"].pop("r_iset"))
+    with pytest.raises(ValueError, match=r"not placed \['r_iset'\]"):
+        schematic.render(board)
 
-    def spy(root, start, free):
-        hung.update({p.tag: f"{start.owner.part.tag}.{start.pin.num}" for p, *_ in start.hangs})
-        return chain(root, start, free)
 
-    monkeypatch.setattr(schematic, "_chain", spy)
-    syms = schematic.Symbols()
-    for block in schematic._blocks(board).values():
-        schematic._cluster(block, syms)
-    assert hung["c_imu_vdd"] == "u_imu.8"
-    assert hung["c_imu_vddio"] == "u_imu.5"
-    assert (hung["c_sx_bulk"], hung["c_sx"]) == ("u_mcu.20", "u_mcu.21")
-    assert (hung["c_gnss_bulk"], hung["c_gnss"]) == ("u_gnss.8", "u_gnss.7")
+def test_a_wire_through_a_pin_stops_the_build(board, monkeypatch):
+    """A wire across R2's pin end would connect it in KiCad: the layout must end the wire there instead."""
+    _with_layout(monkeypatch, "power", lambda s: s["wires"].append([("r_iset.1", -2.54, 0), ("r_iset.1", 2.54, 0)]))
+    with pytest.raises(ValueError, match="runs through the pin end"):
+        schematic.render(board)
+
+
+def test_a_label_stub_landing_on_a_pin_stops_the_build(board, monkeypatch):
+    """Without the wire from ISET to R2, each pin's label stub would end on the other: the two need a wire."""
+    _with_layout(monkeypatch, "power", lambda s: s["wires"].remove(["u_charger.ISET", "r_iset.1"]))
+    with pytest.raises(ValueError, match="draw a wire"):
+        schematic.render(board)
 
 
 def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
@@ -152,13 +163,25 @@ def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
                 assert pt not in owner and pt not in ends, f"{name}: {pt} lands inside a wire"
 
 
+def test_the_notes_name_only_real_parts(board):
+    """A note that names a part the circuit no longer has (or a renumbered one) would mislead a reviewer."""
+    refs = {p.ref for p in board.circuit.parts}
+    texts = [x[0] for s in schematic_layout.SHEETS.values() for x in s.get("texts", [])]
+    named = set(
+        re.findall(r"\b(?:BZ|FL|JP|TP|[CDJLQRU])\d+\b", " ".join(texts + [x[0] for x in schematic_layout.TOP["texts"]]))
+    )
+    assert named and named <= refs, sorted(named - refs)
+
+
 def test_every_sheet_is_a4(sheets):
     assert all('(paper "A4")' in text for text in sheets.values())
 
 
-def test_power_flags_name_real_nets(board):
+def test_every_power_flag_net_is_real_and_flagged_once(board):
     nets = {n.name for n in board.circuit.nets}
     assert set(schematic.POWER_FLAGS) <= nets
+    flagged = [f[0] for s in schematic_layout.SHEETS.values() for f in s.get("flags", [])]
+    assert sorted(flagged) == sorted(schematic.POWER_FLAGS)
 
 
 @needs_kicad
@@ -185,8 +208,8 @@ def _mutated_parity(board, sheets, tmp_path, sheet: str, old: str, new: str) -> 
 
 @needs_kicad
 def test_parity_catches_a_label_on_the_wrong_net(board, sheets, tmp_path):
-    problems = _mutated_parity(board, sheets, tmp_path, "mcu", '(label "GNSS_BIAS"', '(label "GNSS_ANT"')
-    assert any("GNSS_BIAS" in p for p in problems), problems
+    problems = _mutated_parity(board, sheets, tmp_path, "mcu", '(label "QSPI_CS"', '(label "QSPI_SCK"')
+    assert any("QSPI_CS" in p for p in problems), problems
 
 
 @needs_kicad

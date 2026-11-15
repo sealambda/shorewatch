@@ -39,3 +39,11 @@ pins = [
   [17, "SCL",        "nc",      "", 0],
   [18, "SAFEBOOT_N", "nc",      "", 0],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap. The UART faces the
+# RAK4630, the RF input faces the antenna chain.
+[sides]
+top = ["V_BCKP", "", "", "", "V_IO", "", "", "", "VCC"]
+left = ["TXD", "", "RXD", "", "EXTINT", "", "", "RESET_N", "SAFEBOOT_N", "TIMEPULSE", "VIO_SEL", "SDA", "SCL"]
+right = ["RF_IN", "", "", "", "", "VCC_RF", "LNA_EN"]
+bottom = ["GND"]

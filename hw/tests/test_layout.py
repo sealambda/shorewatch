@@ -73,11 +73,11 @@ def test_a_battery_fed_capacitor_near_an_edge_is_caught(board, monkeypatch):
 
 
 def test_docs_state_the_board_size():
-    """README and spec 21 give the outline; the review sheet has the rest of the board's numbers."""
+    """README, spec 21 and the schematic's notes give the outline; the review sheet has the rest of the board's numbers."""
     b = board3d.read()
     size = f"{b.x1 - b.x0:g} × {b.y1 - b.y0:g} mm"
     root = env.HW_DIR.parent
-    for doc in ("README.md", "docs/spec/21-custom-boards.md"):
+    for doc in ("README.md", "docs/spec/21-custom-boards.md", "hw/beacon_hw/schematic_layout.py"):
         assert size in (root / doc).read_text(), (doc, size)
 
 
