@@ -195,11 +195,12 @@ def drc(pcb: Path = PCB) -> tuple[list[str], list[str]]:
 
     `just hw-check` fails on either (ADR 0064): the board has no warnings to accept.
 
-    The design rules live in the .kicad_pro next to the board; without it KiCad
-    silently falls back to its default clearances, so its absence is an error.
+    The design rules live in the .kicad_pro and .kicad_dru next to the board (spec 21.8); without them KiCad
+    silently falls back to its default clearances, or drops JLC's custom limits, so their absence is an error.
     """
-    if not pcb.with_suffix(".kicad_pro").exists():
-        raise FileNotFoundError(f"{pcb.with_suffix('.kicad_pro')} missing: DRC would run on default rules")
+    for rules in (pcb.with_suffix(".kicad_pro"), pcb.with_suffix(".kicad_dru")):
+        if not rules.exists():
+            raise FileNotFoundError(f"{rules} missing: DRC would run without the board's rules")
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "drc.json"
         cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "-o", str(report), str(pcb)]

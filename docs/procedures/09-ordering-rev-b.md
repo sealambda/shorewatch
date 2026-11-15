@@ -31,7 +31,7 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
 | Impedance control | Yes, stack-up **JLC04161H-7628** (the 0.36 mm RF feed is 50 Ω on it; also set in the board's Board Setup) |
 | Via covering | **Tented**, as in the Gerbers: U1's thermal vias rely on the bottom tenting (spec 19) |
 | Surface finish | OSP (free) or ENIG (paid) |
-| Solder mask colour | The board stack-up's (Board Setup), green while it names none. `just hw-colours` renders JLC's seven side by side; set the chosen one in the stack-up so the README renders follow it. Every colour fits: black and white need 0.13 mm between pads, and rev B's closest are 0.15 mm (U6) |
+| Solder mask colour | The board stack-up's (Board Setup), green while it names none. `just hw-colours` renders JLC's seven side by side; set the chosen one in the stack-up so the README renders follow it. Every colour fits: black and white need a 0.13 mm mask web, and DRC enforces 0.13 mm (spec 21.8). J3's mask opening spans its three pads on purpose |
 | Quantity | 5 |
 | PCB assembly | Yes: **Economic** (or Standard, depending on step 1), top side only |
 | Tooling holes | Added by JLCPCB |

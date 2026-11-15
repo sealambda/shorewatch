@@ -5,14 +5,14 @@
 # 2, 3, 5 to ground); maximum ratings p. 4: DC voltage 0 V, so a series capacitor blocks DC on the antenna
 # side and the MAX-M10S's RF_IN is DC-blocked inside; source power 10 dBm (50 Ohm). The voltage check
 # treats 0 as "not checked", so the 0 V limit is kept by the 47 pF DC block in tag.py, not by checks.py.
-# Footprint: KiCad Filter_1411-5, the data sheet's bottom view mirrored (pin 1 alone in the middle row).
+# Footprint: a copy of KiCad's Filter_1411-5 with its outline 0.10 mm clear of the pads (ADR 0140), the data sheet's bottom view mirrored (pin 1 alone in the middle row).
 
 key = "b39162b4300"
 mpn = "B39162B4300F210"
 lcsc = "C2650962"
 jlc = "extended"
 prefix = "FL"
-footprint = "Filter:Filter_1411-5_1.4x1.1mm"
+footprint = "beacon:Filter_1411-5_1.4x1.1mm"
 datasheet = "https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962"
 
 pins = [

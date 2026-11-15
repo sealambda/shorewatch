@@ -36,7 +36,7 @@
     (exclude_from_sim no) (in_bom yes) (on_board yes)
     (property "Reference" "FL" (at 5.588 8.89 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Value" "B39162B4300F210" (at 5.588 -8.89 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Footprint" "Filter:Filter_1411-5_1.4x1.1mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "beacon:Filter_1411-5_1.4x1.1mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (symbol "B39162B4300F210_0_1"
       (rectangle (start -5.08 7.62) (end 5.08 -7.62) (stroke (width 0.254) (type default)) (fill (type background)))
@@ -335,7 +335,7 @@
     (exclude_from_sim no) (in_bom yes) (on_board yes)
     (property "Reference" "J" (at 1.778 3.81 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Value" "U.FL-R-SMT-1(80)" (at 1.778 -3.81 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose-U-FL-R-SMT-1-80_C88374.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (symbol "U.FL-R-SMT-1(80)_0_1"
       (rectangle (start -1.27 2.54) (end 1.27 -2.54) (stroke (width 0.254) (type default)) (fill (type background)))

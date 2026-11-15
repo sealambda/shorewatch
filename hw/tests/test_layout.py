@@ -1,5 +1,7 @@
 """Rev B's board and JLC outputs (spec 21.8, 21.9): the board matches the netlist and passes DRC."""
 
+import json
+import re
 import shutil
 
 import pytest
@@ -120,7 +122,7 @@ def planted_board(board, tmp_path_factory):
     out = tmp_path_factory.mktemp("planted") / "planted.kicad_pcb"
     src = layout.PCB.read_text()
     out.write_text(_edit_footprint(src, _ref(board, "r_iset"), '(net "CHG_ISET")', '(net "GND")'))
-    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), out.with_suffix(".kicad_pro"))
+    _copy_rules(out)
     return out
 
 
@@ -161,16 +163,93 @@ def test_drc_catches_a_track_thinner_than_the_signal_class(tmp_path):
     assert signal in src
     thin = tmp_path / "thin.kicad_pcb"
     thin.write_text(src.replace(signal, "(width 0.095)", 1))
-    shutil.copy(layout.PCB.with_suffix(".kicad_pro"), thin.with_suffix(".kicad_pro"))
+    _copy_rules(thin)
     errors, _ = layout.drc(thin)
     assert any(e.startswith("track_width:") for e in errors)
 
 
-def test_drc_refuses_a_board_without_its_rules(tmp_path):
+@pytest.mark.parametrize("keep", [".kicad_pro", ".kicad_dru", None])
+def test_drc_refuses_a_board_without_its_rules(tmp_path, keep):
     lone = tmp_path / "lone.kicad_pcb"
     shutil.copy(layout.PCB, lone)
+    if keep:
+        shutil.copy(layout.PCB.with_suffix(keep), lone.with_suffix(keep))
     with pytest.raises(FileNotFoundError):
         layout.drc(lone)
+
+
+# JLCPCB's multilayer capabilities (jlcpcb.com/capabilities/pcb-capabilities, read 2026-11-15; spec 21.8): the
+# Board Setup minimums may be stricter, never looser.
+JLC_MIN = {
+    "min_clearance": 0.09,
+    "min_track_width": 0.09,
+    "min_through_hole_diameter": 0.15,
+    "min_via_diameter": 0.25,
+    "min_via_annular_width": 0.15,  # PTH pads; KiCad applies one ring minimum to vias and pads
+    "min_hole_clearance": 0.28,
+    "min_hole_to_hole": 0.2,
+    "min_copper_edge_clearance": 0.4,  # V-cut rails
+    "min_text_height": 1.0,
+    "min_text_thickness": 0.15,
+}
+
+
+def test_board_setup_is_not_looser_than_jlc():
+    rules = json.loads(layout.PCB.with_suffix(".kicad_pro").read_text())["board"]["design_settings"]["rules"]
+    looser = {k: (rules[k], v) for k, v in JLC_MIN.items() if rules[k] < v}
+    assert looser == {}
+    web = re.search(r"\(solder_mask_min_width ([\d.]+)\)", layout.PCB.read_text())
+    assert web and float(web[1]) >= 0.13  # black and white mask; 0.10 for green
+
+
+def test_every_smd_pad_meets_jlc_minimum():
+    """JLC's smallest SMD pad is 0.25 x 0.25 mm; DRC has no rule for it."""
+    sizes = re.findall(r"\(pad \"[^\"]*\" smd \w+\s*\(at [^)]*\)\s*\(size ([\d.]+) ([\d.]+)\)", layout.PCB.read_text())
+    assert sizes
+    assert min(min(float(w), float(h)) for w, h in sizes) >= 0.25
+
+
+def _copy_rules(pcb):
+    for suffix in (".kicad_pro", ".kicad_dru"):
+        shutil.copy(layout.PCB.with_suffix(suffix), pcb.with_suffix(suffix))
+
+
+def _plant_silk_near_a_pad(text: str) -> str:
+    """A J1 silkscreen line 0.075 mm from pad 1 (1.7 mm square at the footprint origin)."""
+    line = '(fp_line (start 0 0.925) (end 1 0.925) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))\n\t\t'
+    return _edit_footprint(text, "J1", '(pad "1" thru_hole', line + '(pad "1" thru_hole')
+
+
+def _plant_wider_hole(text: str) -> str:
+    """J1 pad 2's drill at 1.52 mm. The pad has no ring on the inner layers and the planes stand 0.70 mm off its
+    0.7 mm hole, so the hole comes 0.29 mm from them: past the 0.28 mm board rule, inside 0.3 mm (the ring also
+    drops under 0.15 mm, a second violation the test ignores)."""
+    return _edit_footprint(
+        text,
+        "J1",
+        "(at 3.7 0 180)\n\t\t\t(size 1.7 1.7)\n\t\t\t(drill 0.7)",
+        "(at 3.7 0 180)\n\t\t\t(size 1.7 1.7)\n\t\t\t(drill 1.52)",
+    )
+
+
+PLANTED = {  # rule in tag-rev-b.kicad_dru -> a copy of the board that breaks only it
+    "NPTH hole": lambda t: t.replace("(drill 0.9906)", "(drill 0.45)", 1),  # a Tag-Connect leg, NPTH
+    "pad hole to hole": lambda t: _edit_footprint(t, "J1", "(at 3.7 0 180)", "(at 1.1 0 180)"),  # holes 0.4 mm apart
+    "inner PTH hole to copper": _plant_wider_hole,
+    "silk to pad": _plant_silk_near_a_pad,
+}
+
+
+@needs_kicad
+@pytest.mark.parametrize("rule", PLANTED)
+def test_each_custom_rule_catches_its_planted_fault(tmp_path, rule):
+    """kicad-cli drops a unitless rule, or a malformed .kicad_dru, without a word: prove each rule still runs."""
+    assert f'(rule "{rule}"' in layout.PCB.with_suffix(".kicad_dru").read_text()
+    planted = tmp_path / "planted.kicad_pcb"
+    planted.write_text(PLANTED[rule](layout.PCB.read_text()))
+    _copy_rules(planted)
+    errors, warnings = layout.drc(planted)
+    assert any(f"rule '{rule}'" in v for v in errors + warnings), errors + warnings
 
 
 def test_every_assembled_part_has_a_jlc_offset_that_lands(board):

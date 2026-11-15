@@ -45,7 +45,7 @@ POWER_FLAGS = {
     "VBUS": "dock connector, from the USB host",
     "3V3": "LDO output through solder jumper JP2",
     "GNSS_3V3": "soft-start P-FET through solder jumper JP3",
-    "VBUS_NRF": "VBUS through the 10 Ohm filter",
+    "VBUS_NRF": "VBUS through the 2.2 Ohm filter (R6)",
 }
 
 # Nets drawn as power symbols: ground and the supply rails. Every other net is a label, local when
@@ -1066,7 +1066,7 @@ def fp_lib_table() -> str:
         "(fp_lib_table\n"
         "\t(version 7)\n"
         '\t(lib (name "beacon") (type "KiCad") (uri "${KIPRJMOD}/../lib/beacon.pretty")'
-        ' (options "") (descr "Generated and checked footprints (hw/beacon_hw/footprints.py)"))\n'
+        ' (options "") (descr "Project footprints: generated, imported or fixed copies (spec 21.2)"))\n'
         ")\n"
     )
 
