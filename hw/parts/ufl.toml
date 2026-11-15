@@ -6,7 +6,7 @@ mpn = "U.FL-R-SMT-1(80)"
 lcsc = "C88374"
 jlc = "extended"
 prefix = "J"
-footprint = "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+footprint = "beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose-U-FL-R-SMT-1-80_C88374.pdf"
 # JLC's (EasyEDA) footprint numbers its second ground pad 3; ours numbers both 2 (spec 21.8).
 jlc_pads = { "3" = "2" }

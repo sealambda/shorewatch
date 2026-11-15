@@ -28,13 +28,13 @@
 | D4 | Diode_SMD:D_SOD-123 | F | 2 | 3.300 × 0.000 |
 | D5 | LED_SMD:LED_0603_1608Metric | F | 2 | 1.575 × 0.000 |
 | D6 | beacon:DFN1006-3L_H5VU13U | F | 3 | 0.700 × 0.460 |
-| FL1 | Filter:Filter_1411-5_1.4x1.1mm | F | 5 | 1.000 × 0.575 |
+| FL1 | beacon:Filter_1411-5_1.4x1.1mm | F | 5 | 1.000 × 0.575 |
 | H1 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
 | H2 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
 | H3 | MountingHole:MountingHole_2.2mm_M2 | F | 0 | 0.000 × 0.000 |
 | J1 | Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm | F | 4 | 11.100 × 0.000 |
 | J2 | Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal | F | 4 | 6.700 × 5.750 |
-| J3 | Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical | F | 3 | 1.525 × 2.950 |
+| J3 | beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical | F | 3 | 1.525 × 2.950 |
 | J4 | Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm | F | 2 | 3.700 × 0.000 |
 | J5 | Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm | F | 2 | 3.700 × 0.000 |
 | J6 | Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical | F | 6 | 2.540 × 1.270 |

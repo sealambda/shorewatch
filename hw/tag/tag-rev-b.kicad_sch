@@ -522,7 +522,7 @@
 		)
 		(uuid "5bdde9fa-0533-5c55-b50c-ac9fc9fc1fc0")
 	)
-	(text "VBUS_NRF: VBUS through the 10 Ohm filter"
+	(text "VBUS_NRF: VBUS through the 2.2 Ohm filter (R6)"
 		(at 132.08 74.93 0)
 		(effects
 			(font

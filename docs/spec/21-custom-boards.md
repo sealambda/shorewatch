@@ -39,10 +39,11 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number and the JLCPCB library class.
 - Passives come from `hw/parts/passives.toml`, with their voltage ratings.
 
-**Footprints** come from one of three places:
+**Footprints** come from one of four places:
 - KiCad 10's library.
 - Generated from the datasheet drawing (`hw/beacon_hw/footprints.py`): the RAK4630 and the MLT-8540H.
-- Imported with `easyeda2kicad`, checked against the datasheet drawing and committed under `hw/lib/`: the H5VU13U.
+- Imported with `easyeda2kicad`, checked against the datasheet drawing and committed under `hw/lib/`: the H5VU13U, its silkscreen redrawn to JLC's limits (ADR 0140).
+- Copied from KiCad 10's library into `hw/lib/` with one change, which a library update does not carry over (ADR 0140): FL1's `Filter_1411-5` (outline clear of the pads) and J3's U.FL (its mask bridge allowed).
 
   The EasyEDA RAK4630 footprint was wrong: its side pads overlapped and every pad sat 0.13 mm off RAK's land pattern.
 
@@ -228,7 +229,27 @@ The board is rev B, `hw/tag/tag-rev-b.kicad_pcb`. The board file is the source o
 
 **Stack-up:** JLC04161H-7628, 4 layers, 1.6 mm, entered in KiCad's Board Setup.
 
-**Rules** (JLCPCB multilayer capability: 0.09/0.09 mm, via 0.15/0.25 mm, ≥ 0.2 mm to edge). They are saved in rev B's `.kicad_pro`:
+**Fab limits** (ADR 0140). DRC enforces JLCPCB's multilayer capabilities (jlcpcb.com/capabilities/pcb-capabilities, read 2026-11-15) and is never looser than them. The minimums sit in three places: Board Setup in rev B's `.kicad_pro`, the mask web in the board's own setup, and whatever Board Setup cannot express in `tag-rev-b.kicad_dru`. `layout.drc` refuses a board that lacks either file. kicad-cli ignores a rule written without units, and even a malformed file, without a word. So every custom rule has a planted-fault test, and a test holds the `.kicad_pro` minimums to JLC's.
+
+| Limit | JLC | Enforced | Where |
+| --- | --- | --- | --- |
+| Copper clearance | 0.09 track/space, 0.10 pad–track, 0.15 SMD pad–pad | 0.15 | Board Setup: one floor covers all three |
+| Track width | 0.09 | 0.127 | Board Setup |
+| Via drill / diameter | 0.15 / 0.25; below 0.2 / 0.45 costs extra | 0.2 / 0.45 | Board Setup: a cost rule, not a fab limit |
+| Annular ring | PTH 0.15 minimum (0.20 recommended); vias 0.05 | 0.15 | Board Setup: applies to vias and PTH pads |
+| Hole to copper | via 0.2, PTH 0.28 | 0.28 | Board Setup |
+| Inner-layer PTH hole to copper | 0.3 | 0.3 | `.kicad_dru` |
+| Hole to hole | via 0.2, pad 0.45 | 0.2, pads 0.45 | Board Setup, `.kicad_dru` |
+| NPTH | 0.5 | 0.5 | `.kicad_dru` |
+| Copper to edge | 0.2 routed, 0.4 V-cut | 0.4 | Board Setup: JLC may V-cut the rails (21.6) |
+| Mask web | 0.10 green, 0.13 black and white | 0.13 | Board setup: every colour stays possible. J3's footprint opens the mask between its pads on purpose (the pour is cut away there) and allows the bridge |
+| Silkscreen text | 1.0 high, 0.15 stroke | 1.0 / 0.15 | Board Setup |
+| Silkscreen to pad | 0.15 | 0.10 | `.kicad_dru`. KiCad's stock 0402 footprints sit at 0.10, and JLC trims silkscreen inside its 0.15 at the pad (ADR 0140) |
+| Silkscreen to silkscreen | none | 0.10 | Board Setup, cosmetic |
+| Silkscreen line width | 0.15 | not checked by DRC | Stock footprints draw 0.12 (validation F-044) |
+| SMD pad | 0.25 × 0.25 | 0.25 | `test_layout.py`; D2, D6 and FL1 are at the limit |
+
+**Net classes** are saved in rev B's `.kicad_pro`:
 
 | Rule | Value | Note |
 | --- | --- | --- |

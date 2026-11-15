@@ -624,7 +624,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" "Filter:Filter_1411-5_1.4x1.1mm"
+			(property "Footprint" "beacon:Filter_1411-5_1.4x1.1mm"
 				(at 0 0 0)
 				(effects
 					(font
@@ -2567,7 +2567,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+			(property "Footprint" "beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
 				(at 0 0 0)
 				(effects
 					(font
@@ -7243,7 +7243,7 @@
 				(justify right bottom)
 			)
 		)
-		(property "Footprint" "Filter:Filter_1411-5_1.4x1.1mm"
+		(property "Footprint" "beacon:Filter_1411-5_1.4x1.1mm"
 			(at 240.03 62.23 0)
 			(effects
 				(font
@@ -7539,7 +7539,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+		(property "Footprint" "beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
 			(at 219.71 67.31 0)
 			(effects
 				(font

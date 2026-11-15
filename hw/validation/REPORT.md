@@ -49,7 +49,7 @@ New from this pass:
 - **C8** (100 nF on VSYS for the module's VBAT_NRF pad) is 3.2 mm from U3.44, pad edge to pad edge; it was 0.67 mm when this report was written. It decouples a module pad, with the module's own capacitors behind it (unverified, section 4), and the VSYS feed arrives between the two. Accepted, like C6 and C12 (F-046).
 - **C6 and C7** (3V3 at U3.20 and U3.21) reach ground through the top pour only: the nearest GND via is 3.9 mm and 3.2 mm from their ground pads. A via beside each is a small layout improvement, not made.
 
-Still open before the order: F-044, F-045 (two Board Setup fields), the order gate of ADR 0123, Standard PCBA (F-001) and the human checks of section 8.
+Still open before the order: F-044, F-045 (two Board Setup fields), the order gate of ADR 0123, Standard PCBA (F-001) and the human checks of section 8. (F-044 and F-045: see 0.3.)
 
 ## 0.2 Status after the 42 × 38 mm re-layout (2026-11-15)
 
@@ -72,6 +72,21 @@ Re-run on this board:
 Noted, not changed:
 - R2 sits 1.1 mm from the top edge, D1 1.7 mm and U6 (the IMU's LGA) 2.5 mm. Thick-film resistors and moulded diodes crack less readily than ceramic chips; board flex near U6 can shift a MEMS sensor's offset. R1, the NTC beside R2, is ceramic and now under the rule (F-064). Keep the top rail's tabs away from that corner (procedure 09).
 - C2's nearest GND via is now 2.2 mm from its ground pad (1.1 mm before), after C1 moved.
+
+## 0.3 DRC at JLC's limits (ADR 0140, 2026-11-15)
+
+DRC now enforces JLCPCB's multilayer capabilities (read 2026-11-15) and is never looser than them. Spec 21.8 lists each limit and where it is set: Board Setup in the `.kicad_pro`, the 0.13 mm mask web in the board, and pad hole to hole, NPTH size, inner-layer PTH hole to copper and silkscreen to pad in the new `tag-rev-b.kicad_dru`. kicad-cli drops a rule without units, or a malformed file, silently; every custom rule has a planted-fault test, and a unitless value was shown to fail them. `layout.drc` refuses a board without either rules file.
+
+Changed on the board (KiCad closed, zones refilled by kicad-cli):
+- **Zones refilled** at 0.28 mm hole clearance and 0.4 mm edge clearance.
+- **D2, D6 (H5VU13U):** outline redrawn at 0.15 mm, 0.10 mm clear of the pads; the pin-1 dot, which sat on pad 1 (JLC would have trimmed it away), now sits outside the outline beside pad 1 (F-044).
+- **FL1:** a project copy of KiCad's `Filter_1411-5`, outline 0.10 mm clear of the pads (it was 0.065 mm); the pin-1 triangle now points at pin 1 from the left.
+- **J3:** a project copy of KiCad's U.FL that allows its mask bridge. The footprint opens the mask between its pads on purpose, the GND pour is cut away under that opening, and its 0.01–0.035 mm dams are below every colour's minimum. They are now merged in the Gerbers, as JLC would do.
+- **R1** moved 0.06 mm left: its outline was 0.05 mm from U1's pin-1 triangle. The CHG_TS track still ends inside its pad; its edge distance is unchanged.
+
+Re-run: `just hw-check` (DRC 0 errors and 0 warnings, parity, ERC, 93 tests); `just hw-fab` (the mask layers differ from HEAD only at R1 and J3's dams, checked by rasterising both); `scripts/footprints.py` (74 footprints, 0 problems); `scripts/layout_checks.py`.
+
+Still not DRC checks: silkscreen line width (stock 0.12 mm, accepted under F-044) and the 0.25 mm minimum SMD pad (a test; D2, D6 and FL1 sit at it). Silkscreen to pad is 0.10 mm, not JLC's 0.15 mm, by decision: 38 stock 0402 outlines sit at 0.10 mm, and JLC trims the difference.
 
 ## 1. Verdict: **not ready to order**
 
@@ -184,8 +199,8 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-041 | MINOR | 3 | J5 | Motor rated 2.7–3.3 V, 3V3 is 3.23–3.37 V | review/io-connectors.md F10 | Accept, or PWM | OPEN |
 | F-042 | MINOR | 5 | D2 | ESD 6.6/8.7 mm of trace from the dock pads | review/io-connectors.md F11 | Within 2–3 mm | ACCEPTED: ESD at the receptacle belongs on the USB-C port board (ADR 0080) |
 | F-043 | MINOR | 4 | D2, D6 footprint | Pads larger than vendor layout; J4 GND unlabelled | review/io-connectors.md F12 | Vendor pads; label | OPEN |
-| F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | OPEN |
-| F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN: the board passes at JLC's values on a copy (section 0.1). Hole clearance 0.28 mm and text 1.0 / 0.15 mm are Board Setup fields the APIs cannot write; refill after setting them |
+| F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | FIXED for D2, D6 (ADR 0140, section 0.3); the stock footprints' 0.12 mm lines ACCEPTED (DRC cannot check line width) |
+| F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | FIXED (ADR 0140, section 0.3): Board Setup plus `tag-rev-b.kicad_dru`, silkscreen to pad at 0.10 mm by decision |
 | F-046 | MINOR | 5 | C6, C8 | Decoupling 2.0 mm and 3.2 mm from their pins (spec 21.9: 1 mm) | `hw/tag/review.md` (Board) | Move, or accept | ACCEPTED: C6 is bulk beside C7 (0.67 mm); C8 decouples a module pad with the module's own capacitors behind it. C12 meets 1 mm since the re-layout (section 0.2) |
 | F-047 | MINOR | 6.2 | `fw-tag` main.rs | Pins are literals, not tied to the generated `tag_rev_b.rs` (all match today) | review/firmware-pins.md | A check in `fw-tag` or `hw-check` | OPEN |
 | F-048 | MINOR | 0 | `scripts/fetch_datasheets.sh` | Fetched "similar product" datasheets for four parts | review/sensors-flash.md F1, power.md F10 | Fixed: pdfUrl from LCSC's API; all re-checked | FIXED |
@@ -216,7 +231,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 0.4 | Requirements | PASS, one question | `REQUIREMENTS.md` |
 | 1 | ERC / DRC / unconnected | PASS | `out/erc.json` 0, `out/drc.json` 0 violations, 0 unconnected |
 | 1 | Schematic parity | PASS | 117 warnings, all naming (sheet paths, `Net-(…)`, `unconnected-…`), DNP BOM flags, mounting holes; hw-check's own parity is exact |
-| 1 | Fab rules | FAIL (MINOR) | F-045 |
+| 1 | Fab rules | PASS | F-045 fixed (ADR 0140) |
 | 1 | Footprint and symbol provenance | PASS | `out/footprints.md`: every board footprint equals its library copy; generated: RAK4630, MLT-8540H; EasyEDA: SPA06, H5VU13U; symbols generated from part tables (ADR 0065) |
 | 1 | LCSC numbers resolve | PASS | `out/lcsc.md`: 31 of 31 match MPN, value and package |
 | 2 | Architecture | PASS | `ARCHITECTURE.md` |
