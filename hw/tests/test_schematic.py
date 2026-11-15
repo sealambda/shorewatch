@@ -85,7 +85,7 @@ def test_two_pin_parts_sit_on_their_ic(board):
     for block in schematic._blocks(board).values():
         for p in schematic._cluster(block, syms):
             hung[p.part.tag] = {s.part.tag for s in p.sats}
-            beside |= {s.part.tag for s in p.sats if not s.wired}
+            beside |= {s.part.tag for s in p.sats if not s.wired and len(s.part.pins) == 2}
             if len(p.part.pins) == 2:
                 apart.add(p.part.tag)
     assert {"c_ldo_in", "c_ldo_out", "r_ldo_en", "jp_3v3"} <= hung["u_ldo"]
@@ -95,6 +95,25 @@ def test_two_pin_parts_sit_on_their_ic(board):
     assert {"r_buzzer_pd", "bz_buzzer", "d_buzzer"} <= hung["q_buzzer"]
     assert apart == {"d_led"}
     assert beside == {"c_chg_out"}
+
+
+def test_a_capacitor_hangs_from_the_pin_it_decouples(board, monkeypatch):
+    """Two capacitors on one rail of one IC: each on the pin `tag.py` names (IMU, radio, GNSS)."""
+    hung = {}
+    chain = schematic._chain
+
+    def spy(root, start, free):
+        hung.update({p.tag: f"{start.owner.part.tag}.{start.pin.num}" for p, *_ in start.hangs})
+        return chain(root, start, free)
+
+    monkeypatch.setattr(schematic, "_chain", spy)
+    syms = schematic.Symbols()
+    for block in schematic._blocks(board).values():
+        schematic._cluster(block, syms)
+    assert hung["c_imu_vdd"] == "u_imu.8"
+    assert hung["c_imu_vddio"] == "u_imu.5"
+    assert (hung["c_sx_bulk"], hung["c_sx"]) == ("u_mcu.20", "u_mcu.21")
+    assert (hung["c_gnss_bulk"], hung["c_gnss"]) == ("u_gnss.8", "u_gnss.7")
 
 
 def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
@@ -131,6 +150,10 @@ def test_no_point_on_a_sheet_belongs_to_two_nets(sheets):
             for i in range(1, steps):
                 pt = (round(x0 + (x1 - x0) * i / steps, 3), round(y0 + (y1 - y0) * i / steps, 3))
                 assert pt not in owner and pt not in ends, f"{name}: {pt} lands inside a wire"
+
+
+def test_every_sheet_is_a4(sheets):
+    assert all('(paper "A4")' in text for text in sheets.values())
 
 
 def test_power_flags_name_real_nets(board):

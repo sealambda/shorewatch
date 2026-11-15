@@ -1,9 +1,9 @@
 """Generated KiCad schematic for review (spec 21.2, ADRs 0065 and 0103).
 
 `tag.py` stays the source of truth. This module draws the same SKiDL circuit
-as the netlist, into rev B's project: three sheets (`SHEETS`), each drawing its
+as the netlist, into rev B's project: three A4 sheets (`SHEETS`), each drawing its
 blocks (`Group`s in `tag.py`), each under its title with its parts in creation
-order; blocks sit side by side, half the sheet wide where their parts fit. GND and the rails are power symbols. A 2-pin part that is the only
+order; blocks fill the page around the title block (`_flow`). Test points share one cell. GND and the rails are power symbols. A 2-pin part that is the only
 other member of a net on a part's side pin is wired to it in line; other 2-pin
 parts join a wire from their box's pin, hanging upright (decoupling, pulls and
 straps, to GND or a rail) or in series at its end, where the wire carries on
@@ -23,7 +23,7 @@ import subprocess
 import tempfile
 import uuid
 from dataclasses import dataclass, field
-from itertools import pairwise
+from itertools import groupby, pairwise
 from pathlib import Path
 
 from beacon_hw import env, parts, sexp, symbols, tag
@@ -53,7 +53,7 @@ POWER_FLAGS = {
 POWER_NETS = ("GND", *tag.RAILS, "VBAT", "VBUS_NRF", "VDD_NRF", "3V3_LDO")
 
 # Sheets after the top one: blocks (each `Group` in `tag.py`, titled in `tag.BLOCKS`) drawn together,
-# each under its title, side by side where they fit (`_flow`).
+# each under its title, packed around the title block (`_flow`).
 SHEETS = {
     "power": ("Power: dock, charger, battery and 3.3 V", ("usb_charger", "battery_3v3")),
     "mcu": ("RAK4630, GNSS, flash and debug", ("mcu", "gnss", "flash", "debug")),
@@ -68,10 +68,14 @@ FONT = 1.27
 LABEL_FONT = 1.0
 CHAR_W = 1.1  # generous width of one character at FONT, for clearances
 GAP = 5.08  # clearance between grid cells
-# Paper sizes (landscape) tried in order; the margin keeps the frame and the title block clear.
-PAPERS = (("A4", 297.0, 210.0), ("A3", 420.0, 297.0), ("A2", 594.0, 420.0))
+# Every sheet prints on A4 landscape; the margin keeps the frame and the title block clear.
+PAPER = ("A4", 297.0, 210.0)
 MARGIN = 15.24
-TITLE_BLOCK_H = 40.64
+# KiCad's default drawing sheet (template/pagelayout_default.kicad_wks): a 10 mm border and a title
+# block 108 x 32 mm in its bottom-right corner; from the margin, rounded up to the grid.
+TITLE_BLOCK_W = 106.68
+TITLE_BLOCK_H = 30.48
+PADS_PER_COLUMN = 3  # test points stack in columns of this many
 HEADING = 7.62  # a block's title above its first row
 STUB = 2.54  # wire from a pin end to its label, clear of the pin number
 RAIL_TIP = 3.556  # power:VCC's value text, from its pin end (KiCad's power library)
@@ -293,8 +297,10 @@ def _ref_text_layout(p: Placed) -> tuple[tuple[float, float, str], tuple[float, 
         cx = min(x0, -1.27) - 1.27 - w / 2 if p.text_left else max(x1, 1.27) + 1.27 + w / 2
         cy = (y0 + y1) / 2
         return (cx, cy - FONT, ""), (cx, cy + FONT, "")
-    # Box: text above the top-left corner, clear of the pins and their labels.
     left, bottom, right, top = p.sym.box
+    if len(p.sym.pins) == 1:  # a test point: its reference beside it, so pads stack (`_stack_pads`)
+        return (right + 1.27, 0.0, "left"), (right + 1.27, 0.0, "left")
+    # Box: text above the top-left corner, clear of the pins and their labels.
     return (left - 1.27, -top - 3.81, "right bottom"), (left - 1.27, -top - 1.27, "right bottom")
 
 
@@ -334,7 +340,8 @@ def _elements(p: Placed) -> list[Rect]:
     """Everything the part draws, relative to its origin: body, text, pin ends, satellites, wires."""
     rects = [_body(p)]
     (rx, ry, rj), (vx, vy, vj) = _ref_text_layout(p)
-    for tx, ty, text, just in ((rx, ry, p.part.ref, rj), (vx, vy, str(p.part.value), vj)):
+    texts = [(rx, ry, p.part.ref, rj), (vx, vy, str(p.part.value), vj)][: 1 if len(p.sym.pins) == 1 else 2]
+    for tx, ty, text, just in texts:
         w = len(text) * CHAR_W
         x0 = tx - w if "right" in just else tx - w / 2 if "left" not in just else tx
         y0 = ty - FONT if "bottom" in just else ty - FONT / 2 - 0.25
@@ -629,7 +636,10 @@ def _cluster(block: list, syms: Symbols) -> list[Placed]:
         placed = False
         for a in [*reversed(before), *(a for a in boxes if a not in before)]:
             for on, far, rot in _options(part, free[part.ref]):
+                serves = getattr(part, "serves", None)
                 for s in _starts(a, _net_of(on)):
+                    if serves is not None and s.pin is not serves:
+                        continue
                     root, start = starts.setdefault((s.owner.part.ref, s.pin.num), (a, s))
                     if rot is not None:
                         start.hangs.append((part, on, far, rot))
@@ -644,6 +654,10 @@ def _cluster(block: list, syms: Symbols) -> list[Placed]:
                     break
             if placed:
                 break
+        if not placed and getattr(part, "serves", None) is not None:
+            raise ValueError(
+                f"{part.ref} decouples {part.serves.part.ref}.{part.serves.num}, but no wire can leave that pin"
+            )
     claimed = {p.ref for _, s in starts.values() for p, *_ in s.hangs + ([s.end] if s.end else [])}
 
     def nearest_side_first(item) -> tuple[bool, float]:
@@ -681,7 +695,7 @@ def _cluster(block: list, syms: Symbols) -> list[Placed]:
     placed = [anchors[part.ref] for part in block if part.ref in anchors]
     for p in placed:
         _measure(p)
-    return placed
+    return _stack_pads(placed)
 
 
 def _rows(placed: list[Placed], width: float) -> tuple[float, float]:
@@ -700,34 +714,59 @@ def _rows(placed: list[Placed], width: float) -> tuple[float, float]:
     return used, y + row_h
 
 
-def _flow(blocks: list[list[Placed]], width: float) -> tuple[float, list[tuple[float, float]]]:
-    """Lay out each block under its heading, half the sheet wide when its parts fit, then place the
-    blocks left to right in rows no wider than `width`; return the total height and each heading's
-    position."""
-    sizes = []
-    for placed in blocks:
-        half = all(p.cell.w + GAP <= width / 2 for p in placed)
-        sizes.append(_rows(placed, width / 2 if half else width))
-    x = y = row_h = 0.0
+def _flow(sheet: str, blocks: dict[str, list[Placed]]) -> list[tuple[float, float]]:
+    """Each block's heading position on the A4 page (`PAPER`), its parts in rows below (`_rows`).
+    Blocks go in order, each where its heading sits highest, then leftmost, on the skyline the
+    blocks before it leave; of the row widths that fit there, the shortest layout wins. Left of
+    the title block the page runs to the bottom margin. A block that fits nowhere is an error."""
+    _, pw, ph = PAPER
+    width, height = pw - 2 * MARGIN, ph - 2 * MARGIN
+    sky = [(0.0, width, 0.0)]  # (left, right, top of the free space below)
     heads = []
-    for placed, (w, h) in zip(blocks, sizes, strict=True):
-        if x > 0 and x + w > width:
-            x, y, row_h = 0.0, y + row_h, 0.0
-        heads.append((x, y))
+    for name, placed in blocks.items():
+        best = None
+        for wrap in [GRID * i for i in range(1, int(width / GRID) + 1)]:
+            w, h = _rows(placed, wrap)
+            h += HEADING
+            for x in sorted({left for left, _, _ in sky}):
+                y = max(top for left, right, top in sky if left < x + w - 0.01 and right > x + 0.01)
+                room = height if x + w <= width - TITLE_BLOCK_W else height - TITLE_BLOCK_H
+                if x + w <= width and y + h <= room and (best is None or (y, x, h) < best[:3]):
+                    best = (y, x, h, w, wrap)
+        if best is None:
+            raise ValueError(f"block {name!r} does not fit on sheet {sheet!r} (A4): move it in SHEETS")
+        y, x, h, w, wrap = best
+        _rows(placed, wrap)
         for p in placed:
             p.x, p.y = p.x + x, p.y + y + HEADING
-        x = _snap_up(x + w)
-        row_h = max(row_h, HEADING + h)
-    return y + row_h, heads
+        heads.append((x, y))
+        right, bottom = _snap_up(x + w), _snap_up(y + h)
+        sky = sorted(
+            [(left, min(r, x), top) for left, r, top in sky if left < x]
+            + [(max(left, right), r, top) for left, r, top in sky if r > right]
+            + [(x, right, bottom)]
+        )
+    return heads
 
 
-def _paper(blocks: list[list[Placed]]) -> tuple[str, list[tuple[float, float]]]:
-    for name, w, h in PAPERS:
-        height, heads = _flow(blocks, w - 2 * MARGIN)
-        if height <= h - 2 * MARGIN - TITLE_BLOCK_H:
-            return name, heads
-    name, w, h = PAPERS[-1]
-    return name, _flow(blocks, w - 2 * MARGIN)[1]
+def _stack_pads(placed: list[Placed]) -> list[Placed]:
+    """A run of one-pin parts (test points) shares one cell: the first anchors the rest, in columns
+    of `PADS_PER_COLUMN`, instead of a cell each."""
+    out: list[Placed] = []
+    for single, run in groupby(placed, key=lambda p: len(p.part.pins) == 1):
+        run = list(run)
+        if not single:
+            out += run
+            continue
+        head = run[0]
+        dx = _snap_up(max(p.cell.right for p in run) - min(p.cell.left for p in run) + GAP)
+        dy = _snap_up(max(p.cell.h for p in run) + GAP / 2)
+        for i, p in enumerate(run[1:], start=1):
+            p.x, p.y = (i // PADS_PER_COLUMN) * dx, (i % PADS_PER_COLUMN) * dy
+            head.sats.append(p)
+        _measure(head)
+        out.append(head)
+    return out
 
 
 # --- Emitters -------------------------------------------------------------------------------
@@ -869,7 +908,8 @@ def _draw_part(sheet: Sheet, p: Placed, x0: float, y0: float, local: set[str]) -
     angle = 0 if p.rot == 180 else p.rot
     props = [
         _prop("Reference", part.ref, round(x0 + rx, 4), round(y0 + ry, 4), rj, angle=angle),
-        _prop("Value", str(part.value), round(x0 + vx, 4), round(y0 + vy, 4), vj, angle=angle),
+        # A test point's value says what its symbol shows: hidden, so pads stack tight.
+        _prop("Value", str(part.value), round(x0 + vx, 4), round(y0 + vy, 4), vj, len(sym.pins) == 1, angle),
         _prop("Footprint", part.footprint, x0, y0, hide=True),
         _prop("Datasheet", part.fields.get("Datasheet", ""), x0, y0, hide=True),
     ]
@@ -962,14 +1002,14 @@ def render(board) -> dict[str, str]:
     for page, (key, (title, keys)) in enumerate(SHEETS.items(), start=2):
         sheet_uuid = _uuid("sheet", key)
         sheet = Sheet(key, f"/{root}/{sheet_uuid}", syms)
-        drawn = [_cluster(blocks[b], syms) for b in keys]
-        paper, heads = _paper(drawn)
-        for b, placed, (hx, hy) in zip(keys, drawn, heads, strict=True):
+        drawn = {b: _cluster(blocks[b], syms) for b in keys}
+        heads = _flow(key, drawn)
+        for (b, placed), (hx, hy) in zip(drawn.items(), heads, strict=True):
             sheet.text(tag.BLOCKS[b], _snap(MARGIN + hx), _snap(MARGIN + hy), f"heading/{b}", size=2.0)
             for p in placed:
                 _draw_part(sheet, p, _snap(p.x + MARGIN), _snap(p.y + MARGIN), local)
         filename = f"{PROJECT}_{key}.kicad_sch"
-        files[filename] = sheet.document(_uuid("file", key), paper, f"{TITLE}: {title}", f"{page}")
+        files[filename] = sheet.document(_uuid("file", key), PAPER[0], f"{TITLE}: {title}", f"{page}")
         w, h = 50.8, 10.16
         y = sy + (page - 2) * (h + 7.62)
         sheet_items.append(
@@ -1003,7 +1043,7 @@ def render(board) -> dict[str, str]:
 
     files[f"{PROJECT}.kicad_sch"] = top.document(
         root,
-        "A4",
+        PAPER[0],
         TITLE,
         "1",
         sheet_items + [["sheet_instances", ["path", Q("/"), ["page", Q("1")]]]],

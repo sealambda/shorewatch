@@ -4,7 +4,7 @@ Date: 2026-10-08 · Status: Partly accepted 2026-10-12 by Giorgio: the internal 
 
 ## Context
 
-Antennas cannot stick out of a plastic, snag-free wearable (spec 23.1), so all three go inside it. Rev B has no LoRa or BLE RF trace, because the RAK4630's IPEX connectors carry those signals. GNSS leaves the board on a U.FL connector (J3). At 868 MHz a monopole needs a ground plane about 86 mm across, and rev B is 42 × 43 mm.
+Antennas cannot stick out of a plastic, snag-free wearable (spec 23.1), so all three go inside it. Rev B has no LoRa or BLE RF trace, because the RAK4630's IPEX connectors carry those signals. GNSS leaves the board on a U.FL connector (J3). At 868 MHz a monopole needs a ground plane about 86 mm across, and rev B is about 40 mm across.
 
 ## Decision
 

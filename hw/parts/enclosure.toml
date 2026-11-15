@@ -103,7 +103,7 @@ nut_ac = 16.2          # M12 x 0.75 nut, 14 AF, across corners. UNVERIFIED
 nut_t = 2.0
 recess_d = 22.0        # finger room around the actuator; the recess is the strap guard (spec 23.3)
 recess = 3.0           # actuator top sits flush with the lid top
-y = -5.0               # column centre in the gap, board frame: above J2's plug, beside the LoRa strip
+y = 0.0                # column centre in the gap, board frame: 0.9 mm above J2's plug, its well 4.3 mm above the LoRa strip
 mass = 6.0
 
 [parts.lora]           # Molex 206764-0100 flexible dipole (parts note, 5.2); FXP280 is the M8 alternative

@@ -12,6 +12,7 @@ Commands:
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
     enclosure  the tag enclosure's STEP and STL, renders and float report in hw/out/enclosure/
     images   README renders of rev B and its enclosure in docs/images/
+    colours  rev B in each of JLC's solder mask colours, on one sheet in hw/out/images/colours/
 """
 
 import argparse
@@ -155,16 +156,27 @@ def cmd_enclosure() -> int:
     return 1 if clashes else 0
 
 
-def cmd_images() -> int:
-    from beacon_hw import images
-
+def _blender_ok() -> bool:
     if (found := env.blender_version()) != env.BLENDER_VERSION:
         print(
             f"Blender {found or 'not found'}; ADR 0133 pins Blender {env.BLENDER_VERSION} (brew install --cask blender)"
         )
+        return False
+    return True
+
+
+def cmd_images() -> int:
+    if not _blender_ok():
         return 1
     for p in images.write_all():
         print(f"wrote {p}")
+    return 0
+
+
+def cmd_colours() -> int:
+    if not _blender_ok():
+        return 1
+    print(f"wrote {images.colours()}")
     return 0
 
 
@@ -200,6 +212,7 @@ def main() -> int:
             "enclosure",
             "images",
             "images-stale",
+            "colours",
         ],
     )
     parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
@@ -219,6 +232,7 @@ def main() -> int:
         "enclosure": cmd_enclosure,
         "images": cmd_images,
         "images-stale": cmd_images_stale,
+        "colours": cmd_colours,
     }
     return commands[args.command]()
 

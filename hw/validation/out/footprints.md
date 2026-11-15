@@ -18,10 +18,8 @@
 | C13 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C14 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C15 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
-| C16 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C17 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C18 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
-| C19 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C20 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C21 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | D1 | Diode_SMD:D_SOD-123F | F | 2 | 2.800 × 0.000 |
@@ -60,7 +58,6 @@
 | R10 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R11 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R12 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
-| R13 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R14 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R15 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R16 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
@@ -77,9 +74,7 @@
 | U2 | Package_TO_SOT_SMD:TSOT-23-5 | F | 5 | 2.275 × 1.900 |
 | U3 | beacon:RAK4630 | F | 44 | 22.740 × 14.740 |
 | U4 | RF_GPS:ublox_MAX | F | 18 | 9.500 × 8.800 |
-| U5 | Package_LGA:LGA-12_2x2mm_P0.5mm | F | 12 | 1.525 × 1.525 |
 | U6 | Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y | F | 14 | 2.325 × 1.825 |
-| U7 | beacon:SPA06-003 | F | 8 | 1.440 × 1.960 |
 | U8 | Package_SO:SOIC-8_3.9x4.9mm_P1.27mm | F | 8 | 4.950 × 3.810 |
 
 ## Problems

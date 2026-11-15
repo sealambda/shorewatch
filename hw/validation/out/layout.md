@@ -4,7 +4,7 @@ Board: `hw/tag/tag-rev-b.kicad_pcb`
 
 ## Coordinate check
 
-273 of 1180 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
+141 of 782 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
 
 ## Decoupling
 
@@ -12,24 +12,22 @@ Edge = pad edge to pad edge. GND via = centre of the capacitor's GND pad to the 
 
 | Cap | Net | Nearest IC supply pad | Edge (mm) | Centre (mm) | GND via (mm) |
 | --- | --- | --- | --- | --- | --- |
-| C1 | VBUS | U1.13 | 0.58 | 1.39 | 0.86 |
-| C2 | VSYS | U1.10 | 0.90 | 1.81 | 1.03 |
-| C3 | VBAT | U1.2 | 0.65 | 1.60 | 0.95 |
-| C4 | VSYS | U2.1 | 0.69 | 1.30 | 0.90 |
-| C5 | 3V3_LDO | U2.5 | 0.72 | 1.87 | 2.61 |
-| C6 | 3V3 | U3.21 | 2.26 | 3.38 | 1.03 |
-| C7 | 3V3 | U3.20 | 0.92 | 1.94 | 0.86 |
-| C8 | VSYS | U3.44 | 0.67 | 1.64 | 1.86 |
-| C9 | VBUS_NRF | U3.1 | 0.90 | 2.10 | 0.86 |
-| C12 | GNSS_3V3 | U4.7 | 1.79 | 3.00 | 0.86 |
-| C13 | GNSS_3V3 | U4.7 | 0.54 | 1.75 | 0.86 |
-| C14 | 3V3 | U4.6 | 0.54 | 1.75 | 4.07 |
+| C1 | VBUS | U1.13 | 1.56 | 2.08 | 0.72 |
+| C2 | VSYS | U1.10 | 0.65 | 1.58 | 2.23 |
+| C3 | VBAT | U1.3 | 0.65 | 1.53 | 1.00 |
+| C4 | VSYS | U2.1 | 0.79 | 1.39 | 0.75 |
+| C5 | 3V3_LDO | U2.5 | 0.72 | 1.48 | 1.19 |
+| C6 | 3V3 | U3.20 | 2.00 | 3.14 | 0.93 |
+| C7 | 3V3 | U3.21 | 0.67 | 1.63 | 0.94 |
+| C8 | VSYS | U3.44 | 3.19 | 3.92 | 1.61 |
+| C9 | VBUS_NRF | U3.1 | 0.97 | 1.90 | 0.91 |
+| C12 | GNSS_3V3 | U4.8 | 0.59 | 1.77 | 0.84 |
+| C13 | GNSS_3V3 | U4.7 | 0.59 | 1.78 | 0.91 |
+| C14 | 3V3 | U4.6 | 0.59 | 1.80 | 1.13 |
 | C15 | GNSS_BIAS | none (no IC pad on the net) | | | |
-| C16 | 3V3 | U5.9 | 0.74 | 1.26 | 0.86 |
-| C17 | 3V3 | U6.5 | 0.96 | 1.59 | 0.73 |
-| C18 | 3V3 | U6.8 | 0.76 | 1.30 | 0.86 |
-| C19 | 3V3 | U7.8 | 0.76 | 1.30 | 0.86 |
-| C20 | 3V3 | U8.8 | 0.98 | 1.76 | 0.77 |
+| C17 | 3V3 | U6.8 | 0.92 | 1.37 | 0.80 |
+| C18 | 3V3 | U6.5 | 0.62 | 1.21 | 0.80 |
+| C20 | 3V3 | U8.8 | 0.73 | 1.36 | 1.04 |
 
 ## Supply track widths
 
@@ -37,35 +35,35 @@ IPC-2221, 1 oz outer / 0.5 oz inner, 10 °C rise. A first estimate.
 
 | Net | Peak (mA) | Narrowest track (mm) | Layer | Capacity (mA) | Segments | Vias |
 | --- | --- | --- | --- | --- | --- | --- |
-| VBUS | 500 | 0.25 | F.Cu | 875 | 8 | 0 |
-| VSYS | 600 | 0.25 | F.Cu | 875 | 26 | 5 |
-| VBAT | 600 | 0.25 | F.Cu | 875 | 10 | 1 |
-| BATT_CONN | 600 | 0.25 | F.Cu | 875 | 3 | 1 |
-| BATT_MEAS | 600 | 0.25 | F.Cu | 875 | 3 | 1 |
-| 3V3_LDO | 350 | 0.25 | F.Cu | 875 | 4 | 1 |
-| 3V3 | 350 | 0.2 | F.Cu | 745 | 51 | 24 |
+| VBUS | 500 | 0.25 | F.Cu | 875 | 14 | 3 |
+| VSYS | 600 | 0.25 | F.Cu | 875 | 25 | 5 |
+| VBAT | 600 | 0.25 | F.Cu | 875 | 11 | 2 |
+| BATT_CONN | 600 | 0.25 | F.Cu | 875 | 2 | 1 |
+| BATT_MEAS | 600 | 0.25 | F.Cu | 875 | 5 | 1 |
+| 3V3_LDO | 350 | 0.25 | F.Cu | 875 | 5 | 1 |
+| 3V3 | 350 | 0.25 | F.Cu | 875 | 34 | 11 |
 | GNSS_3V3 | 110 | 0.25 | F.Cu | 875 | 10 | 1 |
-| GNSS_SW | 110 | 0.25 | F.Cu | 875 | 4 | 1 |
-| VDD_NRF | 30 | 0.127 | F.Cu | 536 | 17 | 2 |
-| VBUS_NRF | 10 | 0.25 | F.Cu | 875 | 3 | 0 |
-| GNSS_VCC_RF | 50 | 0.127 | F.Cu | 536 | 7 | 2 |
-| CHG_CE | 1 | 0.127 | F.Cu | 536 | 15 | 2 |
+| GNSS_SW | 110 | 0.25 | F.Cu | 875 | 3 | 1 |
+| VDD_NRF | 30 | 0.127 | F.Cu | 536 | 16 | 4 |
+| VBUS_NRF | 10 | 0.25 | F.Cu | 875 | 2 | 0 |
+| GNSS_VCC_RF | 50 | 0.36 | F.Cu | 1140 | 2 | 0 |
+| CHG_CE | 1 | 0.127 | F.Cu | 536 | 22 | 2 |
 
 ## RF feeds
 
-- **GNSS_ANT**: 4 segments, 2.94 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
-  - segment (1.87, 30.6)→(2.4, 31.13) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
-  - segment (2.4, 31.13)→(2.4, 31.855) w 0.36 mm on F.Cu: nearest other copper 0.311 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.2 Ω (εeff 3.25)
-  - segment (1.87, 30.1)→(1.87, 30.6) w 0.36 mm on F.Cu: nearest other copper 0.340 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.5 Ω (εeff 3.27)
-  - segment (1.87, 29.135)→(1.87, 30.1) w 0.36 mm on F.Cu: nearest other copper 0.365 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.8 Ω (εeff 3.28)
-  - GND vias within 1 mm of the feed: 0
-- **GNSS_SAW**: 1 segments, 0.85 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
-  - segment (2.83, 30.1)→(3.68, 30.1) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
-  - GND vias within 1 mm of the feed: 0
-- **GNSS_RF**: 3 segments, 1.70 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
-  - segment (5.05, 29.8125)→(5.4875, 30.25) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
-  - segment (4.73, 29.8125)→(5.05, 29.8125) w 0.36 mm on F.Cu: nearest other copper 0.250 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.3 Ω (εeff 3.20)
-  - segment (5.4875, 30.25)→(6.25, 30.25) w 0.36 mm on F.Cu: nearest other copper 0.450 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 54.5 Ω (εeff 3.32)
+- **GNSS_ANT**: 3 segments, 4.27 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (131.911207, 113.076207)→(131.911207, 109.763793) w 0.36 mm on F.Cu: nearest other copper 0.200 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 51.2 Ω (εeff 3.16)
+  - segment (132.0, 113.165)→(131.911207, 113.076207) w 0.36 mm on F.Cu: nearest other copper 0.233 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.0 Ω (εeff 3.19)
+  - segment (131.911207, 109.763793)→(132.5, 109.175) w 0.36 mm on F.Cu: nearest other copper 0.232 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 52.0 Ω (εeff 3.19)
+  - GND vias within 1 mm of the feed: 8
+- **GNSS_SAW**: 2 segments, 1.46 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (132.871207, 111.628793)→(133.5, 111.0) w 0.36 mm on F.Cu: nearest other copper 0.200 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 51.2 Ω (εeff 3.16)
+  - segment (132.871207, 112.2)→(132.871207, 111.628793) w 0.36 mm on F.Cu: nearest other copper 0.201 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 51.2 Ω (εeff 3.16)
+  - GND vias within 1 mm of the feed: 2
+- **GNSS_RF**: 3 segments, 2.31 mm, widths [0.36] mm, layers ['F.Cu'], 0 vias.
+  - segment (134.505, 110.495)→(134.505, 110.7125) w 0.36 mm on F.Cu: nearest other copper 0.200 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 51.2 Ω (εeff 3.16)
+  - segment (136.25, 109.65)→(135.35, 109.65) w 0.36 mm on F.Cu: nearest other copper 0.381 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 53.9 Ω (εeff 3.29)
+  - segment (135.35, 109.65)→(134.505, 110.495) w 0.36 mm on F.Cu: nearest other copper 0.200 mm (GND); Z0 as microstrip 48.9 Ω, as grounded CPW 51.2 Ω (εeff 3.16)
   - GND vias within 1 mm of the feed: 0
 
 ## Reference planes under tracks
@@ -74,19 +72,19 @@ Samples every 0.2 mm along each track, skipping each via's and hole's own cleara
 
 | Track layer | Plane | Tracks | Samples | Uncovered samples | Nets with uncovered samples |
 | --- | --- | --- | --- | --- | --- |
-| F.Cu | GND on In1.Cu | 455 | 2308 | 0 |  |
-| B.Cu | 3V3 on In2.Cu | 135 | 2208 | 0 |  |
-| B.Cu | GND on In1.Cu | 135 | 2208 | 0 |  |
+| F.Cu | GND on In1.Cu | 236 | 1209 | 0 |  |
+| B.Cu | 3V3 on In2.Cu | 155 | 2702 | 0 |  |
+| B.Cu | GND on In1.Cu | 155 | 2702 | 0 |  |
 
 ## Keep-out rule areas
 
 | Name | Layers | Forbids | Bounding box x, y (mm) |
 | --- | --- | --- | --- |
-| (unnamed) | F.Cu | tracks, vias, copperpour | 7.40–28.60, 13.00–26.00 |
-| (unnamed) | F.Cu | tracks, vias, copperpour | 7.25–14.75, 29.45–37.65 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 1.59–3.38, 13.06–14.86 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 3.62–5.41, 13.06–14.86 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 1.25–4.25, 1.25–4.25 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 2.60–4.40, 18.14–19.94 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 1.00–4.00, 39.00–42.00 |
-| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 37.75–40.75, 1.25–4.25 |
+| (unnamed) | F.Cu | tracks, vias, copperpour | 137.40–158.60, 92.40–105.40 |
+| (unnamed) | F.Cu | tracks, vias, copperpour | 137.25–144.75, 108.85–117.05 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 131.59–133.38, 92.46–94.26 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 133.62–135.41, 92.46–94.26 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 131.25–134.25, 85.70–88.70 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 132.60–134.40, 97.54–99.34 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 131.00–134.00, 118.40–121.40 |
+| (unnamed) | F.Cu B.Cu In1.Cu In2.Cu | tracks, vias | 167.90–170.90, 118.30–121.30 |

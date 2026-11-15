@@ -1,6 +1,6 @@
-# 0103 — The generated schematic: three sheets, power symbols, and parts wired to their pins
+# 0103 — The generated schematic: three A4 sheets, power symbols, and parts wired to their pins
 
-Date: 2026-10-11 · Status: Accepted (Giorgio asked for a more readable schematic, 2026-10-11; amended 2026-11-02). Amends ADR 0065.
+Date: 2026-10-11 · Status: Accepted (Giorgio asked for a more readable schematic, 2026-10-11; amended 2026-11-02 and 2026-11-15). Amends ADR 0065.
 
 ## Context
 
@@ -10,7 +10,7 @@ The labels-only rule existed because SKiDL's generator shorted nets when it drew
 
 ## Decision
 
-- **Three sheets.** `schematic.SHEETS` groups the blocks: power (dock, charger, battery, LDO), MCU (RAK4630, GNSS, flash, debug), and sensors with the rider interface. GNSS sits with the MCU, so its UART, enable and timing nets are local. Each block sits under its title, its parts in creation order; blocks sit side by side, half the sheet wide where their parts fit, so a sheet stays on A3 or smaller. The `Group`s in `tag.py` are unchanged (`tag.SHEETS` is renamed `tag.BLOCKS`), so the netlist, `review.md` and the boards do not change.
+- **Three sheets, all A4.** `schematic.SHEETS` groups the blocks: power (dock, charger, battery, LDO), MCU (RAK4630, GNSS, flash, debug), and sensors with the rider interface. GNSS sits with the MCU, so its UART, enable and timing nets are local. Each block sits under its title, its parts in rows in creation order. Blocks go in order onto a skyline (`schematic._flow`): each where its heading sits highest, then leftmost, with the row width whose layout is shortest there. Left of KiCad's title block the page runs to the bottom margin. A run of test points shares one cell, three to a column, each with its reference beside it and its value hidden. A block that fits nowhere on A4 is an error naming it, so a growing block moves to another sheet instead of enlarging the paper. The `Group`s in `tag.py` are unchanged (`tag.SHEETS` is renamed `tag.BLOCKS`), so the netlist, `review.md` and the boards do not change.
 - **Rails are power symbols:** GND, `tag.RAILS`, VBAT, VBUS_NRF, VDD_NRF and 3V3_LDO. KiCad 10 names the net from the symbol's value, which parity confirms, so one `power:VCC` serves every rail.
   - A 2-pin part between a rail and GND stands vertical, rail on top.
   - Rails on the top of a box have their names turned along the pin, so neighbouring pins' names do not collide.
@@ -37,4 +37,5 @@ The labels-only rule existed because SKiDL's generator shorted nets when it drew
 
 ## History
 
+- 2026-11-15: every sheet on A4 (Giorgio asked for A4 pages, keeping three sheets). Before, blocks sat side by side in rows, half the sheet wide where their parts fit, on the smallest of A4, A3 or A2 that held them; the MCU sheet was A3, and each test point had its own cell.
 - 2026-11-02: decoupling, pulls, straps and series parts join wires from their IC's pins, and FET symbols put the drain opposite the gate (Giorgio: parts sat detached from their siblings). Before, only a 2-pin part that was the net's sole other member was wired; the title was "wires where a part has one neighbour".

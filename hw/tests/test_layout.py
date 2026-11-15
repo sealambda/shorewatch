@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 
-from beacon_hw import fab, footprints, layout, parts, sexp, tag
+from beacon_hw import board3d, env, fab, footprints, layout, parts, sexp, tag
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -22,6 +22,61 @@ def test_rf_feed_width_is_50_ohm_on_the_jlc_stackup():
 @needs_kicad
 def test_committed_board_matches_the_netlist(board):
     assert layout.parity(board) == []
+
+
+def test_committed_board_has_its_decoupling_near_its_pins(board):
+    assert layout.decoupling(board) == []
+
+
+def test_decoupling_is_measured_to_the_named_pin(board, monkeypatch):
+    """The flash's capacitor named for the IMU's VDD_IO, on the same rail across the board."""
+    flash_cap = next(p for p in board.circuit.parts if p.tag == "c_flash")
+    imu = next(p for p in board.circuit.parts if p.tag == "u_imu")
+    monkeypatch.setattr(flash_cap, "serves", imu[5], raising=False)
+    assert any(p.startswith(f"{flash_cap.ref} (c_flash) is ") for p in layout.decoupling(board))
+
+
+def test_committed_board_keeps_its_capacitors_off_the_edges(board):
+    assert layout.edges(board) == []
+
+
+def test_a_capacitor_by_a_rail_edge_is_caught(board, monkeypatch):
+    """C1 sits 2.9 mm from the top edge, inside the rail rule's 3.2 mm: only its accepted entry lets it pass."""
+    monkeypatch.setattr(layout, "EDGE_ACCEPTED", {})
+    assert any(p.startswith("C1 is 2.89 mm from a rail edge") for p in layout.edges(board))
+
+
+def test_an_ntc_by_a_rail_edge_is_caught(board, monkeypatch):
+    """R1, the charger's NTC, is ceramic too: 1.1 mm from the top edge, it passes only on its accepted entry."""
+    monkeypatch.setattr(layout, "EDGE_ACCEPTED", {})
+    assert any(p.startswith("R1 is 1.11 mm from a rail edge") for p in layout.edges(board))
+
+
+def test_accepted_entries_are_bounded_both_ways(board, monkeypatch):
+    """An accepted part that drifts past its bound fails, and so does an entry its part no longer needs."""
+    monkeypatch.setattr(layout, "EDGE_ACCEPTED", {**layout.EDGE_ACCEPTED, "C1": (3.0, ""), "C2": (1.0, "")})
+    found = layout.edges(board)
+    assert "C1 is 2.89 mm from an edge, nearer than accepted (3.0 mm)" in found
+    assert "C2 now meets the edge rules: drop it from EDGE_ACCEPTED" in found
+    monkeypatch.setattr(layout, "DECOUPLING_ACCEPTED", {**layout.DECOUPLING_ACCEPTED, "C1": (1.2, ""), "C2": (2, "")})
+    found = layout.decoupling(board)
+    assert "C1 (c_chg_in) is 1.56 mm from U1.13 IN, farther than accepted (1.2 mm)" in found
+    assert any(p.startswith("C2 (") and p.endswith("drop it from DECOUPLING_ACCEPTED") for p in found)
+
+
+def test_a_battery_fed_capacitor_near_an_edge_is_caught(board, monkeypatch):
+    """C2 (VSYS) is 3.5 mm from the right edge: a 4 mm rule catches it, a 3.2 mm rail rule does not."""
+    monkeypatch.setattr(layout, "BATTERY_EDGE_MM", 4.0)
+    assert [p for p in layout.edges(board) if p.startswith("C2 ")] == ["C2 is battery-fed and 3.53 mm from an edge"]
+
+
+def test_docs_state_the_board_size():
+    """README and spec 21 give the outline; the review sheet has the rest of the board's numbers."""
+    b = board3d.read()
+    size = f"{b.x1 - b.x0:g} × {b.y1 - b.y0:g} mm"
+    root = env.HW_DIR.parent
+    for doc in ("README.md", "docs/spec/21-custom-boards.md"):
+        assert size in (root / doc).read_text(), (doc, size)
 
 
 @needs_kicad
