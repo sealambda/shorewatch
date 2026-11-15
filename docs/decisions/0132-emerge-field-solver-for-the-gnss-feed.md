@@ -14,10 +14,7 @@ Date: 2026-10-30 · Status: Proposed (scope, impedance only, chosen by Giorgio 2
 ## Decision
 
 - **EMerge 2.8.9** (open-source FEM, scripted in Python) solves the feed's cross-section at 1575.42 MHz: `hw/validation/sim/gnss_feed_z0.py`, `just hw-em`, about 3 minutes.
-- **Results** (35 µm copper):
-  - 48.5–50.7 Ω as grounded coplanar waveguide with the 0.25–0.45 mm gap;
-  - 50.8–51.3 Ω as microstrip;
-  - an assumed solder mask lowers both by up to about 2.5 Ω.
+- **It reads the feed from the board:** the narrowest and widest gap to the top pour, and the GND vias within 1 mm that stitch it (`layout_checks.rf_feed`, which `out/layout.md` also uses). It reports grounded coplanar waveguide at both gaps and microstrip, with and without an assumed solder mask, in `sim/gnss_feed_z0.md`; spec 21.8 says what passes.
 - **The script checks itself before reporting:**
   - Hammerstad-Jensen's zero-thickness microstrip must lie inside EMerge's [PV, PI] bracket, with εeff within 0.5 %;
   - with 35 µm copper, Hammerstad-Jensen with its own thickness correction (51.0 Ω) must lie inside the bracket widened by 1 %;
@@ -35,8 +32,12 @@ Date: 2026-10-30 · Status: Proposed (scope, impedance only, chosen by Giorgio 2
 
 ## Consequences
 
-- **The pour must be stitched to In1 near the feed** for the GCPW figures to hold. `out/layout.md` finds no GND via within 1 mm of the feed; the microstrip figures are the other bound.
+- **The pour must be stitched to In1 near the feed** for the GCPW figures to hold; the report counts the vias that do it. The microstrip figures are the other bound.
 - **Two workarounds for EMerge 2.8.9, commented in the script:**
   - only the trace and a 0.1 mm strip of each pour along the gap are refined; refining whole pours gives ARPACK spurious modes;
   - each simulation is cleaned explicitly, since a late `__del__` detaches the next one's state.
 - **Not yet corrected:** `layout_checks.microstrip_z0` still applies Wheeler's correction unscaled, which is where the 48.9 Ω came from.
+
+## History
+
+- 2026-11-15: the gaps and the stitching vias are read from the board (the 42 × 38 mm re-layout narrowed the gap to 0.20 mm and added nine vias). Before, the script carried the 0.25–0.45 mm gaps as constants and the decision quoted its results: 48.5–50.7 Ω as GCPW, 50.8–51.3 Ω as microstrip.

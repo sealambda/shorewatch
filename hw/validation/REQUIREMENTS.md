@@ -15,7 +15,7 @@ Taken from the spec and ADRs, which are the source of truth. Where they leave so
 | BLE | Product radio for shore use only (setup, logs), never safety traffic. Module's IPEX. | ADR 0052 |
 | GNSS | MAX-M10S, GPS + Galileo + QZSS (SBAS optional), no BeiDou B1I or GLONASS unless the antenna covers them; passive patch antenna (1575.42 ± 5 MHz) on U.FL; hot starts via V_BCKP. | spec 21.5 |
 | Rider interface | SOS button (off-board, wired, wakes from System OFF), magnetic buzzer at 2.7 kHz (85 dB at 10 cm), vibration motor (wire pads), one status LED. | spec 21.4 |
-| Mechanical | Board 42 × 43 mm, three M2 holes at H1 (2.75, 2.75), H2 (39.25, 2.75), H3 (2.5, 40.5) mm from the top-left corner; buzzer in the fourth corner; sealed shell, flat form factor; LoRa flexible dipole inside the shell. | spec 23 |
+| Mechanical | Board at most 50 × 50 mm, three M2 holes in three corners (positions in `hw/tag/review.md`); charger in the fourth corner; sealed shell, flat form factor; LoRa flexible dipole inside the shell. | spec 23 |
 | Manufacturing | JLCPCB, 4 layers, 1.6 mm, stack-up JLC04161H-7628 with impedance control, Economic PCBA (single-sided, top), OSP finish, 5 boards. Reflow temperature still open (255 °C Economic vs 245 °C u-blox). | spec 21.6, 21.8, procedure 09 |
 
 ## Questions

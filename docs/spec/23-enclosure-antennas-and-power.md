@@ -34,7 +34,7 @@ Values marked *initial guess* are parameters to revise after the first prints an
   - EPDM 70 Shore A resists water, ozone and UV.
   - The screws sit outside the O-ring, so the screw holes are never leak paths.
   - The O-ring is greased with silicone grease and replaced whenever it is nicked.
-- **The board sits on standoffs at rev B's three M2 holes:** H1 (2.75, 2.75), H2 (39.25, 2.75) and H3 (2.5, 40.5) mm from the top-left corner of the 42 × 43 mm outline. The fourth corner holds the buzzer.
+- **The board sits on standoffs at rev B's three M2 holes:** H1 top left, H2 bottom right and H3 bottom left; their positions are in `hw/tag/review.md`, which `hw-enclosure` reads through the board file. The fourth corner, top right, holds the charger; the buzzer sits above H2.
 - **The cell lies in a foam-lined pocket.**
   - It is held by light foam compression, never by adhesive, so it comes out by hand.
   - The pocket is 1 mm deeper than the cell, leaving room for a pouch to swell as it ages.
@@ -72,7 +72,7 @@ The status LED (D5, bottom edge) shows through the translucent shell (E5).
 
 ### 23.4 Antennas (ADR 0082)
 
-All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two on the RAK4630 (LoRa and BLE) and J3 for GNSS near rev B's left edge (2.4, 33.38 mm, turned 270°, clear of the lower-left corner boss; ADR 0124). Any antenna with that plug fits.
+All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two on the RAK4630 (LoRa and BLE) and J3 for GNSS on rev B's left edge, clear of the lower-left corner boss (ADR 0124; position in `hw/tag/review.md`). Any antenna with that plug fits.
 - U.FL is rated for about 30 matings, enough for service but not for daily plugging.
 - Cables are held with Kapton tape, not glue, so they come off.
 
@@ -306,7 +306,7 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 - **Base:**
   - rev B on its three standoffs;
   - the cell beside it;
-  - a 14 mm gap between them for J2's plug, the USB-C port board (against the −y wall) and the button column.
+  - a 14 mm gap between them for J2's plug, the USB-C port board (against the −y wall) and the button column, which stands at the +y end of the gap, above J2's plug.
 - **Lid:**
   - the LoRa strip across the −y half of the roof;
   - the button well above the gap;

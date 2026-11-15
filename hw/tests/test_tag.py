@@ -37,6 +37,13 @@ def test_missing_decoupling_is_caught(board):
     assert "decoupling" in rules(board)
 
 
+def test_two_capacitors_on_one_of_two_supply_pins_are_caught(board):
+    """The IMU's VDD capacitor named for VDD_IO, as the schematic once drew it: VDD goes unnamed."""
+    imu = part(board, "u_imu")
+    part(board, "c_imu_vdd").serves = imu[5]
+    assert [f.where for f in run(board)] == [f"{imu.ref}.8 VDD"]
+
+
 def test_missing_i2c_pullup_is_caught(board):
     for pin in part(board, "r_sda").pins:
         pin.disconnect()

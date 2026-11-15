@@ -79,17 +79,24 @@ def connections(circuit) -> list[Finding]:
 
 
 def decoupling(circuit) -> list[Finding]:
-    """Every supply input of a table-defined part has a capacitor from its net to GND."""
+    """Every supply input of a table-defined part has a capacitor from its net to GND. Where a part
+    has differently named supply inputs on one net, a capacitor names each one (`cap(..., pin=)`)."""
     caps = {nets for _, nets in _two_pin_nets(circuit, "C")}
+    served = {(c.serves.part.ref, c.serves.name) for c in circuit.parts if getattr(c, "serves", None) is not None}
     out = []
     for part in circuit.parts:
         spec = parts.spec_of(part)
         if spec is None:
             continue
-        for pin in part.pins:
-            net = _net(pin)
-            if spec.pin(pin.num).role == "pwr_in" and net and frozenset((net, GND)) not in caps:
-                out.append(Finding("decoupling", f"{part.ref}.{pin.num} {pin.name}", f"no capacitor from {net} to GND"))
+        supplies = [(pin, _net(pin)) for pin in part.pins if spec.pin(pin.num).role == "pwr_in" and _net(pin)]
+        for pin, net in supplies:
+            where = f"{part.ref}.{pin.num} {pin.name}"
+            if frozenset((net, GND)) not in caps:
+                out.append(Finding("decoupling", where, f"no capacitor from {net} to GND"))
+            elif len({p.name for p, n in supplies if n == net}) > 1 and (part.ref, pin.name) not in served:
+                out.append(
+                    Finding("decoupling", where, f"no capacitor names it among {part.ref}'s supply pins on {net}")
+                )
     return out
 
 

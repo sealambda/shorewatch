@@ -261,6 +261,10 @@ hw-enclosure:
 hw-images: hw-tools
     cd hw && uv run python -m beacon_hw images
 
+# Rev B in each of JLC's seven solder mask colours, angled and from the top, on one sheet: hw/out/images/colours/sheet.png (ADR 0133). For choosing the order's colour; not committed.
+hw-colours: hw-tools
+    cd hw && uv run python -m beacon_hw colours
+
 # GNSS feed impedance with the EMerge field solver (ADR 0132): hw/validation/sim/gnss_feed_z0.md. About 3 minutes; not in ci.
 hw-em:
     uv run --locked --script hw/validation/sim/gnss_feed_z0.py

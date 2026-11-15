@@ -182,6 +182,28 @@ def ipc2221_amps(width_mm, oz=1.0, dt=10.0, external=True):
     return (0.048 if external else 0.024) * dt**0.44 * area_mil2**0.725
 
 
+def rf_feed(net, segs, vias, zones):
+    """([(segment, gap to the nearest other copper pour on its layer, that pour's net)], GND vias within 1 mm)."""
+    ns = [s for s in segs if s["net"] == net]
+    out = []
+    for s in ns:
+        gaps = []
+        for z in zones:
+            if z["net"] == net:
+                continue
+            for layer, poly in z["fills"]:
+                if layer != s["layer"]:
+                    continue
+                for i in range(len(poly)):
+                    a, b = poly[i], poly[(i + 1) % len(poly)]
+                    for t in (0.25, 0.5, 0.75):
+                        m = (s["a"][0] + t * (s["b"][0] - s["a"][0]), s["a"][1] + t * (s["b"][1] - s["a"][1]))
+                        gaps.append((pt_seg(m, a, b) - s["w"] / 2, z["net"]))
+        out.append((s, *(min(gaps) if gaps else (float("nan"), ""))))
+    near = [v for v in vias if v["net"] == GND and any(pt_seg((v["x"], v["y"]), s["a"], s["b"]) < 1.0 for s in ns)]
+    return out, near
+
+
 def main() -> int:
     board = Path(sys.argv[1]) if len(sys.argv) > 1 else BOARD
     pads, segs, vias, zones = board_items(parse(board.read_text()))
@@ -281,20 +303,8 @@ def main() -> int:
         lines.append(
             f"- **{net}**: {len(ns)} segments, {length:.2f} mm, widths {widths} mm, layers {layers}, {nvias} vias."
         )
-        for s in ns:
-            gaps = []
-            for z in zones:
-                if z["net"] == net:
-                    continue
-                for layer, poly in z["fills"]:
-                    if layer != s["layer"]:
-                        continue
-                    for i in range(len(poly)):
-                        a, b = poly[i], poly[(i + 1) % len(poly)]
-                        for t in (0.25, 0.5, 0.75):
-                            m = (s["a"][0] + t * (s["b"][0] - s["a"][0]), s["a"][1] + t * (s["b"][1] - s["a"][1]))
-                            gaps.append((pt_seg(m, a, b) - s["w"] / 2, z["net"]))
-            gap, gnet = min(gaps) if gaps else (float("nan"), "")
+        feed, near = rf_feed(net, segs, vias, zones)
+        for s, gap, gnet in feed:
             h, er, t = STACKUP["h_prepreg"], STACKUP["er"], STACKUP["t"]
             zm = microstrip_z0(s["w"], h, er, t)
             zc, eeff = gcpw_z0(s["w"], gap, h, er) if gap == gap and gap > 0 else (float("nan"), float("nan"))
@@ -302,8 +312,6 @@ def main() -> int:
                 f"  - segment {s['a']}→{s['b']} w {s['w']} mm on {s['layer']}: nearest other copper {gap:.3f} mm ({gnet}); "
                 f"Z0 as microstrip {zm:.1f} Ω, as grounded CPW {zc:.1f} Ω (εeff {eeff:.2f})"
             )
-
-        near = [v for v in vias if v["net"] == GND and any(pt_seg((v["x"], v["y"]), s["a"], s["b"]) < 1.0 for s in ns)]
         lines.append(f"  - GND vias within 1 mm of the feed: {len(near)}")
 
     # 4b. Reference planes: every track must have its plane under it along its whole length.

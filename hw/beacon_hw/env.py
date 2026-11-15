@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 KICAD_VERSION = "10.0.8"
-BLENDER_VERSION = "5.2.3"  # README renders only (ADR 0133); like KiCad, installed outside Nix
+BLENDER_VERSION = "5.3.0"  # README renders only (ADR 0133); like KiCad, installed outside Nix
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
 OUT_DIR = HW_DIR / "out"
@@ -50,7 +50,7 @@ def blender() -> str:
 
 
 def blender_version() -> str:
-    """`5.2.3` from `Blender 5.2.3 LTS`, or an empty string when Blender is missing."""
+    """`5.3.0` from `Blender 5.3.0`, or an empty string when Blender is missing."""
     try:
         out = subprocess.run([blender(), "--version"], capture_output=True, text=True, check=False).stdout
     except FileNotFoundError:

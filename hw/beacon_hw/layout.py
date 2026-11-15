@@ -17,7 +17,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from beacon_hw import env, footprints, tag
+from beacon_hw import board3d, env, footprints, parts, tag
 
 PCB = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
 
@@ -214,6 +214,168 @@ def drc(pcb: Path = PCB) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+DECOUPLING_MM = 1.0  # spec 21.9: decoupling within 1 mm of its pin, pad edge to pad edge
+# Decoupling capacitors farther than DECOUPLING_MM from their pin: the farthest accepted, and why (spec 21.3). A part
+# that drifts past its bound fails, and so does an entry the part no longer needs, so the list cannot go stale.
+DECOUPLING_ACCEPTED = {
+    "C1": (
+        1.6,
+        "the charger is linear: its input capacitor carries no switching current; nearer is nearer the rail (F-064)",
+    ),
+    "C6": (
+        2.1,
+        "10 uF bulk on VBAT_SX, beside C7 on the module's other 3V3 pad; the module's own C4 and C17 sit on it (F-046)",
+    ),
+    "C8": (
+        3.2,
+        "decouples a module pad with the module's own capacitors behind it; the VSYS feed arrives between (F-046)",
+    ),
+}
+RAIL_EDGE_MM = (
+    3.2  # spec 21.6: no ceramic part (capacitor, NTC) this close to the top and bottom edges, where rails break
+)
+BATTERY_EDGE_MM = 2.5  # spec 21.9: battery-fed capacitors (VSYS, VBAT) this far from every edge
+# Parts closer to an edge than these: the closest accepted, and why (spec 21.3). Bounded as DECOUPLING_ACCEPTED is.
+EDGE_ACCEPTED = {
+    "C1": (2.8, "lies along the top edge, as near U1's IN as the rail allows; a crack is handled at the dock (F-064)"),
+    "R1": (
+        1.1,
+        "the charger's NTC; open or shorted it stops charging (TS cold or hot fault, TD low), never the tag (F-064)",
+    ),
+}
+
+
+def _outline(x: float, y: float, w: float, h: float, rot: float) -> list[tuple[float, float]]:
+    """Corners of a w x h half-extent rectangle at (x, y), rotated as KiCad does (y down)."""
+    a = math.radians(rot)
+    c, s = math.cos(a), math.sin(a)
+    return [(x + dx * c + dy * s, y - dx * s + dy * c) for dx, dy in ((-w, -h), (w, -h), (w, h), (-w, h))]
+
+
+def _gap(p: list[tuple[float, float]], q: list[tuple[float, float]]) -> float:
+    """Distance between two convex outlines (0 if they touch; overlap not detected)."""
+
+    def to_seg(pt, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy or 1)))
+        return math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy)
+
+    return min(to_seg(pt, r[i], r[(i + 1) % 4]) for u, r in ((p, q), (q, p)) for pt in u for i in range(4))
+
+
+def _pcb_pad_outlines(pcb: Path) -> dict[tuple[str, str], list[list[tuple[float, float]]]]:
+    """(reference, pad) -> the board-frame outline of each copper pad with that number."""
+    out: dict[tuple[str, str], list] = {}
+    for node in footprints._sexp(pcb.read_text()):
+        if not (isinstance(node, list) and node and node[0] == "footprint"):
+            continue
+        ref = next((i[2] for i in node if isinstance(i, list) and i[:2] == ["property", "Reference"]), "")
+        at = next(i for i in node if isinstance(i, list) and i and i[0] == "at")
+        fx, fy, fr = float(at[1]), float(at[2]), float(at[3]) if len(at) > 3 else 0.0
+        for pad in (i for i in node if isinstance(i, list) and i and i[0] == "pad" and i[1]):
+            f = {i[0]: i[1:] for i in pad if isinstance(i, list) and i}
+            pat, size = f["at"], f["size"]
+            a = math.radians(fr)
+            x, y = float(pat[0]), float(pat[1])
+            px, py = fx + x * math.cos(a) + y * math.sin(a), fy - x * math.sin(a) + y * math.cos(a)
+            rot = float(pat[2]) if len(pat) > 2 else 0.0  # a pad's rotation in the file includes its footprint's
+            out.setdefault((ref, pad[1]), []).append(_outline(px, py, float(size[0]) / 2, float(size[1]) / 2, rot))
+    return out
+
+
+def edge_gaps(pcb: Path = PCB) -> dict[str, tuple[float, float, float, float]]:
+    """Reference -> its pads' nearest approach to the top, bottom, left and right board edges (pad edge, mm)."""
+    b = board3d.read(pcb)
+    (ox, oy), w, h = b.origin, b.x1 - b.x0, b.y1 - b.y0
+    out: dict[str, tuple[float, float, float, float]] = {}
+    for (ref, _), outlines in _pcb_pad_outlines(pcb).items():
+        for o in outlines:
+            xs, ys = [x - ox for x, _ in o], [y - oy for _, y in o]
+            gaps = (min(ys), h - max(ys), min(xs), w - max(xs))
+            out[ref] = tuple(map(min, zip(out.get(ref, gaps), gaps, strict=True)))
+    return out
+
+
+def edges(board: tag.Board, pcb: Path = PCB) -> list[str]:
+    """No ceramic part (capacitor, NTC) within RAIL_EDGE_MM of the top or bottom edge; no battery-fed capacitor
+    within BATTERY_EDGE_MM of any edge; EDGE_ACCEPTED bounded both ways."""
+    gaps = edge_gaps(pcb)
+    problems = []
+    for part in board.circuit.parts:
+        ceramic = part.ref_prefix == "C" or str(part.value).startswith("NTC")
+        if not ceramic or part.ref not in gaps:
+            continue
+        top, bottom, left, right = gaps[part.ref]
+        nets = {p.net.name for p in part.pins if p.is_connected()}
+        found = []
+        if min(top, bottom) < RAIL_EDGE_MM:
+            found.append(
+                (min(top, bottom), f"{part.ref} is {min(top, bottom):.2f} mm from a rail edge (top or bottom)")
+            )
+        if part.ref_prefix == "C" and nets & {"VSYS", "VBAT"} and min(gaps[part.ref]) < BATTERY_EDGE_MM:
+            found.append(
+                (min(gaps[part.ref]), f"{part.ref} is battery-fed and {min(gaps[part.ref]):.2f} mm from an edge")
+            )
+        bound = EDGE_ACCEPTED.get(part.ref, (None,))[0]
+        if bound is None:
+            problems += [msg for _, msg in found]
+        elif not found:
+            problems.append(f"{part.ref} now meets the edge rules: drop it from EDGE_ACCEPTED")
+        elif min(g for g, _ in found) < bound:
+            problems.append(
+                f"{part.ref} is {min(g for g, _ in found):.2f} mm from an edge, nearer than accepted ({bound} mm)"
+            )
+    return problems
+
+
+def decoupling_gaps(board: tag.Board, pcb: Path = PCB) -> list[tuple]:
+    """(capacitor, the pin it is measured to, pad-edge gap in mm) for every capacitor from a supply net to GND:
+    to the pin `tag.py` names for it, else to the nearest supply pin on its net."""
+    pads = _pcb_pad_outlines(pcb)
+    out = []
+    for cap in board.circuit.parts:
+        nets = {p.net.name: p for p in cap.pins if p.is_connected()}
+        if cap.ref_prefix != "C" or len(nets) != 2 or "GND" not in nets:
+            continue
+        rail = next(n for n in nets if n != "GND")
+        serves = getattr(cap, "serves", None)
+        targets = (
+            [serves]
+            if serves is not None
+            else [
+                q
+                for q in nets[rail].net.pins
+                if q.part is not cap and (spec := parts.spec_of(q.part)) and spec.pin(q.num).role.startswith("pwr")
+            ]
+        )
+        if not targets or (cap.ref, nets[rail].num) not in pads:
+            continue
+        mine = pads[(cap.ref, nets[rail].num)]
+        pairs = [(_gap(a, b), q) for q in targets for a in mine for b in pads.get((q.part.ref, q.num), [])]
+        if not pairs:
+            continue  # a pad missing from the board: parity reports it
+        gap, pin = min(pairs, key=lambda g: g[0])
+        out.append((cap, pin, gap))
+    return out
+
+
+def decoupling(board: tag.Board, pcb: Path = PCB) -> list[str]:
+    """Every decoupling capacitor within DECOUPLING_MM of its pin, or within its DECOUPLING_ACCEPTED bound,
+    which it must still need."""
+    problems = []
+    for cap, pin, gap in decoupling_gaps(board, pcb):
+        bound = DECOUPLING_ACCEPTED.get(cap.ref, (None,))[0]
+        where = f"{cap.ref} ({cap.tag}) is {gap:.2f} mm from {pin.part.ref}.{pin.num} {pin.name}"
+        if gap <= DECOUPLING_MM:
+            if bound is not None:
+                problems.append(f"{where}: drop it from DECOUPLING_ACCEPTED")
+        elif bound is None:
+            problems.append(where)
+        elif gap > bound:
+            problems.append(f"{where}, farther than accepted ({bound} mm)")
+    return problems
+
+
 FINISH = "OSP"  # procedure 09 orders OSP, and the Gerber job file carries the stack-up's finish (spec 21, F-014)
 
 
@@ -233,6 +395,8 @@ def board_checks(board: tag.Board) -> list[str]:
         [f"[drc] {e}" for e in errors]
         + [f"[drc warning] {w}" for w in warnings]
         + [f"[parity] {p}" for p in parity(board)]
+        + [f"[decoupling] {p}" for p in decoupling(board)]
+        + [f"[edges] {p}" for p in edges(board)]
         + (
             []
             if finish == FINISH

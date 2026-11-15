@@ -52,16 +52,83 @@ bpy.context.scene.collection.objects.link(pivot)
 for o in [o for o in board if o.parent is None]:
     o.parent = pivot
 
-COPPER = (0.955, 0.638, 0.538)
-# The board's own materials (its root node "Node_0" in KiCad's GLB), not its parts'.
-board_mats = {
-    s.material.name
-    for o in board
-    if o.name == "Node_0" or (o.parent and o.parent.name == "Node_0")
-    for s in o.material_slots
-    if s.material
-}
-print("board materials:", sorted(board_mats))
+# The board's own layers (its root node "Node_0" in KiCad's GLB), not its parts'.
+layers = [o for o in board if o.type == "MESH" and (o.name == "Node_0" or (o.parent and o.parent.name == "Node_0"))]
+board_mats = {s.material.name for o in layers for s in o.material_slots if s.material}
+
+
+def zspan(o):
+    zs = [(o.matrix_world @ v.co).z for v in o.data.vertices]
+    return min(zs), max(zs)
+
+
+# LPI solder mask (ADR 0133): KiCad writes the mask and the silkscreen as flat sheets, the mask under the silk on each
+# side, and the copper as solids: tracks, vias and zones (teardrops too) in one material, pads in another. Drawn as a
+# film, the mask washes the copper out. Instead the mask sheet is hidden and its colour goes where it lies: lighter on
+# the copper under it, darker on the laminate's faces, FR4 on the edges. Pads stay bare copper (OSP).
+flat = sorted((o for o in layers if zspan(o)[1] - zspan(o)[0] < 1e-7), key=lambda o: zspan(o)[0])
+masks = [o for o in flat if zspan(o)[0] > 0.0008][:1] + [o for o in flat if zspan(o)[0] < 0.0008][-1:]
+silks = [o for o in flat if o not in masks]
+for o in masks:
+    o.hide_render = True
+solids = [o for o in layers if o not in flat]
+
+
+def first_bsdf(o):
+    m = o.material_slots[0].material
+    return m.node_tree.nodes.get("Principled BSDF") if m and m.use_nodes else None
+
+
+metal = [o for o in solids if (b := first_bsdf(o)) and b.inputs["Metallic"].default_value > 0.5]
+yellow = {o: first_bsdf(o).inputs["Base Color"].default_value for o in metal}
+# KiCad's copper colour is yellow, its pads' finish grey: the yellowest metal is the copper the mask covers.
+covered = max((c[0] - c[2] for c in yellow.values()), default=0.0)
+copper_objs = [o for o in metal if yellow[o][0] - yellow[o][2] >= covered - 0.05]
+pad_objs = [o for o in metal if o not in copper_objs]
+body_objs = [o for o in solids if o not in metal]
+print("board layers: masks", [o.name for o in masks], "silks", [o.name for o in silks], "copper", len(copper_objs),
+      "pads", len(pad_objs), "body", len(body_objs))  # fmt: skip
+
+ink_copper = principled("ink over copper", (0, 0, 0), roughness=0.3, coat=0.6)
+ink_pads = principled("bare copper", (0, 0, 0), metallic=1.0, roughness=0.45)  # OSP: satin, not polished
+silk_mat = principled("silkscreen", (0, 0, 0), roughness=0.55)
+body_mat = principled("ink over laminate", (0, 0, 0), roughness=0.3, coat=0.6)
+nodes, links = body_mat.node_tree.nodes, body_mat.node_tree.links
+geo, xyz = nodes.new("ShaderNodeNewGeometry"), nodes.new("ShaderNodeSeparateXYZ")
+up = nodes.new("ShaderNodeMath")
+up.operation = "ABSOLUTE"
+face = nodes.new("ShaderNodeMath")
+face.operation = "GREATER_THAN"
+face.inputs[1].default_value = 0.5  # top and bottom faces carry the mask, the sides are bare FR4
+mix = nodes.new("ShaderNodeMix")
+mix.data_type = "RGBA"
+links.new(geo.outputs["Normal"], xyz.inputs["Vector"])
+links.new(xyz.outputs["Z"], up.inputs[0])
+links.new(up.outputs[0], face.inputs[0])
+links.new(face.outputs[0], mix.inputs["Factor"])
+bsdf = nodes["Principled BSDF"]
+links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+links.new(face.outputs[0], bsdf.inputs["Coat Weight"])
+for objs, mat in ((copper_objs, ink_copper), (pad_objs, ink_pads), (silks, silk_mat), (body_objs, body_mat)):
+    for o in objs:
+        for slot in o.material_slots:
+            slot.material = mat
+
+
+def paint(p):
+    """Colour the board from a palette (images.palette): linear RGB."""
+    ink_copper.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*p["over_copper"], 1.0)
+    ink_pads.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*p["pad"], 1.0)
+    silk_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*p["silk"], 1.0)
+    mix.inputs["A"].default_value = (*p["edge"], 1.0)
+    mix.inputs["B"].default_value = (*p["over_laminate"], 1.0)
+    for name, key in (("ink over via ring", "via_ring"), ("ink in via hole", "via_hole")):
+        if name in bpy.data.materials:
+            bpy.data.materials[name].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (
+                *p[key],
+                1,
+            )
+
 
 # Some vendor STEPs carry inverted faces (the JST connector's inlaid logo renders dark); parts are closed solids,
 # so their normals can be made consistent. The board's own layers are open sheets and stay as KiCad wrote them.
@@ -78,7 +145,7 @@ for me in {
 # shields, plating); the rest are bodies (epoxy, ceramic, plastic). The official RAK4630 STEP is neon green with
 # salmon U.FL sockets: give it a real module's finish.
 for m in bpy.data.materials:
-    if not m.use_nodes or "Principled BSDF" not in m.node_tree.nodes:
+    if not m.use_nodes or "Principled BSDF" not in m.node_tree.nodes or m.name in board_mats:
         continue
     b = m.node_tree.nodes["Principled BSDF"]
     r, g, bl, _ = b.inputs["Base Color"].default_value
@@ -93,23 +160,6 @@ for m in bpy.data.materials:
         metal = hi > 0.4 and (hi - lo < 0.25 * hi or (r > 0.6 and bl < 0.3 * r))
         b.inputs["Metallic"].default_value = 1.0 if metal else 0.0
         b.inputs["Roughness"].default_value = 0.3 if metal else 0.42
-    elif b.inputs["Alpha"].default_value < 1.0 and g > r and g > bl:
-        # Solder mask: a green filter over copper and laminate, glossy on top. Light through it twice tints the
-        # copper below into lighter traces and pours, as on a real board. IOR 1: a thin film, no refraction.
-        b.inputs["Base Color"].default_value = (0.04, 0.32, 0.09, 1.0)
-        b.inputs["Alpha"].default_value = 1.0
-        b.inputs["Transmission Weight"].default_value = 0.8  # some diffuse green: no halo round the modules
-        b.inputs["IOR"].default_value = 1.0
-        b.inputs["Roughness"].default_value = 0.0
-        b.inputs["Coat Weight"].default_value = 1.0
-        b.inputs["Coat Roughness"].default_value = 0.15
-    elif m.name in board_mats and b.inputs["Metallic"].default_value == 1.0:
-        # KiCad's board copper, exposed (yellow) or under the mask (grey): bare copper, as OSP leaves it (F-014).
-        exposed = r > bl + 0.3
-        b.inputs["Base Color"].default_value = (*COPPER, 1.0)
-        b.inputs["Roughness"].default_value = 0.28 if exposed else 0.35
-    elif m.name in board_mats and r > 0.3 and bl < r:  # FR4: darker, so the mask over bare laminate reads dark green
-        b.inputs["Base Color"].default_value = (0.2, 0.19, 0.1, 1.0)
 
 # --- Solder: a low tin pillow on every paste pad; under a part's terminals its edges show as fillets -----------
 solder = principled("solder", (0.82, 0.82, 0.84), metallic=1.0, roughness=0.18)
@@ -132,6 +182,28 @@ bevel = solder_obj.modifiers.new("meniscus", "BEVEL")
 bevel.offset_type, bevel.width_pct, bevel.segments = "PERCENT", 45, 4  # a domed top with rounded edges
 solder_mesh.shade_smooth()
 board.append(solder_obj)
+
+# --- Tented vias: a ring of thin ink over the annulus and a dark plug of ink in the hole, on both sides ---------------
+via_ring = principled("ink over via ring", (0, 0, 0), roughness=0.3, coat=0.6)
+via_hole = principled("ink in via hole", (0, 0, 0), roughness=0.4, coat=0.6)
+copper_top = max(zspan(o)[1] for o in copper_objs) if copper_objs else 0.0016
+copper_bottom = min(zspan(o)[0] for o in copper_objs) if copper_objs else 0.0
+for name, mat, key, lift in (("via rings", via_ring, "size", 0.000002), ("via holes", via_hole, "drill", 0.000004)):
+    bm = bmesh.new()
+    for v in job["vias"]:
+        for z, up in ((copper_top + lift, True), (copper_bottom - lift, False)):
+            made = bmesh.ops.create_circle(bm, cap_ends=True, segments=24, radius=v[key] / 2000)
+            if not up:
+                bmesh.ops.reverse_faces(bm, faces=list({f for vert in made["verts"] for f in vert.link_faces}))
+            bmesh.ops.translate(bm, vec=(v["x"] / 1000, v["y"] / 1000, z), verts=made["verts"])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    obj.parent = pivot
+    board.append(obj)
 
 # --- The enclosure ---------------------------------------------------------------------------------------------
 parts = []
@@ -206,6 +278,7 @@ def bounds(objs):
 
 
 for view in job["views"]:
+    paint(view["palette"])
     enclosure = view["kind"] == "enclosure"
     # A dim HDRI and a high key light: its low softboxes would smear long shadows across the transparent floor.
     bg.inputs["Strength"].default_value = view.get("hdri", 0.35)

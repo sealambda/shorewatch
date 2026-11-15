@@ -104,10 +104,14 @@ def build() -> Board:
     n = {name: Net(name) for name in _NET_NAMES}
     gnd = n["GND"]
 
-    def cap(value: str, pkg: str, net: str, tag: str, dnp: bool = False):
+    def cap(value: str, pkg: str, net: str, tag: str, dnp: bool = False, pin=None):
+        """`pin`: the IC pin it decouples, where the schematic hangs it (spec 21.2)."""
+        if pin is not None and getattr(pin.net, "name", None) != n[net].name:
+            raise ValueError(f"{tag} decouples {pin.part.ref}.{pin.num}, which is not on {net}")
         c = parts.passive("C", value, pkg, tag, dnp=dnp)
         c[1] += n[net]
         c[2] += gnd
+        c.serves = pin
         return c
 
     def res(value: str, a: str, b: str, tag: str, dnp: bool = False):
@@ -247,8 +251,10 @@ def build() -> Board:
         mcu[12] += nc  # P0.10 (NFC2) unused and undriven: 1-10 uA flow between NFC pads driven apart
         mcu[8, 25] += nc  # P0.17 and P1.01, free since the LIS2DH12 went (ADR 0139)
         mcu[15, 37] += nc  # RF pads disconnected on the IPEX build
-        cap("10u", "0603", "3V3", "c_sx_bulk")
-        cap("100n", "0402", "3V3", "c_sx")
+        # Bulk on VBAT_SX, the SX1262's VBAT and VDD_IN, so its transmit current; VBAT_IO_SX feeds only its
+        # I/O (RAK4630 schematic, page 1). RAK asks for no external decoupling: the 100 nF on the I/O pad is ours.
+        cap("10u", "0603", "3V3", "c_sx_bulk", pin=mcu[20])
+        cap("100n", "0402", "3V3", "c_sx", pin=mcu[21])
         cap("100n", "0402", "VSYS", "c_vddh")
         # The module's VBUS pad (nRF52840 VBUS) is rated 5.8 V, under the TVS's 6.4 V breakdown. A series
         # resistor into the module's own 4.7 uF (C42) and this 100 nF filters the hot-plugged cable's
@@ -288,8 +294,10 @@ def build() -> Board:
         gnss[14] += n["GNSS_VCC_RF"]
         gnss[4, 15, 16, 17, 18] += nc
         res("1k", "GNSS_RXD_MCU", "GNSS_RXD", "r_gnss_rxd")
-        cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk")
-        cap("100n", "0402", "GNSS_3V3", "c_gnss")
+        # Bulk on VCC, the core and RF supply with the dynamic current (integration manual 4.1.1); V_IO feeds
+        # the I/O and clock. u-blox shows no capacitors (Fig. 35): the 100 nF on V_IO is ours.
+        cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk", pin=gnss[8])
+        cap("100n", "0402", "GNSS_3V3", "c_gnss", pin=gnss[7])
         cap("100n", "0402", "3V3", "c_gnss_bckp")
         # Antenna -> bias-T tap -> 47 pF DC block -> SAW -> RF_IN: the SAW-LNA-SAW front end of the
         # integration manual's Fig. 37, against the tag's own 869 MHz transmitter (ADR 0124). The SAW
@@ -331,8 +339,8 @@ def build() -> Board:
         imu[14] += n["I2C_SDA"]
         imu[4] += n["IMU_INT1"]
         imu[9] += n["IMU_INT2"]
-        cap("100n", "0402", "3V3", "c_imu_vdd")
-        cap("100n", "0402", "3V3", "c_imu_vddio")
+        cap("100n", "0402", "3V3", "c_imu_vdd", pin=imu[8])
+        cap("100n", "0402", "3V3", "c_imu_vddio", pin=imu[5])
 
         retire("U", "R", "C")  # U7, R13 and C19: the SPA06-003, its SDO pull-up and its capacitor (ADR 0139)
 

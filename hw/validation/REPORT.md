@@ -51,6 +51,28 @@ New from this pass:
 
 Still open before the order: F-044, F-045 (two Board Setup fields), the order gate of ADR 0123, Standard PCBA (F-001) and the human checks of section 8.
 
+## 0.2 Status after the 42 × 38 mm re-layout (2026-11-15)
+
+The outline shrank from 42 × 43 to 42 × 38 mm, with rounded corners. The holes, J3, U1, C1 and the buzzer moved; the charger takes the fourth corner. The board now sits at (130, 84.4) on KiCad's page. Its measurements are generated into `hw/tag/review.md` (Board) and the specs cite that sheet instead of restating them.
+
+Fixed in this pass:
+- **The board frame.** `board3d` measured from KiCad's page origin. After the move, the enclosure model wrapped a 200 mm shell around parts 130 mm apart, and its collision tests passed without testing anything. It now measures from the outline's top-left corner, reads the rounded rectangle's corner radius, and the README renders export the GLB from the same corner. A test pins both.
+- **The enclosure.** On the shorter board J2's plug came under the button column, and the button's well came down onto the LoRa strip. The column moves to y = 0 in `hw/parts/enclosure.toml`: 0.9 mm above the plug, its well 4.3 mm above the strip. The float check is unchanged: floats, reserve 0.33, lid tilt 7.5°, 95.8 × 57.5 × 33 mm.
+- **A new rule, `layout.edges`** (spec 21.6, 21.9), with planted-fault tests: no ceramic part (capacitor, NTC) within 3.2 mm of the rail edges, no battery-fed capacitor within 2.5 mm of any edge. C1 and R1 are accepted (F-064). Every accepted entry, here and for decoupling, now carries its worst accepted value: drifting past it fails, and so does an entry no longer needed (how C12's went stale).
+- **Decoupling exceptions.** C12 dropped (now 0.59 mm from U4.8); C1 added (1.56 mm from U1.13, F-064); C6's reason corrected (C7 serves pad 21).
+- **The GNSS field solver** reads the feed's gaps from the board instead of constants: 0.20–0.38 mm now, with 9 GND vias within 1 mm stitching the pour (there were none). Z0 is 47.1–50.3 Ω as grounded CPW and 50.8–51.3 Ω as microstrip at 35 µm; the assumed mask lowers both by about 3 Ω, to 44.4 Ω at worst. That is a return loss of about 24 dB on a feed under 5 % of a wavelength long: no action (`sim/gnss_feed_z0.md`).
+
+Re-run on this board:
+- `just hw-check`: DRC 0 errors and 0 warnings, netlist parity, schematic parity and ERC, decoupling and edges; the tests pass.
+- `just hw-fab`: the CPL's 55 placements sit inside the Gerber outline, in the same page frame.
+- `scripts/footprints.py`: 74 footprints, 0 problems. `scripts/layout_checks.py`: every track has its plane underneath.
+- DRC on a copy at JLC's limits (F-045): no hole or text problem; seven pairs of 0402 outlines 0.11–0.14 mm apart on the silkscreen, which JLC clips.
+- `just hw-images` with Blender 5.3.0.
+
+Noted, not changed:
+- R2 sits 1.1 mm from the top edge, D1 1.7 mm and U6 (the IMU's LGA) 2.5 mm. Thick-film resistors and moulded diodes crack less readily than ceramic chips; board flex near U6 can shift a MEMS sensor's offset. R1, the NTC beside R2, is ceramic and now under the rule (F-064). Keep the top rail's tabs away from that corner (procedure 09).
+- C2's nearest GND via is now 2.2 mm from its ground pad (1.1 mm before), after C1 moved.
+
 ## 1. Verdict: **not ready to order**
 
 The circuit is sound. Every pin of every part was checked against its datasheet (263 pins), and every land pattern against its package drawing; none is wrong. What stops the order:
@@ -89,7 +111,7 @@ Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SH
 | --- | --- |
 | Battery polarity on J2 against the real cell | Giorgio, with a meter (procedure 07) |
 | 1:1 print with the real parts placed (`out/top_1to1.pdf`, to export on the final board) | Giorgio |
-| RF feed impedance on JLC04161H-7628 (EMerge, 35 µm copper: 48.5–50.7 Ω as grounded CPW, 50.8–51.3 Ω as microstrip; `sim/gnss_feed_z0.md`, ADR 0132) | JLC's impedance calculator |
+| RF feed impedance on JLC04161H-7628 (EMerge, from the board's gaps: `sim/gnss_feed_z0.md`, ADR 0132; section 0.2) | JLC's impedance calculator |
 | JLC's online DFM check, part stock, reflow profile, stencil thickness | Giorgio at order time |
 | Enclosure fit | M8 fit print (spec 23) |
 | LoRa-to-GNSS coexistence, antenna feed and GNSS sensitivity on the real ground plane | Bench, M6 |
@@ -164,7 +186,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-043 | MINOR | 4 | D2, D6 footprint | Pads larger than vendor layout; J4 GND unlabelled | review/io-connectors.md F12 | Vendor pads; label | OPEN |
 | F-044 | MINOR | 4 | All footprints | Silkscreen lines 0.12 mm (KiCad default) under JLC 0.15 mm; pin-1 marks on D2, D6, U7 are 0.06 mm | `out/footprints.md`; JLC capabilities | Accept 0.12; thicken the 0.06 marks | OPEN |
 | F-045 | MINOR | 1 | `.kicad_pro` rules | Minimums laxer than JLC: silk text 0.8 / 0.08 mm, silk clearance 0, hole clearance 0.25 vs PTH-to-track 0.28 mm | JLC capabilities page (2026-10-14) | Set JLC's values so DRC enforces them | OPEN: the board passes at JLC's values on a copy (section 0.1). Hole clearance 0.28 mm and text 1.0 / 0.15 mm are Board Setup fields the APIs cannot write; refill after setting them |
-| F-046 | MINOR | 5 | C6, C12 | Decoupling 2.3 mm and 1.8 mm from their pins (spec 21.9: 1 mm) | `out/layout.md` | Move, or accept (C12 is bulk) | ACCEPTED: C6 and C12 are bulk; the 100 nF parts are within 1 mm |
+| F-046 | MINOR | 5 | C6, C8 | Decoupling 2.0 mm and 3.2 mm from their pins (spec 21.9: 1 mm) | `hw/tag/review.md` (Board) | Move, or accept | ACCEPTED: C6 is bulk beside C7 (0.67 mm); C8 decouples a module pad with the module's own capacitors behind it. C12 meets 1 mm since the re-layout (section 0.2) |
 | F-047 | MINOR | 6.2 | `fw-tag` main.rs | Pins are literals, not tied to the generated `tag_rev_b.rs` (all match today) | review/firmware-pins.md | A check in `fw-tag` or `hw-check` | OPEN |
 | F-048 | MINOR | 0 | `scripts/fetch_datasheets.sh` | Fetched "similar product" datasheets for four parts | review/sensors-flash.md F1, power.md F10 | Fixed: pdfUrl from LCSC's API; all re-checked | FIXED |
 | F-049 | QUESTION | 7 | Procedure 07 | Factory RUI3 drives EN_3V3 at first power with REGOUT0 unknown | review/u3-rak4630.md F6 | Keep the exposure short, or open JP2 | OPEN |
@@ -182,6 +204,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-061 | QUESTION | 3 | — | No reset button, no spare UART | review/io-connectors.md F13 | Accept | OPEN |
 | F-062 | QUESTION | 3 | BZ1 | No continuous-duty rating for a long alarm | review/io-connectors.md F14 | Ask Huaneng; bench | OPEN |
 | F-063 | MINOR | 3 | U6 | LSM6DSVETR (ADR 0139) has no datasheet of its own: DS13476 (LSM6DSV) lists only the order code LSM6DSVTR; pins, registers and limits are taken from it | `hw/parts/lsm6dsv.toml`; LCSC C41785564 has no pdfUrl; `lsm6dsv-lcsc-C5267399.pdf` is DS13476 Rev 5 | Ask ST or LCSC what the E suffix changes; check `WHO_AM_I` and the impact taps at bring-up (procedure 07, R4, R6) | OPEN |
+| F-064 | MINOR | 5 | C1, R1 | Ceramic parts inside the 3.2 mm rail rule at the top edge (spec 21.6): C1, the charger's 1 µF input, also 1.6 mm from U1.13 (21.9: 1 mm); R1, the charger's NTC | `hw/tag/review.md` (Board); BQ24073 SLUS810N 9.4.1 p. 31, 8.5 p. 13 | Accept with the rail's tabs kept away (procedure 09). C1's resistive short while docked is the one hazardous outcome; a soft-termination part or a current-limited dock removes it (spec 21.6) | ACCEPTED (`layout.EDGE_ACCEPTED`, `DECOUPLING_ACCEPTED`); soft-termination C1 OPEN |
 
 ## 7. Status per phase
 
@@ -207,7 +230,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | 4 | Assembly orientation | FAIL | F-002 |
 | 4 | 1:1 paper test | UNVERIFIED | `out/top_1to1.pdf` (A4, scale 1, F.Cu, paste, silkscreen, courtyard, fab with pad numbers, outline): print at 100 % and place the parts (Giorgio) |
 | 5.1 | Stack-up, ground, return paths | PASS | 4 layers; `out/layout.md`: every track has its plane underneath (0 gaps) |
-| 5.2 | RF | PASS with findings | 48.5–51.3 Ω, GCPW and microstrip, from the EMerge field solver (`sim/gnss_feed_z0.md`; UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
+| 5.2 | RF | PASS with findings | 44–51 Ω across GCPW, microstrip and mask, from the EMerge field solver (`sim/gnss_feed_z0.md`; UNVERIFIED with JLC); F-004, F-007, F-009, F-012 |
 | 5.3 | Decoupling, track widths | PASS with findings | `out/layout.md`; F-046 |
 | 5.4 | USB, SPI, UART, net classes | PASS | USB pair short (spec 21.8); net classes power and rf set |
 | 5.5 | Mechanical, silkscreen, DFM | PASS with findings | F-014, F-040, F-044 |

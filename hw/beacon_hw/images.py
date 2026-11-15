@@ -151,15 +151,29 @@ def _align(step: Path) -> tuple[float, float, float]:
     return (sum(w[0]) / 2 - sum(s[0]) / 2, sum(w[1]) / 2 - sum(s[1]) / 2, w[2][0] - s[2][0])
 
 
+def vias() -> list[dict]:
+    """Every via in board3d's frame (mm): centre, pad and drill diameter. Rev B tents them all (Board Setup)."""
+    ox, oy = board3d.read().origin
+    out = []
+    for v in sexp.find_all(sexp.parse(board3d.PCB.read_text()), "via"):
+        at = sexp.find(v, "at")
+        out.append({
+            "x": float(at[1]) - ox, "y": oy - float(at[2]),
+            "size": float(sexp.find(v, "size")[1]), "drill": float(sexp.find(v, "drill")[1]),
+        })  # fmt: skip
+    return out
+
+
 def paste() -> list[dict]:
     """Every pad that gets solder paste, in board3d's frame (mm): the solder KiCad's GLB leaves out. Test points,
     jumpers and the Tag-Connect have no paste, and a DNP part none either, so their copper stays bare."""
     out = []
+    ox, oy = board3d.read().origin
     for fp in sexp.find_all(sexp.parse(board3d.PCB.read_text()), "footprint"):
         if "dnp" in (sexp.find(fp, "attr") or []):
             continue
         a = sexp.find(fp, "at")
-        x, y, r = float(a[1]), float(a[2]), math.radians(float(a[3]) if len(a) > 3 else 0.0)
+        x, y, r = float(a[1]) - ox, float(a[2]) - oy, math.radians(float(a[3]) if len(a) > 3 else 0.0)
         for pad in sexp.find_all(fp, "pad"):
             layers = sexp.find(pad, "layers")[1:]
             if "F.Paste" not in layers and "B.Paste" not in layers:
@@ -244,36 +258,129 @@ VIEWS = {
 }
 
 
-def renders(pcb: Path) -> list[Path]:
+# Solder mask colour -> (sRGB over bare laminate, translucency). The names are JLC's seven LPI inks, which are also
+# KiCad 10's predefined stack-up colours (jlcpcb.com/capabilities/pcb-capabilities; gitlab.com/kicad/code/kicad,
+# 10.0, pcbnew/board_stackup_manager/stackup_predefined_prms.cpp). KiCad's swatches are flat and lighter than the
+# inks, so the colours here are estimates from photographs of JLC boards, not measurements. Translucency is the
+# share of the copper below that shows through: the coloured inks show traces clearly, black and white barely.
+MASKS = {
+    "Green": ((16, 82, 46), 0.35),
+    "Red": ((150, 20, 20), 0.3),
+    "Blue": ((15, 45, 120), 0.3),
+    "Purple": ((70, 25, 95), 0.3),
+    "Black": ((18, 18, 20), 0.03),
+    "White": ((235, 235, 230), 0.08),
+    "Yellow": ((215, 175, 20), 0.3),
+}
+FR4 = (109, 116, 75)  # KiCad's "FR4 natural": the board's bare edges
+COPPER = (0.955, 0.638, 0.538)  # linear: bare copper, as the OSP finish leaves it (F-014)
+
+
+def _lin(srgb: tuple[int, ...]) -> tuple[float, ...]:
+    return tuple(((c / 255 + 0.055) / 1.055) ** 2.4 if c > 10 else c / 255 / 12.92 for c in srgb)
+
+
+def palette(mask: str) -> dict[str, tuple[float, ...]]:
+    """Linear colours of a board in `mask` ink: over laminate, over copper (the ink with the copper showing through,
+    tinted by the ink), the bare edge, the silkscreen and the exposed copper."""
+    rgb, t = MASKS[mask]
+    ink = _lin(rgb)
+    tint = tuple(c / max(ink) for c in ink) if max(ink) > 0.02 else (1.0, 1.0, 1.0)
+
+    def over_copper(t):
+        return tuple((1 - t) * i + t * k * c for i, k, c in zip(ink, tint, COPPER, strict=True))
+
+    silk = (25, 25, 25) if mask == "White" else (240, 240, 235)  # black legend on white ink, white elsewhere
+    return {
+        "over_copper": over_copper(t),
+        "over_laminate": ink,
+        "edge": _lin(FR4),
+        "silk": _lin(silk),
+        "pad": COPPER,
+        # Tented vias (JLC, help/article/pcb-via-covering): the ink flows down the hole, so it is thinner on the
+        # ring, which shows more copper ("slight yellowing ... is normal"), and the ink in the hole reads dark.
+        "via_ring": over_copper(min(1.0, t * 1.8 + 0.05)),
+        "via_hole": tuple(0.35 * i for i in ink),
+    }
+
+
+def mask_colour(pcb: Path = board3d.PCB) -> str:
+    """The top mask's colour in the board's stack-up (Board Setup), Green while it names none."""
+    stackup = sexp.find(sexp.find(sexp.parse(pcb.read_text()), "setup"), "stackup") or []
+    layer = next((n for n in sexp.find_all(stackup, "layer") if n[1] == "F.Mask"), [])
+    colour = sexp.find(layer, "color")
+    return colour[1] if colour and colour[1] in MASKS else "Green"
+
+
+def renders(pcb: Path, views: dict = VIEWS, masks: list[str] | None = None, scale: float = 1.0) -> list[Path]:
+    """Render `views` (each once per mask colour in `masks`, the stack-up's by default); returns the PNGs."""
     from build123d import export_stl
 
     glb = WORK / "tag.glb"
-    _cli("pcb", "export", "glb", pcb, "-o", glb, "-f", "--user-origin", "0x0mm",
-         "--include-tracks", "--include-pads", "--include-silkscreen", "--include-soldermask",
+    ox, oy = board3d.read().origin  # board3d's frame, so the GLB meets the enclosure and the paste
+    # Zones carry the pours and KiCad 10's teardrops. Vias keep their holes; `vias()` tents them in Blender.
+    _cli("pcb", "export", "glb", pcb, "-o", glb, "-f", "--user-origin", f"{ox}x{oy}mm",
+         "--include-tracks", "--include-pads", "--include-zones", "--include-silkscreen", "--include-soldermask",
          "--cut-vias-in-body")  # fmt: skip
-    tag = enclosure.build()
-    parts = []
-    for name, solid, mat, lid in [("base", tag.base, "resin", False), ("lid", tag.lid, "resin", True)] + [
-        (it.name, it.solid, ITEMS.get(it.name, "dark"), it.side == "lid")
-        for it in tag.items
-        if not (it.on_board or it.name == "board")
-    ]:
-        stl = WORK / f"{name}.stl"
-        export_stl(solid, str(stl), tolerance=0.02, angular_tolerance=0.1)
-        parts.append({"stl": str(stl), "material": mat, "lid": lid})
-    out = [WORK / f"tag-{name}.png" for name in VIEWS]
+    parts, board_z = [], 0.0
+    if any(v["kind"] == "enclosure" for v in views.values()):
+        tag = enclosure.build()
+        board_z = next(i for i in tag.items if i.name == "board").solid.bounding_box().min.Z / 1000
+        for name, solid, mat, lid in [("base", tag.base, "resin", False), ("lid", tag.lid, "resin", True)] + [
+            (it.name, it.solid, ITEMS.get(it.name, "dark"), it.side == "lid")
+            for it in tag.items
+            if not (it.on_board or it.name == "board")
+        ]:
+            stl = WORK / f"{name}.stl"
+            export_stl(solid, str(stl), tolerance=0.02, angular_tolerance=0.1)
+            parts.append({"stl": str(stl), "material": mat, "lid": lid})
+    masks = masks or [mask_colour(pcb)]
+    many = len(masks) > 1
+    jobs = [
+        {
+            **v,
+            "palette": palette(m),
+            "out": str(WORK / (f"colours/tag-{name}-{m.lower()}.png" if many else f"tag-{name}.png")),
+        }
+        for m in masks
+        for name, v in views.items()
+    ]
+    (WORK / "colours").mkdir(parents=True, exist_ok=True)
     job = {
         "glb": str(glb),
-        "board_z": next(i for i in tag.items if i.name == "board").solid.bounding_box().min.Z / 1000,
+        "board_z": board_z,
         "parts": parts,
         "hdri": str(env.blender_datafiles() / "studiolights" / "world" / "studio.exr"),
-        "views": [{**v, "out": str(p)} for v, p in zip(VIEWS.values(), out, strict=True)],
+        "views": jobs,
         "paste": paste(),
+        "vias": vias(),
+        "scale": scale,
     }
     (WORK / "job.json").write_text(json.dumps(job, indent=2))
     script = Path(__file__).with_name("blender_scene.py")
     subprocess.run([env.blender(), "-b", "--factory-startup", "-P", script, "--", WORK / "job.json"], check=True)
-    return [_publish(p) for p in out]
+    return [Path(j["out"]) for j in jobs]
+
+
+def colours() -> Path:
+    """The board in each of JLC's mask colours, angled and from the top, on one sheet in hw/out/images/colours/."""
+    from PIL import Image, ImageDraw
+
+    os.environ.setdefault("KICAD10_3DMODEL_DIR", str(env.kicad_shared_dir() / "3dmodels"))
+    views = {k: VIEWS[k] for k in ("board", "board-top")}
+    pngs = renders(board_copy(), views, list(MASKS), scale=0.4)
+    tiles = [Image.open(p).convert("RGBA") for p in pngs]
+    w, h = max(t.width for t in tiles), max(t.height for t in tiles)
+    sheet = Image.new("RGBA", (w * len(views), (h + 40) * len(MASKS)), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(sheet)
+    for i, t in enumerate(tiles):
+        row, col = divmod(i, len(views))
+        sheet.alpha_composite(t, (col * w + (w - t.width) // 2, row * (h + 40) + 40))
+        if col == 0:
+            draw.text((12, row * (h + 40) + 10), list(MASKS)[row], fill=(0, 0, 0, 255), font_size=28)
+    out = WORK / "colours" / "sheet.png"
+    sheet.save(out)
+    return out
 
 
 def stamp() -> str:
@@ -286,6 +393,6 @@ def write_all() -> list[Path]:
     DOCS.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("KICAD10_3DMODEL_DIR", str(env.kicad_shared_dir() / "3dmodels"))
     pcb = board_copy()
-    out = copper(pcb) + renders(pcb)
+    out = copper(pcb) + [_publish(p) for p in renders(pcb)]
     STAMP.write_text(stamp())  # last: a failed render leaves the old stamp, so the check still fails
     return out + [STAMP]

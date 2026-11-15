@@ -1,6 +1,6 @@
 # 0065 — A generated, labels-only schematic, checked against the netlist and by ERC
 
-Date: 2026-10-07 · Status: Accepted · Amended by [0103](0103-schematic-sheets-rails-and-wires.md): three sheets, power symbols, local labels, and parts wired to their pins
+Date: 2026-10-07 · Status: Accepted · Amended by [0103](0103-schematic-sheets-rails-and-wires.md): three A4 sheets, power symbols, local labels, and parts wired to their pins
 
 ## Context
 
