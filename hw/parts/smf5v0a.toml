@@ -9,6 +9,9 @@ prefix = "D"
 footprint = "Diode_SMD:D_SOD-123F"
 datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2312041000_hongjiacheng-SMF5-0A_C19077497.pdf"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Diode:SMF5V0A"
+
 pins = [
   [1, "K", "passive", "", 6.4],
   [2, "A", "passive", "", 6.4],

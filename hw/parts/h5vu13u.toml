@@ -10,6 +10,9 @@ prefix = "D"
 footprint = "beacon:DFN1006-3L_H5VU13U"
 datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2401261524_hongjiacheng-H5VU13U_C20615795.pdf"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Power_Protection:SP0502BAHT"
+
 pins = [
   [1, "IO1", "passive", "", 5.0],
   [2, "IO2", "passive", "", 5.0],

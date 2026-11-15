@@ -11,6 +11,9 @@ datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose
 # JLC's (EasyEDA) footprint numbers its second ground pad 3; ours numbers both 2 (spec 21.8).
 jlc_pads = { "3" = "2" }
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Connector:Conn_Coaxial"
+
 pins = [
   [1, "SIG", "rf",  "", 0],
   [2, "GND", "gnd", "", 0],

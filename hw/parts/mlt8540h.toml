@@ -10,6 +10,9 @@ prefix = "BZ"
 footprint = "beacon:MLT-8540H"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811141116_Jiangsu-Huaneng-Elec-MLT-8540H_C95298.pdf"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Device:Buzzer"
+
 pins = [
   [1, "POS", "passive", "", 4.5],
   [2, "NEG", "passive", "", 4.5],

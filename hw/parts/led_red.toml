@@ -13,6 +13,9 @@ datasheet = "https://www.lcsc.com/product-detail/C2286.html"
 # reversed (validation F-002). Keys are JLC's pad numbers, values ours.
 jlc_pads = { "1" = "2", "2" = "1" }
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Device:LED"
+
 pins = [
   [1, "K", "passive", "", 5.0],
   [2, "A", "passive", "", 5.0],

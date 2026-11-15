@@ -1,12 +1,13 @@
-"""Schematic symbols generated from the part tables (spec 21.2).
+"""Schematic symbols for the ICs, generated from their part tables (spec 21.2).
 
 The pin table is the symbol: `hw/lib/beacon.kicad_sym` is written from
-`hw/parts/*.toml` and the board-only parts in `parts.BOARD_ONLY`, never drawn
-by hand, and `just hw-check` fails when it is stale. Each symbol is a box with
-power inputs on top, grounds at the bottom, inputs on the left and outputs on
-the right; a table's `sides` places a pin by name (a transistor's gate left,
-drain right); the remaining pins balance the two sides in table order. Pin ends
-sit on the 2.54 mm grid so wires and labels connect.
+`hw/parts/*.toml`, never drawn by hand, and `just hw-check` fails when it is
+stale. Each IC is a box; its table's `[sides]` lists the pins on each side in
+drawing order (top to bottom, left to right), with "" for a one-pin gap, so the
+pins face the parts they connect to. Pins sharing a name and role stack. Pin
+ends sit on the 2.54 mm grid so wires and labels connect. Every other part
+(passives, discretes, connectors) uses KiCad's own symbol, named by its table
+or by `parts.BOARD_ONLY`.
 """
 
 from beacon_hw import env, parts
@@ -34,15 +35,6 @@ KICAD_TYPES = {
     "nc": "no_connect",
 }
 
-_SIDE_OF_ROLE = {
-    "pwr_in": "top",
-    "gnd": "bottom",
-    "in": "left",
-    "pwr_out": "right",
-    "out": "right",
-    "od": "right",
-}
-
 
 def _snap_up(v: float) -> float:
     return GRID * -(-round(v / GRID, 6) // 1)
@@ -57,29 +49,20 @@ def _q(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _sides(pins: list[parts.PinSpec], by_name: dict[str, str]) -> dict[str, list[list[parts.PinSpec]]]:
-    """Pin stacks per side. Pins sharing a name and role form one stack (one position)."""
-    stacks: dict[tuple[str, str], list[parts.PinSpec]] = {}
+def _sides(pins: list[parts.PinSpec], sides: dict) -> dict[str, list[list[parts.PinSpec] | None]]:
+    """Pin stacks per side in drawing order, None for a gap. Pins sharing a name and role form one stack."""
+    stacks: dict[str, list[parts.PinSpec]] = {}
     for p in pins:
-        stacks.setdefault((p.name, p.role), []).append(p)
-    sides: dict[str, list[list[parts.PinSpec]]] = {"left": [], "right": [], "top": [], "bottom": []}
-    rest = []
-    for stack in stacks.values():
-        side = by_name.get(stack[0].name) or _SIDE_OF_ROLE.get(stack[0].role)
-        if side not in (None, "left", "right", "top", "bottom"):
-            raise ValueError(f"pin {stack[0].name}: unknown side {side!r}")
-        if side:
-            sides[side].append(stack)
-        else:
-            rest.append(stack)
-    for stack in rest:
-        side = "left" if len(sides["left"]) <= len(sides["right"]) else "right"
-        sides[side].append(stack)
-    return sides
-
-
-def _two_pin(pins: list[parts.PinSpec]) -> bool:
-    return len(pins) == 2
+        stacks.setdefault(p.name, []).append(p)
+    for name, stack in stacks.items():
+        if len({p.role for p in stack}) > 1:
+            raise ValueError(f"pins named {name} have different roles")
+    out: dict[str, list[list[parts.PinSpec] | None]] = {}
+    for side in ("left", "right", "top", "bottom"):
+        out[side] = [stacks.pop(name) if name else None for name in sides.get(side, [])]
+    if stacks:
+        raise ValueError(f"pins on no side: {sorted(stacks)}")
+    return out
 
 
 def _property(name: str, value: str, x: float, y: float, hide: bool = False, justify: str = "") -> str:
@@ -104,45 +87,32 @@ def _stack(stack: list[parts.PinSpec], x: float, y: float, angle: int) -> list[s
     return [_pin(p, x, y, angle, stacked=i > 0) for i, p in enumerate(stack)]
 
 
-def _name_len(stacks: list[list[parts.PinSpec]]) -> int:
-    return max((len(s[0].name) for s in stacks), default=0)
+def _name_len(stacks: list) -> int:
+    return max((len(s[0].name) for s in stacks if s), default=0)
 
 
-def symbol(
-    name: str, prefix: str, footprint: str, datasheet: str, pins: list[parts.PinSpec], sides: dict | None = None
-) -> str:
-    """One `(symbol ...)` block in KiCad 10 symbol-library syntax."""
-    if _two_pin(pins):
-        # Vertical, like Device:R: pin 1 on top, pin 2 at the bottom, numbers and names hidden.
-        a, b = pins
-        half_w, half_h = GRID / 2, GRID
-        body = [_pin(a, 0, half_h + PIN_LEN, 270), _pin(b, 0, -half_h - PIN_LEN, 90)]
-        hide_names = True
-    else:
-        sides = _sides(pins, sides or {})
-        rows = max(len(sides["left"]), len(sides["right"]), 1)
-        cols = max(len(sides["top"]), len(sides["bottom"]), 0)
-        name_w = _name_len(sides["left"]) + _name_len(sides["right"])
-        half_w = _snap_up(max(name_w * CHAR_W + 2 * GRID, (cols + 1) * GRID) / 2)
-        # Names on the top and bottom edges read vertically, so they need height, not width.
-        top_extra = _name_len(sides["top"]) * CHAR_W + GRID if sides["top"] else 0
-        bot_extra = _name_len(sides["bottom"]) * CHAR_W + GRID if sides["bottom"] else 0
-        half_h = _snap_up(max((rows + 1) * GRID, 2 * max(top_extra, bot_extra) + rows * GRID) / 2)
-        body = []
-        for side, x, angle in (("left", -half_w - PIN_LEN, 0), ("right", half_w + PIN_LEN, 180)):
-            group = sides[side]
-            y0 = GRID * ((len(group) - 1) // 2)
-            for i, stack in enumerate(group):
-                body += _stack(stack, x, y0 - i * GRID, angle)
-        for side, y, angle in (("top", half_h + PIN_LEN, 270), ("bottom", -half_h - PIN_LEN, 90)):
-            group = sides[side]
-            x0 = -GRID * ((len(group) - 1) // 2)
-            for i, stack in enumerate(group):
-                body += _stack(stack, x0 + i * GRID, y, angle)
-        hide_names = False
-    pin_opts = "    (pin_numbers (hide yes))\n    (pin_names (offset 0) (hide yes))\n" if hide_names else ""
-    pin_opts = pin_opts or "    (pin_names (offset 0.508))\n"
-    out = f"  (symbol {_q(name)}\n{pin_opts}"
+def symbol(name: str, prefix: str, footprint: str, datasheet: str, pins: list[parts.PinSpec], sides: dict) -> str:
+    """One IC box in KiCad 10 symbol-library syntax, its pins placed from the top-left corner."""
+    sides = _sides(pins, sides)
+    rows = max(len(sides["left"]), len(sides["right"]), 1)
+    cols = max(len(sides["top"]), len(sides["bottom"]), 0)
+    name_w = _name_len(sides["left"]) + _name_len(sides["right"])
+    half_w = _snap_up(max(name_w * CHAR_W + 2 * GRID, (cols + 1) * GRID) / 2)
+    # Names on the top and bottom edges read vertically into the box: the side rows start below them.
+    top_off = _snap_up(_name_len(sides["top"]) * CHAR_W) if sides["top"] else 0
+    bot_off = _snap_up(_name_len(sides["bottom"]) * CHAR_W) if sides["bottom"] else 0
+    height = top_off + (rows + 1) * GRID + bot_off
+    half_h = _snap_up(height / 2)  # pin ends stay on the grid
+    body = []
+    for side, x, angle in (("left", -half_w - PIN_LEN, 0), ("right", half_w + PIN_LEN, 180)):
+        for i, stack in enumerate(sides[side]):
+            if stack:
+                body += _stack(stack, x, half_h - top_off - (i + 1) * GRID, angle)
+    for side, y, angle in (("top", half_h + PIN_LEN, 270), ("bottom", -half_h - PIN_LEN, 90)):
+        for i, stack in enumerate(sides[side]):
+            if stack:
+                body += _stack(stack, -half_w + (i + 1) * GRID, y, angle)
+    out = f"  (symbol {_q(name)}\n    (pin_names (offset 0.508))\n"
     out += "    (exclude_from_sim no) (in_bom yes) (on_board yes)\n"
     out += _property("Reference", prefix, half_w + 0.508, half_h + 1.27, justify="left")
     out += _property("Value", name, half_w + 0.508, -half_h - 1.27, justify="left")
@@ -163,15 +133,13 @@ def library() -> str:
     """The whole `beacon.kicad_sym` text."""
     blocks = []
     for path in sorted(parts.table_dir().glob("*.toml")):
-        data_key = path.stem
-        if data_key in parts.NOT_PARTS:
+        if path.stem in parts.NOT_PARTS:
             continue
-        spec = parts.load(data_key)
-        sides = spec.extra.get("sides", {})
-        blocks.append(symbol(spec.mpn, spec.prefix, spec.footprint, spec.datasheet, list(spec.pins), sides))
-    for name, b in sorted(parts.BOARD_ONLY.items()):
-        pins = [parts.PinSpec(str(i + 1), n, "passive", "", 0.0) for i, n in enumerate(b.pins)]
-        blocks.append(symbol(name, b.prefix, b.footprint, "", pins))
+        spec = parts.load(path.stem)
+        if "symbol" not in spec.extra:
+            blocks.append(
+                symbol(spec.mpn, spec.prefix, spec.footprint, spec.datasheet, list(spec.pins), spec.extra["sides"])
+            )
     return (
         '(kicad_symbol_lib (version 20251024) (generator "beacon_hw") (generator_version "10.0")\n'
         + "".join(blocks)

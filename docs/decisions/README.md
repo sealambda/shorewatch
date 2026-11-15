@@ -60,7 +60,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Superseded by 0104 |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted; amended by 0104 |
 | [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Superseded by 0104 |
-| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103 |
+| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103; placement and symbols superseded by 0141 |
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted; amended by 0104 |
 | [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted; amended by 0104 |
 | [0068](0068-ci-without-schedule.md) | CI runs on pushes and pull requests, not on a schedule | Accepted |
@@ -89,7 +89,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0100](0100-crates-or-our-own-code.md) | Crates or our own code: `heapless::Vec`, the RustCrypto MIC compare, integer console coordinates; the rest measured and kept | Accepted |
 | [0101](0101-ubx-rescans-a-failed-frame.md) | The UBX parser rescans a failed frame (amends 0037) | Accepted |
 | [0102](0102-bootloader-implementation.md) | Bootloader: embassy-boot, USB DFU, a signed image with its target and version, and SWD owned by the bootloader (amends 0053) | Accepted; amendment (0121: the rev B bootloader takes both roles) proposed |
-| [0103](0103-schematic-sheets-rails-and-wires.md) | The generated schematic: three A4 sheets, power symbols, and parts wired to their pins (amends 0065) | Accepted |
+| [0103](0103-schematic-sheets-rails-and-wires.md) | The generated schematic: three A4 sheets, power symbols, and parts wired to their pins (amends 0065) | Accepted; placement superseded by 0141 |
 | [0104](0104-retire-rev-a-layout.md) | Rev A's board and generated layout pipeline are retired; the hardware works on rev B (supersedes 0062, 0064) | Accepted |
 | [0105](0105-firmware-names-rev-b.md) | The firmware names the custom board rev B; the image format and its target code 2 are unchanged | Accepted |
 | [0106](0106-self-hosted-runner.md) | CI runs on the repository's self-hosted runner (amends 0002) | Superseded: runner removed, back to `ubuntu-24.04` |
@@ -126,5 +126,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0138](0138-twin-demo-under-process-compose.md) | The twin demo runs under process-compose: the twin and each station (IEx, `mix station.twin --attach`) in a terminal of their own, the stations started once the twin answers; tests keep starting the twin from the station's VM | Proposed |
 | [0139](0139-one-imu-no-barometer.md) | One IMU on rev B: the LSM6DSVETR (Economic PCBA) raises the impact interrupt; the LIS2DH12 and the SPA06-003 barometer are removed with their references retired, and submersion sensing is dropped | Accepted; removal pending confirmation |
 | [0140](0140-drc-at-jlc-limits.md) | DRC never runs looser than JLCPCB's capabilities: Board Setup plus `tag-rev-b.kicad_dru`, each custom rule with a planted-fault test; silkscreen to pad at 0.10 mm (JLC trims to 0.15 mm), copper to edge 0.4 mm for V-cut rails, mask web 0.13 mm with J3's U.FL opening allowed | Silkscreen to pad accepted; the rest proposed |
+| [0141](0141-schematic-drawn-from-a-layout.md) | The schematic drawn from a hand-written layout (`schematic_layout.py`) with KiCad's own symbols for every part but the six IC boxes, whose pins face what they connect to; titled Shorewatch; tag.py stays the circuit, parity and ERC the gate | Accepted; NRF_RESET's "io" role proposed |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

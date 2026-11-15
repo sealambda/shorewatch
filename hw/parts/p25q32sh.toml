@@ -22,3 +22,9 @@ pins = [
   [7, "IO3",  "io",     "", 0],
   [8, "VCC",  "pwr_in", "", 3.6],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap. QSPI faces the RAK4630.
+[sides]
+right = ["VCC"]
+left = ["CS", "SCLK", "IO0", "IO1", "IO2", "IO3"]
+bottom = ["GND"]

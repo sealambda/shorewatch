@@ -68,19 +68,6 @@ NET_VMAX = {
 DEFAULT_VMAX = 3.4
 RAILS = ("3V3", "GNSS_3V3", "VSYS", "VBUS")
 
-# Blocks: one per `Group` in `build()`, in this order, with their titles. The schematic draws them
-# on sheets (`schematic.SHEETS`, ADR 0065).
-BLOCKS = {
-    "usb_charger": "Dock, ESD and charger",
-    "battery_3v3": "Battery and 3.3 V LDO",
-    "mcu": "RAK4630 (nRF52840 + SX1262)",
-    "gnss": "GNSS",
-    "sensors": "Sensors on I2C",
-    "flash": "Session-log flash",
-    "rider": "Rider interface",
-    "debug": "Debug and test points",
-}
-
 # I2C 7-bit addresses set by the address straps below.
 I2C_ADDR = {"lsm6dsv": 0x6A}
 
@@ -105,7 +92,7 @@ def build() -> Board:
     gnd = n["GND"]
 
     def cap(value: str, pkg: str, net: str, tag: str, dnp: bool = False, pin=None):
-        """`pin`: the IC pin it decouples, where the schematic hangs it (spec 21.2)."""
+        """`pin`: the IC pin it decouples, which the board's decoupling check measures to (spec 21.9)."""
         if pin is not None and getattr(pin.net, "name", None) != n[net].name:
             raise ValueError(f"{tag} decouples {pin.part.ref}.{pin.num}, which is not on {net}")
         c = parts.passive("C", value, pkg, tag, dnp=dnp)
@@ -417,7 +404,7 @@ def build() -> Board:
     # --- Added after the rev B layout (ADR 0124) ----------------------------------------------
     # SKiDL numbers parts in creation order, and the board takes netlist changes by reference
     # (Import Netlist, spec 21.9). Parts added later are created here, last, so every earlier
-    # reference stays put; the schematic still draws each in its block (`schematic._blocks`).
+    # reference stays put; the schematic draws each beside its block (`schematic_layout.py`).
     with Group("usb_charger"):
         res("100k", "CHG_CE", "GND", "r_chg_ce")  # CE pull-down: charging enabled by default
     with Group("gnss"):

@@ -1,6 +1,6 @@
 # 0103 — The generated schematic: three A4 sheets, power symbols, and parts wired to their pins
 
-Date: 2026-10-11 · Status: Accepted (Giorgio asked for a more readable schematic, 2026-10-11; amended 2026-11-02 and 2026-11-15). Amends ADR 0065.
+Date: 2026-10-11 · Status: Accepted (Giorgio asked for a more readable schematic, 2026-10-11; amended 2026-11-02 and 2026-11-15). Amends ADR 0065. Placement and symbols superseded by [0141](0141-schematic-drawn-from-a-layout.md).
 
 ## Context
 

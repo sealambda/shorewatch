@@ -9,8 +9,8 @@ prefix = "Q"
 footprint = "Package_TO_SOT_SMD:SOT-23"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2412061733_Alpha---Omega-Semicon-AO3401A_C15127.pdf"
 
-# Schematic symbol only: gate left, drain right, P-channel: source to the supply on top, as a transistor is drawn.
-sides = { D = "right", S = "top" }
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Transistor_FET:AO3401A"
 
 pins = [
   [1, "G", "passive", "", 12.0],

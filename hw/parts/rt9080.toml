@@ -21,3 +21,9 @@ pins = [
   [4, "NC",   "nc",      "", 0],
   [5, "VOUT", "pwr_out", "", 6.5],
 ]
+
+# Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap.
+[sides]
+left = ["VIN", "", "", "", "", "EN"]
+right = ["VOUT", "", "NC"]
+bottom = ["GND"]

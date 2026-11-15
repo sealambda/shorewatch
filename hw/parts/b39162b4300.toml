@@ -15,6 +15,9 @@ prefix = "FL"
 footprint = "beacon:Filter_1411-5_1.4x1.1mm"
 datasheet = "https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962"
 
+# KiCad's own symbol, matched to these pads by number (spec 21.2).
+symbol = "Filter:B39162B8813P810"
+
 pins = [
   [1, "IN",  "rf",  "", 0],
   [2, "GND", "gnd", "", 0],
