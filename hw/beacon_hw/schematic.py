@@ -398,7 +398,7 @@ class Sheet:
             ["at", x, y, rot],
             *([["mirror", "y"]] if flags.get("mirror") else []),
             ["unit", 1],
-            ["exclude_from_sim", "yes" if sym.power else "no"],
+            ["exclude_from_sim", "no"],
             ["in_bom", "yes" if bom else "no"],
             ["on_board", "yes" if flags.get("on_board", True) else "no"],
             ["dnp", "yes" if flags.get("dnp", False) else "no"],
