@@ -17,6 +17,8 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+import numpy as np
+
 from beacon_hw import board3d, env, footprints, parts, tag
 
 PCB = env.HW_DIR / "tag" / "tag-rev-b.kicad_pcb"
@@ -377,6 +379,170 @@ def decoupling(board: tag.Board, pcb: Path = PCB) -> list[str]:
     return problems
 
 
+STITCH_MM = 8.0  # spec 21.8, initial guess: outer GND pour within this of a GND via, along the copper; stub resonance ~4.5 GHz (ADR 0142)
+STITCH_LAYERS = ("F.Cu", "B.Cu")
+STITCH_GRID_MM = 0.1
+
+
+def refilled(pcb: Path = PCB) -> str:
+    """The board's text with its zones refilled by kicad-cli, on a copy that travels with its rules."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / pcb.name
+        for suffix in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+            if pcb.with_suffix(suffix).exists():
+                shutil.copy(pcb.with_suffix(suffix), copy.with_suffix(suffix))
+        cmd = ["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o", str(Path(tmp) / "drc.rpt"), str(copy)]
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if done.returncode != 0:  # without --exit-code-violations, nonzero means the refill itself failed
+            raise RuntimeError(f"kicad-cli zone refill failed: {done.stderr.strip() or done.stdout.strip()}")
+        return copy.read_text()
+
+
+def _raster(poly, x0: float, y0: float, shape: tuple[int, int], g: float):
+    """Even-odd scanline fill of a polygon onto a grid of g-sized cells, cell centres tested."""
+    p = np.asarray(poly)
+    a, b = p, np.roll(p, -1, axis=0)
+    mask = np.zeros(shape, bool)
+    for j in range(shape[0]):
+        y = y0 + (j + 0.5) * g
+        hit = (a[:, 1] <= y) != (b[:, 1] <= y)
+        xs = np.sort(a[hit, 0] + (y - a[hit, 1]) * (b[hit, 0] - a[hit, 0]) / (b[hit, 1] - a[hit, 1]))
+        for xa, xb in zip(xs[::2], xs[1::2], strict=True):
+            mask[j, max(math.ceil((xa - x0) / g - 0.5), 0) : max(math.floor((xb - x0) / g - 0.5) + 1, 0)] = True
+    return mask
+
+
+def geodesic(mask, seeds, g: float):
+    """Distance from the nearest seed cell to every cell of `mask`, walking only through it (8-neighbour; inf where
+    unreachable). Overstates a straight run by up to 8%."""
+    d = np.where(mask & seeds, 0.0, np.inf)
+    ny, nx = d.shape
+    steps = [(dy, dx, g * math.hypot(dy, dx)) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    while True:
+        new = d.copy()
+        for dy, dx, w in steps:
+            dst = new[max(dy, 0) : ny + min(dy, 0), max(dx, 0) : nx + min(dx, 0)]
+            np.minimum(dst, d[max(-dy, 0) : ny + min(-dy, 0), max(-dx, 0) : nx + min(-dx, 0)] + w, out=dst)
+        new[~mask] = np.inf
+        if np.array_equal(new, d):
+            return d
+        d = new
+
+
+def stitch_report(text: str, png: Path | None = None) -> list[dict]:
+    """Each outer GND pour piece in a board's text: layer, bbox, area, farthest distance along the copper from a
+    GND via and where, and the area beyond STITCH_MM. Reads the fills as saved; pass `refilled()` text.
+    With `png`, also draws each outer layer's distance map there."""
+    root = footprints._sexp(text)
+
+    def child(node, key):
+        return next((i for i in node if isinstance(i, list) and i and i[0] == key), None)
+
+    vias = []
+    for v in (n for n in root if isinstance(n, list) and n and n[0] == "via"):
+        net = child(v, "net")
+        if net and net[-1] == "GND":
+            at, size = child(v, "at"), child(v, "size")
+            vias.append((float(at[1]), float(at[2]), float(size[1]) / 2))
+    pieces = []  # (layer, outline)
+    for z in (n for n in root if isinstance(n, list) and n and n[0] == "zone"):
+        net = child(z, "net")
+        if not net or net[-1] != "GND" or child(z, "keepout") or child(z, "attr"):  # attr: a teardrop
+            continue
+        for fp in (i for i in z if isinstance(i, list) and i and i[0] == "filled_polygon"):
+            layer = child(fp, "layer")[1]
+            if layer in STITCH_LAYERS:
+                pts = [(float(p[1]), float(p[2])) for p in child(fp, "pts") if isinstance(p, list) and p[0] == "xy"]
+                pieces.append((layer, pts))
+    if not pieces:
+        return []
+    g = STITCH_GRID_MM
+    allpts = np.array([p for _, poly in pieces for p in poly])
+    x0, y0 = allpts.min(axis=0) - g
+    shape = (int((allpts[:, 1].max() - y0) / g) + 2, int((allpts[:, 0].max() - x0) / g) + 2)
+    cy, cx = np.mgrid[0 : shape[0], 0 : shape[1]]
+    cx, cy = x0 + (cx + 0.5) * g, y0 + (cy + 0.5) * g
+    seeds = np.zeros(shape, bool)
+    for vx, vy, r in vias:
+        seeds |= (cx - vx) ** 2 + (cy - vy) ** 2 <= r * r
+    out, fields = [], []
+    for layer in STITCH_LAYERS:
+        masks = [_raster(poly, x0, y0, shape, g) for lay, poly in pieces if lay == layer]
+        if not masks:
+            continue
+        dist = geodesic(np.logical_or.reduce(masks), seeds, g)
+        fields.append((layer, np.logical_or.reduce(masks), dist))
+        for m in masks:
+            if not m.any():
+                continue
+            d = np.where(m, dist, -1.0)
+            far = int(np.argmax(d))
+            out.append(
+                {
+                    "layer": layer,
+                    "bbox": (cx[m].min(), cy[m].min(), cx[m].max(), cy[m].max()),
+                    "area": m.sum() * g * g,
+                    "farthest": float(d.flat[far]),
+                    "at": (float(cx.flat[far]), float(cy.flat[far])),
+                    "beyond": float((d > STITCH_MM).sum() * g * g),
+                }
+            )
+    if png:
+        _stitch_map(png, fields, out, vias, (x0, x0 + shape[1] * g, y0 + shape[0] * g, y0), cx, cy)
+    return out
+
+
+def _stitch_map(png: Path, fields, report, vias, extent, cx, cy) -> None:
+    """Both outer layers side by side: distance to a GND via along the copper, the STITCH_MM contour, the GND vias,
+    and an X on the worst point of each piece that fails."""
+    import matplotlib  # here, not at the top: only the map needs it, and it is slow to import
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    top = STITCH_MM * 1.5
+    fig, axs = plt.subplots(1, len(fields), figsize=(8 * len(fields), 7.5), squeeze=False)
+    for ax, (layer, mask, dist) in zip(axs[0], fields, strict=True):
+        im = ax.imshow(
+            np.ma.masked_where(~mask, np.minimum(dist, top)),
+            extent=extent,
+            cmap="RdYlGn_r",
+            vmin=0,
+            vmax=top,
+            interpolation="nearest",
+        )
+        ax.contour(cx, cy, np.where(mask & np.isfinite(dist), dist, 0), levels=[STITCH_MM], colors="k", linewidths=0.8)
+        ax.scatter([v[0] for v in vias], [v[1] for v in vias], s=6, c="k")
+        bad = [p["at"] for p in report if p["layer"] == layer and p["farthest"] > STITCH_MM]
+        if bad:
+            ax.scatter(*zip(*bad, strict=True), s=120, marker="x", c="magenta", linewidths=2.5)
+        ax.set_title(f"{layer}: {len(bad)} failing (X); black line {STITCH_MM} mm; dots are GND vias")
+        ax.set_aspect("equal")
+    fig.colorbar(im, ax=axs[0], shrink=0.7, label="mm to a GND via, along the copper")
+    png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, dpi=110, bbox_inches="tight")
+    plt.close(fig)
+
+
+STITCH_PNG = env.OUT_DIR / "stitching.png"
+
+
+def stitching(pcb: Path = PCB, png: Path | None = STITCH_PNG) -> list[str]:
+    """Every point of an outer GND pour within STITCH_MM of a GND via along the copper, on refilled zones (spec 21.8).
+    Draws the distance map to `png`."""
+    problems = []
+    for p in stitch_report(refilled(pcb), png):
+        if p["farthest"] <= STITCH_MM:
+            continue
+        x0, y0, x1, y1 = p["bbox"]
+        reach = "no GND via reaches it" if math.isinf(p["farthest"]) else f"farthest {p['farthest']:.1f} mm"
+        problems.append(
+            f"{p['layer']} pour ({x0:.1f}, {y0:.1f})-({x1:.1f}, {y1:.1f}), {p['area']:.0f} mm²: "
+            f"{p['beyond']:.0f} mm² beyond {STITCH_MM} mm of a GND via, {reach} at ({p['at'][0]:.1f}, {p['at'][1]:.1f})"
+        )
+    return problems
+
+
 FINISH = "OSP"  # procedure 09 orders OSP, and the Gerber job file carries the stack-up's finish (spec 21, F-014)
 
 
@@ -398,6 +564,7 @@ def board_checks(board: tag.Board) -> list[str]:
         + [f"[parity] {p}" for p in parity(board)]
         + [f"[decoupling] {p}" for p in decoupling(board)]
         + [f"[edges] {p}" for p in edges(board)]
+        + [f"[stitching] {p}" for p in stitching()]
         + (
             []
             if finish == FINISH

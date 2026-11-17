@@ -233,6 +233,10 @@ hw-check: hw-tools
     cd hw && uv run pytest -q
     cd hw && uv run python -m beacon_hw images-stale  # last: only render (heavy) once the board passes
 
+# Ground stitching alone (spec 21.8, ADR 0142): refill a copy, list pour farther than STITCH_MM from a GND via, draw the map to hw/out/stitching.png.
+hw-stitching: hw-tools
+    cd hw && uv run python -m beacon_hw stitching
+
 # Route a Specctra DSN exported from rev B's board with the pinned, offline Freerouting (fetched once online); import the SES in KiCad.
 hw-route dsn ses:
     cd hw && uv run python -m beacon_hw route "{{absolute_path(dsn)}}" "{{absolute_path(ses)}}"
@@ -256,6 +260,10 @@ hw-schematic: hw-tools
 # Tag enclosure (spec 23, ADR 0084): STEP and STL of base and lid, renders and the float report in hw/out/enclosure/.
 hw-enclosure:
     cd hw && uv run python -m beacon_hw enclosure
+
+# Online, once per checkout: fetch the 3D models rev B's footprints reference into hw/.cache/3d/ (never committed, ADR 0133), and write the board's model lines if they differ (KiCad closed).
+hw-models:
+    cd hw && uv run python -m beacon_hw models
 
 # README images (ray-traced board, copper of each side, enclosure closed and open) in docs/images/. Not in ci (render bytes vary); hw-check flags them stale via docs/images/inputs.sha256, after its design checks and tests pass.
 hw-images: hw-tools

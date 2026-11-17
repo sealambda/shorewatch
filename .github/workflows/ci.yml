@@ -92,6 +92,13 @@ jobs:
       # The image keeps KiCad's global library tables in its own home; Actions sets HOME=/github/home.
       - run: mkdir -p ~/.config/kicad/10.0 && cp /usr/share/kicad/template/*-lib-table ~/.config/kicad/10.0/
       - run: just hw-check
+      # The ground-stitching map hw-check draws (spec 21.8): where the pour is far from a GND via.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: stitching-map
+          path: hw/out/stitching.png
+          if-no-files-found: ignore
 
   e2e-twin:
     runs-on: ubuntu-24.04

@@ -1,16 +1,4 @@
-import shutil
-
-import pytest
-
 from beacon_hw import images, sexp
-
-needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
-# Tests stay offline: the models are fetched once by `just hw-images` and never committed (ADR 0133), so CI lacks them.
-needs_models = pytest.mark.skipif(
-    not (images.CACHE / "rak4630" / "3D_RAK4630.stp").exists()
-    or not all((images.CACHE / lcsc / "clean.step").exists() for lcsc, _ in images.LCSC.values()),
-    reason="3D models not fetched into hw/.cache/3d (run just hw-images once)",
-)
 
 STEP = """DATA;
 #1 = CARTESIAN_POINT ( '', ( 0., 0., 0. ) ) ;
@@ -32,17 +20,32 @@ def test_strip_flat_drops_only_the_flat_solid():
     assert "#8 = MANIFOLD_SOLID_BREP" in out  # left as an orphan; only the representation forgets it
 
 
-@needs_kicad
-@needs_models
-def test_board_copy_gives_every_modelless_part_a_model(tmp_path, monkeypatch):
-    monkeypatch.setattr(images, "WORK", tmp_path)
-    root = sexp.parse(images.board_copy().read_text())
+def test_board_references_every_fetched_model():
+    root = sexp.parse(images.board3d.PCB.read_text())
+    seen = set()
     for fp in sexp.find_all(root, "footprint"):
         name = str(fp[1]).split(":")[-1]
-        models = [str(m[1]) for m in sexp.find_all(fp, "model")]
-        assert all(images._resolves(m) for m in models), name
         if name in images.MODELS:
-            assert models, name
+            assert [str(m[1]) for m in sexp.find_all(fp, "model")] == [images.model_ref(name)], (
+                f"{name}: run just hw-models"
+            )
+            seen.add(name)
+    assert seen == set(images.MODELS)
+
+
+def test_with_models_replaces_or_adds_one_model():
+    model = '\t\t(model "a.step"\n\t\t\t(offset\n\t\t\t\t(xyz 0 0 0)\n\t\t\t)\n\t\t)'
+    board = (
+        '(kicad_pcb\n\t(footprint "lib:A"\n\t\t(layer "F.Cu")\n' + model.replace("a.step", "old.step") + "\n\t)\n"
+        '\t(footprint "lib:B"\n\t\t(layer "F.Cu")\n\t)\n\t(footprint "lib:C"\n\t\t(layer "F.Cu")\n'
+        + model
+        + "\n\t)\n)\n"
+    )
+    out = images.with_models(board, {"A": model, "B": model.replace("a.step", "b.step")})
+    assert out.count("(model ") == 3 and "old.step" not in out
+    assert '(footprint "lib:B"\n\t\t(layer "F.Cu")\n\t\t(model "b.step"' in out
+    assert out.endswith(model + "\n\t)\n)\n")  # C untouched
+    assert images.with_models(out, {"A": model}) == out
 
 
 def test_paste_places_pads_like_kicad():

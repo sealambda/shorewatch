@@ -17,7 +17,7 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
   - it is lit by Blender's bundled studio HDRI, so it needs no download;
   - the shell is translucent yellow resin, as spec 23 E5 asks.
 - **Blender comes from Homebrew, outside Nix, like KiCad** (spec 4). Nix has no cached macOS build. `beacon_hw images` refuses any version but 5.3.0.
-- **The board reaches Blender as KiCad's GLB**, exported from a copy of the board in `hw/out/images/`. The board itself is never edited. The copy gains real models for the five parts:
+- **The board reaches Blender as KiCad's GLB**, exported from the board itself. `just hw-models` gives its footprints real models for the five parts, as `${KIPRJMOD}/../.cache/3d/…` paths, so KiCad's own 3D viewer shows them too:
   - the RAK4630 uses RAKwireless's own STEP, checked against a pinned sha256;
   - the other four, and the JST PH battery connector J2, use the LCSC (EasyEDA) models, fetched through `easyeda2kicad`. EasyEDA's logo watermark is removed: as zero-thickness solids by `images.strip_flat`, or, inlaid in J2's housing, by OCC defeaturing (`images.strip_inlay`);
   - the BQ24073's QFN-16, whose exact model KiCad 10 lacks, uses KiCad's same 3 × 3 mm body with a 1.7 mm exposed pad;
@@ -28,7 +28,7 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
   - the solder mask is LPI ink, as JLC uses: two glossy tones of its colour, lighter over copper (tracks, pours, teardrops, vias) and darker over bare laminate, with FR4 on the board's edges. Silkscreen is white, black on a white mask. Exposed pads are bare copper, as the ordered OSP finish leaves them (F-014);
   - the mask colour is the one the board's stack-up names, green while it names none. The colours come from one table (`images.MASKS`): KiCad 10's seven predefined mask colours, which are also JLC's seven, each with an estimated translucency;
   - `just hw-colours` renders the board in all seven into `hw/out/images/colours/`, with a comparison sheet, never committed: renders to choose the order's colour from, not documentation.
-- **The models are fetched once, online, into `hw/.cache/3d/`, and never committed.** This is unlike spec 4's committed library parts. These models feed pictures, not builds, and redistributing third-party models would raise a licence question an open repository should not have to answer.
+- **The models are fetched once, online, into `hw/.cache/3d/`, and never committed.** This is unlike spec 4's committed library parts. These models feed pictures, not builds, and redistributing third-party models would raise a licence question an open repository should not have to answer. The board commits only their paths and placements; `just hw-models` fetches them, and rewrites the board only when a model line differs (KiCad closed), so a footprint update that drops them is undone by running it again. `hw-check` fails when the board lacks one.
 - **Not in `just ci`.** Renders take minutes and their bytes vary between runs.
 - **An input stamp keeps them current.** `just hw-images` writes last the sha256 of the board, its project and `hw/parts/enclosure.toml` into `docs/images/inputs.sha256`, and `just hw-check` (in CI) reports the renders stale when the stamp differs, as its last step, so the design checks and tests pass before anyone renders. The output bytes vary, so the inputs are hashed, not the images. The render code is left out, so a lint fix does not force a re-render; a raw-byte hash also flags a no-op KiCad re-save.
 
@@ -42,10 +42,12 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
 ## Consequences
 
 - Rendering needs Blender 5.3.0 and, once, the network. `hw-check` and CI need neither, but they fail until the renders are redone after a board or enclosure change.
-- KiCad's own 3D viewer still shows bare pads for the five parts until their footprints reference the models (`images.py`, shortcut).
+- On a fresh checkout KiCad reports the six models missing, and shows bare pads, until `just hw-models` has run once online.
+- The library footprints in `hw/lib/beacon.pretty` carry no models; only the board does.
 - Each regeneration adds about 1 MB to the repository's history.
 
 ## History
 
 - 2026-11-15: Blender 5.3.0 (Giorgio upgraded). Before, 5.2.3.
+- 2026-11-17: the board itself references the fetched models, so KiCad's 3D viewer shows them (Giorgio). Before, only a copy in `hw/out/images/` carried them, and KiCad showed bare pads.
 - 2026-11-15: two-tone LPI mask over exported zones, and `just hw-colours` (Giorgio: teardrops missing, traces barely visible, colours to compare). Before, the GLB left out zones, so no pours or teardrops, and the mask was one clear green film over all the copper, which washed the traces out.

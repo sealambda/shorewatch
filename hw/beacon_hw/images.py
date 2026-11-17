@@ -1,12 +1,11 @@
 """Images for the README and docs (spec 21.2): path-traced renders of rev B and its enclosure, and its copper layers.
 
-The board is never edited. A copy in hw/out/images/ gains real 3D models for the parts KiCad has none for (our
-generated footprints, and the MAX-M10S, whose `ublox_MAX.step` KiCad 10 does not ship), fetched once into
-hw/.cache/3d/ (online) and never committed: RAKwireless's own RAK4630 STEP, and the LCSC (EasyEDA) models of the
-rest through easyeda2kicad, with EasyEDA's watermark solids stripped. KiCad exports the copy as GLB; Blender's Cycles
-renders it with the enclosure (blender_scene.py, ADR 0133). KiCad still plots the copper SVGs.
-shortcut: the models live only in that copy; reference them from hw/lib/beacon.pretty (footprints.py) and update the
-board from the library once KiCad is closed, so KiCad's own 3D viewer shows them too.
+The board's footprints reference real 3D models for the parts KiCad has none for (our generated footprints, and
+the MAX-M10S, whose `ublox_MAX.step` KiCad 10 does not ship), fetched once into hw/.cache/3d/ (online) and never
+committed: RAKwireless's own RAK4630 STEP, and the LCSC (EasyEDA) models of the rest through easyeda2kicad, with
+EasyEDA's watermark solids stripped. `just hw-models` fetches them and writes the board's model lines (`with_models`).
+KiCad exports the board as GLB; Blender's Cycles renders it with the enclosure (blender_scene.py, ADR 0133). KiCad
+still plots the copper SVGs.
 """
 
 import hashlib
@@ -14,7 +13,6 @@ import json
 import math
 import os
 import re
-import shutil
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -49,6 +47,8 @@ KICAD = {
     "QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm": "Package_DFN_QFN.3dshapes/QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm.step",
 }
 MODELS = ["RAK4630", *LCSC, *KICAD]
+# The cache as the board (hw/tag/) sees it, so a checkout anywhere resolves it.
+BOARD_CACHE = "${KIPRJMOD}/../.cache/3d"
 
 
 def strip_flat(text: str) -> str:
@@ -190,27 +190,47 @@ def paste() -> list[dict]:
     return out
 
 
-def _resolves(model: str) -> bool:
-    shared = env.kicad_shared_dir() / "3dmodels"
-    return Path(model.replace("${KICAD10_3DMODEL_DIR}", str(shared))).exists()
+def model_ref(name: str) -> str:
+    """The path the board's footprint `name` references its model by."""
+    if name in KICAD:
+        return "${KICAD10_3DMODEL_DIR}/" + KICAD[name]
+    if name == "RAK4630":
+        return f"{BOARD_CACHE}/rak4630/3D_RAK4630.stp"
+    return f"{BOARD_CACHE}/{LCSC[name][0]}/clean.step"
 
 
-def board_copy() -> Path:
-    """rev B with a model on every footprint that has none (or one KiCad cannot find); returns the copy's path."""
-    WORK.mkdir(parents=True, exist_ok=True)
-    models = {name: _model(name) for name in MODELS}
-    root = sexp.parse(board3d.PCB.read_text())
-    for fp in sexp.find_all(root, "footprint"):
-        name = str(fp[1]).split(":")[-1]
-        fp[:] = [c for c in fp if not (isinstance(c, list) and c[:1] == ["model"] and not _resolves(c[1]))]
-        if name in models and not sexp.find(fp, "model"):
-            path, offset, rotate = models[name]
-            fp.append(["model", sexp.Q(path), ["offset", ["xyz", *(f"{v:.3f}" for v in offset)]],
-                       ["scale", ["xyz", "1", "1", "1"]], ["rotate", ["xyz", *map(str, rotate)]]])  # fmt: skip
-    pcb = WORK / "tag.kicad_pcb"
-    pcb.write_text(sexp.dump(root) + "\n")
-    shutil.copy(board3d.PCB.with_suffix(".kicad_pro"), pcb.with_suffix(".kicad_pro"))
-    return pcb
+def _num(v: float) -> str:
+    s = f"{v:.3f}".rstrip("0").rstrip(".")  # KiCad's style: 90, -11.5, 0
+    return "0" if s == "-0" else s
+
+
+def model_line(name: str) -> str:
+    """Footprint `name`'s model, in KiCad 10's own layout; fetches the model (online) the first time."""
+    _, offset, rotate = _model(name)
+    xyz = lambda v: " ".join(map(_num, v))  # noqa: E731
+    return (f'\t\t(model "{model_ref(name)}"\n\t\t\t(offset\n\t\t\t\t(xyz {xyz(offset)})\n\t\t\t)\n'
+            f"\t\t\t(scale\n\t\t\t\t(xyz 1 1 1)\n\t\t\t)\n\t\t\t(rotate\n\t\t\t\t(xyz {xyz(rotate)})\n\t\t\t)\n\t\t)")  # fmt: skip
+
+
+def with_models(text: str, lines: dict[str, str]) -> str:
+    """A board in KiCad's own layout with each footprint named in `lines` given that model in place of its own.
+    Relies on KiCad's indenting: a footprint ends at the first line holding only `\\t)`, a model at `\\t\\t)`."""
+
+    def fix(m: re.Match) -> str:
+        name = m[2].split(":")[-1]
+        if name not in lines:
+            return m[0]
+        body = re.sub(r"\n\t\t\(model .*?\n\t\t\)(?=\n|$)", "", m[1], flags=re.S)
+        return f"{body}\n{lines[name]}{m[3]}"
+
+    return re.sub(r'(\n\t\(footprint "([^"]+)"\n.*?)(\n\t\)(?=\n))', fix, text, flags=re.S)
+
+
+def board() -> Path:
+    """Rev B, with every model it references fetched (online, once)."""
+    for name in MODELS:
+        _model(name)
+    return board3d.PCB
 
 
 def _cli(*args) -> None:
@@ -368,7 +388,7 @@ def colours() -> Path:
 
     os.environ.setdefault("KICAD10_3DMODEL_DIR", str(env.kicad_shared_dir() / "3dmodels"))
     views = {k: VIEWS[k] for k in ("board", "board-top")}
-    pngs = renders(board_copy(), views, list(MASKS), scale=0.4)
+    pngs = renders(board(), views, list(MASKS), scale=0.4)
     tiles = [Image.open(p).convert("RGBA") for p in pngs]
     w, h = max(t.width for t in tiles), max(t.height for t in tiles)
     sheet = Image.new("RGBA", (w * len(views), (h + 40) * len(MASKS)), (255, 255, 255, 255))
@@ -392,7 +412,7 @@ def stamp() -> str:
 def write_all() -> list[Path]:
     DOCS.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("KICAD10_3DMODEL_DIR", str(env.kicad_shared_dir() / "3dmodels"))
-    pcb = board_copy()
+    pcb = board()
     out = copper(pcb) + [_publish(p) for p in renders(pcb)]
     STAMP.write_text(stamp())  # last: a failed render leaves the old stamp, so the check still fails
     return out + [STAMP]

@@ -345,3 +345,52 @@ def test_gerber_copy_drops_paste_only_on_parts_not_fitted(tmp_path):
     assert pasted["L1"] == (True, False)  # the unfitted bias-T inductor
     assert pasted["U6"] == (False, True)
     assert not any(has for dnp, has in pasted.values() if dnp)
+
+
+def test_stitching_distance_runs_along_the_copper_not_across_a_gap():
+    import numpy as np
+
+    g = 0.1
+    mask = np.zeros((40, 40), bool)
+    mask[0:5, :] = mask[:, 35:40] = mask[35:40, :] = True  # a U: top arm, right side, bottom arm
+    seeds = np.zeros_like(mask)
+    seeds[2, 0] = True  # a via at the top arm's free end
+    d = layout.geodesic(mask, seeds, g)
+    # The bottom arm's free end is 3.5 mm straight down, but about 10 mm round the U.
+    assert d[37, 0] == pytest.approx(10.1, abs=0.3)
+    assert np.isinf(d[20, 10])  # not copper
+
+
+def _drop_gnd_vias(text: str, near: tuple[float, float], radius: float) -> str:
+    def far(m):
+        x, y = map(float, re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", m[0]).groups())
+        return '(net "GND")' not in m[0] or (x - near[0]) ** 2 + (y - near[1]) ** 2 > radius**2
+
+    return re.sub(r"\n\t\(via\b.*?\n\t\)", lambda m: m[0] if far(m) else "", text, flags=re.S)
+
+
+def test_stitching_catches_vias_removed_from_a_corner():
+    # On the saved fills, so no kicad-cli: removing the GND vias in the bottom-right corner leaves pour far from one.
+    text = layout.PCB.read_text()
+
+    def beyond(t):
+        return sum(p["beyond"] for p in layout.stitch_report(t) if p["layer"] == "F.Cu")
+
+    assert beyond(_drop_gnd_vias(text, (166.0, 116.0), 6.0)) > beyond(text) + 20
+
+
+def test_stitching_map_is_drawn_and_leaves_the_report_alone(tmp_path):
+    text = layout.PCB.read_text()
+    png = tmp_path / "out" / "stitching.png"
+    assert layout.stitch_report(text, png) == layout.stitch_report(text)
+    assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@needs_kicad
+def test_refill_rebuilds_the_outer_ground_fills(tmp_path):
+    # kicad-cli fails quietly elsewhere (spec 21.8): a copy stripped of its fills must come back filled.
+    bare = tmp_path / layout.PCB.name
+    bare.write_text(re.sub(r"\n\t\t\(filled_polygon\b.*?\n\t\t\)", "", layout.PCB.read_text(), flags=re.S))
+    _copy_rules(bare)
+    assert layout.stitch_report(bare.read_text()) == []
+    assert {p["layer"] for p in layout.stitch_report(layout.refilled(bare)) if p["area"] > 500} == {"F.Cu", "B.Cu"}

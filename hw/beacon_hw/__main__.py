@@ -2,6 +2,7 @@
 
 Commands:
     check    run every design rule, verify generated files are current, write hw/out/
+    stitching  only the ground-stitching check, and its map in hw/out/stitching.png
     images-stale  fail when docs/images/ renders are older than their inputs (hw-check's last step)
     pins     regenerate rust/fw-board/src/tag_rev_b.rs
     review   regenerate hw/tag/review.md
@@ -11,6 +12,7 @@ Commands:
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
     enclosure  the tag enclosure's STEP and STL, renders and float report in hw/out/enclosure/
+    models   fetch the 3D models rev B's footprints reference into hw/.cache/3d/ (online, once); fix the board's model lines
     images   README renders of rev B and its enclosure in docs/images/
     colours  rev B in each of JLC's solder mask colours, on one sheet in hw/out/images/colours/
 """
@@ -173,6 +175,21 @@ def cmd_images() -> int:
     return 0
 
 
+def cmd_models() -> int:
+    pcb = images.board3d.PCB
+    text = pcb.read_text()
+    new = images.with_models(text, {name: images.model_line(name) for name in images.MODELS})
+    if new == text:
+        print(f"models fetched into {images.CACHE}; {pcb.name} already references them")
+        return 0
+    if (lock := pcb.with_name(f"~{pcb.name}.lck")).exists():
+        print(f"{pcb.name} needs new model lines but KiCad has it open ({lock.name}): quit KiCad and run again")
+        return 1
+    pcb.write_text(new)
+    print(f"wrote the model lines of {', '.join(images.MODELS)} into {pcb}")
+    return 0
+
+
 def cmd_colours() -> int:
     if not _blender_ok():
         return 1
@@ -185,6 +202,14 @@ def cmd_images_stale() -> int:
         print(f"[stale] {images.DOCS} renders (run `just hw-images`)")
         return 1
     return 0
+
+
+def cmd_stitching() -> int:
+    problems = layout.stitching()
+    for p in problems:
+        print(f"[stitching] {p}")
+    print(f"{len(problems)} stitching problems; map in {layout.STITCH_PNG}")
+    return 1 if problems else 0
 
 
 def cmd_tools() -> int:
@@ -210,9 +235,11 @@ def main() -> int:
             "fab",
             "schematic",
             "enclosure",
+            "models",
             "images",
             "images-stale",
             "colours",
+            "stitching",
         ],
     )
     parser.add_argument("paths", nargs="*", help="route: the DSN to read and the SES to write")
@@ -230,9 +257,11 @@ def main() -> int:
         "fab": cmd_fab,
         "schematic": cmd_schematic,
         "enclosure": cmd_enclosure,
+        "models": cmd_models,
         "images": cmd_images,
         "images-stale": cmd_images_stale,
         "colours": cmd_colours,
+        "stitching": cmd_stitching,
     }
     return commands[args.command]()
 
