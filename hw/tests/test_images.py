@@ -53,11 +53,11 @@ def test_paste_places_pads_like_kicad():
 
     b = board3d.read()
     assert (b.x0, b.y1) == (0, 0)  # the outline's top-left corner, wherever the board sits on KiCad's page
-    assert b.corner == 1.0  # read from the outline's rounded rectangle
+    assert b.corner == 2.755  # read from the outline's rounded rectangle
     pads = images.paste()
     assert len(pads) > 100
     assert all(b.x0 < p["x"] < b.x1 and b.y0 < p["y"] < b.y1 for p in pads)
-    # C8 sits at (159.25, 89.15) turned 90, the outline's corner at (130, 84.4): its pad 1, at (-0.48, 0) in the
+    # C8 sits at (154.25, 79.75) turned 90, the outline's corner at (125, 75): its pad 1, at (-0.48, 0) in the
     # footprint, lands 0.48 mm below the part's origin on the page, at y = -(4.75 + 0.48).
     assert any(abs(p["x"] - 29.25) < 1e-6 and abs(p["y"] + 5.23) < 1e-6 and p["angle"] == 90 for p in pads)
 

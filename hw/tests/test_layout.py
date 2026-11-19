@@ -376,7 +376,8 @@ def test_stitching_catches_vias_removed_from_a_corner():
     def beyond(t):
         return sum(p["beyond"] for p in layout.stitch_report(t) if p["layer"] == "F.Cu")
 
-    assert beyond(_drop_gnd_vias(text, (166.0, 116.0), 6.0)) > beyond(text) + 20
+    x0, y0 = board3d.read().origin
+    assert beyond(_drop_gnd_vias(text, (x0 + 36.0, y0 + 31.6), 6.0)) > beyond(text) + 20
 
 
 def test_stitching_map_is_drawn_and_leaves_the_report_alone(tmp_path):
