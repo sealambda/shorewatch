@@ -257,8 +257,8 @@ hw-pins:
 hw-schematic: hw-tools
     cd hw && uv run python -m beacon_hw schematic
 
-# Tag enclosure (spec 23, ADR 0084): STEP and STL of base and lid, renders and the float report in hw/out/enclosure/.
-hw-enclosure:
+# Tag enclosure (spec 23, ADR 0084): STEP and STL of base and lid, tag-assembly.step with rev B for FreeCAD, renders and the float report in hw/out/enclosure/.
+hw-enclosure: hw-tools
     cd hw && uv run python -m beacon_hw enclosure
 
 # Online, once per checkout: fetch the 3D models rev B's footprints reference into hw/.cache/3d/ (never committed, ADR 0133), and write the board's model lines if they differ (KiCad closed).

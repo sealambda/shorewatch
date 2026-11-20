@@ -11,7 +11,7 @@ Commands:
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
     schematic  regenerate the symbol library and hw/tag/*.kicad_sch, export the PDF
-    enclosure  the tag enclosure's STEP and STL, renders and float report in hw/out/enclosure/
+    enclosure  the tag enclosure's STEP and STL, a STEP assembly with rev B for FreeCAD, renders and float report in hw/out/enclosure/
     models   fetch the 3D models rev B's footprints reference into hw/.cache/3d/ (online, once); fix the board's model lines
     images   README renders of rev B and its enclosure in docs/images/
     colours  rev B in each of JLC's solder mask colours, on one sheet in hw/out/images/colours/
@@ -138,6 +138,9 @@ def cmd_enclosure() -> int:
     for name, solid in (("base", tag.base), ("lid", tag.lid)):
         export_step(solid, str(out / f"tag-{name}.step"))
         export_stl(solid, str(out / f"tag-{name}.stl"))
+    export_step(enclosure.assembly(tag), str(out / "tag-assembly.step"))
+    if not images.CACHE.exists():
+        print(f"no part models in {images.CACHE}: run `just hw-models` once (online) for the assembly's board")
     enclosure.render(tag, out / "iso.png", explode=25)
     enclosure.render(tag, out / "top.png", view="top")
     enclosure.render(tag, out / "section.png", view="front", section=tag.report["section_y"])

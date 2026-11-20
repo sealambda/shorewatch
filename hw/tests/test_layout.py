@@ -48,12 +48,6 @@ def test_a_capacitor_by_a_rail_edge_is_caught(board, monkeypatch):
     assert any(p.startswith("C1 is 2.89 mm from a rail edge") for p in layout.edges(board))
 
 
-def test_an_ntc_by_a_rail_edge_is_caught(board, monkeypatch):
-    """R1, the charger's NTC, is ceramic too: 1.1 mm from the top edge, it passes only on its accepted entry."""
-    monkeypatch.setattr(layout, "EDGE_ACCEPTED", {})
-    assert any(p.startswith("R1 is 1.11 mm from a rail edge") for p in layout.edges(board))
-
-
 def test_accepted_entries_are_bounded_both_ways(board, monkeypatch):
     """An accepted part that drifts past its bound fails, and so does an entry its part no longer needs."""
     monkeypatch.setattr(layout, "EDGE_ACCEPTED", {**layout.EDGE_ACCEPTED, "C1": (3.0, ""), "C2": (1.0, "")})

@@ -241,10 +241,6 @@ BATTERY_EDGE_MM = 2.5  # spec 21.9: battery-fed capacitors (VSYS, VBAT) this far
 # Parts closer to an edge than these: the closest accepted, and why (spec 21.3). Bounded as DECOUPLING_ACCEPTED is.
 EDGE_ACCEPTED = {
     "C1": (2.8, "lies along the top edge, as near U1's IN as the rail allows; a crack is handled at the dock (F-064)"),
-    "R1": (
-        1.1,
-        "the charger's NTC; open or shorted it stops charging (TS cold or hot fault, TD low), never the tag (F-064)",
-    ),
 }
 
 

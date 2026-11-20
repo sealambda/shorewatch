@@ -437,7 +437,6 @@ Measured from `hw/tag/tag-rev-b.kicad_pcb`: 42.00 × 38.00 mm, corners rounded 2
 | J5 | Motor | 35.40 | 0.90 | 5.90 | 30.70 |  |
 | J4 | Button | 35.35 | 0.95 | 29.50 | 7.10 |  |
 | R2 | 2.2k | 1.08 | 36.28 | 33.22 | 7.22 |  |
-| R1 | NTC10k | 1.11 | 35.33 | 32.22 | 9.14 | the charger's NTC; open or shorted it stops charging (TS cold or hot fault, TD low), never the tag (F-064) |
 | D4 | 1N4148W | 35.65 | 1.15 | 12.90 | 24.90 |  |
 | JP2 | SolderJumper_Bridged | 18.85 | 16.85 | 40.25 | 1.25 |  |
 | D5 | KT-0603R | 35.78 | 1.28 | 19.78 | 19.78 |  |
@@ -454,6 +453,7 @@ Measured from `hw/tag/tag-rev-b.kicad_pcb`: 42.00 × 38.00 mm, corners rounded 2
 | U6 | LSM6DSVETR | 2.53 | 32.53 | 7.78 | 31.77 |  |
 | U2 | RT9080-33GJ5 | 19.75 | 15.75 | 35.80 | 2.60 |  |
 | C15 | 10n | 28.69 | 7.79 | 2.69 | 38.69 |  |
+| R1 | NTC10k | 6.43 | 30.93 | 2.72 | 37.72 |  |
 | C1 | 1u | 2.89 | 34.49 | 37.44 | 3.04 | lies along the top edge, as near U1's IN as the rail allows; a crack is handled at the dock (F-064) |
 | C5 | 10u | 16.57 | 18.97 | 38.14 | 2.91 |  |
 | C6 | 10u | 17.27 | 18.27 | 3.03 | 38.03 |  |

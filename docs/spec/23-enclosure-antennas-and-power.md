@@ -54,7 +54,7 @@ Values marked *initial guess* are parameters to revise after the first prints an
   - no printed threads below M6.
 - **The CAD is code** (ADR 0061, 0084).
   - A parametric model lives in `hw/beacon_hw/enclosure.py` (build123d 0.13.0). The purchased parts' dimensions and masses are in `hw/parts/enclosure.toml`.
-  - `just hw-enclosure` exports STEP and STL to `hw/out/enclosure/`.
+  - `just hw-enclosure` exports STEP and STL to `hw/out/enclosure/`. It also writes `tag-assembly.step` for review in FreeCAD: the base, the lid, rev B as KiCad exports it with its part models (`just hw-models`), and the purchased parts, all in place.
   - The board outline, mounting holes and every footprint's courtyard and height are read from `hw/tag/tag-rev-b.kicad_pcb`. `just hw-check` fails if any of them intersects the shell.
   - **Float check from the CAD.** Each part gets a mass, from its data sheet or by weighing. The script then finds the waterline where the tag's mass equals the water it displaces, the stable floating orientations, and the righting moment, and reports which side the antennas face. It runs in CI against E2, and the real float test (23.9) calibrates it.
 

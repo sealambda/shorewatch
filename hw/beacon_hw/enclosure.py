@@ -8,15 +8,21 @@ inserts in short bosses that hang from the base's corners above the board and th
 Every dimension is in `hw/parts/enclosure.toml`. `build()` returns the parts and the placed keep-outs.
 """
 
+import copy
 import math
+import subprocess
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from build123d import (
     Align,
     Axis,
     Box,
     Circle,
+    Color,
+    Compound,
     Cylinder,
     Keep,
     Kind,
@@ -27,6 +33,7 @@ from build123d import (
     Solid,
     extrude,
     fillet,
+    import_step,
     offset,
     split,
 )
@@ -290,6 +297,31 @@ def build(cfg: dict | None = None) -> Tag:
         "seal_wall_mm": round(cuts.distance_to(base_void - housings), 2),  # outside cuts to the sealed cavity
     }
     return Tag(base, lid, envelope, items, report)
+
+
+def assembly(tag: Tag) -> Compound:
+    """Base, lid, rev B as KiCad exports it with its part models, and the purchased parts, in place: one STEP to
+    review in FreeCAD (ADR 0084). Needs kicad-cli; the part models come from `just hw-models`."""
+    ox, oy = board3d.read().origin  # KiCad's STEP then lands in board3d's frame, the board's bottom at z = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        step = Path(tmp) / "board.step"
+        subprocess.run(["kicad-cli", "pcb", "export", "step", str(board3d.PCB), "-o", str(step), "-f",
+                        "--subst-models", "--user-origin", f"{ox}x{oy}mm"], check=True, capture_output=True)  # fmt: skip
+        board = import_step(str(step))
+    board = Pos(0, 0, next(i for i in tag.items if i.name == "board").solid.bounding_box().min.Z) * board
+    board.label = "board"
+    shells = []
+    for name, solid in (("base", tag.base), ("lid", tag.lid)):
+        s = copy.copy(solid)  # label and colour a copy: the Tag's shells stay as built
+        s.label, s.color = name, Color(0.95, 0.75, 0.1)  # high-visibility resin (spec 23 E5)
+        shells.append(s)
+    parts = []
+    for it in tag.items:
+        if not (it.on_board or it.name == "board"):  # footprint keep-outs: the board's own models stand in for them
+            s = copy.copy(it.solid)
+            s.label = it.name
+            parts.append(s)
+    return Compound(label="tag", children=[*shells, board, Compound(label="parts", children=parts)])
 
 
 def _mesh(solid: Solid):

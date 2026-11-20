@@ -75,3 +75,13 @@ def test_drawing_is_an_svg_with_every_view():
     ET.fromstring(svg)  # well-formed
     for label in ("BOTTOM", "FRONT", "TOP", "END", "SECTION A–A", "SECTION B–B", "DETAIL C", "DETAIL D"):
         assert label in svg, label
+
+
+def test_assembly_puts_kicads_board_where_the_model_does():
+    """tag-assembly.step (ADR 0084): KiCad's own board lands on the model's board, outline and height alike."""
+    board = next(c for c in enclosure.assembly(_tag()).children if c.label == "board")
+    pcb = next(c for c in board.children if c.label.endswith("_PCB")).moved(board.location).bounding_box()
+    ref = next(i for i in _tag().items if i.name == "board").solid.bounding_box()
+    # KiCad's body leaves out the outer copper and mask (1.51 of 1.6 mm), so its top is not compared.
+    assert (pcb.min - ref.min).length < 0.01, (pcb, ref)
+    assert abs(pcb.max.X - ref.max.X) < 0.01 and abs(pcb.max.Y - ref.max.Y) < 0.01, (pcb, ref)
