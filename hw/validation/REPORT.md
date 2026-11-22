@@ -88,6 +88,31 @@ Re-run: `just hw-check` (DRC 0 errors and 0 warnings, parity, ERC, 93 tests); `j
 
 Still not DRC checks: silkscreen line width (stock 0.12 mm, accepted under F-044) and the 0.25 mm minimum SMD pad (a test; D2, D6 and FL1 sit at it). Silkscreen to pad is 0.10 mm, not JLC's 0.15 mm, by decision: 38 stock 0402 outlines sit at 0.10 mm, and JLC trims the difference.
 
+## 0.4 Review of 2026-11-22 (board as committed in `31b0952`)
+
+A second pass over the netlist and the board after the layout commits of 2026-11-19 and 2026-11-20 (`8617de8`, `31b0952`). No design file was changed. Positions are in `hw/tag/review.md`'s frame: mm from the outline's top-left corner.
+
+Re-run on this board:
+- `just hw-check`: DRC 0 errors and 0 warnings, ERC, netlist and schematic parity, decoupling, edges, stitching; the tests pass.
+- `scripts/footprints.py` and `scripts/layout_checks.py`, written to a scratch directory: 74 footprints, 0 problems; the GNSS feed is unchanged; C2's nearest GND via is now 2.76 mm from its ground pad (2.23 mm in 0.2).
+- By eye, from plots of the four copper layers, the silkscreen and the courtyards: In1 is unbroken, the wire-pad labels match the netlist (J1 reads GND, D+, D−, 5V left to right; J5 M+ on 3V3; J2 "+" on pin 1).
+- From the B4300 data sheet: pins 1 in, 4 out, 2, 3 and 5 ground; source power 20 dBm at 824–915 MHz; "Electrostatic Sensitive Device".
+
+No wrong connection and no new blocker. New findings F-065 to F-072 are in section 6. What changed on the board since 0.3, and what it means:
+- **R1, the NTC, moved** from the top-right corner to (2.7 left, 6.4 top), beside J6. It is out of the rail rule, so its `EDGE_ACCEPTED` entry went. The texts did not follow (F-065), and the placement is not recorded as a decision (F-068).
+- **The keepouts under U3 and U4 now forbid tracks only.** Both outer layers pour ground under the RAK4630, tied by 44 GND vias; six sit under the MAX-M10S. The two B.Cu no-pour rule areas and TP6's track are gone. This is better than before: the integration manual recommends grounding the area below the MAX on the top and second layer, the RAK4630 has no bottom pads (`hw/research/2026-10-06-rak4630.md`), and vias are tented on both sides. The texts did not follow (F-066).
+
+Updates to earlier findings:
+- **F-064:** covers C1 only now; R1 left the corner.
+- **F-054:** the NTC is now about 35 mm from the charger and on the far side of the board from the cell (F-068).
+- **F-051:** the existing bias-T footprints give a DC ground at the antenna node without a layout change: fit L1 and a 0 Ω link in C15, leave R10 unfitted. 27 nH is j267 Ω at 1575 MHz, about 0.04 dB of mismatch; 56–68 nH is better.
+
+Before the order, besides the fixes:
+- rerun `just hw-fab`: `hw/out/fab/` is from 2026-11-19, the board from 2026-11-20;
+- F-019, F-020 (BOM only), F-010 and F-011 are still open and cheap to close now.
+
+Not checked in this pass: the pin-by-pin datasheet review (done in October; only the SAW was re-read), the enclosure fit, the firmware beyond its pin pulls. The path-resistance script did not resolve VSYS to U2, C4 and TP1; DRC reports them connected.
+
 ## 1. Verdict: **not ready to order**
 
 The circuit is sound. Every pin of every part was checked against its datasheet (263 pins), and every land pattern against its package drawing; none is wrong. What stops the order:
@@ -104,8 +129,8 @@ Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SH
 | --- | --- |
 | BLOCKER | 1 |
 | MAJOR | 5 |
-| MINOR | 42 (one already fixed: F-048; F-063 added with ADR 0139) |
-| QUESTION | 15 |
+| MINOR | 48 (one already fixed: F-048; F-063 added with ADR 0139; F-065 to F-067 and F-069 to F-071 with the review of 2026-11-22) |
+| QUESTION | 17 (F-068 and F-072 added with the review of 2026-11-22) |
 
 ## 3. Top issues: the blocker and the five majors
 
@@ -219,7 +244,15 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-061 | QUESTION | 3 | — | No reset button, no spare UART | review/io-connectors.md F13 | Accept | OPEN |
 | F-062 | QUESTION | 3 | BZ1 | No continuous-duty rating for a long alarm | review/io-connectors.md F14 | Ask Huaneng; bench | OPEN |
 | F-063 | MINOR | 3 | U6 | LSM6DSVETR (ADR 0139) has no datasheet of its own: DS13476 (LSM6DSV) lists only the order code LSM6DSVTR; pins, registers and limits are taken from it | `hw/parts/lsm6dsv.toml`; LCSC C41785564 has no pdfUrl; `lsm6dsv-lcsc-C5267399.pdf` is DS13476 Rev 5 | Ask ST or LCSC what the E suffix changes; check `WHO_AM_I` and the impact taps at bring-up (procedure 07, R4, R6) | OPEN |
-| F-064 | MINOR | 5 | C1, R1 | Ceramic parts inside the 3.2 mm rail rule at the top edge (spec 21.6): C1, the charger's 1 µF input, also 1.6 mm from U1.13 (21.9: 1 mm); R1, the charger's NTC | `hw/tag/review.md` (Board); BQ24073 SLUS810N 9.4.1 p. 31, 8.5 p. 13 | Accept with the rail's tabs kept away (procedure 09). C1's resistive short while docked is the one hazardous outcome; a soft-termination part or a current-limited dock removes it (spec 21.6) | ACCEPTED (`layout.EDGE_ACCEPTED`, `DECOUPLING_ACCEPTED`); soft-termination C1 OPEN |
+| F-064 | MINOR | 5 | C1, R1 | Ceramic parts inside the 3.2 mm rail rule at the top edge (spec 21.6): C1, the charger's 1 µF input, also 1.6 mm from U1.13 (21.9: 1 mm); R1, the charger's NTC | `hw/tag/review.md` (Board); BQ24073 SLUS810N 9.4.1 p. 31, 8.5 p. 13 | Accept with the rail's tabs kept away (procedure 09). C1's resistive short while docked is the one hazardous outcome; a soft-termination part or a current-limited dock removes it (spec 21.6) | ACCEPTED (`layout.EDGE_ACCEPTED`, `DECOUPLING_ACCEPTED`); soft-termination C1 OPEN. R1 left the corner on 2026-11-20 (section 0.4) |
+| F-065 | MINOR | docs | Procedure 07 step 2; spec 21.4, 21.6; procedure 09 step 1 | Texts still place R1 where it was before 2026-11-20. Procedure 07 has the tester warm a spot "10 mm below J2 and 3 mm to its left": the NTC is not there, so the charge-stop test would fail on a good board. Spec 21.4 says "mid-board below the battery connector"; spec 21.6 and procedure 09 list R1 with C1 in the top-right rail exception | `hw/tag/review.md` (Board): R1 at 2.72 left, 6.43 top; `git show 31b0952 -- hw/tag/review.md` | Correct the four texts: R1 is at the top-left, beside J6 | OPEN |
+| F-066 | MINOR | docs | Spec 21.8 "Layers"; ADR 0142 "Consequences" | Texts say no copper under the RAK4630 and MAX-M10S on F.Cu, no B.Cu pour under the RAK4630, and a track from TP6 to the pour. The board now pours ground under both modules on both outer layers, with 44 GND vias under U3 and 6 under U4; the keepouts forbid tracks only; the B.Cu rule areas and TP6's track are gone | Board file: the two F.Cu rule areas read `copperpour allowed`, `vias allowed`; no B.Cu-only rule area; MAX-M10S integration manual, layout section ("ground the area below the module, on the top and second layer") | Rewrite the three bullets of 21.8 to the board; update ADR 0142's status line and decision (amend, same number) | OPEN |
+| F-067 | MINOR | 5/8 | U4.12, U3.35 | A GND via's drill sits inside each solder pad: U4.12 (the MAX-M10S ground beside RF_IN) at (6.75, 26.25), U3.35 (a RAK4630 ground) at (23.55, 22.35). 0.3 mm holes, not filled; tenting does not cover a via inside a pad's mask opening. Solder wicks into the hole and can starve the joint; on U4.12 that is the RF ground of an MSL 4 module | Board file, via centre against pad outline, rotation included; the other bottom-row vias of U3 sit 0.48 mm beyond their pads | Move each via about 0.5 mm off its pad and refill. U1's four exposed-pad vias stay under F-026 | OPEN |
+| F-068 | QUESTION | 5 | R1, CHG_TS | The NTC now sits at the corner farthest from the cell (which lies beyond the right edge, spec 23) and about 35 mm from the charger. U1's ~0.8 W no longer biases it, but it follows the cell even less than before (F-054). CHG_TS is 38 mm long, 0.15 mm wide, 33 mm of it on B.Cu, with no capacitor at U1.1: fine at DC (75 µA source, 50 ms deglitch, 0.12 Ω of track), unproven beside a 22 dBm transmitter | Board file: CHG_TS path U1.1 to R1.1; SLUS810N TS thresholds and deglitch (power.md) | Record the placement as a decision (spec 21.4, with F-065). Bring-up: charge on the dock while transmitting continuously and watch `charging` for dropouts; if it drops, 10 nF across R1 | OPEN |
+| F-069 | MINOR | 5 | D1 | The TVS hangs on a 16.1 mm, 0.25 mm stub with two vias (27 mΩ, roughly 8–10 nH) from J1.1, on the opposite side from U1, which is 7.6 mm the other way. It still clamps hot-plug ringing (hundreds of kHz); for nanosecond ESD edges the stub adds hundreds of volts, and C1 at U1 does that work instead | Board file: VBUS path J1.1 to D1.1 16.1 mm, J1.1 to U1.13 7.6 mm | When that area is next routed, put D1 between J1.1 and U1.13, in the current's path. No change needed for rev B | OPEN |
+| F-070 | MINOR | 5 | VBAT: U1.2/3 to Q1.2 | The battery's only path is 28.9 mm of 0.25 mm track with two vias: about 52 mΩ, as much as Q1's on-resistance. 31 mV and 19 mW at 0.6 A: no heating, a little less headroom at low battery and a slightly earlier constant-voltage phase. VSYS to BZ1 is 25 mm, 45 mΩ; VSYS to U3.44 14.5 mm, 24 mΩ | Board file, shortest path per net at 35 µm copper | Widen to 0.5 mm, or move Q1 nearer U1, when that area is next routed. No change needed for rev B | OPEN |
+| F-071 | MINOR | 3/fw | Q2, R7, R8, GNSS_EN_N | Driven high, GNSS_EN_N puts Q2's gate near VDD_NRF, not 3V3. At F-006's corner (REG0 −10 %, RT9080 +2 %) VGS is about −0.3 V: under the AO3401A's −0.5 V minimum threshold, but near enough for a few µA into GNSS_3V3 on a low-threshold part when warm. Left floating, R7 holds VGS at 0 | `tag.py` gnss block: gate = VDD_NRF + (3V3 − VDD_NRF) × 100 kΩ / 1.1 MΩ | Firmware: to switch GNSS off, drive the pin high, wait for the gate to settle, then release it to high impedance. Measure TP4 with GNSS off (with F-050) | OPEN |
+| F-072 | QUESTION | 3 | SOS_WIRE, D6, R18 | The SOS line has no capacitance to speak of: D6 is 0.4 pF, and only R18's 1 kΩ and the pin stand between a 28 mm trace plus its wire and the nRF input, next to a 22 dBm 869 MHz antenna cable. Rectified RF on that input could read as a press | `hw/parts/h5vu13u.toml`; board file: SOS_WIRE 27.6 mm | Bench: transmit continuously with the button wire fitted and watch for phantom presses and SENSE wakes. Rev C candidate: 1 nF from SOS_BTN to GND at U3.39 | OPEN |
 
 ## 7. Status per phase
 
