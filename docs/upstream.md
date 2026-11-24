@@ -1,6 +1,6 @@
-# Upstream: reports and contributions we could send
+# Upstream: reports and contributions to send
 
-Found while measuring crates against our own code (ADR 0100). **Nothing here has been sent.** Each item goes out only when Giorgio decides, and a pull request goes through git-ops like any other. The licence is still closed (ADR 0002), so offering our code needs a licence decision first.
+Found while measuring crates against our own code (ADR 0100). These are drafts with their reproductions: each one is filed upstream once the maintainer has reviewed it. Offering our own code depends on the licence (ADR 0002).
 
 Inputs in `f("…")` form below are NMEA bodies framed with a correct checksum and `\r\n`.
 

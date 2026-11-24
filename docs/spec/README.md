@@ -1,10 +1,12 @@
-# Wind-Sports Rescue Beacon — Implementation Spec v0
+# Shorewatch specification, v0
 
-Oct 3, 2026 · @Giorgio Azzinnaro
+First written in October 2026 by Giorgio Azzinnaro.
 
-This directory is the authoritative copy of the spec, split per section (section 1). Change the spec here first, then the code, and record each decision as an ADR in `../decisions/`.
+This directory is the source of truth for the system. The spec changes first, then the code, and each decision with a real alternative is recorded as an ADR in [`../decisions/`](../decisions/README.md). In the code, Shorewatch goes by its internal codename `beacon`.
 
-1. [How to use this spec (for Claude Code)](01-how-to-use-this-spec-for-claude-code.md)
+New here? Read the [overview](02-project-overview.md) and the [architecture](03-system-architecture.md) first. The radio and its protocol are sections 5, 6 and 8, the tag's behaviour is 7, the station is 14, and the hardware is 18, 21 and 23.
+
+1. [Working conventions](01-working-conventions.md)
 2. [Project overview](02-project-overview.md)
 3. [System architecture](03-system-architecture.md)
 4. [Repository layout and toolchains](04-repository-layout-and-toolchains.md)

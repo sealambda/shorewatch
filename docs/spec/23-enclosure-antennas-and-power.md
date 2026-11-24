@@ -172,7 +172,7 @@ All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two o
   - A 4-wire flange part with internal Rd is still a drop-in fallback for rev B, as it is also four wires; measure CC to GND on a sample first.
 - **Why not on rev B.** The IPX8 board-mount receptacles need 0.8–1.2 mm boards, and rev B is 1.6 mm. On its own board the receptacle, the part most likely to wear or corrode, is a cheap swap.
 - **Corrosion.** Undocked, the tag biases no contact:
-  - VBUS sits behind the TVS, the charger's input and the 10 Ω to the module;
+  - VBUS sits behind the TVS, the charger's input and the 2.2 Ω to the module;
   - D+ and D− are nRF USB pins, with the pull-up off without VBUS;
   - CC1 and CC2 are resistors to GND, on the port board.
 

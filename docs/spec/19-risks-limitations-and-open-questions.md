@@ -1,6 +1,6 @@
 ## 19. Risks, limitations and open questions
 
-The one risk that can sink the concept is a submerged or low antenna losing most packets; everything else has a known mitigation.
+The main technical risk is an antenna at or under the water losing frames, which the M8 float test measures as early as possible. Every other risk has a known mitigation.
 
 | Risk or limitation | Impact | Mitigation |
 | --- | --- | --- |
@@ -39,7 +39,8 @@ The one risk that can sink the concept is a submerged or low antenna losing most
   - a station decode refreshes a tag's position age even when the replay window drops the frame, so `flash_fail` runs overstate freshness after the reset (11.2).
 - **Station, memory in the soak (2026-10-22):** `just soak` passes, but BEAM memory grows by about 6–7 MB per simulated hour (100 → 144 MB over 8 h), and none of it is in processes, binaries or ETS: it is `:system`. The likely cause is SQLite, which exqlite allocates through the BEAM, inside the soak's single sandbox transaction, an artefact of the test. Unconfirmed: check it on the Pi (procedure 13) by watching `:erlang.memory(:system)` over a day, or with a soak outside the sandbox.
 - **Station, replay windows not restored at start-up:** the Tracker logs an error and starts every tag with a fresh window, so frames from before the restart would be accepted again (spec 6.5). Failing closed would make the station refuse every tag, SOS included, until someone resets it. Which is right is Giorgio's call (ADR 0060 amendment).
-- **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).- **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
+- **Station, Content-Security-Policy in report-only mode:** every page sends `content-security-policy-report-only` with a self-only policy (`StationWeb.Router`). Chrome loads every page with no violation, including the basemap, the MapLibre worker and the LiveView socket (2026-10-12). Before the header switches to enforcing, Giorgio opens each page in desktop Safari and on the operator's iPhone or iPad with Web Inspector, and checks the console for `[Report Only]` lines, with an ALERT sounding. Then Sobelow's `Config.CSP` ignore goes too (ADR 0060).
+- **Firmware:** `lora.rx()` is cancelled inside `select3`, the watchdog misses hung sensor tasks, and there are timestamp offsets. See ADR 0034. Everything in ADR 0034 is unverified until the M6 procedures run.
 
 **Known issues (Power of Ten review of 2026-10-11, ADR 0039 and 0075)**
 
@@ -49,56 +50,26 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - **Tag, radio recovery is unverified on hardware** (ADR 0039 #2): the time limits, the re-init after 3 errors and the radio stall check in the watchdog.
 - **Tag, a flash that fails every write until a reset:** after the reset the station drops the tag's frames as old for as many frames as it sent while the flash failed, every write beeping meanwhile (ADR 0039 #4, ADR 0033 amendment). A transient failure heals at the next transmission. The same flash failure leaves an emergency unretained, so a reset after it starts IDLE.
 
-**Open questions for Giorgio**
+**Open questions**
 
-- [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
 - [ ] Candidate station sites on upper Lake Como: coordinates, mounting height, power available
 - [ ] Sample GPX/FIT sessions and one phone sensor log from a ride
-- [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
-- [x] Repository host and CI: local only for now; the workflow is host-agnostic (ADR 0002)
 - [ ] Pin GitHub Actions to commit hashes? zizmor recommends it, because a tag can be moved. Today each action is pinned to its newest full version tag, and `.github/zizmor.yml` accepts that (ADR 0060 amendment)
-- [x] License: closed for now; decide before any paid pilot (ADR 0002)
-- [x] Product name to replace the `beacon` codename: keep `beacon` for now (ADR 0002)
 - [ ] Acceptable false-alarm targets (sections 13 and 16), and whether the report-only submerged-SOS row (ADR 0016: 0.919 within 15 s, 0.967 SEEN within 30 s) gets a threshold
-- [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
-- [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
-- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054); on the rev B board (ADR 0055)
-- [x] Custom PCB from the start? Yes; rev B is the bench board (Giorgio, 2026-10-06; ADR 0055)
-- [x] GNSS? MAX-M10S now, with the MAX footprint and UART so a MAX-M10N or MAX-M11N drops in later (Giorgio, 2026-10-06; 21.5)
-- [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
 - [ ] Conformity: the manufacturer's entity (Swiss or Italian), first market, pilot form, riders under 14, lab budget (section 22.9, ADR 0058)
 - [ ] Reflow: Standard PCBA at 240 ± 5 °C is proposed (ADR 0124): Economic's fixed 255 ± 5 °C exceeds the MAX-M10S's recommended 245 °C and the U.FL's 250 °C, and JLC's order page does not warn. Giorgio confirms, and asks JLCPCB for the measured board peak (21.6, `hw/research/2026-10-15-jlc-reflow.md`)
 - [ ] Murata's terms say its parts "shall not be used" in disaster-prevention equipment, with an indemnity. Rev B carries the Murata NTC (R1) and bias-T inductor (L1, not fitted); the GNSS SAW was chosen from EPCOS partly for this (ADR 0124). Do Murata parts stay on the tag?
 - [ ] Docked tags stay awake, supervise the charge through CE and run a dock self-test; `off` on the dock takes effect when the tag is lifted (ADR 0125, proposed)
-- [x] Charger thermal vias: U1's exposed pad has four 0.3 mm vias inside its paste opening (21.8, ADR 0063). They are tented on the bottom, and TI's RGT0016C land pattern accepts vias under paste that are "filled, plugged or tented" (note 5), so no paid via-in-pad option is needed (ADR 0059). JLCPCB's view is still welcome with the reflow question (procedure 09)
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
-- [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)
-- [x] Charging and data connector? Sealed USB-C (Giorgio, 2026-10-08), on a port board that carries the CC pull-downs, so rev B is unchanged (ADR 0080, amended)
-- [x] Battery? A standard 1000–1100 mAh LiPo pouch (503450 or 603450), replaceable by the end user with one common tool (Giorgio, 2026-10-08; ADR 0081)
 - [ ] Shore places on the map: should the spot file have a casualty handover point (where the ambulance meets the RIB) and, where the law sets them, swimming or no-wake bands along the shore? Both are specific to the site and not in OpenStreetMap (ADR 0086)
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
-- [x] Mount? A flat tag with a camera-style 1/4"-20 socket on a captive A4 nut, outside the seal, plus strap bars on the long sides that also take a rope loop, with no weak link against kite lines: the tag is as flat as possible, as a camera is (Giorgio, 2026-10-08, socket 2026-10-13; spec 23.8)
 - [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
 - [ ] Production image-signing key: who holds it, where (an offline machine or a hardware token), and a second key for rotation (ADR 0102)
 - [ ] Flash layout: 448 KiB for the application, with a swap of every page on each update and revert (ADR 0102). Confirm, or trade application space for swap time, once procedure 11 has measured it
-- [x] What survives a tag reset, and where? The retained state in flash, written on each change: ALERT and SOS resume after any start but docking, a session as STOPPED after a fault reset (Giorgio, 2026-10-11: the proposed defaults; spec 7.8, ADR 0039)
-- [x] The tag radio's TX limit and re-init? 2 × airtime + 500 ms, a re-init after 3 consecutive errors (Giorgio, 2026-10-11; spec 10.6)
-- [x] Seq durability? Re-request an unconfirmed reservation before every TX, with a step of 64; no jump (Giorgio, 2026-10-11; ADR 0033 amendment)
-- [x] A buzzer pattern for a tag that cannot beacon? 3 long beeps every 10 s (Giorgio, 2026-10-11; spec 7.5)
-- [x] ALERT cancel and motion? OK takes a 1–3 s hold, released; motion never clears ALERT (Giorgio, 2026-10-11; spec 7.2, 7.8)
-- [x] A dead battery ADC? Below 2500 mV reads unknown (Giorgio, 2026-10-11; spec 7.8)
-- [x] Is V_BCKP supplied to the MAX-M10S on rev B? Yes, from 3V3 (21.5); the firmware also re-sends the configuration after 4 silent periods (ADR 0039 #8)
-- [x] Watchdog? A wedge resets within 10 s (Giorgio, 2026-10-11; spec 10.6)
-- [x] The station's interim alarm: every page repeats ALERT and SOS every 5 s until acknowledged, a siren for SOS, with a banner while the browser blocks sound (Giorgio took the defaults, 2026-10-11; ADR 0085)
-- [x] What the station does when its database cannot be written: alerts and the alarm live in memory, writes are best-effort, a `storage_down` ALERT sounds until a write succeeds, and the Responder answers within its stored reservation (Giorgio took the defaults, 2026-10-11; ADR 0077)
-- [x] In production, a missing `BEACON_MODEM` refuses to boot. The station polls STATUS every 30 s, re-sends CONFIG on a mismatch and raises `radio_down` after two in a row, and reopens a link silent past `radio_down_after_s` (Giorgio took the defaults, 2026-10-11; ADR 0078)
-- [x] The survey export's maximum time range: 24 h, `from` required, streamed in a WAL read transaction (Giorgio took the defaults, 2026-10-11; ADR 0079)
 - [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
-- [x] The HIL modem reader thread kept the serial port open after the twin stopped: fixed before M7, the twin now stops and joins it. It mattered only in-process, as in the tests: `sim hil` ends on Ctrl-C, which closes the port anyway (2026-10-12; ADR 0060)
 
 **Open questions from the multi-sport review (2026-10-12, ADRs 0111–0120)**
 
-- [x] Does lab hardware reflashed with every change freeze protocol v0? No: v0 freezes when the first unit leaves the lab (Giorgio, 2026-10-22; ADR 0111). The reference kit has run v0 on the bench since 2026-10-18
 - [ ] Relay after the acknowledgement (ADR 0112): relays stop once the distressed tag is acknowledged, so a station that cannot hear it gets no newer position during the rescue. Keep it so, or relay one frame per minute until SEEN level 3?
 - [ ] Relay suppression in a dense crowd (ADR 0112, open): about 20 covered relayers in the same 1 s backoff relay the same frame together, so their RELAYs, and then the SEENs they pass back, collide. Relays reach about 2.5% of channel time in the worst `relay-mass-event` run, against the 2% target. Weakest-first backoff, listen before talk, a wider window or probabilistic relaying?
 - [ ] Should IDLE tags relay? A tag left switched on at the beach or on a moored boat is a good relay and costs nothing on the water. ADR 0112 says yes: every state but ALERT and SOS
@@ -112,11 +83,6 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Event tracking (ADR 0118): is it wanted, for which events (school regattas, swim races), and who would build and run the separate app? Race data on minors falls under the same consent and retention question as community features
 - [ ] A profile's required sensor missing at boot (ADR 0119): the tag keeps beaconing without that detector. Should it also tell the rider (a distinct beep) and the station (there is no on-air flag for it today)? Answered for the accelerometer, missing at boot or stalled on the water: the tag sets `sensor_fault` and shows the LED fault pattern, and the station raises a WATCH, so a bad tag is not handed out and one on the water can be checked from the RIB (Giorgio, 2026-10-22; ADR 0129). Other sensors follow when a profile needs them (M9)
 - [ ] Rev B as a modem (ADR 0121): should the rev B board, once through bring-up, replace the reference kit as the station modem? And is a converted tag at the mast top on a USB extension acceptable as the field spare, or should the school keep a dedicated spare modem?
-
-**Open questions from the fault simulations (2026-10-22)**
-
-- [x] A babbling tag (11.2): the station raises `flooding` at WATCH so the operator can call the rider in; the freshness row stays report-only, since the simulator does not model the call-in (Giorgio, 2026-10-22; ADR 0129)
-- [x] A dead GNSS (`gnss_dead`, 11.2) was invisible to the station. A dead receiver from boot left the tag IDLE all session, with only SOS working; one dying on the water gave a false ALERT in 16 of 20 runs. Both now: the tag sets `sensor_fault` when the receiver falls silent, and the station raises `no_fix` after 10 minutes of frames without a fix. The stopped timer stays (Giorgio, 2026-10-22; ADR 0129)
 
 **Open questions from the receiver and capacity review (2026-10-23, ADRs 0130, 0131)**
 
@@ -143,22 +109,60 @@ Post-v0, before a deployment beyond about 30 tags:
 **Open questions from coverage planning (2026-11-06, ADR 0134)**
 
 - [ ] Legal review before the planner goes public, by a lawyer for the EU, Italy and Switzerland. Neither the EU Product Liability Directive (2024/2853) nor Swiss product liability law lets a disclaimer limit liability to an injured person. What limits it is a product presented honestly and installations measured, not estimated (12.2). The review covers the planner's page and terms, the layer's label, sales copy (never "covers your whole spot") and the intended-use statement (ADR 0120). It belongs with the licence decision before any paid pilot (ADR 0002)
-- [x] Runtime data for the planner: none. It is precomputed and served from our own host (Giorgio, 2026-11-06)
-- [x] Publishing the engine: fine either way (Giorgio, 2026-11-06). The data notices are in 12.2: Copernicus WorldDEM-30 with its no-liability sentence, OpenStreetMap under the ODbL with the water masks offered on request
-- [x] Where the planner lives: `web/planner/` in this repository, a monorepo that can hand parts out later (Giorgio, 2026-11-06)
- (2026-10-13, section 25)**
 
-- [x] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF, both adopted. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (Giorgio took the recommendations, 2026-10-13; 25.7, ADR 0122)
-- [x] Before M6: the first distress frame repeated after its RX window, and boosted RX gain on tags, adopted; congestion back-off not yet, because the 30-rider wind drop holds without it (2026-10-13; ADR 0122)
-- [x] Station TX power: 14 dBm for v0 and the pilot, the downlink recovered with boosted RX, a mast-top modem and mast height; 22 dBm only with the station's own EN 300 220 test, if M8 shows unacknowledged riders (2026-10-13; ADR 0122)
+**Open questions from the radio protocol review (2026-10-13, section 25)**
+
 - [ ] An open protocol in the spirit of FANET: the specification's licence is decided with ADR 0002's licence, before any paid pilot; the manufacturer keeps the registry until a second maker appears (ADR 0051); keyless distress is decided with the v1 key scheme (25.6, ADR 0122)
-
 
 **Open questions from several stations and operators (2026-11-06, ADR 0137)**
 
-- [x] Keys: one per operator, even on a shared lake (Giorgio, 2026-11-06)
 - [ ] Areas of responsibility: who draws each operator's polygons, and do neighbouring operators agree on theirs?
 - [ ] `open_distress_after_s`: 60 s is a guess. ITU sets no closed-to-open timer; reported national MOB practice is 5–10 min, far slower than a lake rescue needs
 - [ ] May a station of another operator acknowledge an open distress over the air? Today no: no key the tag trusts, and a forged acknowledgement would silence an alert
 - [ ] Should tags relay another operator's open distress, unverified? It extends reach but amplifies forgeries
 - [ ] Forwarding frames to the tag's own operator over the internet needs a directory from tag ID to operator, which the global registry (ADR 0051) does not hold today
+
+<details>
+<summary>Answered questions (39), with where each answer is recorded</summary>
+
+- [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
+- [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
+- [x] Repository host and CI: local only for now; the workflow is host-agnostic (ADR 0002)
+- [x] License: closed for now; decide before any paid pilot (ADR 0002)
+- [x] Product name? Shorewatch; `beacon` stays the internal codename (Giorgio, 2026-11-08; ADR 0002)
+- [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
+- [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)
+- [x] Growth hardware? Fitted from the bench build on, idle in v0 (ADR 0054); on the rev B board (ADR 0055)
+- [x] Custom PCB from the start? Yes; rev B is the bench board (Giorgio, 2026-10-06; ADR 0055)
+- [x] GNSS? MAX-M10S now, with the MAX footprint and UART so a MAX-M10N or MAX-M11N drops in later (Giorgio, 2026-10-06; 21.5)
+- [x] Power off? Soft off, only while docked (Giorgio, 2026-10-06; ADR 0057)
+- [x] Charger thermal vias: U1's exposed pad has four 0.3 mm vias inside its paste opening (21.8, ADR 0063). They are tented on the bottom, and TI's RGT0016C land pattern accepts vias under paste that are "filled, plugged or tented" (note 5), so no paid via-in-pad option is needed (ADR 0059). JLCPCB's view is still welcome with the reflow question (procedure 09)
+- [x] Two data paths and a field-update bootloader? Yes (ADR 0050, 0053)
+- [x] Charging and data connector? Sealed USB-C (Giorgio, 2026-10-08), on a port board that carries the CC pull-downs, so rev B is unchanged (ADR 0080, amended)
+- [x] Battery? A standard 1000–1100 mAh LiPo pouch (503450 or 603450), replaceable by the end user with one common tool (Giorgio, 2026-10-08; ADR 0081)
+- [x] Mount? A flat tag with a camera-style 1/4"-20 socket on a captive A4 nut, outside the seal, plus strap bars on the long sides that also take a rope loop, with no weak link against kite lines: the tag is as flat as possible, as a camera is (Giorgio, 2026-10-08, socket 2026-10-13; spec 23.8)
+- [x] What survives a tag reset, and where? The retained state in flash, written on each change: ALERT and SOS resume after any start but docking, a session as STOPPED after a fault reset (Giorgio, 2026-10-11: the proposed defaults; spec 7.8, ADR 0039)
+- [x] The tag radio's TX limit and re-init? 2 × airtime + 500 ms, a re-init after 3 consecutive errors (Giorgio, 2026-10-11; spec 10.6)
+- [x] Seq durability? Re-request an unconfirmed reservation before every TX, with a step of 64; no jump (Giorgio, 2026-10-11; ADR 0033 amendment)
+- [x] A buzzer pattern for a tag that cannot beacon? 3 long beeps every 10 s (Giorgio, 2026-10-11; spec 7.5)
+- [x] ALERT cancel and motion? OK takes a 1–3 s hold, released; motion never clears ALERT (Giorgio, 2026-10-11; spec 7.2, 7.8)
+- [x] A dead battery ADC? Below 2500 mV reads unknown (Giorgio, 2026-10-11; spec 7.8)
+- [x] Is V_BCKP supplied to the MAX-M10S on rev B? Yes, from 3V3 (21.5); the firmware also re-sends the configuration after 4 silent periods (ADR 0039 #8)
+- [x] Watchdog? A wedge resets within 10 s (Giorgio, 2026-10-11; spec 10.6)
+- [x] The station's interim alarm: every page repeats ALERT and SOS every 5 s until acknowledged, a siren for SOS, with a banner while the browser blocks sound (Giorgio took the defaults, 2026-10-11; ADR 0085)
+- [x] What the station does when its database cannot be written: alerts and the alarm live in memory, writes are best-effort, a `storage_down` ALERT sounds until a write succeeds, and the Responder answers within its stored reservation (Giorgio took the defaults, 2026-10-11; ADR 0077)
+- [x] In production, a missing `BEACON_MODEM` refuses to boot. The station polls STATUS every 30 s, re-sends CONFIG on a mismatch and raises `radio_down` after two in a row, and reopens a link silent past `radio_down_after_s` (Giorgio took the defaults, 2026-10-11; ADR 0078)
+- [x] The survey export's maximum time range: 24 h, `from` required, streamed in a WAL read transaction (Giorgio took the defaults, 2026-10-11; ADR 0079)
+- [x] The HIL modem reader thread kept the serial port open after the twin stopped: fixed before M7, the twin now stops and joins it. It mattered only in-process, as in the tests: `sim hil` ends on Ctrl-C, which closes the port anyway (2026-10-12; ADR 0060)
+- [x] Does lab hardware reflashed with every change freeze protocol v0? No: v0 freezes when the first unit leaves the lab (Giorgio, 2026-10-22; ADR 0111). The reference kit has run v0 on the bench since 2026-10-18
+- [x] A babbling tag (11.2): the station raises `flooding` at WATCH so the operator can call the rider in; the freshness row stays report-only, since the simulator does not model the call-in (Giorgio, 2026-10-22; ADR 0129)
+- [x] A dead GNSS (`gnss_dead`, 11.2) was invisible to the station. A dead receiver from boot left the tag IDLE all session, with only SOS working; one dying on the water gave a false ALERT in 16 of 20 runs. Both now: the tag sets `sensor_fault` when the receiver falls silent, and the station raises `no_fix` after 10 minutes of frames without a fix. The stopped timer stays (Giorgio, 2026-10-22; ADR 0129)
+- [x] Runtime data for the planner: none. It is precomputed and served from our own host (Giorgio, 2026-11-06)
+- [x] Publishing the engine: fine either way (Giorgio, 2026-11-06). The data notices are in 12.2: Copernicus WorldDEM-30 with its no-liability sentence, OpenStreetMap under the ODbL with the water masks offered on request
+- [x] Where the planner lives: `web/planner/` in this repository, a monorepo that can hand parts out later (Giorgio, 2026-11-06)
+- [x] Before the first M6 flash: the "resolved remotely" flag and the extension type 0xF, both adopted. Manufacturer ID blocks and a type for keyless distress are not frame bytes and wait (Giorgio took the recommendations, 2026-10-13; 25.7, ADR 0122)
+- [x] Before M6: the first distress frame repeated after its RX window, and boosted RX gain on tags, adopted; congestion back-off not yet, because the 30-rider wind drop holds without it (2026-10-13; ADR 0122)
+- [x] Station TX power: 14 dBm for v0 and the pilot, the downlink recovered with boosted RX, a mast-top modem and mast height; 22 dBm only with the station's own EN 300 220 test, if M8 shows unacknowledged riders (2026-10-13; ADR 0122)
+- [x] Keys: one per operator, even on a shared lake (Giorgio, 2026-11-06)
+
+</details>

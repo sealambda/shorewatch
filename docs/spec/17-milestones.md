@@ -2,8 +2,6 @@
 
 M0–M5 need no hardware and fit October–December 2026. Bench work (M6–M7) follows in January 2027, field days in April 2027, and a pilot at one school in May–June 2027. M9, sport profiles beyond wing and kite (section 24), follows M8. Durations assume one developer working with Claude Code.
 
-&#91;embedded content: roadmap · 4 phases, 3 gates, Oct 2026 – Jun 2027\]
-
 Each gate is a go/no-go: don't buy bench hardware until the twin demo runs offline, and don't start the pilot until the mount is chosen from float-test data.
 
 ### M0 — Repo, specs, test vectors (≈ 1 week)

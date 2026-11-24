@@ -323,7 +323,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 
 ### 21.10 Pre-order validation (ADR 0123)
 
-Rev B is ordered only when the firmware is tested on the WisBlock reference kit and a datasheet-backed validation of the schematic and the PCB says it is ready, or Giorgio accepts its open findings. The plan is `PCB_VALIDATION_PLAN.md`; this section says where this repository differs. The rest of the toolchain stays as 21.2–21.9 describe it. The survey behind that choice is `hw/research/2026-10-14-ai-native-hardware-stack.md`.
+Rev B is ordered only when the firmware is tested on the WisBlock reference kit and a datasheet-backed validation of the schematic and the PCB says it is ready, or Giorgio accepts its open findings. The plan is `hw/validation/PCB_VALIDATION_PLAN.md`; this section says where this repository differs. The rest of the toolchain stays as 21.2–21.9 describe it. The survey behind that choice is `hw/research/2026-10-14-ai-native-hardware-stack.md`.
 
 **Independent of `hw/parts/`.** Pinouts, pin functions, land patterns, electrical limits and support circuitry are checked against the datasheet PDFs, each finding citing page and table. The part tables are what is under review, not the evidence. The PDFs are fetched into `hw/validation/datasheets/` (not committed) and listed with their URLs and SHA-256 in `hw/validation/parts.md`.
 

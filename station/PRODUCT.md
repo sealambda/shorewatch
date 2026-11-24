@@ -13,11 +13,11 @@ web
 
 ## Product Purpose
 
-Shorewatch is the shore-station dashboard of the Rescue Beacon system (Sealambda). Low-cost LoRa tags on the riders broadcast position and state. One station on the beach receives them, tracks everyone, raises alarms (SOS button, crash, stillness, lost contact, drifting) and serves this dashboard over its own Wi-Fi with no internet. Success: an operator spots a rider in trouble within seconds, acts in three taps (Seen, Responding, Resolved), and the rider's tag confirms that help is coming.
+This is the shore-station dashboard of Shorewatch (Sealambda). Low-cost LoRa tags on the riders broadcast position and state. One station on the beach receives them, tracks everyone, raises alarms (SOS button, crash, stillness, lost contact, drifting) and serves this dashboard over its own Wi-Fi with no internet. Success: an operator spots a rider in trouble within seconds, acts in three taps (Seen, Responding, Resolved), and the rider's tag confirms that help is coming.
 
 ## Positioning
 
-PLBs and satellite messengers alert distant services or contacts. Rescue Beacon alerts the people with a boat 500 m away, works with no internet or cellular coverage, and closes the loop to the rider ("seen", "help coming") over the same radio. Everything is proven in simulation before hardware.
+PLBs and satellite messengers alert distant services or contacts. Shorewatch alerts the people with a boat 500 m away, works with no internet or cellular coverage, and closes the loop to the rider ("seen", "help coming") over the same radio. Everything is proven in simulation before hardware.
 
 ## Operating Context
 
@@ -39,15 +39,14 @@ PLBs and satellite messengers alert distant services or contacts. Rescue Beacon 
 
 ## Brand Commitments
 
-- Company: Sealambda. System name: Rescue Beacon. Dashboard name: **Shorewatch**, chosen by Giorgio on 2026-10-08 from names Claude proposed (Shorewatch, Vedetta, Spotter). No trademark check has been done. Spotter was rejected as too close to Globalstar SPOT.
+- Company: Sealambda. Product and dashboard name: **Shorewatch** (ADR 0002); `beacon` is only the internal codename, and public text never calls the product a beacon. Vedetta and Spotter were the other candidates; Spotter was rejected as too close to Globalstar SPOT.
 - No logo asset exists for Shorewatch. The Sealambda mark is an eye with a pupil, used on the PCB silkscreen.
 
 ## Evidence on Hand
 
 - Simulation results under `results/`, including capacity and regression runs.
 - The twin demo (`just twin`): 30 riders, a crash at 30 min, a wind drop at 60 min, and a RIB that answers alerts.
-- A previous investor deck: claude.ai artifact "Rescue Beacon".
-- No customers, pilots, field tests or testimonials yet. Do not invent any.
+- Do not invent customers, pilots, field tests or testimonials.
 
 ## Product Principles
 

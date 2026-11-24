@@ -72,4 +72,4 @@ The rest is decided per finding.
 - Spec 21.10 describes the adapted plan. M6 and procedure 09 wait on the report and on the firmware tested on the reference kit.
 - Konnect stays the live editing bridge. Nothing is built on it, so its licence does not touch this project (Giorgio, 2026-10-14).
 - The review's output lives in `hw/validation/` on a `review/validation` branch. It never edits the design files. Fixes go through `tag.py` and the board afterwards, as usual.
-- `PCB_VALIDATION_PLAN.md` stays at the root as the plan; spec 21.10 says what differs.
+- `hw/validation/PCB_VALIDATION_PLAN.md` is the plan, beside its report (moved from the repository root on 2026-11-24); spec 21.10 says what differs.

@@ -1,6 +1,6 @@
 # Working conventions (spec section 1)
 
-The spec lives in `docs/spec/` and is the source of truth. `rescue-beacon-implementation.md` at the repo root is the original single-file draft and is superseded.
+The spec lives in `docs/spec/` and is the source of truth.
 
 - **Order.** Work milestone by milestone (`docs/spec/17-milestones.md`). Each milestone ends with green tests and a one-line demo command in `README.md`.
 - **Spec first.** Change `docs/spec/` first, then the code. Record each decision as a short ADR in `docs/decisions/NNNN-title.md` and add it to the index there.

@@ -5,9 +5,7 @@ A review of the radio protocol (2026-10-13): how well it uses LoRa, the alternat
 Every number carries its source:
 - **[sim]**: `beacon-sim` with its initial guesses (ADR 0010, 0013);
 - **[calc]**: a hand calculation, with the formula given;
-- **[unmeasured]**: nothing on hardware has confirmed it.
-
-No radio has run outside the bench yet.
+- **[unmeasured]**: an estimate, to be confirmed on hardware (M6, M8).
 
 ### 25.1 What holds up
 
@@ -82,12 +80,7 @@ The wearable's total loss (body, enclosure, polarisation) is the largest unknown
 - **Path loss is pessimistic at short range.** The `log_distance` default (n = 2.8) gives about 11 dB more loss at 3 km than plane-earth.
 - **Mount loss.** The 3 dB mount loss may be optimistic against the 5–15 dB that F3 brackets.
 
-**F7. Relay and SHORE exist only in the spec.**
-- `core` has only a frame peek for RELAY (`frame.rs`).
-- The simulator has neither.
-- `fw-tag` still listens only in RX windows.
-
-The three relay rows of spec 16 cannot run yet.
+**F7. Relay and SHORE existed only in the spec at the review.** Closed since in `core` and the simulator (ADRs 0112, 0113; spec 17 M1 and M2): the three relay rows of spec 16 run. `fw-tag`'s continuous reception and the bench relay check are M6 work.
 
 **F8. A forged SEEN level 3 cancels a real SOS.** Answered by ADR 0122: the `resolved_remotely` flag and a latched station alert.
 - Any holder of the community key can send one. Until access-port protection is on (20.8), that includes anyone with a lost tag.
@@ -163,7 +156,7 @@ Simulation first, then the bench, then the spot. The [HW] steps become procedure
    - A babbling tag that transmits at its 10 % cap. **Done** (`babble`, 11.2): one babbler takes the other 29 riders from 0.971 to 0.924 of riding time with a fresh position (spec 16).
    - Slow shadowing on by default, with mount loss depending on the rider's heading against the bearing to the station (F6).
    - A realistic Meshtastic background: about 0.6 s frames with finite rejection between SFs and bandwidths (F6).
-   - The relay rows of spec 16, once F7 is closed.
+   - The relay rows of spec 16. **Done** (11.9).
 2. **Capture bench [HW, M6], procedure 15.** Two transmitters through a combiner and step attenuators into one modem, with start offsets scheduled on the modems' own clocks (`modem_bench.py capture`; instead of GPIO triggers. Against the twin's virtual modems the pairs land within about 1 ms of the requested offset; the procedure checks that on hardware). Measure:
    - the capture threshold against power difference and arrival offset: this decides between `sum` and `preamble_lock`, the biggest unknown in ADR 0010;
    - sensitivity per SF;

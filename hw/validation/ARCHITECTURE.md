@@ -8,7 +8,7 @@ From `out/pinmap.csv` (KiCad's export of the generated schematic) and spec 21.4.
 flowchart LR
   DOCK["Dock pads J1<br/>VBUS, D−, D+, GND"] --> TVS["D1 SMF5.0A TVS"]
   TVS --> CHG["U1 BQ24073<br/>IN → OUT (VSYS), BAT"]
-  TVS -->|"10 Ω + 100 nF"| NRFVBUS["U3 RAK4630 VBUS<br/>(USB detect)"]
+  TVS -->|"2.2 Ω + 100 nF"| NRFVBUS["U3 RAK4630 VBUS<br/>(USB detect)"]
   TVS -->|"100 kΩ"| EN1["U1 EN1 (USB500)"]
   CELL["LiPo + PCM<br/>J2 JST-PH"] --> JP1["JP1"] --> Q1["Q1 AO3401A<br/>reverse polarity"] --> VBAT["VBAT"] --> CHG
   CHG --> VSYS["VSYS 3.0–4.4 V"]

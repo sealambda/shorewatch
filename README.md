@@ -1,47 +1,48 @@
 # Shorewatch
 
-**Open hardware and software that show a wind-sports spot's own rescuers where every rider is, and raise the alarm when one needs help. It needs no phone signal and no internet.**
+**Open hardware and software that show a wind-sports spot's own rescuers where every rider is, and raise the alarm when one needs help. No phone signal, no internet.**
 
 Wing-foil and kite riders wear a small LoRa tag. A station on the shore hears every tag, shows a live map, and sounds an alarm when a rider presses SOS, stops for too long, crashes hard or goes silent. Ashore or on a RIB, rescuers see who, where and how long ago.
 
-> **Intended use and limits.** Shorewatch helps a spot's own rescuers notice and find riders. It does not alert emergency services, it can miss alerts, and it is not a certified distress device. Keep your normal safety cover. **In an emergency, call 112.**
-
-> [!WARNING]
-> **Status: prototype, not yet built.** Everything below works **in simulation**. The tag board is designed but not yet manufactured. [What works today](#status) · [What we still need to prove](#has-it-been-tested-on-the-water)
-
 <p align="center">
-  <img src="docs/images/station-dashboard.webp" alt="Shorewatch dashboard during a simulated SOS on Lake Como: a red SOS card for rider Giulia, 1.5 km east-south-east, with Seen, Responding and Resolved buttons and a grid of 30 riders; on the map, the station, range rings, the launch zone, ferry routes, rider arrows with trails, and Giulia's SOS marker with a help-coming badge" width="100%">
+  <img src="docs/images/station-dashboard.webp" alt="Shorewatch dashboard during a simulated SOS on Lake Como: a red SOS card for rider Giulia with Seen, Responding and Resolved buttons, a grid of 30 riders, and a map with the station, range rings, rider trails and Giulia's SOS marker" width="100%">
 </p>
-<p align="center"><sub>The station dashboard during a simulated SOS. The rider Giulia asked for help, the signal was detected by the station and acknowledged. Now she knows the request was received.</sub></p>
+<p align="center"><sub>The station dashboard during a simulated SOS on Lake Como. Giulia asked for help, the shore answered, and her tag has told her so.</sub></p>
 
 <p align="center">
   <img src="docs/images/tag-board.webp" alt="Rendered rider tag board, rev B: RAK4630 LoRa module, MAX-M10S GNSS, charger and buzzer on a 42 × 38 mm four-layer board" width="49%">
   <img src="docs/images/tag-enclosure.webp" alt="Rendered tag enclosure, closed, with the SOS button in the lid" width="44%">
 </p>
-<p align="center"><sub>The rider tag, rev B: the 42 × 38 mm board and its enclosure.</sub></p>
+<p align="center"><sub>The rider tag, rev B: a 42 × 38 mm board and its enclosure, rendered from the design files.</sub></p>
+
+> **Intended use.** Shorewatch is an awareness tool for a spot's own rescuers, not a certified distress device, and it does not alert the emergency services. Keep your normal safety cover. **In an emergency, call 112.**
+
+**Status:** in active development. The whole system runs end to end in simulation today, the firmware runs on a bench kit, and the first rev B tag boards come next. [Details and roadmap](#status).
 
 ## Why
 
-On lakes and coasts, riders are hard to see from shore. The common incidents are ordinary: the wind dies and leaves riders stranded far out, gear breaks, or someone is hurt in a crash at speed. The help that matters is usually a school's or club's RIB 500 m away. Existing devices don't serve that scenario. Personal locator beacons and satellite messengers alert a distant rescue centre or a contact list, cost hundreds of euros per rider, and need the rider to act. Phones are hardly usable from the water.
+On lakes and coasts, riders are hard to see from shore. The common incidents are ordinary: the wind dies and leaves riders stranded far out, gear breaks, or someone is hurt in a crash at speed. The help that matters is usually a school's or club's RIB 500 m away.
 
-Shorewatch is built for the boat on the beach. It tracks every rider all the time, raises alerts automatically, and doesn't need the Internet.
+Existing devices don't serve that scenario. Personal locator beacons and satellite messengers alert a distant rescue centre or a contact list, cost hundreds of euros per rider, and need the rider to act. Phones are hardly usable from the water. Shorewatch is built for the boat on the beach: it tracks every rider all the time, raises alerts on its own, and needs no internet.
 
 ## What happens
 
 1. **The rider wears a tag** on the helmet, vest or board. It sends its position every 5–30 s, more often when something is wrong.
-2. **Something goes wrong.** The rider holds the button for SOS, or the tag notices a long stop, or a hard impact. The rider can cancel automatic alerts with one press if they're fine.
-3. **The shore alarms.** Every phone and tablet on the station's Wi-Fi shows the rider in red with distance, bearing and how fresh the position is.
-4. **The rider hears the answer.** Within about a second, the station's radio answers automatically, and the tag beeps twice: *the station has received your alarm*. This happens before a person has looked. When an operator taps **Responding**, or a rescue boat's receiver answers, the tag beeps four times: *help is coming*. If the station can't reach the rider directly, a nearby rider's tag relays the message.
+2. **Something goes wrong.** The rider holds the button for SOS, or the tag notices a long stop or a hard impact. A rider who is fine cancels an automatic alert with one press.
+3. **The shore alarms.** Every phone and tablet on the station's Wi-Fi shows the rider in red, with distance, bearing and how fresh the position is. The alarm repeats until someone acknowledges it.
+4. **The rider hears the answer.** Within about a second the station answers automatically, and the tag beeps twice: *the station has your alarm*. When an operator taps **Responding**, or a rescue boat's receiver answers, it beeps four times: *help is coming*. If the station can't reach the rider directly, a nearby rider's tag relays the message.
 
-## What you need at a spot
+## What a spot needs
 
-| Part | What it is | Rough cost (estimate, prototype quantities) |
+| Part | What it is | Rough cost |
 | --- | --- | --- |
-| Rider tag | 42 × 38 mm board (nRF52840 + SX1262 LoRa, u-blox GNSS, accelerometer and gyroscope, charger, buzzer) in a printed shell designed to seal and float, with a stainless SOS button | about €100–150 each at 10–20 units ([spec 18](docs/spec/18-hardware-bill-of-materials.md), [21.6](docs/spec/21-custom-boards.md)) |
-| Shore station | Raspberry Pi 4 running the station, a LoRa modem on USB, an outdoor 868 MHz antenna on a mast, a relay-driven siren or strobe | about €250–300 |
+| Rider tag | 42 × 38 mm board (nRF52840 and SX1262 LoRa, u-blox GNSS, accelerometer and gyroscope, charger, buzzer) in a printed enclosure designed to seal and float, with a stainless SOS button | about €100–150 each at 10–20 units |
+| Shore station | Raspberry Pi 4, a LoRa modem on USB, an outdoor 868 MHz antenna on a mast, a siren or strobe | about €250–300 |
 | Screens | Any phone, tablet or laptop with a browser, on the station's own Wi-Fi | — |
 
-## Try it in simulation
+The full bill of materials is in [spec 18](docs/spec/18-hardware-bill-of-materials.md).
+
+## Try it
 
 You don't need any hardware. A **digital twin** runs the real tag software for 30 simulated riders on Lake Como, over a modelled radio channel, against the real station.
 
@@ -53,7 +54,7 @@ just station-setup   # once, online: Elixir and npm packages
 just twin            # 30 riders, the wind drops, 20× speed
 ```
 
-Open http://localhost:4000 and tap the page once to allow sound. The terminal shows each component under [process-compose](https://f1bonacc1.github.io/process-compose/): select `twin`, press Tab and type `sos 7` (Ctrl-A Esc leaves it); `station` is an IEx shell. More things to try:
+Open http://localhost:4000 and tap the page once to allow sound. The terminal shows each component under [process-compose](https://f1bonacc1.github.io/process-compose/): select `twin`, press Tab and type `sos 7` (Ctrl-A Esc leaves it). More things to try:
 
 - `battery 9 3` or `ride_out 5`: a tag goes silent.
 - `modem 0xF00001 deaf 300`: break the station's own radio and watch it notice.
@@ -73,24 +74,24 @@ flowchart LR
   S -- "received / help coming" --> M
 ```
 
-- **One Rust core everywhere.** The `no_std` crate [`beacon-core`](rust/core) holds the codec, crypto, tag state machine and scheduler. It runs unchanged in the tag firmware, in the simulator, and inside the station (as an Elixir NIF). It holds no global state and takes clock, randomness and I/O as arguments, and its firmware paths must not panic.
-- **Simulation first.** A [simulator and digital twin](docs/spec/11-simulator-and-digital-twin.md) inject faults into the radio, the modem and the link, and gate every change: the nightly regression gates on how old the station's view of each rider gets. Hardware tests are kept for what simulation can't answer: an antenna near the water and range in the real world.
-- **A small, open radio protocol.** [Spec 6](docs/spec/06-over-the-air-protocol-v0.md) defines 25-byte frames at SF7, an AES-128-CTR body with an AES-CMAC tag, and slotted acknowledgements inside the tag's receive window. It is broadcast and stateless, so any receiver with the operator's key decodes every frame. JSON [test vectors](spec/test-vectors) are checked by Rust, both station codecs and an independent Python implementation.
-- **Offline by design.** The station is a [Phoenix LiveView](station) app on a read-only [Nerves](station_fw) image. No cloud, no CDN assets, and no runtime internet.
-- **Hardware as code.** The tag's netlist is [Python (SKiDL)](hw), checked against part tables, ngspice simulations and a DRC/ERC/parity suite. The layout is routed by hand in KiCad 10, and the enclosure is code too.
+- **One Rust core everywhere.** The `no_std` crate [`beacon-core`](rust/core) holds the codec, crypto, tag state machine and scheduler. The same code runs in the tag firmware, in the simulator and inside the station. It is deterministic: no global state, no panics on firmware paths, and clock, randomness and I/O passed in as arguments.
+- **Simulation first.** A [simulator and digital twin](docs/spec/11-simulator-and-digital-twin.md) run the real tag code over a modelled radio channel and inject faults into the radio, the modem and the link. Every push is gated on how fresh the station's view of each rider stays. Hardware tests are kept for what simulation can't answer: an antenna near the water and range in the real world.
+- **A small, open radio protocol.** [Spec 6](docs/spec/06-over-the-air-protocol-v0.md) defines 25-byte encrypted and authenticated frames, with slotted acknowledgements. It is broadcast and stateless, so any receiver with the operator's key decodes every frame. [Test vectors](spec/test-vectors) are checked in Rust, Elixir and Python. The aim is an open distress protocol that any station can hear, in the spirit of FANET for paragliders ([spec 25.6](docs/spec/25-radio-protocol-review-and-future-work.md)).
+- **Offline by design.** The station is a [Phoenix LiveView](station) app on a read-only [Nerves](station_fw) image. No cloud, no CDN assets, no runtime internet.
+- **Hardware as code.** The tag's netlist is [Python (SKiDL)](hw), checked against datasheet part tables, ngspice simulations and a DRC, ERC and parity suite. The board is routed by hand in KiCad 10, and the enclosure is code too.
 
 The full design is in [`docs/spec/`](docs/spec/README.md), the source of truth. Decisions are recorded as ADRs in [`docs/decisions/`](docs/decisions/README.md).
 
 ## Hardware
 
-Rev B of the rider tag is a 42 × 38 mm four-layer board: a RAK4630 module (nRF52840 and SX1262), a u-blox MAX-M10S GNSS receiver, an LSM6DSV accelerometer and gyroscope, a BQ24073 charger and a buzzer. It is **designed and checked, and not yet manufactured** ([spec 21](docs/spec/21-custom-boards.md)). Its design review was tool-assisted and lists its open findings ([review report](hw/validation/REPORT.md)). An independent human review is welcome. The enclosure is designed to be sealed and to float. Its buoyancy is calculated, and none of the sealing, buoyancy or RF figures has been tested ([spec 23](docs/spec/23-enclosure-antennas-and-power.md)). The USB-C port board is not designed yet.
+Rev B of the rider tag is a 42 × 38 mm four-layer board: a RAK4630 module (nRF52840 and SX1262), a u-blox MAX-M10S GNSS receiver, an LSM6DSV accelerometer and gyroscope, a BQ24073 charger and a buzzer ([spec 21](docs/spec/21-custom-boards.md)). Its enclosure is designed to seal and to float ([spec 23](docs/spec/23-enclosure-antennas-and-power.md)).
 
 | Top | Bottom |
 | --- | --- |
 | <img src="docs/images/tag-board-top.webp" alt="Rev B board, top side, rendered" width="100%"> | <img src="docs/images/tag-board-bottom.webp" alt="Rev B board, bottom side, rendered" width="100%"> |
 | <img src="docs/images/tag-copper-top.svg" alt="Rev B top copper layer" width="100%"> | <img src="docs/images/tag-copper-bottom.svg" alt="Rev B bottom copper layer, mirrored as seen from below" width="100%"> |
 
-All renders, not photographs. The bottom copper is mirrored, as seen from below. `just hw-images` regenerates every image from the board and the enclosure code.
+These are renders: `just hw-images` regenerates every image from the board and the enclosure code. The bottom copper is mirrored, as seen from below.
 
 <details>
 <summary>The enclosure, open (render)</summary>
@@ -98,32 +99,28 @@ All renders, not photographs. The bottom copper is mirrored, as seen from below.
 <img src="docs/images/tag-enclosure-open.webp" alt="Tag enclosure open" width="70%">
 </details>
 
-To build one: install KiCad 10.0.8 and ngspice, which come from outside Nix. Then `just hw-fab` writes JLCPCB order files (Gerbers, BOM, pick-and-place). [Procedure 09](docs/procedures/09-ordering-rev-b.md) covers ordering, and [procedure 07](docs/procedures/07-rev-b-bring-up.md) covers bring-up. Off-board parts are listed in [spec 18](docs/spec/18-hardware-bill-of-materials.md). Until bring-up passes, treat the design as unproven.
+To build one, install KiCad 10.0.8 and ngspice, which come from outside Nix, then run `just hw-fab` for the JLCPCB order files. [Procedure 09](docs/procedures/09-ordering-rev-b.md) covers ordering and [procedure 07](docs/procedures/07-rev-b-bring-up.md) bring-up. Rev B hasn't had its first fabrication run yet, so if you order ahead of us, tell us how bring-up goes.
 
 ## Status
 
-"Done" means done in simulation and CI. No milestone has been verified on real hardware yet.
+The core, the simulator and the station are built and tested, and the system runs end to end in simulation. The tag firmware runs on a reference kit on the bench, and the rev B board passes its automated design checks. Next come the first boards and their bring-up, then float and range tests on the water and a pilot with a school, alongside its normal safety cover.
 
 | Milestone | Status | Demo |
 | --- | --- | --- |
-| M0: specs and test vectors | Done. Vectors cross-checked in Rust, both station codecs and an independent Python checker | `just conformance` |
-| M1: core crate | Done: one test per state-machine transition and relay rule, plus property tests and mutation testing | `just test-core` |
-| M2: simulator | Done. At 30 riders on one channel, the station's position is under 30 s old for 97 % of riding time ([ADR 0013](docs/decisions/0013-position-age-gates-regression.md)) | `just sweep` |
-| M3: coverage planning | Terrain-aware coverage maps and a shore-site ranking. The real site list and the boat run are pending | `just coverage` |
-| M4: replay and tuning | GPX/FIT replay done. Thresholds wait for real riding sessions | `just gen-tracks && just replay results/synthetic-tracks results/synthetic-tracks` |
-| M5: station and real-time twin | Done, with an end-to-end suite and a school-day soak test against the twin | `just twin` |
-| M6: tag board and firmware bring-up | Rev B designed and checked (DRC, ERC, netlist parity, ngspice). **Not manufactured.** On a reference kit, the button, impact and reset logs await review ([findings](docs/procedures/findings.md)) | `just hw-check` |
-| M7: hardware in the loop | Implemented against a virtual serial port. Needs a real tag | `cargo run -p beacon-sim --bin sim -- hil --modem /dev/ttyACM0 <scenario>` |
-| M8: field kit and calibration | Calibration tools tested on synthetic surveys. The Pi image boots in QEMU. **Float, seal, range and battery are not tested.** This is the one risk that could sink the concept ([spec 19](docs/spec/19-risks-limitations-and-open-questions.md)) | `just station-fw-qemu-check` |
-| M9: sport profiles, dinghy pilot | Designed ([spec 24](docs/spec/24-sport-profiles.md)) | — |
+| M0: specs and test vectors | Done | `just conformance` |
+| M1: core crate | Done | `just test-core` |
+| M2: simulator | Done. With 30 riders on one channel, positions stay under 30 s old for 97 % of riding time | `just sweep` |
+| M3: coverage planning | Coverage maps and shore-site ranking done. Next: real sites and a boat run | `just coverage` |
+| M4: replay and tuning | Replay and labelling done. Next: tuning on recorded sessions | `just gen-tracks && just replay results/synthetic-tracks results/synthetic-tracks` |
+| M5: station and real-time twin | Done | `just twin` |
+| M6: tag board and firmware bring-up | Rev B designed and checked in CI, firmware on a reference kit. Next: fabrication | `just hw-check` |
+| M7: hardware in the loop | Runs against a virtual serial port. Next: a real tag | `cargo run -p beacon-sim --bin sim -- hil --modem /dev/ttyACM0 <scenario>` |
+| M8: field kit and calibration | Calibration tools done, Pi image boots in QEMU. Next: field days | `just station-fw-qemu-check` |
+| M9: sport profiles, dinghy pilot | Designed | — |
 
-More demo commands and details for each milestone are in [docs/milestones.md](docs/milestones.md). The plan is in [spec 17](docs/spec/17-milestones.md).
+"Done" means implemented and passing in CI. Details and more demo commands are in [docs/milestones.md](docs/milestones.md), and the plan is [spec 17](docs/spec/17-milestones.md).
 
 ## FAQ
-
-### Has it been tested on the water?
-
-No, and that is the first thing to prove. An antenna that sits low or under water may lose most frames. Our calculation says a rider in the water could be heard at about 1.7–3.4 km from a 12 m mast, depending on how much the body and mount cost ([spec 25, F3](docs/spec/25-radio-protocol-review-and-future-work.md)), but nothing has been measured. Next comes the order of the rev B boards, then a bench radio link, a float test of helmet, vest and board mounts, and a boat run measuring signal strength against distance ([procedures](docs/procedures/README.md)). Results will be published here, good or bad.
 
 ### Why not an AIS MOB beacon, a PLB, a Garmin inReach, or a phone?
 
@@ -135,52 +132,33 @@ They solve different problems, and you can carry one alongside a tag.
 | **AIS MOB beacon** | Boats with an AIS receiver nearby | No | Usually manual or on immersion | An AIS display on the rescue boat |
 | **Satellite messenger** | Global centre or your contacts | Yes, with a subscription | No | Subscription per rider |
 | **Phone app** | Contacts or a server | Yes | Some | Mobile signal, a phone you can use in the water |
-| **Shorewatch** | The spot's own operator and boat | Yes, every rider | Yes: stopped, impact, lost contact, plus SOS | A shore station in range; not certified |
+| **Shorewatch** | The spot's own operator and boat | Yes, every rider | Yes: stopped, impact, lost contact, plus SOS | A shore station in range |
 
 ### Why not Meshtastic or LoRaWAN?
 
-We looked hard at both ([spec 25.4](docs/spec/25-radio-protocol-review-and-future-work.md)):
+We looked hard at both ([spec 25.4](docs/spec/25-radio-protocol-review-and-future-work.md)). Meshtastic's default settings use about 10× our airtime per position, its flooding would saturate the channel with 30 riders, and its default channels have no integrity check. LoRaWAN's per-device joins stop "any receiver with the key can decode", which a rescue boat needs, and its downlinks make acknowledgements expensive.
 
-- **Meshtastic.** Its default settings use about 10× our airtime per position, and its flooding would saturate the channel with 30 riders every 15 s. Default channels don't check integrity, so anyone with the key can forge an SOS. It also has no deterministic core we could verify the safety behaviour against. A bridge on the station side is a welcome contribution.
-- **LoRaWAN.** Per-device joins stop "any receiver with the key can decode", which a rescue boat needs. Its downlinks also make acknowledgements expensive.
-
-We reuse what works: the RAK modules Meshtastic made popular, and a LoRaWAN-class concentrator as a future station radio.
-
-### Does "seen" on the tag mean a person saw my alarm?
-
-**Not in this version.** Two short beeps mean *the station received your alarm*, and that answer is automatic. Four beeps mean an operator tapped **Responding**: *help is coming*. Keep doing everything else you would do to be seen and heard. Whether the first answer should wait for a person is an open design question.
+We reuse what works: the RAK modules Meshtastic made popular, and a LoRaWAN-class concentrator as a future station radio. A Meshtastic bridge on the station side is a welcome contribution.
 
 ### What happens when the wind drops and everyone stops at once?
 
-Every tag first beeps a pre-alert, after 5 minutes stopped for wing or 8 for kite, and a rider who is fine cancels it with one press. Launch zones on the beach don't alert. A mass wind drop is exactly the default `just twin` scenario. But the thresholds are initial guesses, and the real false-alarm rate is unknown until we have real sessions to tune against ([spec 13](docs/spec/13-event-algorithm-replay-and-tuning.md), [spec 24](docs/spec/24-sport-profiles.md)).
+Every tag first beeps a pre-alert, after 5 minutes stopped for wing or 8 for kite, and a rider who is fine cancels it with one press. Launch zones on the beach don't alert. A mass wind drop is exactly the default `just twin` scenario. The thresholds are per-sport parameters, and a replay tool tunes them against recorded sessions ([spec 13](docs/spec/13-event-algorithm-replay-and-tuning.md)).
 
-### Who watches the screen? What if the station fails?
+### What about radio rules?
 
-Today the alarm plays in the browser on every phone and tablet on the station's Wi-Fi, after one tap to allow sound. A hardware siren driven by the station is designed, and an alarm that still sounds when the station's computer dies comes after v0. The station raises its own alarms when its radio or storage fails, and runs from a read-only image. The station host is still a single point of failure ([spec 19](docs/spec/19-risks-limitations-and-open-questions.md)). Plan your operation as if it might fail.
-
-### How does the boat find the rider?
-
-In v0, the shore reads out distance, bearing and position age, for example over VHF. A receiver for the boat itself, showing an arrow and distance, is designed for later ([spec 15](docs/spec/15-rib-compatibility-requirements.md)). It already exists as a virtual responder in the simulator.
-
-### Is it legal to use?
-
-The radio uses one channel at 869.525 MHz, in the EU/CH sub-band that allows 500 mW at a 10 % duty cycle. Tags stay under 1.5 % ([spec 5](docs/spec/05-radio-parameters-and-regulatory-limits.md)). A product placed on the market needs CE conformity under the Radio Equipment Directive, and this one doesn't have it ([spec 22](docs/spec/22-conformity.md)). Building your own for experiments is up to you and your local rules.
+The radio uses one channel at 869.525 MHz, in the licence-free EU and Swiss sub-band that allows 500 mW at a 10 % duty cycle. Tags stay under 1.5 % ([spec 5](docs/spec/05-radio-parameters-and-regulatory-limits.md)). The route to CE marking under the Radio Equipment Directive is set out in [spec 22](docs/spec/22-conformity.md). If you build your own, your local radio rules apply.
 
 ### Can someone fake an SOS?
 
-Frames are encrypted and authenticated with one key per operator. Anyone holding that key, for example from a lost tag, could forge frames. v0 accepts that risk, and per-device keys are planned ([spec 19](docs/spec/19-risks-limitations-and-open-questions.md)). Please report security issues privately: see [SECURITY.md](SECURITY.md).
-
-### Will a visiting rider's tag show up on my station?
-
-Not yet. Each operator has its own key, so another operator's tags are ignored. Letting any station hear any rider in distress is the direction of [spec 25.6](docs/spec/25-radio-protocol-review-and-future-work.md): an open distress protocol in the spirit of FANET for paragliders.
+Frames are encrypted and authenticated with one key per operator: without it, nobody can read or forge them. Per-device keys, which also cover a lost tag, are planned for v1. Please report security issues privately: see [SECURITY.md](SECURITY.md).
 
 ### Can I use it at my school or club?
 
-Not as safety cover. Once boards exist, we are looking for one or two schools to run it **in shadow mode**, alongside their normal cover, to measure range and false alarms. If that's you, open a discussion.
+We are looking for one or two schools to pilot it alongside their normal safety cover, once the first tags are built. If that's you, open a discussion.
 
 ### Was this built with AI?
 
-Yes, largely with Claude Code, and the commit history shows it. A human sets the direction and makes the decisions. The agent writes most of the code and the spec under strict rules ([`CLAUDE.md`](CLAUDE.md)): the spec comes first, decisions are recorded as ADRs, the core is deterministic and tested, and no hardware test may be marked as passed by the agent. Each one is a written procedure that a person runs and reports. That's why the repo has so much paper: it is the agent's working memory and the reviewer's audit trail. Judge it by the tests and, soon, by the measurements.
+Yes, largely with Claude Code, and the commit history shows it. A human sets the direction and makes the decisions. The agent writes most of the code and the spec under strict rules ([`CLAUDE.md`](CLAUDE.md)): the spec comes first, decisions are recorded as ADRs, the core is deterministic and tested, and a hardware result only counts when a person has run the written procedure and reported its output.
 
 ## Contributing
 

@@ -31,4 +31,4 @@ Found while running procedures 01, 02, 05 and 14 on the reference kit (RAK4631 o
    - the battery table against a multimeter;
    - the buzzer checks, once a buzzer is fitted.
 
-   Steps 2 (button), 4 (impact) and 5 (resume after RESET) gave the expected log lines. They still need Giorgio's review before 05 counts as passed.
+   Steps 2 (button), 4 (impact) and 5 (resume after RESET) gave the expected log lines. They still need a review before 05 counts as passed.

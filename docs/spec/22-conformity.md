@@ -1,12 +1,12 @@
 ## 22. Conformity: CE, RED, CRA and related rules
 
-This section is the analysis of how the tag gets to market with as little certification as the law allows (Giorgio, 2026-10-06: "we want to avoid that as much as possible"). ADR 0058 records the strategy; it stays Proposed until the questions in 22.9 are answered. The sources are in `hw/research/2026-10-06-conformity-eu.md` and `-ch-it.md`; every legal quote there has its URL. This is engineering analysis, not legal advice. A test lab, and for 22.6 a lawyer, should confirm it.
+This section sets out how the tag reaches the market: a self-declared CE marking under the Radio Equipment Directive, with harmonised standards applied in full so that no notified body is needed. ADR 0058 records the strategy; it stays Proposed until the questions in 22.9 are answered. The sources are in `hw/research/2026-10-06-conformity-eu.md` and `-ch-it.md`; every legal quote there has its URL. This is engineering analysis, not legal advice. A test lab, and for 22.6 a lawyer, should confirm it.
 
 ### 22.1 Bottom line
 
-- **Conformity cannot be skipped once a tag leaves Giorgio's hands in a business context.** Selling, renting, and even lending free of charge all count as making a product available (RED Art. 2(1)(9); Blue Guide §2.2; Swiss FAV Art. 2(1)(f)). There is no small-volume exemption.
-- **"As little as possible" means: no notified body, and as few lab tests as possible.** RED lets the manufacturer self-declare (Module A, Annex II) for every requirement where harmonised standards cited in the Official Journal are applied in full (Art. 17). That is the target route.
-- **The ready-made module helps, but less than hoped.**
+- **Conformity is required as soon as a tag is made available in a business context.** Selling, renting, and even lending free of charge all count as making a product available (RED Art. 2(1)(9); Blue Guide §2.2; Swiss FAV Art. 2(1)(f)). There is no small-volume exemption.
+- **The target route is self-declaration: no notified body, and as few lab tests as the standards allow.** RED lets the manufacturer self-declare (Module A, Annex II) for every requirement where harmonised standards cited in the Official Journal are applied in full (Art. 17).
+- **The certified module covers part of the work.**
   - The RAK4630's EU certificate (B2011135, notified body 1313) is RAK's own type examination, and it cannot carry our product's LoRa compliance:
     - it was assessed at 13.26 dBm with a 3.0 dBi rod antenna, while the tag runs 22 dBm with its own antenna. ETSI EG 203 367 §6.1 names output power and antenna as conditions that require re-assessment;
     - it was assessed against EN 300 220-2 V3.2.1, a version never cited in the Official Journal.
@@ -18,7 +18,7 @@ This section is the analysis of how the tag gets to market with as little certif
     - supporting evidence for EMC and safety.
 
   A discrete nRF52840 + SX1262 design would add RF layout risk and a full BLE test for a few euros per board. Keep the module.
-- **The rough one-off budget** for a self-declared CE on the product version that is sold is €10–30k at an accredited lab, pending two or three quotes against the exact test list, plus Giorgio's time for the technical file (22.7).
+- **The rough one-off budget** for a self-declared CE on the product version that is sold is €10–30k at an accredited lab, pending two or three quotes against the exact test list, plus the time to write the technical file (22.7).
 - **Four items decide most of the cost and the risk:**
   - riders under 14 (22.5);
   - the "no password" option in the firmware (22.4);
@@ -154,7 +154,7 @@ If junior lessons at schools are an intended use, the tag stays self-declarable 
   - keep BLE inside the module's envelope and never transmit it during LoRa TX.
 - **Documentation from M6 on:** a running technical file (`docs/conformity/`, Annex V), the risk assessment, and the firmware versions that affect compliance.
 
-### 22.9 Open questions for Giorgio
+### 22.9 Open questions
 
 1. Which legal entity is the manufacturer: Swiss, Italian, or both? (22.6)
 2. First market: Italy, Switzerland, or both from the start?

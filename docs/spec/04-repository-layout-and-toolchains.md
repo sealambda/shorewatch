@@ -1,6 +1,6 @@
 ## 4. Repository layout and toolchains
 
-One monorepo with a host Rust workspace, two firmware crates built for their own target, the Elixir station, and Python analysis tools. The codename `beacon` is a placeholder.
+One monorepo with a host Rust workspace, two firmware crates built for their own target, the Elixir station, and Python analysis tools. `beacon` is the internal codename; the product is Shorewatch (ADR 0002).
 
 ```
 beacon/

@@ -2,7 +2,15 @@
 
 Rider tags broadcast over LoRa; a dumb radio modem hands raw frames to the station host, which decodes, tracks, alerts and answers. The future RIB receiver is the same modem talking to a phone instead of the station.
 
-&#91;embedded content: system architecture · tags, shore station, future RIB, simulator\]
+```mermaid
+flowchart LR
+  T[Rider tags] -- LoRa --> M[Radio modem]
+  M -- USB serial --> S[Station host]
+  S -- SEEN --> M
+  S -- its own Wi-Fi --> P[Phones and tablets]
+  T -- LoRa --> R["RIB receiver (later):<br/>modem and phone app"]
+  SIM["Simulator: virtual tags,<br/>channel and modems"] -. same serial protocol .-> S
+```
 
 Every receiver decodes tag frames on its own, so the RIB never depends on the shore or on internet. In tests, the simulator stands in for tags, RF and modem behind the same serial protocol.
 
