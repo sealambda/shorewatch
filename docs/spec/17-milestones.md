@@ -1,6 +1,6 @@
 ## 17. Milestones
 
-M0–M5 need no hardware and fit October–December 2026. Bench work (M6–M7) follows in January 2027, field days in April 2027, and a pilot at one school in May–June 2027. M9, sport profiles beyond wing and kite (section 24), follows M8. Durations assume one developer working with Claude Code.
+M0–M5 need no hardware and fit October–December 2026. Bench work (M6–M7) started on the WisBlock reference kit in October 2026 and moves to the rev B boards in January 2027, field days in April 2027, and a pilot at one school in May–June 2027. M9, sport profiles beyond wing and kite (section 24), follows M8. Durations assume one developer working with Claude Code.
 
 Each gate is a go/no-go: don't buy bench hardware until the twin demo runs offline, and don't start the pilot until the mount is chosen from float-test data.
 
@@ -72,13 +72,13 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
 - [ ] Pre-order validation of rev B's schematic and PCB against the datasheets (spec 21.10, ADR 0123): `hw/validation/REPORT.md` says ready to order, or Giorgio accepts its open findings
 - [ ] Giorgio reviews the board in KiCad and JLCPCB's placement preview (procedure 09, rev B)
 - [ ] Order (Giorgio): 5 rev B boards, once the firmware is tested on the reference kit, the validation report is accepted and the reflow question in section 19 is settled (ADR 0123); the reference kit comes first
-- [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB
+- [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB; receives a WisBlock tag on the move (Giorgio, reported 2026-11-24)
 - [ ] `fw-tag` continuous reception and relay (7.9, 10.6, ADR 0112). This adds scope to the bench: a three-tag relay check (one tag shielded from the station) and the receive current in procedure 06
 - [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, `gnss-m10`, ADR 0036); builds, unverified on hardware
-- [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); builds, unverified on hardware
-- [ ] Outdoor GNSS fix on the reference kit (procedure 04)
+- [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); runs on the kit since 2026-10-18 (procedures 01, 02, 05 and 14, `docs/procedures/findings.md`); the L76K gives fixes on the move (Giorgio, reported 2026-11-24)
+- [ ] Outdoor GNSS fix on the reference kit (procedure 04); a tag on the move sends fixes to a modem (Giorgio, reported 2026-11-24)
 - [ ] Bring-up of the rev B boards (procedure 07): rails, self-test, GNSS, charger, soft off
-- [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target, unverified on hardware
+- [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target and boots the tag firmware on the reference kit (procedure 01, 2026-10-18); DFU, signed updates and rollback are unverified until procedure 11
 - [ ] Bootloader and field updates on hardware (procedure 11): refusals, rollback, power loss mid-swap, swap time
 - [ ] Rev B as a modem (ADR 0121), before any rev B unit leaves the lab: image target 4, the rev B bootloader accepting targets 2 and 4, the `board-rev-b` build of `fw-modem` with its first-boot key wipe; on the bench, convert a tag to a modem and back, and check the station decodes through it and the tag's sequence continues
 - [ ] Procedures:

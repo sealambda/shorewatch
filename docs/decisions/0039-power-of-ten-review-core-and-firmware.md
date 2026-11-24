@@ -1,6 +1,6 @@
 # 0039 — Power of Ten review: core and firmware
 
-Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is fixed in code (2026-10-11); every firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075. Amendment proposed by ADR 0114: the retained state byte also carries the alert reason (spec 10.6).
+Date: 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio. Every finding is fixed in code (2026-10-11); procedure 05 steps 2, 4 and 5 ran on the reference kit on 2026-10-18 and are under review (`docs/procedures/findings.md`); every other firmware item is unverified on hardware until the M6 procedures run. The station half is ADR 0075. Amendment proposed by ADR 0114: the retained state byte also carries the alert reason (spec 10.6).
 
 ## Context
 
@@ -68,7 +68,7 @@ Every finding is fixed in code and builds, with host tests where a host test can
 
 Still open:
 
-- **Hardware.** Every firmware fix is unverified on hardware until procedure 05 steps 1, 2, 4, 5 and 6 run.
+- **Hardware.** Procedure 05 steps 2, 4 and 5 ran on the reference kit on 2026-10-18 with the expected log lines, and are under review (`docs/procedures/findings.md`). Steps 1 and 6 have not run.
 - **Known ceilings.** A brownout while STOPPED comes back IDLE. A flash that fails every write until a reset still costs, after it, as many rejected frames as the tag sent while it failed.
 - **R4.** Of the other functions the classification listed for a deviation (tag `handle` and `transmit`, ubx `push`, the modem protocol, the console, the power self-test, the modem's `main`, `gnss_task`), none carries one yet.
 - **R5.** The assertion policy beyond `Effects::emit`'s `debug_assert!` is not written down.
@@ -106,11 +106,11 @@ The plan as reviewed (2026-10-11): batch 1 without an owner decision (3, 6, 9 wi
 - **#3, SOS press dropped.** Presses now have their own 4-deep `BUTTON` queue, which the app reads before `APP_EVENTS`, also while unprovisioned.
   - The button task still never blocks. Awaiting a full queue would let a release and a re-press during the wait read as one long hold, which emits `Hold10s` and cancels the SOS.
   - Limit: while the app itself is stuck (finding 2), a press still waits until the watchdog resets the tag, and finding 1 then applies.
-  - Builds, unverified on hardware: procedure 05 step 2.
+  - Seen on the reference kit (procedure 05 step 2, 2026-10-18), under review.
 - **#6, IMU interrupt storm.** An impact is posted only when `INT1_SRC` reads back with IA set (`fw_board::lis3dh::impact_fired`, tested).
   - A failed read is retried every 200 ms. The latch holds the impact, so a transient error loses nothing.
   - After 3 consecutive failures (`INT1_SRC_READ_ATTEMPTS`, an initial guess) the accelerometer is reconfigured, which clears the latch. That loses the pending impact, and crash detection falls back to the plain STOPPED → PRE_ALERT path (spec 7.4).
-  - Builds, unverified on hardware: procedure 05 step 4.
+  - Run on the reference kit (procedure 05 step 4, 2026-10-18): one knock could give two impact lines; the `impact_refractory` fix is not yet rechecked (`docs/procedures/findings.md`, item 2).
 - **#7, partly.** A watchdog that cannot be configured is now logged as an error (procedure 05 step 1).
 
 **Batch 1, the lint through the rest of core (2026-10-11).** `clippy::arithmetic_side_effects` is now `deny` in `core/Cargo.toml`. It replaces the module-level attribute in `nmea.rs`, and the integration tests allow it.

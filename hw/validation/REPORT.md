@@ -119,7 +119,7 @@ The circuit is sound. Every pin of every part was checked against its datasheet 
 
 - the reflow temperature (a manufacturing choice, not the board);
 - five MAJOR findings, each a small change to the board or its order files (or an accepted risk);
-- the order gate of ADR 0123: the firmware is not yet tested on the WisBlock reference kit (track A, Giorgio).
+- the order gate of ADR 0123: the firmware is partly tested on the WisBlock reference kit (track A, Giorgio). Since 2026-10-18 the kit has been flashed, provisioned and run through the button, impact and reset checks (procedures 01, 02, 05 and 14, `docs/procedures/findings.md`). The radio link and GNSS are tested too: a tag on the move sends its positions to a modem (Giorgio, reported 2026-11-24). Current, bootloader updates and timing (procedures 06, 11 and 12) are still to run.
 
 Validated board file: `hw/tag/tag-rev-b.kicad_pcb` as saved 2026-10-14 23:01 (SHA-256 `f2d318db9c993ea3…`), with Giorgio's edits of that evening, not yet committed. Every board check was re-run on it after KiCad was closed (2026-10-15): DRC 0, parity unchanged, layout measurements identical. Any later edit needs `scripts/footprints.py`, `scripts/layout_checks.py` and `just hw-check` again.
 

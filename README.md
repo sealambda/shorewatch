@@ -17,7 +17,7 @@ Wing-foil and kite riders wear a small LoRa tag. A station on the shore hears ev
 
 > **Intended use.** Shorewatch is an awareness tool for a spot's own rescuers, not a certified distress device, and it does not alert the emergency services. Keep your normal safety cover. **In an emergency, call 112.**
 
-**Status:** in active development. The whole system runs end to end in simulation today, the firmware runs on a bench kit, and the first rev B tag boards come next. [Details and roadmap](#status).
+**Status:** in active development. The whole system runs end to end in simulation today, the firmware has been tested on WisBlock hardware since October, LoRa link and GNSS included, and the first rev B tag boards come next. [Details and roadmap](#status).
 
 ## Why
 
@@ -103,7 +103,7 @@ To build one, install KiCad 10.0.8 and ngspice, which come from outside Nix, the
 
 ## Status
 
-The core, the simulator and the station are built and tested, and the system runs end to end in simulation. The tag firmware runs on a reference kit on the bench, and the rev B board passes its automated design checks. Next come the first boards and their bring-up, then float and range tests on the water and a pilot with a school, alongside its normal safety cover.
+The core, the simulator and the station are built and tested, and the system runs end to end in simulation. The firmware has been tested on WisBlock hardware since October 2026: a tag on the move sends its GNSS position over LoRa to a modem, and flashing, provisioning, the SOS button, impact detection and recovery after a reset work on the bench. The rev B board passes its automated design checks. Next come the first boards and their bring-up, then float and range tests on the water and a pilot with a school, alongside its normal safety cover.
 
 | Milestone | Status | Demo |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ The core, the simulator and the station are built and tested, and the system run
 | M3: coverage planning | Coverage maps and shore-site ranking done. Next: real sites and a boat run | `just coverage` |
 | M4: replay and tuning | Replay and labelling done. Next: tuning on recorded sessions | `just gen-tracks && just replay results/synthetic-tracks results/synthetic-tracks` |
 | M5: station and real-time twin | Done | `just twin` |
-| M6: tag board and firmware bring-up | Rev B designed and checked in CI, firmware on a reference kit. Next: fabrication | `just hw-check` |
+| M6: tag board and firmware bring-up | Rev B designed and checked in CI, firmware, LoRa link and GNSS tested on WisBlock. Next: fabrication | `just hw-check` |
 | M7: hardware in the loop | Runs against a virtual serial port. Next: a real tag | `cargo run -p beacon-sim --bin sim -- hil --modem /dev/ttyACM0 <scenario>` |
 | M8: field kit and calibration | Calibration tools done, Pi image boots in QEMU. Next: field days | `just station-fw-qemu-check` |
 | M9: sport profiles, dinghy pilot | Designed | — |

@@ -7,8 +7,8 @@ Step-by-step procedures for the tasks that need physical hardware, marked [HW] i
 | 00 | [Hardware facts to verify](00-hardware-facts.md) | M6 | Ready to run |
 | 01 | [Flashing over SWD and restoring the UF2 bootloader](01-flashing.md) | M6 | Under way on the reference kit |
 | 02 | [Provisioning a tag](02-provisioning.md) | M6 | Under way on the reference kit |
-| 03 | [Bench radio link: tag → modem → host, SEEN back](03-bench-radio-link.md) | M6 | Ready to run |
-| 04 | [Outdoor GNSS fix](04-outdoor-gnss-fix.md) | M6 | Ready to run |
+| 03 | [Bench radio link: tag → modem → host, SEEN back](03-bench-radio-link.md) | M6 | Under way on the reference kit |
+| 04 | [Outdoor GNSS fix](04-outdoor-gnss-fix.md) | M6 | Under way on the reference kit |
 | 05 | [Tag I/O checks: button, buzzer, impact, battery](05-tag-io-checks.md) | M6 | Under way on the reference kit |
 | 06 | [Current measurement (≤ 40 mA session target)](06-current-measurement.md) | M6 | Ready to run |
 | 07 | [Tag bring-up, rev B board](07-rev-b-bring-up.md) | M6 | Needs the rev B boards |

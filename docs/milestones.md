@@ -46,7 +46,7 @@ Done, with relayed frames, the SHORE beacon and the alert reason (ADRs 0112–01
 
 ## M6: custom board and firmware bring-up [HW]
 
-Rev B is laid out by hand (ADR 0066), reviewed pin by pin against the datasheets (ADRs 0059, 0123) and chosen for the order (ADR 0067). The firmware is ported to it (spec 21), and its reference-kit build runs on the bench. Next: the JLCPCB order (procedure 09) and bring-up (procedure 07).
+Rev B is laid out by hand (ADR 0066), reviewed pin by pin against the datasheets (ADRs 0059, 0123) and chosen for the order (ADR 0067). The firmware is ported to it (spec 21), and its WisBlock build has been tested since 2026-10-18: on the bench ([findings](procedures/findings.md)), and with a tag on the move sending GNSS positions to a modem over LoRa. Next: the JLCPCB order (procedure 09) and bring-up (procedure 07).
 
 - `just hw-check` checks the rev B board: rules, ngspice, DRC, netlist parity, schematic parity and ERC, JLC CPL offsets.
 - `just hw-schematic` writes the read-only KiCad schematic (`hw/tag/tag-rev-b.kicad_sch`, PDF in `hw/out/`).

@@ -172,3 +172,5 @@ Six read-only reviews: five personas and one release audit.
 | Club safety officer | Engineering is thorough; as a rescue tool it is a pre-pilot prototype. Run it as a shadow only | The automatic "seen" and the missing coordinates; re-alarm; an SOP; a UPS; reframe the disclaimer as intended use |
 | Would-be contributor | Serious engineering, but an outsider can't contribute yet | A licence, CONTRIBUTING for people, a tidy root, a lighter path to the twin, labelled issues |
 | Release audit | No real secrets in the tree or in history. The dev signing key and AES test keys are labelled public on purpose | A licence, footprint provenance, local paths, push only `main` |
+
+The first two verdicts don't match the bench record. Since 2026-10-18 the firmware has run on WisBlock hardware, and a tag on the move has sent its GNSS positions over LoRa to a modem (reported 2026-11-24). The README's Status section says so.
