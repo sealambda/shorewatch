@@ -43,3 +43,8 @@ __pycache__/
 /result
 .direnv/
 /station/native/beacon_nif/target/
+# Local agent and editor setup: Konnect's path is per machine
+/.mcp.json
+/.claude/
+/.agents/
+/skills-lock.json
