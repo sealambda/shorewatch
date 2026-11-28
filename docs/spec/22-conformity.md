@@ -115,15 +115,15 @@ If junior lessons at schools are an intended use, the tag stays self-declarable 
     - plus the Italian sperimentazione for the spot on Lake Como.
 
     That is defensible but not certain.
-  - The only certain route is CE before the pilot, which is not realistic: rev B comes after the April float test. Giorgio's decision (22.9).
+  - The only certain route is CE before the pilot, which is not realistic: rev C comes after the April float test. Giorgio's decision (22.9).
 - **A Swiss manufacturer selling in Italy** needs an EU-established economic operator under Regulation (EU) 2019/1020 Art. 4: an importer, an authorised representative or a fulfilment provider. The EU–CH mutual recognition agreement does not clearly cover this. It also needs an EPR authorised representative for batteries in Italy (Art. 56(3), mandatory). An Italian manufacturer avoids both. Where the manufacturer is established is Giorgio's decision (22.9).
 
 ### 22.7 Cost and timeline
 
 | Item | Estimate (EUR, 2026) | Note |
 | --- | --- | --- |
-| Pre-compliance kit: tinySA Ultra and a near-field probe set | ~350 | Own scans on rev A: harmonics, spurious emissions, buzzer and LDO noise near GNSS |
-| One pre-scan chamber day on rev A | ~1,800–4,000 | Optional. Baudisch (DE) lists €1,760 per day; finds EMC problems before rev B |
+| Pre-compliance kit: tinySA Ultra and a near-field probe set | ~350 | Own scans on rev B: harmonics, spurious emissions, buzzer and LDO noise near GNSS |
+| One pre-scan chamber day on rev B | ~1,800–4,000 | Optional. Baudisch (DE) lists €1,760 per day; finds EMC problems before rev C |
 | EN 300 220-2 V3.3.1, LoRa | 3,000–15,000 | Baudisch's €1,000 flat fee covers only four transmitter tests. V3.3.1 also needs the receiver suite, duty cycle and bandwidth. Get two or three quotes against the exact test list |
 | EN 300 328, BLE | 0–10,000 | 0 if the module's results carry over (22.3; possible, not certain) |
 | EN 303 413, GNSS | ~1,000–3,000 | Unverified; ask the lab |
@@ -136,9 +136,9 @@ If junior lessons at schools are an intended use, the tag stays self-declarable 
 
 - **Realistic total:** about €10–30k one-off for the version that is sold, pending quotes. No Swiss or Italian lab publishes prices; German labs do. A hardware change that affects radio or EMC needs a partial re-test. A firmware change does not, unless it changes radio parameters beyond the assessed envelope.
 - **Timeline:**
-  - rev A pre-scans in M6–M8;
-  - rev B designed for compliance after the float test;
-  - lab tests on rev B, a few weeks;
+  - rev B pre-scans in M6–M8;
+  - rev C designed for compliance after the float test (21.1);
+  - lab tests on rev C, a few weeks;
   - DoC and technical file;
   - then sale and rental.
 
@@ -146,7 +146,7 @@ If junior lessons at schools are an intended use, the tag stays self-declarable 
 
 ### 22.8 Design consequences, now
 
-- **Hardware.** Rev B is the certified version. Keep the antennas inside the assessed gains: LoRa ≤ 3 dBi in the tested configuration, and BLE as in 22.3. Keep ESD protection on every exposed contact (done on rev A). Target IPX7 for the battery-removability exemption. Use cells with IEC 62133-2 and UN 38.3 reports.
+- **Hardware.** Rev C is the certified version. Keep the antennas inside the assessed gains: LoRa ≤ 3 dBi in the tested configuration, and BLE as in 22.3. Keep ESD protection on every exposed contact (done since rev A). Target IPX7 for the battery-removability exemption. Use cells with IEC 62133-2 and UN 38.3 reports.
 - **Firmware:**
   - cap airtime at 10 % over any 6-minute window as well as the rolling hour, for the RF-exposure exclusion;
   - make the maximum TX power a build-time ceiling the lab tests at;
@@ -161,4 +161,4 @@ If junior lessons at schools are an intended use, the tag stays self-declarable 
 3. School pilot: run it as Giorgio's supervised pre-production validation with a written agreement and an Italian sperimentazione, or move it after CE? (22.6)
 4. Riders under 14: in the intended use or not? (22.5)
 5. Will any field trial happen in Switzerland? Only then is a Swiss trial licence needed, with a technical lead holding an ETH/FH/HTL electrical-engineering diploma. (22.6)
-6. Lab budget: is €10–30k for the sold version acceptable, pending quotes, with a pre-scan day on rev A?
+6. Lab budget: is €10–30k for the sold version acceptable, pending quotes, with a pre-scan day on rev B?
