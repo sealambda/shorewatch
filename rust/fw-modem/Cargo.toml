@@ -34,7 +34,8 @@ embassy-futures = "0.1"
 embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "time", "gpiote", "defmt"] }
 embassy-sync = "0.8"
 embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
-embassy-usb = "0.6"
+# No usbd-hid (default): no HID class, and it pulls an unsound heapless 0.8 (ADR 0060).
+embassy-usb = { version = "0.6", default-features = false }
 embassy-embedded-hal = "0.6"
 embedded-storage = "0.3"
 lora-phy = "3.0.1"

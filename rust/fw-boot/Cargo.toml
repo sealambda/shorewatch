@@ -37,7 +37,8 @@ embassy-futures = "0.1"
 # and interrupts as a reset does (ADR 0102).
 embassy-nrf = { version = "0.11", features = ["nrf52840", "defmt", "unstable-pac"] }
 embassy-sync = "0.8"
-embassy-usb = { version = "0.6", features = ["defmt"] }
+# No usbd-hid (default): no HID class, and it pulls an unsound heapless 0.8 (ADR 0060).
+embassy-usb = { version = "0.6", default-features = false, features = ["defmt"] }
 embedded-storage = "0.3"
 
 [build-dependencies]
