@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+license = "MPL-2.0"
 
 [features]
 # Board selection (spec 21.7) and GNSS receiver (ADR 0038): exactly one of each.

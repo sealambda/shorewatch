@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+license = "MPL-2.0"
 
 [features]
 # Test images for procedure 11 (spec 10.7), never released: a trial that hangs

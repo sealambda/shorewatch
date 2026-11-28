@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+license = "MPL-2.0"
 
 [features]
 # Target (spec 10.7): exactly one. It selects the images accepted and the way

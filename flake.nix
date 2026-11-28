@@ -87,8 +87,9 @@
             pkgs.cargo-shear
             pkgs.cargo-hack
             pkgs.ruff
-            # Repo lint (ADR 0060): workflows, shell scripts, Nix files.
+            # Repo lint (ADR 0060): workflows, shell scripts, Nix files, licence data (ADR 0002).
             pkgs.actionlint
+            pkgs.reuse
             pkgs.zizmor
             pkgs.shellcheck
             pkgs.deadnix
