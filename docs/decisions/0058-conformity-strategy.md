@@ -1,6 +1,6 @@
 # 0058 — Conformity strategy: self-declared CE with harmonised standards, module kept, 22 dBm kept
 
-Date: 2026-10-06 · Status: Proposed (needs Giorgio's answers to spec 22.9)
+Date: 2026-10-06 · Status: Proposed (needs Giorgio's answers to spec 22.9); amended 2026-11-28 (board revisions, see History)
 
 ## Context
 
@@ -17,7 +17,7 @@ Key facts:
 - **Self-declared CE (Module A)** for every requirement, with harmonised standards applied in full. No notified body.
 - **Keep the RAK4630.** It removes RF design risk and makes a first-pass result likely. It may also let the BLE results carry over when BLE stays inside the module's assessed power and antenna gain, which is unverified for the IPEX build.
 - **Keep 22 dBm.** The LoRa test (EN 300 220-2 V3.3.1) is needed at any power, so lower power buys nothing.
-- **Test the sold version (rev B) at an accredited lab,** about €10–30k one-off pending two or three quotes, with own pre-compliance scans on rev A.
+- **Test the sold version (rev C) at an accredited lab,** about €10–30k one-off pending two or three quotes, with own pre-compliance scans on rev B.
 - **For the field days and the pilot on Lake Como:** an Italian sperimentazione (spec 22.6).
 - **Firmware meets EN 18031-2 and the CRA by design:**
   - authenticated provisioning, with no password-less option;
@@ -35,3 +35,7 @@ Key facts:
   - the form of the pilot;
   - riders under 14;
   - the lab budget.
+
+## History
+
+- 2026-11-28: the board revisions moved on by one. Rev A was retired (ADR 0104) and rev B became the bench board ordered before the float test, so the pre-compliance scans move to rev B and the sold, lab-tested version to rev C, which follows the float test (spec 21.1). The decision first named rev A for the scans and rev B for the lab.
