@@ -63,7 +63,7 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 - [ ] Rider-data consent and retention: the station keeps `positions` for 7 days (14.5, ADR 0029), but community features need an opt-in and retention policy, especially for minors (spec 20.7). Deferred while the system is a prototype (Giorgio, 2026-10-05); it must be decided before units leave the lab (spec 20.8). Related: should the survey export (14.8, ADR 0041) refuse to run when no operator PIN is set? Today anyone on the station Wi-Fi can download it, as they can already watch the live map
 - [ ] Shore places on the map: should the spot file have a casualty handover point (where the ambulance meets the RIB) and, where the law sets them, swimming or no-wake bands along the shore? Both are specific to the site and not in OpenStreetMap (ADR 0086)
 - [ ] Form factor (flat or upright) and LoRa antenna part, from the M8 enclosure checks (spec 23.4, 23.11)
-- [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes, deferred to the licence decision (ADR 0002, spec 23.7)
+- [ ] Should the bootloader accept owner-signed images? Giorgio leans towards yes. The firmware's licence (MPL-2.0, ADR 0002) no longer forces either answer, so it is a product choice (spec 23.7)
 - [ ] Production image-signing key: who holds it, where (an offline machine or a hardware token), and a second key for rotation (ADR 0102)
 - [ ] Flash layout: 448 KiB for the application, with a swap of every page on each update and revert (ADR 0102). Confirm, or trade application space for swap time, once procedure 11 has measured it
 - [ ] The simulator's function-level cast `expect`s also hide any lossy cast added there later: accept, or narrow them (ADR 0060 amendment)
@@ -112,7 +112,7 @@ Post-v0, before a deployment beyond about 30 tags:
 
 **Open questions from the radio protocol review (2026-10-13, section 25)**
 
-- [ ] An open protocol in the spirit of FANET: the specification's licence is decided with ADR 0002's licence, before any paid pilot; the manufacturer keeps the registry until a second maker appears (ADR 0051); keyless distress is decided with the v1 key scheme (25.6, ADR 0122)
+- [ ] An open protocol in the spirit of FANET: the specification and test vectors are CC-BY-4.0 and `beacon-core` is Apache-2.0 (ADR 0002); the manufacturer keeps the registry until a second maker appears (ADR 0051); keyless distress is decided with the v1 key scheme (25.6, ADR 0122)
 
 **Open questions from several stations and operators (2026-11-06, ADR 0137)**
 
@@ -127,8 +127,8 @@ Post-v0, before a deployment beyond about 30 tags:
 
 - [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
 - [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
-- [x] Repository host and CI: local only for now; the workflow is host-agnostic (ADR 0002)
-- [x] License: closed for now; decide before any paid pilot (ADR 0002)
+- [x] Repository host and CI: `sealambda/shorewatch` on GitHub, history published as it is; the same jobs run locally (Giorgio, 2026-11-28; ADR 0002)
+- [x] Licence: one per part, CC-BY-4.0 spec, Apache-2.0 core and tools, MPL-2.0 firmware, CERN-OHL-W-2.0 hardware, AGPL-3.0-only station; Sealambda GmbH holds the copyright; contributions under a CLA (Giorgio, 2026-11-28; ADR 0002)
 - [x] Product name? Shorewatch; `beacon` stays the internal codename (Giorgio, 2026-11-08; ADR 0002)
 - [x] Who allocates device IDs? The manufacturer, from one global registry. Riders may own tags and schools may rent them out (ADR 0051)
 - [x] BLE? Part of the product from the first unit that leaves the lab (ADR 0052)

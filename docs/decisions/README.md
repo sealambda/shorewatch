@@ -7,7 +7,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | ADR | Title | Status |
 | --- | --- | --- |
 | [0001](0001-core-crate-name.md) | `core` crate is packaged as `beacon-core` | Accepted |
-| [0002](0002-project-metadata.md) | Licence, repository host, first profile, name (Shorewatch) and codename | Accepted |
+| [0002](0002-project-metadata.md) | Licence per part (CC-BY-4.0 spec, Apache-2.0 core, MPL-2.0 firmware, CERN-OHL-W-2.0 hardware, AGPL-3.0-only station), CLA, repository host, first profile, name (Shorewatch) and codename | Accepted, amended 2026-11-28 |
 | [0003](0003-tag-state-machine-clarifications.md) | Tag state machine clarifications | Accepted |
 | [0004](0004-bucketed-duty-ledger.md) | Bucketed, conservative duty-cycle ledger | Accepted |
 | [0005](0005-core-api-and-dependencies.md) | Core API shape, time base and pinned crates | Accepted |

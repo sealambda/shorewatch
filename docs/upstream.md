@@ -1,6 +1,6 @@
 # Upstream: reports and contributions to send
 
-Found while measuring crates against our own code (ADR 0100). These are drafts with their reproductions: each one is filed upstream once the maintainer has reviewed it. Offering our own code depends on the licence (ADR 0002).
+Found while measuring crates against our own code (ADR 0100). These are drafts with their reproductions: each one is filed upstream once the maintainer has reviewed it. `beacon-core` is Apache-2.0 (ADR 0002), so its modules can be offered upstream.
 
 Inputs in `f("…")` form below are NMEA bodies framed with a correct checksum and `\r\n`.
 

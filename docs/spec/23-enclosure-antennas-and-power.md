@@ -199,7 +199,7 @@ All three antennas are internal and plug into U.FL / IPEX MHF1 connectors: two o
   - The production bootloader (`debug-lock`, ADR 0102) locks SWD. It also accepts only signed images, so a tag cannot be reflashed over USB with someone else's firmware.
   - The nRF52840's CTRL-AP ERASEALL still erases flash and UICR, the keys included, after which a probe flashes a new image (probe-rs `--allow-erase-all`).
   - An owner can always turn a tag back into a blank, open board, and a lost tag still keeps its key.
-  - The bootloader trusts a list of keys fixed when it is built. Whether that list also holds an owner's key, so owners can sign their own images, is deferred to the licence decision (ADR 0002, 23.11).
+  - The bootloader trusts a list of keys fixed when it is built. Whether that list also holds an owner's key, so owners can sign their own images, is a product choice: the firmware's licence (MPL-2.0, ADR 0002) doesn't force it (23.11).
   - The ERASEALL also removes our bootloader. An owner who wants it back flashes the published `fw-boot` image over SWD.
 
 **Internal connections**
@@ -296,7 +296,7 @@ These become procedures once the enclosure exists. Giorgio runs them and pastes 
 - **Mechanical details:** shell material and colour, the O-ring's squeeze on real prints, the USB-C gasket's outline (USBTJ-04, not read yet) and the wall thickness at the port. Initial guesses until the first prints.
 - **Mass:** about 117 g against E3's 100 g. The shell is about 54 g of it (47 cm³ of SLA at 1.15 g/cm³), and the plinth, the socket and the strap bars add about 9 g. MJF PA12 at about 1.01 g/cm³ would save about 7 g but fails E5 (23.2).
 - **A flat tag also floats lid down** (23.8).
-- **Owner-signed firmware.** Giorgio leans towards yes (2026-10-08). Deferred, and decided with the licence (ADR 0002).
+- **Owner-signed firmware.** Giorgio leans towards yes (2026-10-08). Still open. The MPL-2.0 firmware licence (ADR 0002) leaves it a product choice.
 
 ### 23.12 First model (2026-10-08)
 
