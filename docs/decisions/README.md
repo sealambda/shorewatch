@@ -60,7 +60,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Superseded by 0104 |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted; amended by 0104 |
 | [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Superseded by 0104 |
-| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103; placement and symbols superseded by 0141 |
+| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103 and 2026-11-28 (fixed release date in the title block); placement and symbols superseded by 0141 |
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted; amended by 0104 |
 | [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted; amended by 0104 |
 | [0068](0068-ci-without-schedule.md) | CI runs on pushes and pull requests, not on a schedule | Accepted |

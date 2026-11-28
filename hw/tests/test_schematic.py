@@ -77,7 +77,7 @@ def test_generated_files_are_current(board):
 
 def test_render_is_repeatable(board, sheets):
     assert schematic.render(board) == sheets
-    assert not any("(date" in text for text in sheets.values())
+    assert all(f'(date "{schematic.DATE}")' in text for text in sheets.values())  # the release date, fixed
 
 
 def test_every_part_is_drawn_once(board, sheets):
@@ -98,6 +98,51 @@ def test_a_resistor_on_a_pin_is_wired_to_it(sheets):
     """R2 (ISET) hangs from its pin on a wire: the net needs no label."""
     text = sheets[f"{schematic.PROJECT}_power.kicad_sch"]
     assert '"CHG_ISET"' not in text
+
+
+def test_every_decoupling_capacitor_is_wired_to_its_pin(board, sheets):
+    """A capacitor from a supply net to GND reaches by wire the pin it serves (`cap(pin=)`), else a supply pin of
+    its net on its sheet: a reader follows the wire, not a rail symbol (spec 21.2)."""
+    by_tag = {p.tag: p for p in board.circuit.parts}
+    syms = schematic.Symbols()
+    checked = []
+    for key, layout in schematic_layout.SHEETS.items():
+        placed: dict = {}
+        schematic._place(layout, by_tag, syms, placed)
+        root: dict = {}
+
+        def find(pt, root=root):
+            while root.get(pt, pt) != pt:
+                pt = root[pt]
+            return pt
+
+        def end(pin, placed=placed):
+            return tuple(round(v, 3) for v in placed[pin.part.tag].end(pin.num))
+
+        tree = sexp.parse(sheets[f"{schematic.PROJECT}_{key}.kicad_sch"])
+        for wire in sexp.find_all(tree, "wire"):  # split at every joint, so wires meet only at their ends
+            (_, x0, y0), (_, x1, y1) = sexp.find_all(sexp.find(wire, "pts"), "xy")
+            a, b = (round(float(x0), 3), round(float(y0), 3)), (round(float(x1), 3), round(float(y1), 3))
+            root[find(a)] = find(b)
+        for cap in (p.part for p in placed.values()):
+            nets = {p.net.name: p for p in cap.pins if p.is_connected()}
+            if cap.ref_prefix != "C" or len(nets) != 2 or "GND" not in nets:
+                continue
+            rail = nets[next(n for n in nets if n != "GND")]
+            serves = getattr(cap, "serves", None)
+            targets = [serves] if serves is not None else rail.net.pins
+            targets = [
+                q
+                for q in targets
+                if q.part is not cap
+                and q.part.tag in placed
+                and (spec := parts.spec_of(q.part))
+                and spec.pin(q.num).role.startswith("pwr")
+            ]
+            if targets:
+                assert any(find(end(rail)) == find(end(q)) for q in targets), f"{cap.ref} has no wire to its pin"
+                checked.append(cap.ref)
+    assert {"C6", "C7", "C8", "C9", "C12", "C13", "C14", "C17", "C18", "C20"} <= set(checked)
 
 
 def _with_layout(monkeypatch, sheet: str, edit) -> None:
