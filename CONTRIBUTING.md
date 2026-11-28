@@ -42,6 +42,12 @@ Welcome. Say so in the pull request. They meet the same tests and the same revie
 - Splitting `just station-setup`, so the twin doesn't pull in Nerves.
 - Silencing the Elixir "quoted keyword" warnings.
 
+## Licence and the CLA
+
+Each part of the repository has its own licence (see the README and `REUSE.toml`). A new file takes the licence of the folder it is in, and `reuse lint` (in `just lint-repo`) checks that every file has one. A third-party file gets its own entry in `REUSE.toml` and `NOTICE.md`.
+
+Before your first pull request is merged, sign the [contributor licence agreement](CLA.md) once: the CLA Assistant bot asks you to post one sentence as a comment on the pull request. You keep the rights to your work. The agreement lets Sealambda also offer the project under other terms, such as a commercial licence for the station. To contribute on behalf of a company, email hello@sealambda.com first.
+
 ## Security
 
 Please don't open public issues for vulnerabilities. See [SECURITY.md](SECURITY.md).

@@ -2,72 +2,42 @@
 
 Draft, 2026-11-08. This is a working checklist and is not committed. Commit it if you want it in history, and delete it once the repo is public.
 
-## Decisions taken (2026-11-08)
+## Decisions taken
 
 | Question | Decision |
 | --- | --- |
-| Licence | Strong copyleft. Software under GPL-3.0-or-later, hardware (`hw/`) under CERN-OHL-S-2.0 |
-| Copyright holder | Sealambda |
-| Git history | Publish as-is: no rewrite, no squash |
-| Built with AI | Own it openly: one README paragraph, `CLAUDE.md` stays, CONTRIBUTING.md is for people |
+| Licence (2026-11-28) | One per part (ADR 0002): CC-BY-4.0 spec, test vectors and docs; Apache-2.0 core and host tools; MPL-2.0 firmware; CERN-OHL-W-2.0 hardware; AGPL-3.0-only station; cloud and fleet features proprietary, outside this repo. `REUSE.toml` records every file |
+| Copyright holder (2026-11-28) | Sealambda GmbH, which holds the rights to the work so far |
+| Contributions (2026-11-28) | CLA (`CLA.md`, as for Chironium), signed through the CLA Assistant bot. No DCO |
+| GitHub owner | `sealambda`; the repository is `sealambda/shorewatch` |
+| Git history (2026-11-08) | Publish as-is: no rewrite, no squash |
+| Built with AI (2026-11-08) | Own it openly: one README paragraph, `CLAUDE.md` stays, CONTRIBUTING.md is for people |
 
-**Still open. Answer these before step 1.**
+**Still open**
 
-1. **GPL-3.0-or-later or GPL-3.0-only?** The draft README just says "GPL-3.0". "-or-later" is the usual default.
-2. **Which files get which licence.** The decision covers software and hardware, but not three other parts:
-   - **The protocol spec and test vectors.** The open-protocol aim of spec 25.6 (other makers implementing it) argues for permissive terms: for example CC-BY-4.0 for `docs/` and CC0 for `spec/test-vectors/`. GPL on a spec does little and may put implementers off.
-   - **The `hw/beacon_hw/` Python tooling.** It is software, so it is probably GPL. The design files it generates are CERN-OHL-S.
-   - **Images in `docs/images/`.** Probably CC-BY-4.0.
-
-   Write the answer into NOTICE. The README already points there.
-3. **Copyright holder's rights.** Commits are authored by Giorgio personally. Confirm that Sealambda holds the rights, through employment or an assignment, so that "Copyright © 2026 Sealambda" is accurate.
-4. **AGPL for the station?** The station serves its UI over a network. AGPL-3.0 would force anyone who runs a modified station as a service to publish their changes. Recommendation: plain GPL, because the station runs on a local Wi-Fi, not as a hosted service.
-5. **DCO or CLA?** Under GPL with a DCO (sign-off only), Sealambda cannot relicense or dual-license outside contributions later. A CLA keeps that option but puts off contributors. Recommendation: DCO, unless a commercial dual licence is planned.
-6. **Public name: decided, Shorewatch** (ADR 0002, 2026-11-08). `beacon` stays the internal codename. Still to do:
-   - check trademarks (EUIPO, Swiss IGE) and search results. The Sea Watch Foundation may run a citizen-science programme of that name;
-   - rename the GitHub repository to `shorewatch` when it goes public. GitHub redirects the old URL.
-7. **GitHub owner:** `borgoat` or a `sealambda` org.
+- **Trademark check for Shorewatch** (ADR 0002): EUIPO, Swiss IGE and search results. The Sea Watch Foundation may run a citizen-science programme of that name.
 
 ## Step 1: blockers before flipping the repo public
 
-**Licence and metadata**
+**Licence and metadata (2026-11-28)**
 
-- [ ] Add `LICENSE` (GPL-3.0 text) and `hw/LICENSE` (CERN-OHL-S-2.0 text).
-- [ ] Add `NOTICE`. It must cover:
-  - the ODbL data: `scenarios/**/*.geojson` and `station/priv/spot/*.geojson`;
-  - the Atkinson Hyperlegible Next font (OFL, its licence file is already present);
-  - `station/assets/vendor/topbar.js` (MIT);
-  - the heroicons (MIT);
-  - InSpice (GPLv3, hw tooling only);
-  - the GPL source-offer duty for shipped Nerves `.fw` images (`nerves_system_rpi4`, `nerves_system_br`).
-- [ ] Add licence metadata:
-  - `license = "GPL-3.0-or-later"` in the Rust workspace;
-  - `licenses:` in `station/mix.exs` and `station_fw/mix.exs`;
-  - the `analysis/` and `hw/` pyproject files;
-  - `rust/deny.toml`, so our own crates pass and the "licence still open" comment goes.
+- [x] `LICENSES/` (texts from `reuse download`) and `REUSE.toml`; `reuse lint` runs in `just lint-repo`.
+- [x] `NOTICE.md`: OpenStreetMap data (ODbL), the font (OFL), topbar and the Phoenix files (MIT), the KiCad footprints, and the duties when shipping a station image, a station release or firmware.
+- [x] Licence fields in every Cargo manifest and in the `analysis/`, `hw/` and `rust/coverage/` pyproject files. `station/mix.exs` gets none: nothing reads it for an app that is not published to Hex.
+- [x] `rust/deny.toml` checks dependency licences against a permissive allow list, offline, in `just lint-repo`.
 
-**Spec first (CLAUDE.md)**
+**Spec first (2026-11-28)**
 
-- [ ] Amend ADR 0002 in place: licence, copyright holder, repository host, and the history kept. Rewrite the decision to its current state and put the history at the end.
-- [ ] Update every place that still says "closed" or "Giorgio's call":
-  - spec 19 (open questions);
-  - spec 25.4, the Meshtastic licence bullet. GPL no longer conflicts, so reusing Meshtastic code becomes possible;
-  - spec 25.6;
-  - `docs/upstream.md`.
+- [x] ADR 0002 amended in place: licence per part, copyright holder, CLA, repository host, history kept.
+- [x] Spec 19, 23.7, 25.4 (no Meshtastic code in the MPL firmware; a bridge talks to it over its protocol), 25.6, 16, 4 and `docs/upstream.md`.
 
-**GPLv3 and the signed bootloader: needs an ADR before any unit leaves the lab**
+**GPLv3 and the signed bootloader: resolved by the licence choice**
 
-Tags handed to riders or schools are "User Products". GPLv3 §6 then requires the *Installation Information*: a way for the owner to install a modified firmware. The bootloader accepts only signed images (spec 10.7, ADR 0102), and access-port protection is planned (spec 20.8). Pick one of these:
-
-- an owner-enrollable signing key;
-- a documented unlock that wipes the community key before it accepts a foreign image;
-- publishing the production key (this defeats the purpose).
-
-This also touches the CE file (spec 22).
+The firmware is MPL-2.0, which has no installation-information clause, so a bootloader that accepts only signed images is allowed. Owner-signed images stay an open product question (spec 19, 23.7).
 
 **Provenance and personal paths**
 
-- [ ] Footprint provenance. `SPA06-003.kicad_mod` is gone with the barometer (ADR 0139). `DFN1006-3L_H5VU13U.kicad_mod` is an `easyeda2kicad` import of LCSC C20615795, as spec 21 records; whether EasyEDA's terms allow redistribution is still open, and regenerating it would change the validated rev B board. `Filter_1411-5_1.4x1.1mm` and `U.FL_Hirose_U.FL-R-SMT-1_Vertical` carry `generator "pcbnew"` and look like copies from KiCad's stock library (CC-BY-SA 4.0 with an exception): confirm, and credit them in NOTICE if so.
+- [x] Footprint provenance (2026-11-28). `SPA06-003.kicad_mod` is gone with the barometer (ADR 0139). `Filter_1411-5_1.4x1.1mm` and `U.FL_Hirose_U.FL-R-SMT-1_Vertical` are KiCad library copies with identical pads: CC-BY-SA-4.0 with the KiCad libraries exception, credited in `NOTICE.md`. `DFN1006-3L_H5VU13U.kicad_mod`, the `easyeda2kicad` import: kept under CERN-OHL-W-2.0 with its origin in `NOTICE.md`, Giorgio accepting the residual risk.
 - [x] Remove `/Users/borgoat` paths (2026-11-28). They stay in git history, which is published as it is:
   - untrack `.mcp.json`, or make its path relative and optional;
   - strip the path from `hw/validation/out/netlist.xml`, or regenerate it.
@@ -89,16 +59,16 @@ This also touches the CE file (spec 22).
 
 **Community files**
 
-- [ ] `CONTRIBUTING.md`, written for people (2026-11-28, all but the DCO sign-off, which waits for question 5). It should cover:
+- [x] `CONTRIBUTING.md`, written for people (2026-11-28), with the CLA instead of a DCO. It covers:
   - setup and its real cold-start cost, with Nix as the only supported path;
   - how outside PRs meet the spec-first rule: the maintainer writes the ADR, and contributors only touch `docs/spec/` when behaviour changes;
-  - DCO sign-off;
+  - the CLA;
   - AI-assisted contributions: welcome, disclosed, held to the same tests;
   - the [HW] rule: hardware results come only from a person who ran the procedure;
   - `just vectors-check`;
   - good first areas: simulator fault scenarios, station UI and accessibility, fuzz targets, M4 replay importers, splitting `station-setup` so the twin doesn't pull Nerves, silencing the Elixir "quoted keyword" warnings.
 - [x] `SECURITY.md`: private reporting through GitHub security advisories. Scope: frame crypto and forgery, the bootloader and image signing, the station's web UI. Known accepted v0 risks (shared key, key in plain flash) are linked so they aren't reported again. Written 2026-11-28. GitHub enables private reporting only on a public repo: switch it on in the settings right after going public.
-- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1). It needs an enforcement contact: which address?
+- [x] `CODE_OF_CONDUCT.md`: adopts the Contributor Covenant 2.1 by reference, reports to hello@sealambda.com, as Chironium does (2026-11-28).
 - [x] `.github/ISSUE_TEMPLATE/` (bug, simulator scenario, hardware finding, field report), a PR template ("spec or ADR updated? `just vectors-check` clean?") and `CODEOWNERS`. Done 2026-11-28; issue forms render only once they are on `main`.
 
 **CI and publishing**
@@ -119,7 +89,7 @@ This also touches the CE file (spec 22).
   - the roadmap in Status: first boards, bring-up, float and range tests, a pilot with a school;
   - "per-device keys are planned for v1";
   - the "Was this built with AI?" paragraph.
-- [ ] The README links to `CONTRIBUTING.md` and `SECURITY.md` (both written 2026-11-28). It has no licence section until the licence is recorded in ADR 0002.
+- [x] The README links to `CONTRIBUTING.md` and `SECURITY.md`, and has a licence section (2026-11-28).
 - [ ] A one-page "Running it at a spot" guide for operators. It should cover:
   - the minimum hardware (siren, UPS);
   - crew roles;

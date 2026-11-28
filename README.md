@@ -160,6 +160,20 @@ We are looking for one or two schools to pilot it alongside their normal safety 
 
 Yes, largely with Claude Code, and the commit history shows it. A human sets the direction and makes the decisions. The agent writes most of the code and the spec under strict rules ([`CLAUDE.md`](CLAUDE.md)): the spec comes first, decisions are recorded as ADRs, the core is deterministic and tested, and a hardware result only counts when a person has run the written procedure and reported its output.
 
+## Licence
+
+Each part has the licence that suits what it is for ([ADR 0002](docs/decisions/0002-project-metadata.md)). Copyright © 2026 Sealambda GmbH and the Shorewatch contributors.
+
+| Part | Licence |
+| --- | --- |
+| Protocol spec, test vectors and docs | [CC-BY-4.0](LICENSES/CC-BY-4.0.txt) |
+| `beacon-core`, simulator, tools, analysis | [Apache-2.0](LICENSES/Apache-2.0.txt) |
+| Tag, modem and bootloader firmware | [MPL-2.0](LICENSES/MPL-2.0.txt) |
+| Hardware: board, netlist code, enclosure | [CERN-OHL-W-2.0](LICENSES/CERN-OHL-W-2.0.txt) |
+| Station | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
+
+[`REUSE.toml`](REUSE.toml) records the licence of every file. Third-party files, among them map data from OpenStreetMap (ODbL), keep their own licences: see [NOTICE.md](NOTICE.md). Contributions are made under a [contributor licence agreement](CLA.md).
+
 ## Contributing
 
 Contributions are welcome, and most of the work doesn't need hardware: simulator fault scenarios, the station UI and its accessibility, fuzz targets, replay importers for phone and watch logs, and the coverage tools. Start with [CONTRIBUTING.md](CONTRIBUTING.md). `just --list` shows every recipe, `just check` runs the fast lints, and `just ci` runs everything CI runs.
