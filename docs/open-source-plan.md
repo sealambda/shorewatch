@@ -67,29 +67,29 @@ This also touches the CE file (spec 22).
 
 **Provenance and personal paths**
 
-- [ ] Confirm where `hw/lib/beacon.pretty/DFN1006-3L_H5VU13U.kicad_mod` and `SPA06-003.kicad_mod` came from (they look like EasyEDA/LCSC imports, LCSC C20615795 and C30589048) and that their licence allows redistribution. Otherwise regenerate them with `beacon_hw` like the other footprints.
-- [ ] Remove `/Users/borgoat` paths:
+- [ ] Footprint provenance. `SPA06-003.kicad_mod` is gone with the barometer (ADR 0139). `DFN1006-3L_H5VU13U.kicad_mod` is an `easyeda2kicad` import of LCSC C20615795, as spec 21 records; whether EasyEDA's terms allow redistribution is still open, and regenerating it would change the validated rev B board. `Filter_1411-5_1.4x1.1mm` and `U.FL_Hirose_U.FL-R-SMT-1_Vertical` carry `generator "pcbnew"` and look like copies from KiCad's stock library (CC-BY-SA 4.0 with an exception): confirm, and credit them in NOTICE if so.
+- [x] Remove `/Users/borgoat` paths (2026-11-28). They stay in git history, which is published as it is:
   - untrack `.mcp.json`, or make its path relative and optional;
   - strip the path from `hw/validation/out/netlist.xml`, or regenerate it.
 
 **Hygiene**
 
-- [ ] Add `.agents/`, `.claude/` and `skills-lock.json` to `.gitignore`. Decide whether `docs/figures/tag-anatomy` is worth committing: it is an interactive figure that could illustrate the README.
+- [x] Add `.agents/`, `.claude/` and `skills-lock.json` to `.gitignore` (2026-11-28). `docs/figures/tag-anatomy` no longer exists.
 - [x] Clean the root (2026-11-24):
   - `rescue-beacon-implementation.md` deleted (superseded; history keeps it);
   - `PCB_VALIDATION_PLAN.md` moved to `hw/validation/`, its framing replaced with a plain statement of the review method.
 - [x] Spec 01 retitled "Working conventions" and the file renamed (2026-11-24).
 - [ ] Optional: reduce `CLAUDE.md` to a short pointer to spec 01, and add `AGENTS.md` as a symlink.
-- [ ] Make `just check` green: `ruff format` fails on `hw/beacon_hw/__main__.py` since 0b0dd72.
+- [x] Make `just check` green: `ruff format` failed on `hw/beacon_hw/__main__.py` since 0b0dd72 (fixed by 2d9a537; green 2026-11-28).
 - [ ] Fix doc rot the reviewers found:
   - [x] the 10 Ω → 2.2 Ω leftover in spec 23.6, and the same label in `hw/validation/ARCHITECTURE.md` (2026-11-24);
-  - [ ] the "rev A pre-scan" wording in spec 22.7: it needs a decision on which revision is pre-scanned and which is certified, now that rev A is retired;
+  - [x] the "rev A pre-scan" wording in spec 22.7 (2026-11-28): taken from spec 21.1, rev B is pre-scanned and rev C, after the float test, is certified; ADR 0058 amended;
   - [x] broken rendering in spec 19 (2026-11-24).
 - [x] Spec 19 and 22.9 are titled "Open questions", and the index pages no longer name who runs what (2026-11-24). The other mentions of Giorgio stay: they attribute decisions.
 
 **Community files**
 
-- [ ] `CONTRIBUTING.md`, written for people. It should cover:
+- [ ] `CONTRIBUTING.md`, written for people (2026-11-28, all but the DCO sign-off, which waits for question 5). It should cover:
   - setup and its real cold-start cost, with Nix as the only supported path;
   - how outside PRs meet the spec-first rule: the maintainer writes the ADR, and contributors only touch `docs/spec/` when behaviour changes;
   - DCO sign-off;
@@ -97,16 +97,16 @@ This also touches the CE file (spec 22).
   - the [HW] rule: hardware results come only from a person who ran the procedure;
   - `just vectors-check`;
   - good first areas: simulator fault scenarios, station UI and accessibility, fuzz targets, M4 replay importers, splitting `station-setup` so the twin doesn't pull Nerves, silencing the Elixir "quoted keyword" warnings.
-- [ ] `SECURITY.md`: private reporting through GitHub security advisories. Scope: frame crypto and forgery, the bootloader and image signing, the station's web UI. Known accepted v0 risks (shared key, key in plain flash) are linked so they aren't reported again.
-- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
-- [ ] `.github/ISSUE_TEMPLATE/` (bug, simulator scenario, hardware finding, field report), a PR template ("spec or ADR updated? `just vectors-check` clean?") and `CODEOWNERS`.
+- [x] `SECURITY.md`: private reporting through GitHub security advisories. Scope: frame crypto and forgery, the bootloader and image signing, the station's web UI. Known accepted v0 risks (shared key, key in plain flash) are linked so they aren't reported again. Written 2026-11-28. GitHub enables private reporting only on a public repo: switch it on in the settings right after going public.
+- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1). It needs an enforcement contact: which address?
+- [x] `.github/ISSUE_TEMPLATE/` (bug, simulator scenario, hardware finding, field report), a PR template ("spec or ADR updated? `just vectors-check` clean?") and `CODEOWNERS`. Done 2026-11-28; issue forms render only once they are on `main`.
 
 **CI and publishing**
 
 - [ ] Pin GitHub Actions by commit SHA. Workflows are already secret-free with read-only permissions.
-- [ ] Merge `adr-0137-several-stations` to `main`, then push **only** `main` (and any tags). The other 31 local branches stay local.
+- [x] Merge `adr-0137-several-stations` to `main`, then push **only** `main` (and any tags). The other local branches stay local. Checked 2026-11-28: nothing on that branch is missing from `main`, and GitHub has only `main` and open PR branches.
 - [ ] After the push, make sure CI goes green on GitHub's runners before announcing anything.
-- [ ] Set the repo description, topics (`lora`, `wingfoil`, `kitesurfing`, `rust`, `embedded`, `elixir`, `phoenix-liveview`, `open-hardware`, `search-and-rescue`), a social preview image, and enable Discussions.
+- [ ] Set the repo description, topics (`lora`, `wingfoil`, `kitesurfing`, `rust`, `embedded`, `elixir`, `phoenix-liveview`, `open-hardware`, `search-and-rescue`), a social preview image, and enable Discussions. Description, topics and Discussions set 2026-11-28; the social preview image is web-UI only.
 
 ## Step 2: README polish
 
@@ -119,7 +119,7 @@ This also touches the CE file (spec 22).
   - the roadmap in Status: first boards, bring-up, float and range tests, a pilot with a school;
   - "per-device keys are planned for v1";
   - the "Was this built with AI?" paragraph.
-- [ ] The README links to `CONTRIBUTING.md` and `SECURITY.md`, which do not exist yet (step 1), and has no licence section until the licence is recorded in ADR 0002.
+- [ ] The README links to `CONTRIBUTING.md` and `SECURITY.md` (both written 2026-11-28). It has no licence section until the licence is recorded in ADR 0002.
 - [ ] A one-page "Running it at a spot" guide for operators. It should cover:
   - the minimum hardware (siren, UPS);
   - crew roles;

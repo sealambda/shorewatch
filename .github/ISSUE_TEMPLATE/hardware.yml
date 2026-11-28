@@ -1,0 +1,39 @@
+name: Hardware finding
+description: A result from real hardware, following a procedure in docs/procedures/.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A hardware result counts only when a person ran the written procedure on real hardware. Paste the output as it came, unedited.
+  - type: input
+    id: procedure
+    attributes:
+      label: Procedure
+      description: For example `docs/procedures/01-flashing.md`, or "none" for an observation outside a procedure.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      description: Board and revision (WisBlock, tag rev B, modem), plus anything you changed.
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware commit
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you saw
+      description: Anything the output doesn't show. Photos welcome.

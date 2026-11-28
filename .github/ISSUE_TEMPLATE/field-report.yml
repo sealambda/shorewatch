@@ -1,0 +1,30 @@
+name: Field report
+description: How it went at a spot, on the water or at the station.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove names, tag IDs and tracks of anyone who hasn't agreed to share them.
+  - type: input
+    id: where
+    attributes:
+      label: Spot and date
+    validations:
+      required: true
+  - type: textarea
+    id: conditions
+    attributes:
+      label: Conditions
+      description: Wind, sport, number of riders, station position.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Alerts, missed alerts, false alarms, range, anything the crew noticed.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: Optional. Attach logs or recorded sessions you have consent to share.
