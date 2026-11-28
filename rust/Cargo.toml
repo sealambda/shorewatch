@@ -10,7 +10,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
-# License: closed for now (ADR 0002). No `license` field until decided.
+license = "Apache-2.0" # per part: REUSE.toml, ADR 0002
 
 [workspace.dependencies]
 beacon-core = { path = "core" }

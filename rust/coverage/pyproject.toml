@@ -8,6 +8,7 @@ name = "beacon-coverage"
 version = "0.1.0"
 description = "Terrain-aware median path loss (ITU-R P.526 delta-Bullington), the Rust engine of the coverage pipeline"
 requires-python = ">=3.12"
+license = "Apache-2.0"
 dependencies = ["numpy"]
 
 [tool.maturin]

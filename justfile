@@ -90,6 +90,8 @@ lint-repo:
     nixfmt --check flake.nix nix/*.nix
     deadnix --fail flake.nix nix
     statix check .
+    reuse lint
+    cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-boot/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check licenses; done
 
 # HTML reports: rust/target/llvm-cov/html/index.html, station/cover/ and analysis/htmlcov/.
 # Test coverage with floors: Rust (floor on beacon-core), the station and the Python tools.

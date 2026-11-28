@@ -3,6 +3,7 @@ name = "beacon-hw"
 version = "0.1.0"
 description = "Custom boards as code: SKiDL netlists, design-rule checks and KiCad outputs (spec 21)"
 requires-python = ">=3.12,<3.13"
+license = "CERN-OHL-W-2.0"
 dependencies = [
     "build123d==0.13.0",
     "matplotlib==3.11.2",

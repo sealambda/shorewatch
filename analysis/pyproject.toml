@@ -3,6 +3,7 @@ name = "beacon-analysis"
 version = "0.1.0"
 description = "Offline analysis tools: spot geometry (spec 11.2), coverage modelling (spec 12), replay labelling (spec 13), field calibration (spec 17 M8)"
 requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
 readme = "README.md"
 dependencies = [
     "beacon-coverage",
