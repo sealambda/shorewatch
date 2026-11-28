@@ -1,7 +1,8 @@
-# zizmor (`just lint-repo`, ADR 0060). Actions are pinned to their newest full
-# version tag, not to a commit hash; a hash pin is Giorgio's call (spec 19).
+# zizmor (`just lint-repo`, ADR 0060). Every action, GitHub's own included, is
+# pinned to a commit hash with its full version tag in a comment: the repository
+# refuses to start a workflow that uses a tag.
 rules:
   unpinned-uses:
     config:
       policies:
-        "*": ref-pin
+        "*": hash-pin
