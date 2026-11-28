@@ -1,6 +1,6 @@
 # 0060 — Quality tooling: coverage, mutation testing, lint and audit
 
-Date: 2026-10-06, amended 2026-10-10 and 2026-10-11 · Status: Accepted 2026-10-12 by Giorgio, with its amendments. Fixed 2026-10-12: the twin stops and joins the HIL modem reader, which polls, so the serial port closes with the twin (verified on a pty)
+Date: 2026-10-06, amended 2026-10-10, 2026-10-11 and 2026-11-28 · Status: Accepted 2026-10-12 by Giorgio, with its amendments. Fixed 2026-10-12: the twin stops and joins the HIL modem reader, which polls, so the serial port closes with the twin (verified on a pty)
 
 This is the decision as it stands. The original text, its measurements and each amendment follow under [History](#history).
 
@@ -23,7 +23,7 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
   - `cargo hack clippy` over core's feature powerset, on the host and on `thumbv7em-none-eabihf`, and clippy on `fw-board`'s thumb build, so the `unwrap`, `expect` and `panic` denies hold in the configurations that ship.
 - **Station lint** (`just station-lint`): `mix format --check-formatted`; compile and test with `--warnings-as-errors`; Credo `--strict` (complexity ceiling 12, plus `UnsafeToAtom` on `lib/`); Sobelow `exit: "low"`; Dialyzer with a cached PLT and `:error_handling`, `:extra_return`, `:missing_return`, `:underspecs` and `:unmatched_returns`; the browser code in TypeScript, checked by `tsc --noEmit` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), and `biome ci`. The NIF crate is formatted, clippy-linted and audited.
 - **Python lint.** `ruff check` with the rule set in `ruff.toml` (including `RUF100` and `SIM115`), and `ruff format --check`.
-- **Repo lint** (`just lint-repo`, in `just ci` and the `repo-lint` job): cargo-shear on every Rust crate, actionlint, zizmor (tag pins accepted in `.github/zizmor.yml`), shellcheck, nixfmt, deadnix and statix.
+- **Repo lint** (`just lint-repo`, in `just ci` and the `repo-lint` job): cargo-shear on every Rust crate, actionlint, zizmor (every action pinned to a commit hash, `.github/zizmor.yml`), shellcheck, nixfmt, deadnix and statix.
 - **Arbitrary input.** Every outside-byte decoder in `core` gets property tests on stable Rust in every run, and `just fuzz` runs cargo-fuzz locally on a pinned nightly (`rust/fuzz/`, seeds from `spec/test-vectors/`). The fuzzer stays out of CI, because a time box gives no pass or fail.
 - **Tests run on cargo-nextest**, each recipe followed by `cargo test --doc`.
 - **Audit** (`just audit`, online, its own CI job, not in `just ci`): cargo-deny (advisories, bans, sources) on every Rust lockfile, `mix hex.audit`, `mix deps.audit`, the unused-lock check and `npm audit` of the browser bundle. `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy.
@@ -47,7 +47,6 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
 
 ## Open
 
-- Commit-hash pinning of actions instead of tag pins (spec 19).
 - The station's Content-Security-Policy is report-only until Safari is checked; then it is enforced and Sobelow's `Config.CSP` ignore goes (spec 19).
 - Whether the station should refuse to start when the Tracker cannot restore its replay windows (spec 19).
 - [HW]-style check: no test drives a browser, so someone has to look at the map and listen for the chime.
@@ -366,3 +365,14 @@ Running `mutants-diff` on every pull request was still too slow: each layer of a
 
 - Nothing enforces the run. A change to `core` can reach `main` without its diff being mutated: the reviewer asks for a run, or the author runs `just mutants-diff` locally.
 - A manual run reports on its commit, not as a required pull-request check.
+
+### Amendment (2026-11-28): actions pinned to commit hashes
+
+The repository now requires a full commit hash in every `uses:`, so a workflow that names a tag fails at startup. This settles the open question in spec 19.
+
+- **Every action is pinned to the commit of its newest full version tag, with that tag in a comment** (`actions/checkout@<sha> # v7.0.1`). `.github/zizmor.yml` sets `unpinned-uses` to `hash-pin` for every owner, GitHub's own included.
+- **`hw-check` takes `just` from PyPI** (`uvx --from rust-just==1.58.0`) instead of `taiki-e/install-action`, which is not on the repository's allowed-actions list.
+
+#### Consequences
+
+- A moved tag no longer changes what CI runs. An update is a new hash, and the comment must name the tag that points to it.

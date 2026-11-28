@@ -54,7 +54,6 @@ Decision-free fixes land in batches and are logged in those ADRs. These wait for
 
 - [ ] Candidate station sites on upper Lake Como: coordinates, mounting height, power available
 - [ ] Sample GPX/FIT sessions and one phone sensor log from a ride
-- [ ] Pin GitHub Actions to commit hashes? zizmor recommends it, because a tag can be moved. Today each action is pinned to its newest full version tag, and `.github/zizmor.yml` accepts that (ADR 0060 amendment)
 - [ ] Acceptable false-alarm targets (sections 13 and 16), and whether the report-only submerged-SOS row (ADR 0016: 0.919 within 15 s, 0.967 SEEN within 30 s) gets a threshold
 - [ ] Conformity: the manufacturer's entity (Swiss or Italian), first market, pilot form, riders under 14, lab budget (section 22.9, ADR 0058)
 - [ ] Reflow: Standard PCBA at 240 ± 5 °C is proposed (ADR 0124): Economic's fixed 255 ± 5 °C exceeds the MAX-M10S's recommended 245 °C and the U.FL's 250 °C, and JLC's order page does not warn. Giorgio confirms, and asks JLCPCB for the measured board peak (21.6, `hw/research/2026-10-15-jlc-reflow.md`)
@@ -123,7 +122,7 @@ Post-v0, before a deployment beyond about 30 tags:
 - [ ] Forwarding frames to the tag's own operator over the internet needs a directory from tag ID to operator, which the global registry (ADR 0051) does not hold today
 
 <details>
-<summary>Answered questions (39), with where each answer is recorded</summary>
+<summary>Answered questions (40), with where each answer is recorded</summary>
 
 - [x] Field station host for M8? Nerves (`station_fw`); NixOS with `nixosModules.station` for hosts with a disk and an operator (Giorgio, 2026-10-10; ADR 0069)
 - [x] Which sport profile comes first (wing or kite)? Wing (ADR 0002)
@@ -164,5 +163,6 @@ Post-v0, before a deployment beyond about 30 tags:
 - [x] Before M6: the first distress frame repeated after its RX window, and boosted RX gain on tags, adopted; congestion back-off not yet, because the 30-rider wind drop holds without it (2026-10-13; ADR 0122)
 - [x] Station TX power: 14 dBm for v0 and the pilot, the downlink recovered with boosted RX, a mast-top modem and mast height; 22 dBm only with the station's own EN 300 220 test, if M8 shows unacknowledged riders (2026-10-13; ADR 0122)
 - [x] Keys: one per operator, even on a shared lake (Giorgio, 2026-11-06)
+- [x] Pin GitHub Actions to commit hashes? Yes: the repository requires it, and zizmor checks it (ADR 0060 amendment, Giorgio, 2026-11-28)
 
 </details>
