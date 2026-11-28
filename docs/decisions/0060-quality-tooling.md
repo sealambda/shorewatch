@@ -26,7 +26,7 @@ The bar is life-safety embedded software, not SaaS (Giorgio, 2026-10-10). A tag 
 - **Repo lint** (`just lint-repo`, in `just ci` and the `repo-lint` job): cargo-shear on every Rust crate, actionlint, zizmor (every action pinned to a commit hash, `.github/zizmor.yml`), shellcheck, nixfmt, deadnix and statix.
 - **Arbitrary input.** Every outside-byte decoder in `core` gets property tests on stable Rust in every run, and `just fuzz` runs cargo-fuzz locally on a pinned nightly (`rust/fuzz/`, seeds from `spec/test-vectors/`). The fuzzer stays out of CI, because a time box gives no pass or fail.
 - **Tests run on cargo-nextest**, each recipe followed by `cargo test --doc`.
-- **Audit** (`just audit`, online, its own CI job, not in `just ci`): cargo-deny (advisories, bans, sources) on every Rust lockfile, `mix hex.audit`, `mix deps.audit`, the unused-lock check and `npm audit` of the browser bundle. `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy.
+- **Audit** (`just audit`, online, its own CI job, not in `just ci`): cargo-deny (advisories, bans, sources) on every Rust lockfile, `mix hex.audit`, `mix deps.audit`, the unused-lock check and `npm audit` of the browser bundle. `bare-metal` (RUSTSEC-2026-0110) is accepted, because `cortex-m` 0.7 pulls it into all of Embassy. So is the unmaintained `chrono` (RUSTSEC-2026-0543): only host tools use it, and `fitparser` needs it.
 - **Fast gate.** `just check` runs every lint and format check without tests.
 - **Tools** come from `flake.nix` (ADR 0069). Tests that read files outside `rust/` honour `BEACON_REPO_ROOT`.
 
@@ -366,11 +366,12 @@ Running `mutants-diff` on every pull request was still too slow: each layer of a
 - Nothing enforces the run. A change to `core` can reach `main` without its diff being mutated: the reviewer asks for a run, or the author runs `just mutants-diff` locally.
 - A manual run reports on its commit, not as a required pull-request check.
 
-### Amendment (2026-11-28): actions pinned to commit hashes
+### Amendment (2026-11-28): actions pinned to commit hashes, and the first CI audit
 
 The repository now requires a full commit hash in every `uses:`, so a workflow that names a tag fails at startup. This settles the open question in spec 19.
 
 - **Every action is pinned to the commit of its newest full version tag, with that tag in a comment** (`actions/checkout@<sha> # v7.0.1`). `.github/zizmor.yml` sets `unpinned-uses` to `hash-pin` for every owner, GitHub's own included.
+- **The first CI run of `just audit` failed on advisories that were already there.** `heapless` 0.9.3 had nine soundness advisories (RUSTSEC-2026-0574 to 0582), fixed in 0.9.4. `embassy-usb`'s default `usbd-hid` feature pulled an unfixed `heapless` 0.8 into the firmware; no firmware uses HID, so every firmware crate turns `embassy-usb`'s default features off. `plug`, `phoenix`, `phoenix_live_view` and `db_connection` move to their fixed patch releases. `chrono` is accepted (above).
 - **`hw-check` takes `just` from PyPI** (`uvx --from rust-just==1.58.0`) instead of `taiki-e/install-action`, which is not on the repository's allowed-actions list.
 
 #### Consequences
