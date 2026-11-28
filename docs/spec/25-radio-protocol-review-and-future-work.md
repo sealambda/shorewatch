@@ -135,7 +135,7 @@ Recorded so that the question is not reopened without new facts.
 - **Flooding.** Managed flooding with hop limit 3 multiplies every packet by its rebroadcasters. Thirty riders at 15 s would saturate the channel several times over, with every node near its 10 % cap.
 - **Integrity.** Default channels are AES-CTR with no integrity check, and unsigned packets are accepted by default, so anyone with the channel key can forge an SOS. Firmware 2.8 added optional AES-CCM channels and signed broadcasts; both are opt-in.
 - **No determinism.** It has no slotted acknowledgement path, and no deterministic core or simulator to verify the safety behaviour against.
-- **Licence.** Its firmware is GPL-3.0 (checked 2026-10-13), which conflicts with ADR 0002 as it stands.
+- **Licence.** Its firmware is GPL-3.0 (checked 2026-10-13). Our firmware is MPL-2.0 (ADR 0002), so no Meshtastic code goes into it: that firmware would become GPL. A station-side bridge talks to Meshtastic over its published protocol rather than copying its code, which Sealambda could not offer under the station's commercial licence.
 - **What it offers.** The RAK4631 is its flagship board. A station-side bridge (I19) is a reasonable extra.
 
 **LoRaWAN.** It does not need a cloud: ChirpStack runs offline. Its 13 bytes of overhead match our 11. The real objections:
@@ -173,7 +173,7 @@ Simulation first, then the bench, then the spot. The [HW] steps become procedure
 
 ### 25.6 An open protocol, in the spirit of FANET
 
-The aim: other makers' devices could send and receive this protocol, and any receiver could hear a rider in distress, as FANET does for paragliders. This is a direction, not a decision: licensing is Giorgio's call (section 1, ADR 0002).
+The aim: other makers' devices could send and receive this protocol, and any receiver could hear a rider in distress, as FANET does for paragliders. The licences allow it: the specification and test vectors are CC-BY-4.0, and `beacon-core` is Apache-2.0 (ADR 0002).
 
 **What FANET does.** From its published `protocol.txt` (fanet-stm32):
 - **Radio:** 868.2 MHz, SF7, BW250, sync word 0xF1, at 14 dBm and under 1 % duty.
@@ -215,9 +215,9 @@ The aim: other makers' devices could send and receive this protocol, and any rec
    - So the published protocol must make those rules normative, not just the bytes.
    - The conformance suite should check behaviour too: for example a scheduler trace against the duty ledger.
 7. **Licence and governance.**
-   - The specification can carry an open licence (for example CC BY 4.0) while the firmware stays closed.
+   - The specification and test vectors are CC-BY-4.0, `beacon-core` Apache-2.0 and the firmware MPL-2.0 (ADR 0002).
    - Someone must keep the manufacturer and message-type registry and the version rules.
-   - Do better than FANET: state the licence, the registry and the version rule.
+   - Do better than FANET: state the licence (done), the registry and the version rule.
 8. **Neighbours.** A station could listen to FANET on a second modem (20.6, ADR 0120). FANET's Ground Tracking messages carry status codes, distress among them, so a pilot down in the lake could appear on the map. Tags never speak FANET (ADR 0120).
 
 ### 25.7 Before v0 freezes (settled by ADR 0122)

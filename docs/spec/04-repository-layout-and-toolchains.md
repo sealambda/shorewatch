@@ -6,6 +6,7 @@ One monorepo with a host Rust workspace, two firmware crates built for their own
 beacon/
 ├── CLAUDE.md                 working conventions (section 1)
 ├── README.md                 quickstart + one demo command per milestone
+├── REUSE.toml                licence of every file (ADR 0002); texts in LICENSES/, third-party notes in NOTICE.md
 ├── justfile                  ci, test, twin, fw-flash, …
 ├── docs/
 │   ├── spec/                 this spec, split per section (source of truth)
