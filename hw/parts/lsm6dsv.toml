@@ -40,4 +40,4 @@ pins = [
 top = ["VDD_IO", "", "", "", "VDD"]
 left = ["SCL", "SDA", "", "CS", "", "SA0", "SDX", "SCX"]
 right = ["INT1", "INT2", "", "OCS_AUX", "SDO_AUX"]
-bottom = ["GND"]
+bottom = ["GND", "GND"]

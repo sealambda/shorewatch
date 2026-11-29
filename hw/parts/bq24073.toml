@@ -37,5 +37,5 @@ pins = [
 # resistors hang from the bottom, 7.62 mm apart so their text clears.
 [sides]
 left = ["IN", "", "", "EN1", "", "EN2", "TD", "", "CE", "TMR"]
-right = ["OUT", "", "", "BAT", "", "", "", "", "", "PGOOD", "CHG"]
+right = ["OUT", "OUT", "", "BAT", "BAT", "", "", "", "", "PGOOD", "CHG"]
 bottom = ["TS", "", "", "ISET", "", "", "ILIM", "", "", "VSS", "EP"]

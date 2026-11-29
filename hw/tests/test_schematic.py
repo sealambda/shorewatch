@@ -38,16 +38,21 @@ def test_every_ic_pin_is_on_its_box_with_its_end_on_the_grid():
             assert round(pin.y / symbols.GRID, 6).is_integer(), (key, pin)
 
 
-def test_only_pins_sharing_a_name_and_role_are_stacked():
+def test_every_ic_pin_is_drawn_none_stacked_or_hidden():
+    """A reviewer sees every ground and supply pad (ADR 0141): no pin hides under another."""
     syms = schematic.Symbols()
     for key in _table_keys(stock=False):
         spec = parts.load(key)
         sym = syms.get(f"{symbols.LIB_NAME}:{spec.mpn}")
-        at: dict[tuple[float, float], set] = {}
-        for pin in sym.pins.values():
-            p = spec.pin(pin.num)
-            at.setdefault((pin.x, pin.y), set()).add((p.name, p.role))
-        assert all(len(v) == 1 for v in at.values()), key
+        assert not any(pin.hidden for pin in sym.pins.values()), key
+        assert len({(pin.x, pin.y) for pin in sym.pins.values()}) == len(sym.pins), key
+
+
+def test_a_side_listing_a_name_more_often_than_its_pins_fails():
+    spec = parts.load("lsm6dsv")
+    sides = {**spec.extra["sides"], "bottom": ["GND", "GND", "GND"]}
+    with pytest.raises(ValueError, match="GND is listed more often"):
+        symbols.symbol(spec.mpn, spec.prefix, spec.footprint, spec.datasheet, list(spec.pins), sides)
 
 
 # A stock symbol's pin name -> the table names it may stand for. Pins whose stock name says nothing

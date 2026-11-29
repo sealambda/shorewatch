@@ -1,6 +1,6 @@
 # 0065 — A generated, labels-only schematic, checked against the netlist and by ERC
 
-Date: 2026-10-07 · Status: Accepted · Amended 2026-11-28: the title block carries a fixed release date. Amended by [0103](0103-schematic-sheets-rails-and-wires.md): three A4 sheets, power symbols, local labels, and parts wired to their pins. Placement and symbols superseded by [0141](0141-schematic-drawn-from-a-layout.md).
+Date: 2026-10-07 · Status: Accepted · Amended 2026-11-28 and 2026-11-29: the title block carries a fixed release date and the author. Amended by [0103](0103-schematic-sheets-rails-and-wires.md): three A4 sheets, power symbols, local labels, and parts wired to their pins. Placement and symbols superseded by [0141](0141-schematic-drawn-from-a-layout.md).
 
 ## Context
 
@@ -21,7 +21,7 @@ ADR 0061 had ruled a generated schematic out. SKiDL 2.3.0's KiCad 10 generator d
   - Every connected pin has a global label at its pin end; GND has a ground symbol. Every pin left open on purpose has a no-connect flag.
   - Each grid cell holds its part's body, its pins and room for its labels, and cells never overlap. Two nets therefore cannot touch.
 - **PWR_FLAGs** sit on the top sheet for the nets ERC cannot see as driven, each with its reason. They exist only on the schematic.
-- **Repeatable output:** UUIDs derive from stable names (sheet, part tag, pin), the title block's date is a fixed release date (`schematic.DATE`), never the build date, and libraries are referenced by the `beacon` nickname through `hw/tag/sym-lib-table`. The schematic is committed and stale-checked like `review.md`.
+- **Repeatable output:** UUIDs derive from stable names (sheet, part tag, pin), the title block's date is a fixed release date (`schematic.DATE`), never the build date, and it names the author (`schematic.AUTHOR`), and libraries are referenced by the `beacon` nickname through `hw/tag/sym-lib-table`. The schematic is committed and stale-checked like `review.md`.
 - **`just hw-check` gates:**
   - the symbol library and the schematic are current;
   - KiCad's netlist export of the schematic matches SKiDL's netlist on every pin;
@@ -37,4 +37,5 @@ ADR 0061 had ruled a generated schematic out. SKiDL 2.3.0's KiCad 10 generator d
 
 ## History
 
+- 2026-11-29: the title block names the author, Giorgio Azzinnaro, as the same tips ask (author initials or name).
 - 2026-11-28: the title block carries a fixed release date and the company, as the r/PrintedCircuitBoard schematic tips ask for a review (Giorgio agreed the date belongs there). Before, it had no date to keep the output repeatable; a constant keeps it repeatable.

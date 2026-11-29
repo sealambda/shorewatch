@@ -46,4 +46,4 @@ pins = [
 top = ["V_BCKP", "", "", "", "V_IO", "", "", "", "VCC"]
 left = ["TXD", "", "RXD", "", "EXTINT", "", "", "RESET_N", "SAFEBOOT_N", "TIMEPULSE", "VIO_SEL", "SDA", "SCL"]
 right = ["RF_IN", "", "", "", "", "VCC_RF", "LNA_EN"]
-bottom = ["GND"]
+bottom = ["GND", "GND", "GND"]
