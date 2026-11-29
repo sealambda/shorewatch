@@ -60,7 +60,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Superseded by 0104 |
 | [0063](0063-in2-3v3-plane.md) | In2 is the 3V3 plane; locked fan-out, escapes and stubs before routing | Accepted; amended by 0104 |
 | [0064](0064-layout-freshness-and-fab-outputs.md) | Layout freshness: position parity, a layout-input digest, the CPL from the board | Superseded by 0104 |
-| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103 and 2026-11-28 (fixed release date in the title block); placement and symbols superseded by 0141 |
+| [0065](0065-generated-schematic.md) | A generated, labels-only schematic, checked against the netlist and by ERC | Accepted; amended by 0103, 2026-11-28 (fixed release date in the title block) and 2026-11-29 (author); placement and symbols superseded by 0141 |
 | [0066](0066-rev-b-board-owned-layout.md) | Tag rev B: a compact layout owned by the board file | Accepted; amended by 0104 |
 | [0067](0067-order-rev-b.md) | Order files come from rev B | Accepted; amended by 0104 |
 | [0068](0068-ci-without-schedule.md) | CI runs on pushes and pull requests, not on a schedule | Accepted |
@@ -126,7 +126,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0138](0138-twin-demo-under-process-compose.md) | The twin demo runs under process-compose: the twin and each station (IEx, `mix station.twin --attach`) in a terminal of their own, the stations started once the twin answers; tests keep starting the twin from the station's VM | Proposed |
 | [0139](0139-one-imu-no-barometer.md) | One IMU on rev B: the LSM6DSVETR (Economic PCBA) raises the impact interrupt; the LIS2DH12 and the SPA06-003 barometer are removed with their references retired, and submersion sensing is dropped | Accepted; removal pending confirmation |
 | [0140](0140-drc-at-jlc-limits.md) | DRC never runs looser than JLCPCB's capabilities: Board Setup plus `tag-rev-b.kicad_dru`, each custom rule with a planted-fault test; silkscreen to pad at 0.10 mm (JLC trims to 0.15 mm), copper to edge 0.4 mm for V-cut rails, mask web 0.13 mm with J3's U.FL opening allowed | Silkscreen to pad accepted; the rest proposed |
-| [0141](0141-schematic-drawn-from-a-layout.md) | The schematic drawn from a hand-written layout (`schematic_layout.py`) with KiCad's own symbols for every part but the six IC boxes, whose pins face what they connect to; titled Shorewatch; tag.py stays the circuit, parity and ERC the gate | Accepted; NRF_RESET's "io" role proposed |
+| [0141](0141-schematic-drawn-from-a-layout.md) | The schematic drawn from a hand-written layout (`schematic_layout.py`) with KiCad's own symbols for every part but the six IC boxes, whose pins face what they connect to; titled Shorewatch; tag.py stays the circuit, parity and ERC the gate | Accepted; NRF_RESET's "io" role proposed; amended 2026-11-29 (every IC pin drawn, none stacked) |
 | [0142](0142-ground-stitching-rule.md) | Every point of an outer GND pour within 8 mm (initial guess, stub resonance above BLE) of a GND via, measured along the copper on zones refilled from a copy; only vias count, no accepted exceptions | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

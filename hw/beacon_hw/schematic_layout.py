@@ -86,6 +86,9 @@ POWER = {
         ["u_charger.ILIM", "r_ilim.1"],
         ["u_charger.OUT", "c_chg_out.1"],
         ["u_charger.BAT", "c_chg_bat.1"],
+        # the charger's two OUT and two BAT pads, each pair joined beside its pins
+        [("u_charger.10", 2.54, 0), ("u_charger.11", 2.54, 0), "u_charger.11"],
+        [("u_charger.2", 2.54, 0), ("u_charger.3", 2.54, 0), "u_charger.3"],
         # battery: connector, current jumper, reverse-polarity FET
         ["j_battery.1", "jp_battery.1"],
         ["j_battery.2", ("j_battery.2", 5.08, 0), ("j_battery.2", 5.08, 5.08)],
@@ -129,6 +132,7 @@ POWER = {
             f"I(CHG) = {_K_ISET} AΩ / R2 = {ICHG_MA} mA.\n"
             "R1: 10 kΩ NTC on the cell. The nRF drives CE high\n"
             "above 45 °C; R19 keeps charging on while it cannot.\n"
+            "TMR open: the default safety timers.\n"
             "PGOOD and CHG are open drain, pulled up inside the nRF.",
             (190.5, 63.5),
             NOTE,
@@ -154,34 +158,34 @@ MCU = {
         "r_vbus_nrf": on((68.58, 41.91), 2, rot=90),
         "c_vbus_nrf": on((73.66, 41.91), 1, text="left"),
         # each supply pad's rail runs up from the pin, and its capacitors hang from it, text clear of the next drop
-        "c_vddh": on(("u_mcu.VBAT_NRF", 5.08, -19.05), 1),
-        "c_sx": on(("u_mcu.VBAT_IO_SX", 7.62, -19.05), 1),
-        "c_sx_bulk": on(("u_mcu.VBAT_IO_SX", 17.78, -19.05), 1),
+        "c_vddh": on(("u_mcu.VBAT_NRF", 5.08, -16.51), 1),
+        "c_sx": on(("u_mcu.VBAT_IO_SX", 7.62, -16.51), 1),
+        "c_sx_bulk": on(("u_mcu.VBAT_IO_SX", 17.78, -16.51), 1),
         "tp_vsys": at(22.86, 134.62, rot=180),
         "tp_vbat": at(33.02, 134.62, rot=180),
         "tp_3v3": at(43.18, 134.62, rot=180),
         "tp_gnss_3v3": at(53.34, 134.62, rot=180),
         "tp_vdd_nrf": at(63.5, 134.62, rot=180),
         "tp_gnd": at(73.66, 134.62),
-        "u_flash": on(("u_mcu.P0.26", 30.48, 0), "CS"),
+        "u_flash": on(("u_mcu.P0.26", 25.4, 0), "CS"),
         "r_flash_cs": on(("u_mcu.P0.26", 20.32, 0), 1, rot=180),
         "c_flash": on(("u_flash.VCC", 7.62, 0), 1),
-        "u_gnss": on((200.66, 91.44), "TXD"),
+        "u_gnss": on((198.12, 91.44), "TXD"),
         "r_gnss_rxd": on((162.56, 96.52), 1, rot=90, text="split"),
-        "c_gnss_bckp": on(("u_gnss.V_BCKP", -7.62, -16.51), 1, text="left"),
-        "c_gnss": on(("u_gnss.VCC", 5.08, -16.51), 1),
-        "c_gnss_bulk": on(("u_gnss.VCC", 17.78, -16.51), 1),
+        "c_gnss_bckp": on(("u_gnss.V_BCKP", -7.62, -13.97), 1, text="left"),
+        "c_gnss": on(("u_gnss.VCC", 5.08, -13.97), 1),
+        "c_gnss_bulk": on(("u_gnss.VCC", 17.78, -13.97), 1),
         "fl_gnss_saw": on(("u_gnss.RF_IN", 5.08, 0), 4, mirror=True),
         "c_gnss_dc_block": on(("fl_gnss_saw.1", 5.08, 0), 2, rot=270),
         "l_gnss_bias": on(("c_gnss_dc_block.1", 5.08, 0), 2, rot=180),
         "j_gnss_antenna": on(("c_gnss_dc_block.1", 10.16, 0), 1, text="above", value="u.FL"),
         "r_gnss_bias": on(("u_gnss.VCC_RF", 20.32, 0), 1, rot=90, text="below"),  # FL1's GND sits above
         "c_gnss_bias": on(("l_gnss_bias.1", 0, 5.08), 1),
-        "r_gnss_g": on((205.74, 38.1), 2, rot=90),
-        "r_gnss_pu": on((213.36, 38.1), 1, text="left"),
-        "c_gnss_cgs": on((218.44, 38.1), 1),
-        "q_gnss_switch": on((231.14, 38.1), 1, rot=270, text="below"),
-        "c_gnss_cgd": on((241.3, 38.1), 1),
+        "r_gnss_g": on((205.74, 40.64), 2, rot=90),
+        "r_gnss_pu": on((213.36, 40.64), 1, text="left"),
+        "c_gnss_cgs": on((218.44, 40.64), 1),
+        "q_gnss_switch": on((231.14, 40.64), 1, rot=270, text="below"),
+        "c_gnss_cgd": on((241.3, 40.64), 1),
         "jp_gnss": on(("q_gnss_switch.3", 12.7, 0), 1, value=JUMPER),
     },
     "wires": [
@@ -190,14 +194,16 @@ MCU = {
         ["j_swd.4", "u_mcu.SWDCLK"],
         ["j_swd.2", "u_mcu.SWDIO"],
         # VBUS filter into the module's USB detect
-        ["r_vbus_nrf.2", "c_vbus_nrf.1", ("u_mcu.VBUS", 0, -19.05), "u_mcu.VBUS"],
+        ["r_vbus_nrf.2", "c_vbus_nrf.1", ("u_mcu.VBUS", 0, -16.51), "u_mcu.VBUS"],
         # VSYS into VBAT_NRF, with its capacitor
-        ["c_vddh.1", ("u_mcu.VBAT_NRF", 0, -19.05), "u_mcu.VBAT_NRF"],
+        ["c_vddh.1", ("u_mcu.VBAT_NRF", 0, -16.51), "u_mcu.VBAT_NRF"],
         # UART to the GNSS, 1 kOhm in the nRF's TX line
         ["u_mcu.P0.15", "u_gnss.TXD"],
         ["u_mcu.P0.16", "r_gnss_rxd.1"],
         ["r_gnss_rxd.2", "u_gnss.RXD"],
         ["u_mcu.P0.05", "u_gnss.EXTINT"],
+        # the GNSS enable up to its soft-start, clear of the labels beside the module
+        ["u_mcu.P1.02", ("u_mcu.P1.02", 17.78, 0), ("u_mcu.P1.02", 17.78, -48.26), "r_gnss_g.1"],
         # QSPI to the flash
         ["u_mcu.P0.26", "r_flash_cs.1", "u_flash.CS"],
         ["u_mcu.P0.03", "u_flash.SCLK"],
@@ -208,11 +214,11 @@ MCU = {
         ["u_flash.VCC", "c_flash.1", ("u_flash.VCC", 12.7, 0)],
         # the module's two SX1262 supply pads, and the GNSS VCC and V_IO, each pair on one rail with its capacitors
         ["u_mcu.VBAT_SX", ("u_mcu.VBAT_SX", 0, -5.08), ("u_mcu.VBAT_IO_SX", 0, -5.08), "u_mcu.VBAT_IO_SX"],
-        [("u_mcu.VBAT_IO_SX", 0, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -19.05)],
-        [("u_mcu.VBAT_IO_SX", 2.54, -19.05), "c_sx.1", "c_sx_bulk.1"],
+        [("u_mcu.VBAT_IO_SX", 0, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -16.51)],
+        [("u_mcu.VBAT_IO_SX", 2.54, -16.51), "c_sx.1", "c_sx_bulk.1"],
         ["u_gnss.V_IO", ("u_gnss.V_IO", 0, -5.08), ("u_gnss.VCC", 0, -5.08), "u_gnss.VCC"],
-        [("u_gnss.V_IO", 5.08, -5.08), ("u_gnss.V_IO", 5.08, -16.51), "c_gnss.1", "c_gnss_bulk.1"],
-        ["c_gnss_bckp.1", ("u_gnss.V_BCKP", 0, -16.51), "u_gnss.V_BCKP"],
+        [("u_gnss.V_IO", 5.08, -5.08), ("u_gnss.V_IO", 5.08, -13.97), "c_gnss.1", "c_gnss_bulk.1"],
+        ["c_gnss_bckp.1", ("u_gnss.V_BCKP", 0, -13.97), "u_gnss.V_BCKP"],
         # antenna chain, flowing in from the u.FL on the right
         ["u_gnss.RF_IN", "fl_gnss_saw.4"],
         ["fl_gnss_saw.1", "c_gnss_dc_block.2"],
@@ -221,28 +227,36 @@ MCU = {
         ["r_gnss_bias.2", ("l_gnss_bias.1", 0, 5.08), "l_gnss_bias.1"],
         # GNSS soft-start: high-side P-FET, gate network above it
         ["r_gnss_g.2", "r_gnss_pu.1", "c_gnss_cgs.1", "q_gnss_switch.1", "c_gnss_cgd.1"],
-        [(200.66, 45.72), "r_gnss_pu.2", "c_gnss_cgs.2", "q_gnss_switch.2"],
+        [(200.66, 48.26), "r_gnss_pu.2", "c_gnss_cgs.2", "q_gnss_switch.2"],
         ["q_gnss_switch.3", "c_gnss_cgd.2", "jp_gnss.1"],
         ["jp_gnss.2", ("jp_gnss.2", 10.16, 0)],
+        # every ground pad of the module and the GNSS on a comb, one ground symbol under it
+        ["u_mcu.14", ("u_mcu.14", 0, 2.54), ("u_mcu.42", 0, 2.54), "u_mcu.42"],
+        *[[f"u_mcu.{n}", (f"u_mcu.{n}", 0, 2.54)] for n in (16, 22, 35, 36, 38)],
+        ["u_gnss.1", ("u_gnss.1", 0, 2.54), ("u_gnss.12", 0, 2.54), "u_gnss.12"],
+        ["u_gnss.10", ("u_gnss.10", 0, 2.54)],
     ],
     "power": [
-        ("VBUS_NRF", ("u_mcu.VBUS", 0, -19.05)),
-        ("VSYS", ("u_mcu.VBAT_NRF", 0, -19.05)),
+        ("VBUS_NRF", ("u_mcu.VBUS", 0, -16.51)),
+        ("VSYS", ("u_mcu.VBAT_NRF", 0, -16.51)),
         ("3V3", ("u_flash.VCC", 12.7, 0)),
-        ("3V3", ("u_mcu.VBAT_IO_SX", 2.54, -19.05)),
-        ("GNSS_3V3", ("u_gnss.V_IO", 5.08, -16.51)),
-        ("3V3", ("u_gnss.V_BCKP", 0, -16.51)),
-        ("3V3", (200.66, 45.72)),
+        ("3V3", ("u_mcu.VBAT_IO_SX", 2.54, -16.51)),
+        ("GNSS_3V3", ("u_gnss.V_IO", 5.08, -13.97)),
+        ("3V3", ("u_gnss.V_BCKP", 0, -13.97)),
+        ("3V3", (200.66, 48.26)),
         ("GNSS_3V3", ("jp_gnss.2", 10.16, 0)),
+        ("GND", ("u_mcu.35", 0, 2.54)),
+        ("GND", ("u_gnss.10", 0, 2.54)),
     ],
     "labels": [
         ("NRF_RESET", ("u_mcu.NRF_RESET", -12.7, 0), 0),
         ("SWCLK", ("u_mcu.SWDCLK", -12.7, 0), 0),
         ("SWDIO", ("u_mcu.SWDIO", -12.7, 0), 0),
-        ("GNSS_TXD", ("u_mcu.P0.15", 10.16, 0), 0),
+        ("GNSS_TXD", ("u_mcu.P0.15", 20.32, 0), 0),  # clear of the GNSS_EN_N wire above
         ("GNSS_RXD_MCU", ("u_mcu.P0.16", 10.16, 0), 0),
         ("GNSS_RXD", ("u_gnss.RXD", -12.7, 0), 0),
         ("GNSS_EXTINT", ("u_mcu.P0.05", 10.16, 0), 0),
+        ("GNSS_EN_N", (186.69, 40.64), 0),
         ("QSPI_CS", ("u_mcu.P0.26", 7.62, 0), 0),
         ("QSPI_SCK", ("u_mcu.P0.03", 7.62, 0), 0),
         ("QSPI_IO0", ("u_mcu.P0.30", 7.62, 0), 0),
@@ -276,7 +290,9 @@ MCU = {
             "FL1 keeps the tag's 869 MHz transmitter out of\n"
             "the LNA; C21 blocks DC from the SAW.\n"
             "R10, L1, C15: bias-T for an active antenna,\n"
-            "not fitted.",
+            "not fitted.\n"
+            "FL1: do not substitute. A GPS L1 / Galileo E1\n"
+            "SAW, 50 Ω in and out with no matching.",
             (233.68, 116.84),
             NOTE,
         ),
@@ -284,7 +300,7 @@ MCU = {
             "U4: VIO_SEL open selects 3.3 V I/O; RESET_N has an internal\n"
             "10 kΩ pull-up; SAFEBOOT_N (shared with TIMEPULSE), SDA and SCL\n"
             "stay open.",
-            (200.66, 142.24),
+            (200.66, 147.32),
             NOTE,
         ),
     ],
@@ -321,6 +337,7 @@ IO = {
         ["u_imu.SA0", ("u_imu.SA0", -5.08, 0), ("u_imu.SCX", -5.08, 2.54)],
         ["u_imu.SDX", ("u_imu.SDX", -5.08, 0)],
         ["u_imu.SCX", ("u_imu.SCX", -5.08, 0)],
+        ["u_imu.6", ("u_imu.6", 0, 2.54), ("u_imu.7", 0, 2.54), "u_imu.7"],
         # both supply pins on one 3V3 rail, a capacitor at each end
         ["c_imu_vddio.1", "c_imu_vdd.1"],
         [("u_imu.VDD_IO", 0, -7.62), "u_imu.VDD_IO"],
@@ -345,6 +362,7 @@ IO = {
     ],
     "power": [
         ("GND", ("u_imu.SCX", -5.08, 2.54)),
+        ("GND", ("u_imu.6", 0, 2.54)),
         ("3V3", ("u_imu.VDD_IO", 5.08, -7.62)),
         ("VSYS", (152.4, 50.8)),
         ("3V3", (208.28, 50.8)),
@@ -369,7 +387,8 @@ IO = {
         (
             "SOS button on a wire to the enclosure wall: ESD array at\n"
             "the pad, 1 kΩ into the nRF pin. Pressed, the pin reads\n"
-            "0.24 V against the nRF's 13 kΩ pull-up.",
+            "0.24 V against the nRF's 13 kΩ pull-up. Debounced in\n"
+            "firmware, so no RC filter.",
             (205.74, 119.38),
             NOTE,
         ),
