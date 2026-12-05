@@ -142,7 +142,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 **Rider interface**
 - **SOS button:** wire pads, nRF pull-up. It is the one input wired off the board, so an H5VU13U ESD array sits at the pad and 1 kΩ in series protects the nRF pin. Pressed, the pin reads 0.24 V against the 13 kΩ pull-up: a solid low, and a valid SENSE wake from System OFF (ADR 0059).
 - **Buzzer: MLT-8540H magnetic,** 2.7 kHz, 85 dB at 10 cm. It runs from VSYS (3.0–4.4 V, inside its 2.5–4.5 V range) through an AO3400A, with a flyback diode. The firmware drives it at 2.7 kHz (`tag_rev_b::BUZZER_FREQ_HZ`).
-- **Vibration motor:** wire pads, from 3V3 through an AO3400A, with a flyback diode.
+- **Vibration motor:** wire pads, from 3V3 through an AO3400A, with a flyback diode. C22, 100 nF from 3V3 to GND at the pads, keeps the motor's brush noise off the rail the SX1262 and the GNSS share (F-059). It sits above the pads, far enough in to clear the rail rule of 21.6 (distances in `hw/tag/review.md`).
 - **One status LED.**
 
 **Dock:** four wire pads (VBUS, D−, D+, GND) for the wires from the USB-C port board (ADR 0080, spec 23.6). The port board carries the sealed receptacle and the CC pull-downs. There is a TVS on VBUS and an ESD array on D+/D−.

@@ -331,7 +331,8 @@ IO = {
         "q_buzzer": on((170.18, 68.58), 3, text="right"),
         "r_buzzer_pd": on((154.94, 73.66), 1),
         "d_motor": on((215.9, 50.8), 1, rot=270, text="left"),
-        "j_motor": on((228.6, 55.88), 1, text="right", value="Motor, wire pads"),
+        "c_motor": on((223.52, 50.8), 1),
+        "j_motor": on((236.22, 55.88), 1, text="right", value="Motor, wire pads"),
         "q_motor": on((226.06, 68.58), 3, text="right"),
         "r_motor_pd": on((210.82, 73.66), 1),
         "r_led": on((157.48, 99.06), 1, rot=90),
@@ -358,9 +359,9 @@ IO = {
         ["bz_buzzer.2", (172.72, 63.5), (170.18, 63.5)],
         ["q_buzzer.1", "r_buzzer_pd.1", (147.32, 73.66)],
         # vibration motor, the same on 3V3
-        [(208.28, 50.8), "d_motor.1", (228.6, 50.8), "j_motor.1"],
+        [(208.28, 50.8), "d_motor.1", "c_motor.1", (236.22, 50.8), "j_motor.1"],
         ["d_motor.2", (215.9, 63.5), (226.06, 63.5), "q_motor.3"],
-        ["j_motor.2", (228.6, 63.5), (226.06, 63.5)],
+        ["j_motor.2", (236.22, 63.5), (226.06, 63.5)],
         ["q_motor.1", "r_motor_pd.1", (203.2, 73.66)],
         # status LED, sunk by the nRF
         [(152.4, 99.06), "r_led.1"],
@@ -390,7 +391,8 @@ IO = {
         ("U6: I2C address 0x6A (SA0 low); CS high selects I2C.", (40.64, 109.22), NOTE),
         (
             "Q3, Q4: low-side drivers; D3, D4 clamp the coils' flyback.\n"
-            "R15, R16 hold the gates low while the nRF pin floats.",
+            "R15, R16 hold the gates low while the nRF pin floats.\n"
+            "C22 keeps the motor's brush noise off 3V3.",
             (205.74, 96.52),
             NOTE,
         ),

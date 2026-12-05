@@ -425,6 +425,9 @@ def build() -> Board:
         # Access for a stuck receiver: pull to GND by hand (F-011). On an L76K pin 18 is SET, also left open.
         testpoint("GNSS_RESET_N", "tp_gnss_reset_n")
         testpoint("GNSS_SAFEBOOT_N", "tp_gnss_safeboot_n")
+    with Group("rider"):
+        # Brush noise stays at the motor pads, off the rail the SX1262 and the GNSS share (F-059).
+        cap("100n", "0402", "3V3", "c_motor", pin=vib[1])
 
     return Board(circuit=circuit, mcu=mcu)
 
