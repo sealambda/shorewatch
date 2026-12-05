@@ -195,6 +195,14 @@ dy = 0.08
 residual = 0.0
 lands = true
 
+[C307418]
+part = "CL05A225KA5NUNC"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.06
+lands = true
+
 [C841192]
 part = "RT9080-33GJ5"
 rot = 270

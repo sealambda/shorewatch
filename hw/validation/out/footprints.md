@@ -70,6 +70,8 @@
 | TP4 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP5 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP6 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
+| TP7 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
+| TP8 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | U1 | Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm | F | 17 | 2.913 × 2.913 |
 | U2 | Package_TO_SOT_SMD:TSOT-23-5 | F | 5 | 2.275 × 1.900 |
 | U3 | beacon:RAK4630 | F | 44 | 22.740 × 14.740 |

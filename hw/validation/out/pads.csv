@@ -139,7 +139,7 @@ U4,RF_GPS:ublox_MAX,F,5,smd,roundrect,-4.7500,0.0000,0.0,1.8,0.8,,F.Cu F.Mask F.
 U4,RF_GPS:ublox_MAX,F,6,smd,roundrect,-4.7500,1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,3V3
 U4,RF_GPS:ublox_MAX,F,7,smd,roundrect,-4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_VIO
 U4,RF_GPS:ublox_MAX,F,8,smd,roundrect,-4.7500,3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_3V3
-U4,RF_GPS:ublox_MAX,F,9,smd,roundrect,-4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,9,smd,roundrect,-4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GNSS_RESET_N
 U4,RF_GPS:ublox_MAX,F,10,smd,roundrect,4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GND
 U4,RF_GPS:ublox_MAX,F,11,smd,roundrect,4.7500,3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_RF
 U4,RF_GPS:ublox_MAX,F,12,smd,roundrect,4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GND
@@ -148,7 +148,7 @@ U4,RF_GPS:ublox_MAX,F,14,smd,roundrect,4.7500,0.0000,0.0,1.8,0.8,,F.Cu F.Mask F.
 U4,RF_GPS:ublox_MAX,F,15,smd,roundrect,4.7500,-1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
 U4,RF_GPS:ublox_MAX,F,16,smd,roundrect,4.7500,-2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
 U4,RF_GPS:ublox_MAX,F,17,smd,roundrect,4.7500,-3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
-U4,RF_GPS:ublox_MAX,F,18,smd,roundrect,4.7500,-4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,
+U4,RF_GPS:ublox_MAX,F,18,smd,roundrect,4.7500,-4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GNSS_SAFEBOOT_N
 R1,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_TS
 R1,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
 U8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,F,1,smd,roundrect,-2.4750,-1.9050,0.0,1.95,0.6,,F.Cu F.Mask F.Paste,QSPI_CS
@@ -244,12 +244,14 @@ D6,beacon:DFN1006-3L_H5VU13U,F,2,smd,rect,0.3500,-0.2300,0.0,0.45,0.25,,F.Cu F.M
 D6,beacon:DFN1006-3L_H5VU13U,F,3,smd,rect,-0.3500,0.0000,180.0,0.45,0.7,,F.Cu F.Mask F.Paste,GND
 R11,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,I2C_SDA
 R11,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+TP7,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GNSS_RESET_N
 TP2,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,VBAT
 TP3,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,3V3
 JP1,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,1,smd,custom,-0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,BATT_CONN
 JP1,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,2,smd,custom,0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,BATT_MEAS
 TP6,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GND
 TP4,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GNSS_3V3
+TP8,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,GNSS_SAFEBOOT_N
 JP3,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,1,smd,custom,-0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,GNSS_SW
 JP3,Jumper:SolderJumper-2_P1.3mm_Bridged_RoundedPad1.0x1.5mm,B,2,smd,custom,0.6500,0.0000,0.0,1.0,0.5,,B.Cu B.Mask,GNSS_3V3
 TP5,TestPoint:TestPoint_Pad_D1.0mm,B,1,smd,circle,0.0000,0.0000,0.0,1.0,1.0,,B.Cu B.Mask,VDD_NRF

@@ -166,7 +166,8 @@ def build() -> Board:
         # all the time. From VBUS through 200 kOhm it reads 0.41-0.59 x VBUS: above VIH (1.4 V) on USB,
         # zero undocked, and about 5.4 V at the TVS's 9.2 V clamp, under EN1's 7 V rating (F-023).
         res("200k", "VBUS", "CHG_EN1", "r_chg_en1")
-        cap("1u", "0402", "VBUS", "c_chg_in")
+        # 1-10 uF at IN (Table 7-1). 2.2 uF keeps about 0.9 uF at 5 V; it stays an 0402, on the rail edge (F-020, F-064).
+        cap("2.2u", "0402", "VBUS", "c_chg_in")
         # 4.7-47 uF on OUT and BAT (Table 7-1); a 4.7 uF 0402 X5R keeps about half of it at 4.2 V.
         cap("10u", "0603", "VSYS", "c_chg_out")
         cap("10u", "0603", "VBAT", "c_chg_bat")
@@ -280,12 +281,13 @@ def build() -> Board:
         gnss[5] += n["GNSS_EXTINT"]
         # RESET_N: internal pull-up. Cycling GNSS_3V3 restarts the receiver but keeps its backup RAM (the stored
         # configuration, clock and orbits) while V_BCKP is up (integration manual p. 73): a full reset is
-        # UBX-CFG-RST, or switching 3V3 off.
-        gnss[9] += nc
+        # UBX-CFG-RST, or switching 3V3 off. Nothing drives it: a test pad only, created last (below; F-011).
+        gnss[9] += n["GNSS_RESET_N"]
         gnss[11] += n["GNSS_RF"]
         gnss[13] += nc
         gnss[14] += n["GNSS_VCC_RF"]
-        gnss[4, 15, 16, 17, 18] += nc
+        gnss[4, 15, 16, 17] += nc
+        gnss[18] += n["GNSS_SAFEBOOT_N"]  # internal pull-up; a test pad only (F-011)
         res("1k", "GNSS_RXD_MCU", "GNSS_RXD", "r_gnss_rxd")
         # Bulk on VCC, the core and RF supply with the dynamic current (integration manual 4.1.1); V_IO feeds
         # the I/O and clock through the link. u-blox shows no capacitors (Fig. 35).
@@ -420,6 +422,9 @@ def build() -> Board:
         c_block[1] += n["GNSS_ANT"]
         c_block[2] += n["GNSS_SAW"]
         res("0R", "GNSS_VIO", "GNSS_3V3", "r_gnss_vio")  # V_IO link: fitted for a MAX, open for an L76K (ADR 0143)
+        # Access for a stuck receiver: pull to GND by hand (F-011). On an L76K pin 18 is SET, also left open.
+        testpoint("GNSS_RESET_N", "tp_gnss_reset_n")
+        testpoint("GNSS_SAFEBOOT_N", "tp_gnss_safeboot_n")
 
     return Board(circuit=circuit, mcu=mcu)
 
@@ -459,6 +464,8 @@ _NET_NAMES = (
     "GNSS_SW",
     "GNSS_3V3",
     "GNSS_VIO",
+    "GNSS_RESET_N",
+    "GNSS_SAFEBOOT_N",
     "GNSS_RF",
     "GNSS_ANT",
     "GNSS_SAW",

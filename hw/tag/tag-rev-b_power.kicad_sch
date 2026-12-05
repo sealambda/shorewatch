@@ -3256,15 +3256,15 @@
 		(dnp no)
 		(uuid "2f686aab-e257-59b9-bc04-559bd32ae299")
 		(property "Reference" "C1"
-			(at 92.218 40.64 0)
+			(at 91.218 40.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Value" "1u"
-			(at 92.218 43.18 0)
+		(property "Value" "2.2u"
+			(at 91.218 43.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3289,7 +3289,7 @@
 				(hide yes)
 			)
 		)
-		(property "MPN" "CL05A105KA5NQNC"
+		(property "MPN" "CL05A225KA5NUNC"
 			(at 96.52 41.91 0)
 			(effects
 				(font
@@ -3298,7 +3298,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C52923"
+		(property "LCSC" "C307418"
 			(at 96.52 41.91 0)
 			(effects
 				(font
@@ -3307,7 +3307,7 @@
 				(hide yes)
 			)
 		)
-		(property "JLC" "basic"
+		(property "JLC" "extended"
 			(at 96.52 41.91 0)
 			(effects
 				(font
