@@ -31,10 +31,11 @@ def test_board_passes_every_rule(board):
 
 
 def test_missing_decoupling_is_caught(board):
-    for t in ("c_gnss", "c_gnss_bulk"):
-        for pin in part(board, t).pins:
-            pin.disconnect()
-    assert "decoupling" in rules(board)
+    """Without its capacitor VCC fails, and so does V_IO, which C12 serves through the 0 Ohm link (ADR 0143)."""
+    for pin in part(board, "c_gnss_bulk").pins:
+        pin.disconnect()
+    gnss = part(board, "u_gnss")
+    assert [f.where for f in run(board) if f.rule == "decoupling"] == [f"{gnss.ref}.7 V_IO", f"{gnss.ref}.8 VCC"]
 
 
 def test_two_capacitors_on_one_of_two_supply_pins_are_caught(board):

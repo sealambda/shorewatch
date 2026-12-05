@@ -251,7 +251,13 @@ def _publish(png: Path, margin: int = 32) -> Path:
 
 def copper(pcb: Path) -> list[Path]:
     out = []
-    for layer, name in {"F.Cu": "copper-top", "B.Cu": "copper-bottom"}.items():
+    # the inner planes too: a review of a four-layer board asks for every layer
+    for layer, name in {
+        "F.Cu": "copper-top",
+        "In1.Cu": "copper-in1",
+        "In2.Cu": "copper-in2",
+        "B.Cu": "copper-bottom",
+    }.items():
         path = DOCS / f"tag-{name}.svg"
         mirror = ["--mirror"] if layer == "B.Cu" else []
         _cli("pcb", "export", "svg", pcb, "-o", path, "--mode-single", "--layers", f"{layer},Edge.Cuts",

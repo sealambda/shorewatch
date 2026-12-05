@@ -90,8 +90,9 @@ Rev B of the rider tag is a 42 × 38 mm four-layer board: a RAK4630 module (nRF5
 | --- | --- |
 | <img src="docs/images/tag-board-top.webp" alt="Rev B board, top side, rendered" width="100%"> | <img src="docs/images/tag-board-bottom.webp" alt="Rev B board, bottom side, rendered" width="100%"> |
 | <img src="docs/images/tag-copper-top.svg" alt="Rev B top copper layer" width="100%"> | <img src="docs/images/tag-copper-bottom.svg" alt="Rev B bottom copper layer, mirrored as seen from below" width="100%"> |
+| <img src="docs/images/tag-copper-in1.svg" alt="Rev B inner layer 1, the ground plane" width="100%"> | <img src="docs/images/tag-copper-in2.svg" alt="Rev B inner layer 2, the 3V3 plane" width="100%"> |
 
-These are renders: `just hw-images` regenerates every image from the board and the enclosure code. The bottom copper is mirrored, as seen from below.
+These are renders: `just hw-images` regenerates every image from the board and the enclosure code. The bottom copper is mirrored, as seen from below; the last row is the two inner planes, ground and 3V3, seen from the top.
 
 <details>
 <summary>The enclosure, open (render)</summary>

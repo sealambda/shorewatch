@@ -1,6 +1,6 @@
 # 0142 — Ground stitching: 8 mm from a GND via, along the copper
 
-Date: 2026-11-17 · Status: Accepted (Giorgio, 2026-11-17: raise the bound to the stub-resonance one, 8 mm) · Spec 21.8
+Date: 2026-11-17 · Status: Accepted (Giorgio, 2026-11-17: raise the bound to the stub-resonance one, 8 mm). Amended 2026-12-01: the module keepouts allow vias and pours · Spec 21.8
 
 ## Context
 
@@ -13,7 +13,8 @@ A piece of pour tied to ground at one end is a quarter-wave stub: it resonates a
 - **Every point of an outer GND pour lies within `STITCH_MM` = 8 mm of a GND via, measured along the copper.** 8 mm resonates near 4.5 GHz, about 1.8 times BLE's 2.48 GHz, the highest band on the board. Using Er rather than the lower effective permittivity of an outer layer gives the lowest frequency, so the bound errs safe. It is an *initial guess*.
 - **The check refills the zones on a copy first** (`kicad-cli pcb drc --refill-zones --save-board`), so it measures what the fab will make, not a stale fill.
 - **Only vias count.** A through-hole GND pad also reaches In1, but through thermal spokes, and the board has two of them.
-- **No accepted-exceptions list.** Where vias are forbidden, the pour on the other side is stitched around its rim or left out.
+- **No accepted-exceptions list.** Where vias are forbidden (around the bare holes), the pour is stitched around the rim or left out.
+- **The module keepouts allow vias and pours.** They forbid tracks and pads only, so the pours under the RAK4630 and the MAX-M10S are stitched from underneath.
 
 ## Alternatives
 
@@ -24,11 +25,12 @@ A piece of pour tied to ground at one end is a quarter-wave stub: it resonates a
 
 ## Consequences
 
-- Rev B: 11 more GND vias, two B.Cu no-pour rule areas (under U3, and a 5 mm² sliver at most 0.6 mm wide) and a track from TP6 to the pour below U3. The worst point dropped from 25.5 mm to 7.6 mm.
+- Rev B pours ground under both modules on both outer layers, with GND vias under them; TP6 sits in the B.Cu pour. `just hw-check` holds the 8 mm bound.
 - `just hw-check` runs the refill, which takes a few seconds more.
 - The distance comes from an 8-neighbour walk over a 0.1 mm grid. It overstates a straight run by up to 8%, which errs toward more vias.
 - A future band above about 3 GHz (say Wi-Fi at 5 GHz) tightens the bound: it is one constant.
 
 ## History
 
+- 2026-11-20: the module keepouts opened to vias and pours (board commit `31b0952`); the two B.Cu no-pour rule areas and TP6's track went. Before, 11 added vias, those two rule areas (under U3, and a 5 mm² sliver) and a track from TP6 brought the worst point from 25.5 mm to 7.6 mm.
 - 2026-11-17: proposed at 4 mm (λ/20 at GNSS L1). Raised to 8 mm, the stub-resonance bound, once the board was stitched as far as the routing allows.

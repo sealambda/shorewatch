@@ -9,7 +9,7 @@ flowchart LR
   DOCK["Dock pads J1<br/>VBUS, D−, D+, GND"] --> TVS["D1 SMF5.0A TVS"]
   TVS --> CHG["U1 BQ24073<br/>IN → OUT (VSYS), BAT"]
   TVS -->|"2.2 Ω + 100 nF"| NRFVBUS["U3 RAK4630 VBUS<br/>(USB detect)"]
-  TVS -->|"100 kΩ"| EN1["U1 EN1 (USB500)"]
+  TVS -->|"200 kΩ"| EN1["U1 EN1 (USB500)"]
   CELL["LiPo + PCM<br/>J2 JST-PH"] --> JP1["JP1"] --> Q1["Q1 AO3401A<br/>reverse polarity"] --> VBAT["VBAT"] --> CHG
   CHG --> VSYS["VSYS 3.0–4.4 V"]
   VSYS --> VDDH["U3 VBAT_NRF (VDDH)<br/>REG0 → VDD_NRF 3.3 V"]
@@ -19,7 +19,7 @@ flowchart LR
   V33 --> SENS["U6 LSM6DSVETR, U8 P25Q32SH"]
   V33 --> BCKP["U4 V_BCKP"]
   V33 --> MOT["Motor J5 via Q4"]
-  V33 --> SS["Q2 AO3401A soft start<br/>gate = P1.02"] --> JP3["JP3"] --> G33["GNSS_3V3 → U4 VCC, V_IO"]
+  V33 --> SS["Q2 AO3401A soft start<br/>gate = P1.02"] --> JP3["JP3"] --> G33["GNSS_3V3 → U4 VCC; V_IO through R20 (0 Ω)"]
 ```
 
 ## Signals

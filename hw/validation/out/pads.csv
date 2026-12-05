@@ -23,6 +23,8 @@ D4,Diode_SMD:D_SOD-123,F,1,smd,roundrect,-1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask
 D4,Diode_SMD:D_SOD-123,F,2,smd,roundrect,1.6500,0.0000,0.0,0.9,1.2,,F.Cu F.Mask F.Paste,VIB_NEG
 R12,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,I2C_SCL
 R12,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,3V3
+R20,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_VIO
+R20,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GNSS_3V3
 C1,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,VBUS
 C1,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
 J1,Connector_Wire:SolderWire-0.127sqmm_1x04_P3.7mm_D0.48mm_OD1mm,F,1,thru_hole,roundrect,0.0000,0.0000,0.0,1.7,1.7,0.7,*.Cu *.Mask,VBUS
@@ -135,7 +137,7 @@ U4,RF_GPS:ublox_MAX,F,3,smd,roundrect,-4.7500,-2.2000,0.0,1.8,0.8,,F.Cu F.Mask F
 U4,RF_GPS:ublox_MAX,F,4,smd,roundrect,-4.7500,-1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,
 U4,RF_GPS:ublox_MAX,F,5,smd,roundrect,-4.7500,0.0000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_EXTINT
 U4,RF_GPS:ublox_MAX,F,6,smd,roundrect,-4.7500,1.1000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,3V3
-U4,RF_GPS:ublox_MAX,F,7,smd,roundrect,-4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_3V3
+U4,RF_GPS:ublox_MAX,F,7,smd,roundrect,-4.7500,2.2000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_VIO
 U4,RF_GPS:ublox_MAX,F,8,smd,roundrect,-4.7500,3.3000,0.0,1.8,0.8,,F.Cu F.Mask F.Paste,GNSS_3V3
 U4,RF_GPS:ublox_MAX,F,9,smd,roundrect,-4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,
 U4,RF_GPS:ublox_MAX,F,10,smd,roundrect,4.7500,4.4000,0.0,1.8,0.7,,F.Cu F.Mask F.Paste,GND
@@ -181,8 +183,6 @@ U6,Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,F,14,smd,roundrect,-0.5000
 Q2,Package_TO_SOT_SMD:SOT-23,F,1,smd,roundrect,-0.9375,-0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GNSS_GATE
 Q2,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,3V3
 Q2,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GNSS_SW
-C13,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GNSS_3V3
-C13,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
 C18,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
 C18,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
 R2,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_ISET

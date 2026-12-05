@@ -1,6 +1,6 @@
 # 0059 — Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up
 
-Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio (Claude's pre-order review, done at Giorgio's request to fix what needs fixing; his KiCad review in procedure 08 accepts it)
+Date: 2026-10-06 · Status: Accepted 2026-10-12 by Giorgio (Claude's pre-order review, done at Giorgio's request to fix what needs fixing; his KiCad review in procedure 08 accepts it). Amended 2026-12-05: EN1's resistor is 200 kΩ (F-023)
 
 ## Context
 
@@ -25,7 +25,7 @@ Before the order, every part of rev A was checked against its primary data sheet
 
 ## Decision
 
-- **EN1 from VBUS through 100 kΩ.** The internal pull-down completes a divider of about 0.74 × VBUS (0.58 at the IIH limit): 2.5–4.1 V on USB, above the 1.4 V VIH. Hot-plug overshoot, which the TVS clamps, stays near EN1's 7 V rating at worst, and the 100 kΩ limits any current into the pin to tens of microamps. EN1 is low, and draws nothing, whenever the tag is undocked. EN2 stays at GND, so docked is still USB500.
+- **EN1 from VBUS through 200 kΩ.** The internal pull-down completes a divider of about 0.59 × VBUS (0.41 at the IIH limit): 1.8–3.2 V on USB, above the 1.4 V VIH. At the TVS's 9.2 V clamp EN1 stays near 5.4 V, under its 7 V rating, and the 200 kΩ limits any current into the pin to tens of microamps. EN1 is low, and draws nothing, whenever the tag is undocked. EN2 stays at GND, so docked is still USB500.
 - **The module's VBUS pad behind 10 Ω, with 100 nF at the pad.**
   - With the module's 4.7 µF this is a 48 µs low-pass, far slower than the cable's ringing (a few microseconds per cycle).
   - The nRF52840 draws a few milliamps from VBUS, which drops tens of millivolts.
@@ -51,3 +51,7 @@ Before the order, every part of rev A was checked against its primary data sheet
 - The soft-off estimate drops to about 5–10 µA: the charger's sleep current, the nRF52840 in System OFF and the LDO's 0.1 µA. ADR 0057's 10–20 µA had no EN1 term; hardware fact R8 is updated and measured in procedure 07.
 - The board is re-laid out (`just hw-layout`). Placement elsewhere is unchanged.
 - The open question about U1's thermal vias (spec 19) is answered by the board as built. The vias are tented on the bottom, and TI's land pattern accepts tented vias under paste (RGT0016C, note 5).
+
+## History
+
+- 2026-12-05: EN1's resistor (R4) 200 kΩ, a BOM-only change (validation F-023). Before, 100 kΩ gave 0.74 × VBUS (0.58 at the IIH limit), which put EN1 at 6.8 V during a 9.2 V clamp, 0.2 V under its rating.

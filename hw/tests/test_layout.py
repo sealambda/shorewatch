@@ -355,6 +355,16 @@ def test_stitching_distance_runs_along_the_copper_not_across_a_gap():
     assert np.isinf(d[20, 10])  # not copper
 
 
+def test_a_via_in_a_solder_pad_is_caught(tmp_path):
+    assert layout.vias_in_pads() == []
+    o = layout._pcb_pad_outlines(layout.PCB)[("U3", "35")][0]
+    x, y = sum(p[0] for p in o) / 4, sum(p[1] for p in o) / 4 + 0.6  # just inside the pad's end, as F-067's was
+    via = f'(via (at {x} {y}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "GND"))'
+    pcb = tmp_path / "planted.kicad_pcb"
+    pcb.write_text(layout.PCB.read_text().rstrip().removesuffix(")") + via + ")")
+    assert [p.split(":")[0] for p in layout.vias_in_pads(pcb)] == ["U3.35"]
+
+
 def _drop_gnd_vias(text: str, near: tuple[float, float], radius: float) -> str:
     def far(m):
         x, y = map(float, re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", m[0]).groups())

@@ -15,7 +15,6 @@
 | C10 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C11 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C12 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
-| C13 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C14 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C15 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
 | C17 | Capacitor_SMD:C_0402_1005Metric | F | 2 | 0.960 × 0.000 |
@@ -64,6 +63,7 @@
 | R17 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R18 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | R19 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
+| R20 | Resistor_SMD:R_0402_1005Metric | F | 2 | 1.020 × 0.000 |
 | TP1 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP2 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |
 | TP3 | TestPoint:TestPoint_Pad_D1.0mm | B | 1 | 0.000 × 0.000 |

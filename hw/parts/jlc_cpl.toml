@@ -59,6 +59,14 @@ dy = 0.0
 residual = 0.0437
 lands = true
 
+[C17168]
+part = "0402WGF0000TCE"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.08
+lands = true
+
 [C19702]
 part = "CL10A106KP8NNNC"
 rot = 0
@@ -93,6 +101,14 @@ lands = true
 
 [C25741]
 part = "0402WGF1003TCE"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.08
+lands = true
+
+[C25764]
+part = "0402WGF2003TCE"
 rot = 0
 dx = 0.0
 dy = 0.0

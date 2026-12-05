@@ -60,19 +60,19 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    fw-tag 100 board rev-b
    start reason StartReason { button: false, vbus: false, raw: ... }
    selftest imu LSM6DSV @6a id 70 ok
-   selftest flash RDID xx xx xx ok
+   selftest flash RDID 85 60 16 ok
    selftest pass
    charger input none charging no
    SX1262 ready
    accelerometer impact interrupt at ... g
-   gnss MAX-M10S at 38400 baud
+   gnss MAX-M10S at 9600 baud
    gnss cfg port and rate acked
    gnss cfg signals acked
    gnss receiving
    battery ... mV ...%
    ```
    No `selftest pass` or `selftest FAIL` line within a few seconds means an I²C transaction hung: the watchdog does not reset for it (spec 10.6). Note which `selftest` lines did appear, power-cycle, and report it. `accelerometer stalled` means the same for the impact sensor.
-   - Note the three flash RDID bytes. PUYA's manufacturer code is expected to be 0x85, but that is **unverified**: the short-form data sheet omits it.
+   - The flash must answer RDID with 85 60 16 (P25Q32SH Datasheet p. 80). `expected 85 60 16` with other bytes means another part was fitted, or the bus is wrong (00 00 00 or ff ff ff): stop and report the bytes.
    - `selftest imu … id 70` also checks R4: the LSM6DSVETR answers as DS13476's LSM6DSV does. Another ID means the E variant differs; stop and report it.
    - "not provisioned" is expected until step 7.
 
@@ -124,7 +124,7 @@ With the firmware running, measure:
 1. **Charge.** Replace the bench supply with a protected LiPo (pin 1 **+**), then plug USB into the dock pads through a USB power meter.
    - The log shows `charger input ok charging yes`.
    - Note the current: about 400 mA into a partly charged cell (R_ISET 2.2 kΩ), plus a few mA for the board. Most bench supplies cannot sink current, so they cannot stand in for the cell here.
-2. **NTC.** Warm the NTC (R1: an 0402 on the top, about 10 mm below the battery connector J2 and 3 mm to its left, seen from the top as KiCad shows it) to about 60 °C with a hot-air tool on low: charging should stop (`charging no`). The charger's own trip is 47–56 °C (ADR 0124); the firmware's 45 °C limit comes with ADR 0125. Let it cool: charging resumes.
+2. **NTC.** Warm the NTC (R1: an 0402 on the top, in the top-left corner beside the Tag-Connect footprint J6, about 3 mm from the left edge and 6 mm from the top, seen from the top as KiCad shows it) to about 60 °C with a hot-air tool on low: charging should stop (`charging no`). The charger's own trip is 47–56 °C (ADR 0124); the firmware's 45 °C limit comes with ADR 0125. Let it cool: charging resumes.
 3. **Fit the meter in the battery lead first.** The tag must be off when you read it, and cutting JP1 later would cut its power, so the next power-up would start it on.
    1. Unplug USB and J2.
    2. Solder a short wire to each pad of solder jumper **I BAT** (JP1, on the bottom), then cut the bridge between the pads.

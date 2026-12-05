@@ -39,7 +39,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0033](0033-tag-storage-and-provisioning.md) | Tag storage and provisioning | Accepted; amendment (confirmed reservations, step 64) accepted |
 | [0034](0034-firmware-review-before-bench.md) | Firmware fixes before the first bench session | Accepted |
 | [0035](0035-reg0-output-voltage.md) | The firmware sets the nRF52840 REG0 output to 3.3 V | Accepted |
-| [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART, soft off | Accepted |
+| [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART at 9600 baud, soft off | Accepted; amended by 0105 and 2026-12-01 (9600 baud, flash ID checked) |
 | [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
 | [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit, receivers by feature | Accepted |
 | [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Accepted; amendment (0114: the reason in the retained state) proposed |
@@ -54,7 +54,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
 | [0058](0058-conformity-strategy.md) | Conformity strategy: self-declared CE, module kept, 22 dBm kept | Proposed |
-| [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Accepted |
+| [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Accepted; amended 2026-12-05 (EN1 through 200 kΩ) |
 | [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Accepted, with its amendments |
 | [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Superseded by 0104 |
@@ -127,6 +127,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0139](0139-one-imu-no-barometer.md) | One IMU on rev B: the LSM6DSVETR (Economic PCBA) raises the impact interrupt; the LIS2DH12 and the SPA06-003 barometer are removed with their references retired, and submersion sensing is dropped | Accepted; removal pending confirmation |
 | [0140](0140-drc-at-jlc-limits.md) | DRC never runs looser than JLCPCB's capabilities: Board Setup plus `tag-rev-b.kicad_dru`, each custom rule with a planted-fault test; silkscreen to pad at 0.10 mm (JLC trims to 0.15 mm), copper to edge 0.4 mm for V-cut rails, mask web 0.13 mm with J3's U.FL opening allowed | Silkscreen to pad accepted; the rest proposed |
 | [0141](0141-schematic-drawn-from-a-layout.md) | The schematic drawn from a hand-written layout (`schematic_layout.py`) with KiCad's own symbols for every part but the six IC boxes, whose pins face what they connect to; titled Shorewatch; tag.py stays the circuit, parity and ERC the gate | Accepted; NRF_RESET's "io" role proposed; amended 2026-11-29 (every IC pin drawn, none stacked) |
-| [0142](0142-ground-stitching-rule.md) | Every point of an outer GND pour within 8 mm (initial guess, stub resonance above BLE) of a GND via, measured along the copper on zones refilled from a copy; only vias count, no accepted exceptions | Accepted |
+| [0142](0142-ground-stitching-rule.md) | Every point of an outer GND pour within 8 mm (initial guess, stub resonance above BLE) of a GND via, measured along the copper on zones refilled from a copy; only vias count, no accepted exceptions | Accepted; amended 2026-12-01 (the module keepouts allow vias and pours) |
+| [0143](0143-gnss-vio-link-l76k.md) | A 0 Ω link (R20) on the GNSS V_IO pin, left out to fit a Quectel L76K, whose pin 7 must float; C13 removed; a supply pin behind a 0 Ω link counts as decoupled | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

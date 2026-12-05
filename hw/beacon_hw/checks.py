@@ -80,8 +80,13 @@ def connections(circuit) -> list[Finding]:
 
 def decoupling(circuit) -> list[Finding]:
     """Every supply input of a table-defined part has a capacitor from its net to GND. Where a part
-    has differently named supply inputs on one net, a capacitor names each one (`cap(..., pin=)`)."""
+    has differently named supply inputs on one net, a capacitor names each one (`cap(..., pin=)`).
+    A 0 Ohm link is a wire: a capacitor on one side of it serves the other (ADR 0143)."""
     caps = {nets for _, nets in _two_pin_nets(circuit, "C")}
+    for link, nets in _two_pin_nets(circuit, "R"):
+        if link.value == "0R" and len(nets) == 2:
+            a, b = nets
+            caps |= {frozenset((y, GND)) for x, y in ((a, b), (b, a)) if frozenset((x, GND)) in caps}
     served = {(c.serves.part.ref, c.serves.name) for c in circuit.parts if getattr(c, "serves", None) is not None}
     out = []
     for part in circuit.parts:
