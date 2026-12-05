@@ -37,7 +37,8 @@ pins = [
   [15, "VIO_SEL",    "nc",      "", 0],
   [16, "SDA",        "nc",      "", 0],
   [17, "SCL",        "nc",      "", 0],
-  [18, "SAFEBOOT_N", "nc",      "", 0],
+  # Internal pull-up; low at power-up enters safe boot. Left open but for a test pad (F-011).
+  [18, "SAFEBOOT_N", "in",      "", 0],
 ]
 
 # Schematic symbol (spec 21.2): pins per side in drawing order, "" a one-pin gap. The UART faces the

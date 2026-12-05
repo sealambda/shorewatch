@@ -104,7 +104,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 - **Module VBUS.** The RAK4630's VBUS pad (the nRF52840's VBUS) is rated 5.8 V, below the TVS's 6.4 V breakdown. A 2.2 Ω series resistor, with 100 nF at the pad and the module's own 4.7 µF, filters the ringing of the hot-plugged cable (ADR 0059). It is Nordic's reference value: the nRF allows at most 6 Ω on VBUS, cable included (PS v1.11 R_SOURCE,VBUS), and the 10 Ω first drawn was too much (ADR 0124). Only the filter protects the pad between its 5.8 V rating and the TVS's clamp.
 - **The 3V3 rail is off until the firmware enables it.** That keeps the sensors and the SX1262 unpowered until UICR.REGOUT0 is 3.3 V (ADR 0035), and soft off (ADR 0057) switches it off again.
 - **Battery voltage** is read on the nRF's internal VDDH/5 channel, so there is no divider and no leakage. On USB, VDDH reads VSYS.
-- **Measurement.** Bridged solder jumpers JP1 (battery), JP2 (3V3) and JP3 (GNSS) are cut to insert a meter, then re-bridged. Test pads: VSYS, VBAT, 3V3, GNSS_3V3, VDD_NRF, GND.
+- **Measurement.** Bridged solder jumpers JP1 (battery), JP2 (3V3) and JP3 (GNSS) are cut to insert a meter, then re-bridged. Test pads: VSYS, VBAT, 3V3, GNSS_3V3, VDD_NRF, GND, and the GNSS receiver's RESET_N and SAFEBOOT_N (TP7, TP8; F-011). Both pins have pull-ups inside the module: nothing drives them, and pulling one to GND by hand resets the receiver or holds it in safe boot for a firmware recovery.
 - **Reverse-polarity limit.** The P-FET's gate is tied to GND, so it blocks a reversed cell only while the tag is undocked. Docked with a reversed cell, the charger's battery short check sources 4–11 mA into BAT while VBAT is under 1.6–2.0 V (SLUS810N 9.3.5); the FET conducts and the reversed cell is force-discharged, not charged, with about 40 mW in the FET (up to about 0.25 W with a high-threshold FET; `hw/validation/sim/reverse_polarity.md`). The cell's own protection eventually opens. The bench procedure checks polarity before docking.
 - **Two 3.3 V domains (ADR 0124).** The nRF's I/O runs from REG0 (3.3 V −10/+5 %), everything on 3V3 from the RT9080 (±2 %). Typical parts sit well inside VDD + 0.3 V, but REG0's −10 % corner would put 3.37 V on nRF pins rated 3.27 V. No other fixed rail does better (a 3.0 V rail lets the nRF's outputs overdrive the SX1262 and GNSS inputs), so bring-up measures TP VDD_NRF against TP 3V3 (procedure 07). One domain (RAK's single 3.3 V configuration) is a rev C candidate.
 - **REG0 stays a linear regulator.** The firmware does not enable REG0's DC-DC, so it does not matter whether RAK fits the module's L10 inductor (RAK4630 datasheet schematic note, unresolved).
@@ -172,7 +172,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts): 32 lines, 12 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts), so about $37 in loading fees per order on Economic.
+**The BOM** (`just hw-check` prints the counts): 33 lines, 13 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts, C1's 2.2 µF is extended), so about $40 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
@@ -183,7 +183,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard". Since ADR 0139 no part on the BOM is "Standard Only", so only these reflow limits argue for Standard.
 - Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
 - **Rails go on the top and bottom edges** (the 42 mm ones). Breaking a rail off flexes the board beside it, and a flexed ceramic part (capacitor, NTC) cracks. None sits within 3.2 mm of those two edges (`layout.edges`, 21.9) except one in the top-right corner, accepted (F-064; distances in `hw/tag/review.md`):
-  - **C1, the charger's 1 µF input.** It lies along the edge, the orientation a break line strains least, and moving it away from the edge moves it away from U1's IN pin. A crack has three outcomes:
+  - **C1, the charger's 2.2 µF input.** An 0402 rated 25 V keeps about 0.9 µF at 5 V (Samsung CL05A225KA5NUNC data sheet, DC-bias curve), against TI's 1–10 µF and the 0.39 µF the 1 µF part kept (F-020). An 0603 would keep more, but a larger chip cracks sooner and sits nearer the edge. It lies along the edge, the orientation a break line strains least, and moving it away from the edge moves it away from U1's IN pin. A crack has three outcomes:
     - *open:* U1 loses its input bypass, and D1 still clamps the hot-plug ringing; charging works;
     - *hard short:* the dock's supply current-limits and the tag does not charge, which shows at the dock;
     - *resistive short,* the usual flex-crack failure: while docked, the supply drives watts into the 0402 inside the sealed shell, next to the cell, during unattended charging. Nothing on the board limits it. It is the one hazardous outcome.
@@ -191,7 +191,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
   - **Mitigations,** cheapest first:
     - the orientation C1 already has;
     - rails routed off, or their break tabs kept away from the top-right corner (procedure 09);
-    - a soft-termination 1 µF 0402 for C1 (Yageo CS, Walsin SH), whose polymer layer fails open. No such part was found in JLC's library; ask before ordering;
+    - a soft-termination 2.2 µF 0402 for C1 (Yageo CS, Walsin SH), whose polymer layer fails open. No such part was found in JLC's library; ask before ordering;
     - a dock that limits its current, a requirement for the port board (23.6).
 - Parts nearest the left and right edges (J2, J3, BZ1, C21) are in `hw/tag/review.md`; those edges carry no rail.
 
@@ -310,7 +310,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 
 **How it is edited.**
 - In KiCad, live through Konnect or by hand. KiCad's own Python on the closed board only does what the IPC API cannot: bulk removal, rule areas, the title block, the stack-up and the Specctra session import. Never text edits.
-- Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-b.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs.
+- Netlist changes: SKiDL, then KiCad's *Import Netlist* with `hw/out/tag-rev-b.net` (written by `just hw-check`), matching by reference, footprints not replaced. Footprints carry the netlist's library IDs. The import clears each footprint's fabrication attributes (not in BOM, not in position files, do not populate): set them again on the board-only and unfitted parts (test pads, jumpers, wire pads, the bias-T), or the paste layer covers the unfitted ones.
 - SKiDL numbers parts in creation order, so a part added after the layout is created at the end of `tag.build()` (re-entering its block's `Group`); anywhere else it would renumber every later part and the import would scramble the board (ADR 0124).
 - A part removed after the layout retires its reference where it was created (`retire` in `tag.build()`), so the later parts keep theirs. KiCad's Python then removes its footprint, the tracks of the nets that die with it and the stubs it leaves, on the closed board (ADR 0139).
 - Routing: the supplies, the GNSS RF feed and the USB pair by hand; the rest with the pinned, offline Freerouting (`just hw-route`, 21.8), then cleaned up by hand.

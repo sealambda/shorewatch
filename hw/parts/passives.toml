@@ -24,6 +24,9 @@
 "47p 0402"  = { mpn = "0402CG470J500NT", lcsc = "C1567", jlc = "basic", rating = 50 }
 "100n 0402" = { mpn = "CL05B104KO5NNNC", lcsc = "C1525",  jlc = "basic", rating = 16 }
 "1u 0402"   = { mpn = "CL05A105KA5NQNC", lcsc = "C52923", jlc = "basic", rating = 25 }
+# 2.2 uF 25 V for the charger's input: about -58 % at 5 V, 0.9 uF (its data sheet's DC-bias curve; F-020). Extended
+# (LCSC and jlcsearch, 2026-12-05).
+"2.2u 0402" = { mpn = "CL05A225KA5NUNC", lcsc = "C307418", jlc = "extended", rating = 25 }
 "4.7u 0402" = { mpn = "CL05A475MP5NRNC", lcsc = "C23733", jlc = "basic", rating = 10 }
 "10u 0603"  = { mpn = "CL10A106KP8NNNC", lcsc = "C19702", jlc = "basic", rating = 10 }
 "22u 0603"  = { mpn = "CL10A226MQ8NRNC", lcsc = "C59461", jlc = "basic", rating = 6.3 }

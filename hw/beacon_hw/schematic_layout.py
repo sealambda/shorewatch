@@ -175,6 +175,9 @@ MCU = {
         "c_gnss_bckp": on(("u_gnss.V_BCKP", -7.62, -13.97), 1, text="left"),
         "c_gnss_bulk": on(("u_gnss.VCC", 7.62, -13.97), 1),
         "r_gnss_vio": on(("u_gnss.V_IO", 1.27, -5.08), 1, rot=90, text="split"),
+        # staggered: clear of each other and of the flash's reference
+        "tp_gnss_reset_n": on(("u_gnss.RESET_N", -7.62, 0), 1, rot=90),
+        "tp_gnss_safeboot_n": on(("u_gnss.SAFEBOOT_N", -10.16, 0), 1, rot=90),
         "fl_gnss_saw": on(("u_gnss.RF_IN", 5.08, 0), 4, mirror=True),
         "c_gnss_dc_block": on(("fl_gnss_saw.1", 5.08, 0), 2, rot=270),
         "l_gnss_bias": on(("c_gnss_dc_block.1", 5.08, 0), 2, rot=180),
@@ -202,6 +205,8 @@ MCU = {
         ["u_mcu.P0.16", "r_gnss_rxd.1"],
         ["r_gnss_rxd.2", "u_gnss.RXD"],
         ["u_mcu.P0.05", "u_gnss.EXTINT"],
+        ["u_gnss.RESET_N", "tp_gnss_reset_n.1"],
+        ["u_gnss.SAFEBOOT_N", "tp_gnss_safeboot_n.1"],
         # the GNSS enable up to its soft-start, clear of the labels beside the module
         ["u_mcu.P1.02", ("u_mcu.P1.02", 17.78, 0), ("u_mcu.P1.02", 17.78, -48.26), "r_gnss_g.1"],
         # QSPI to the flash

@@ -4,7 +4,7 @@ Board: `hw/tag/tag-rev-b.kicad_pcb`
 
 ## Coordinate check
 
-108 of 724 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
+111 of 724 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
 
 ## Decoupling
 
@@ -18,7 +18,7 @@ Edge = pad edge to pad edge. GND via = centre of the capacitor's GND pad to the 
 | C4 | VSYS | U2.1 | 0.79 | 1.39 | 0.75 |
 | C5 | 3V3_LDO | U2.5 | 0.72 | 1.48 | 1.19 |
 | C6 | 3V3 | U3.20 | 2.00 | 3.14 | 0.93 |
-| C7 | 3V3 | U3.21 | 0.67 | 1.63 | 0.72 |
+| C7 | 3V3 | U3.21 | 0.67 | 1.63 | 0.86 |
 | C8 | VSYS | U3.44 | 3.19 | 3.92 | 1.61 |
 | C9 | VBUS_NRF | U3.1 | 0.97 | 1.90 | 1.03 |
 | C12 | GNSS_3V3 | U4.8 | 0.59 | 1.77 | 0.84 |
@@ -36,17 +36,17 @@ IPC-2221, 1 oz outer / 0.5 oz inner, 10 °C rise. A first estimate.
 | --- | --- | --- | --- | --- | --- | --- |
 | VBUS | 500 | 0.25 | F.Cu | 875 | 12 | 6 |
 | VSYS | 600 | 0.25 | F.Cu | 875 | 19 | 7 |
-| VBAT | 600 | 0.25 | F.Cu | 875 | 14 | 2 |
+| VBAT | 600 | 0.25 | F.Cu | 875 | 11 | 2 |
 | BATT_CONN | 600 | 0.25 | F.Cu | 875 | 2 | 1 |
 | BATT_MEAS | 600 | 0.25 | F.Cu | 875 | 4 | 1 |
 | 3V3_LDO | 350 | 0.25 | F.Cu | 875 | 4 | 1 |
-| 3V3 | 350 | 0.25 | F.Cu | 875 | 16 | 15 |
-| GNSS_3V3 | 110 | 0.2 | F.Cu | 745 | 9 | 1 |
+| 3V3 | 350 | 0.25 | F.Cu | 875 | 15 | 15 |
+| GNSS_3V3 | 110 | 0.2 | F.Cu | 745 | 10 | 1 |
 | GNSS_SW | 110 | 0.25 | F.Cu | 875 | 3 | 1 |
-| VDD_NRF | 30 | 0.127 | F.Cu | 536 | 17 | 4 |
+| VDD_NRF | 30 | 0.127 | F.Cu | 536 | 16 | 4 |
 | VBUS_NRF | 10 | 0.25 | F.Cu | 875 | 2 | 0 |
 | GNSS_VCC_RF | 50 | 0.36 | F.Cu | 1140 | 2 | 0 |
-| CHG_CE | 1 | 0.127 | F.Cu | 536 | 18 | 2 |
+| CHG_CE | 1 | 0.127 | F.Cu | 536 | 17 | 2 |
 
 ## RF feeds
 
@@ -71,9 +71,9 @@ Samples every 0.2 mm along each track, skipping each via's and hole's own cleara
 
 | Track layer | Plane | Tracks | Samples | Uncovered samples | Nets with uncovered samples |
 | --- | --- | --- | --- | --- | --- |
-| F.Cu | GND on In1.Cu | 191 | 1063 | 0 |  |
-| B.Cu | 3V3 on In2.Cu | 171 | 2535 | 0 |  |
-| B.Cu | GND on In1.Cu | 171 | 2535 | 0 |  |
+| F.Cu | GND on In1.Cu | 192 | 1068 | 0 |  |
+| B.Cu | 3V3 on In2.Cu | 170 | 2571 | 0 |  |
+| B.Cu | GND on In1.Cu | 170 | 2571 | 0 |  |
 
 ## Keep-out rule areas
 

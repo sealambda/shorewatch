@@ -71,7 +71,7 @@
       (pin input line (at -17.78 10.16 0) (length 5.08) (name "RXD" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
       (pin input line (at -17.78 5.08 0) (length 5.08) (name "EXTINT" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27)))))
       (pin input line (at -17.78 -2.54 0) (length 5.08) (name "RESET_N" (effects (font (size 1.27 1.27)))) (number "9" (effects (font (size 1.27 1.27)))))
-      (pin no_connect line (at -17.78 -5.08 0) (length 5.08) (name "SAFEBOOT_N" (effects (font (size 1.27 1.27)))) (number "18" (effects (font (size 1.27 1.27)))))
+      (pin input line (at -17.78 -5.08 0) (length 5.08) (name "SAFEBOOT_N" (effects (font (size 1.27 1.27)))) (number "18" (effects (font (size 1.27 1.27)))))
       (pin no_connect line (at -17.78 -7.62 0) (length 5.08) (name "TIMEPULSE" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27)))))
       (pin no_connect line (at -17.78 -10.16 0) (length 5.08) (name "VIO_SEL" (effects (font (size 1.27 1.27)))) (number "15" (effects (font (size 1.27 1.27)))))
       (pin no_connect line (at -17.78 -12.7 0) (length 5.08) (name "SDA" (effects (font (size 1.27 1.27)))) (number "16" (effects (font (size 1.27 1.27)))))
