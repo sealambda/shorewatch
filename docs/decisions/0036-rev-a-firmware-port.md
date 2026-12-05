@@ -1,6 +1,6 @@
 # 0036 — Rev A firmware port: board features, the M10 over UART, soft off
 
-Date: 2026-10-06 · Status: Accepted. Unverified on hardware until procedure 07 runs. Amended by [0105](0105-firmware-names-rev-b.md): the board is named rev B (`board-rev-b`, `fw_board::tag_rev_b`).
+Date: 2026-10-06 · Status: Accepted. Unverified on hardware until procedure 07 runs. Amended by [0105](0105-firmware-names-rev-b.md): the board is named rev B (`board-rev-b`, `fw_board::tag_rev_b`). Amended 2026-12-01: the MAX-M10S UART runs at 9600 baud.
 
 ## Context
 
@@ -9,7 +9,7 @@ Rev A (spec 21) changes what the tag firmware talks to: GNSS, battery, buzzer, a
 ## Decision
 
 - **Board features in `fw-tag`.** `board-wisblock` is the default; `board-rev-a` is selected with `--no-default-features`. Choosing both or neither is a `compile_error!`. `just fw-build` builds the modem and both tags.
-- **GNSS on rev A.** MAX-M10S on UARTE0 through embassy-nrf's `BufferedUarte`, at the receiver's default 38400 baud, so a cold receiver always answers.
+- **GNSS on rev A.** MAX-M10S on UARTE0 through embassy-nrf's `BufferedUarte`, at the module's power-up rate of 9600 baud (MAX-M10S data sheet, Table 20), so a cold receiver always answers.
   - Configuration uses two CFG-VALSET messages to the RAM and BBR layers, each waiting for its ACK:
     - port and rate: UBX only, NAV-PVT every solution, 1 Hz;
     - signals: GPS, Galileo, QZSS and SBAS; no BeiDou or GLONASS, because the patch is L1 only.
@@ -33,5 +33,9 @@ Rev A (spec 21) changes what the tag firmware talks to: GNSS, battery, buzzer, a
 ## Consequences
 
 - `unstable-pac` ties `fw-tag` to embassy-nrf's PAC version; upgrading embassy-nrf may need small changes in `power.rs`.
-- The PUYA flash ID is not verified (short-form data sheet), so the self-test only checks that the bus answers.
+- The self-test checks the flash's RDID answer, 85 60 16 (P25Q32SH Datasheet, p. 80).
 - Firmware for the IMU, the barometer and the session log stays out of v0 (spec 20).
+
+## History
+
+- 2026-12-01: the MAX-M10S UART at 9600 baud, and the flash ID checked (datasheet review before the rev B order). Before, the UART ran at 38400, the M10 firmware's default from the interface description, which the MAX-M10S module does not use; and the self-test only checked that the flash answered, because the document on file for it was a migration note without the ID.

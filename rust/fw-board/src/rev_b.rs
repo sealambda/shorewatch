@@ -7,8 +7,8 @@
 //! - [NRF-PS] nRF52840 Product Specification, SAADC (internal VDDHDIV5 input)
 //! - [RT-DS] Richtek RT9080 data sheet, DS9080-05
 
-/// GNSS UART baud rate: the MAX-M10S UART1 default ([M10-ID] CFG-UART1-BAUDRATE
-/// default 38400). The tag never changes it, so a cold receiver always answers.
+/// GNSS UART baud rate: the MAX-M10S module's power-up rate, 9600 ([M10-DS] Table
+/// 20). The tag never changes it, so a cold receiver always answers.
 pub const GNSS_UART_BAUD: u32 = beacon_core::ubx::m10::UART1_DEFAULT_BAUD;
 
 /// Wait after enabling the 3V3 LDO before touching the SX1262 or the sensors.
@@ -38,9 +38,11 @@ pub const IMU_WHO_AM_I_REG: u8 = crate::lsm6dsv::WHO_AM_I;
 pub const IMU_WHO_AM_I: u8 = crate::lsm6dsv::WHO_AM_I_VALUE;
 
 /// SPI NOR "read identification" opcode (JEDEC RDID, P25Q32SH command table).
-/// The expected PUYA ID bytes are not in the short-form data sheet, so the
-/// self-test only checks that the bus answers.
 pub const FLASH_RDID: u8 = 0x9F;
+
+/// What the P25Q32SH answers to RDID: manufacturer 85h (PUYA), memory type
+/// 60h, density 16h (P25Q32SH Datasheet, "Table ID Definitions", p. 80).
+pub const FLASH_ID: [u8; 3] = [0x85, 0x60, 0x16];
 
 /// Deep power-down (P25Q32SH command table "DP B9h"; 0.3 µA typical). The
 /// session log is idle in v0, so the self-test parks the flash there.

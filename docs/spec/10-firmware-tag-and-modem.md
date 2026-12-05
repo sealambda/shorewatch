@@ -42,7 +42,7 @@ The GNSS task resets its parser whenever the receiver has been silent past `GNSS
 
 **GNSS receivers (ADR 0038).** `fw-tag` builds exactly one receiver, chosen by a cargo feature separate from the board feature: `gnss-l76k` (RAK12501, the reference kit's default) or `gnss-m10` (MAX-M10S, rev B). The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding. The binary links only the selected receiver, and `just fw-build` fails if the other one's code is present.
 - **L76K.** 9600 baud. Configured each boot with `$PCAS04,3` (GPS + BeiDou) and `$PCAS03` (RMC and GGA only), 250 ms apart. PCAS has no ACK, so any other sentence still arriving 3 s later logs `gnss config not applied`. NMEA carries no accuracy: h_acc and speed_acc are HDOP × `params::NmeaAccuracy` (initial guesses), with HDOP from the GGA of the same or the previous epoch; without one, the accuracy is unknown (`u32::MAX`) and the speed sample is ignored (7.4). RMC status `A`/`D` with mode `A`/`D` is a fix; status `V` or mode `E` (dead reckoning) is NoFix.
-- **MAX-M10S.** 38400 baud, CFG-VALSET and NAV-PVT (21.7).
+- **MAX-M10S.** 9600 baud, the module's power-up rate (data sheet Table 20; the M10 firmware's own default of 38400 does not apply to this module), CFG-VALSET and NAV-PVT (21.7). NAV-PVT at 1 Hz is 100 bytes a second, about a tenth of the line.
 
 **Rev B board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-b,gnss-m10`. The pins are in `fw_board::tag_rev_b`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 

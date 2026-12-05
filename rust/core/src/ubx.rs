@@ -483,8 +483,10 @@ pub mod m10 {
     pub const SIGNAL_QZSS_ENA: u32 = 0x1031_0024;
     pub const SIGNAL_QZSS_L1CA_ENA: u32 = 0x1031_0012;
     pub const SIGNAL_GLO_ENA: u32 = 0x1031_0025;
-    /// UART1 default baud rate (CFG-UART1-BAUDRATE default, section 6 defaults table).
-    pub const UART1_DEFAULT_BAUD: u32 = 38_400;
+    /// The MAX-M10S module's UART1 power-up baud rate: 9600 (data sheet UBX-20035208 R08, Table 20, p. 16).
+    /// Not the M10 firmware's own CFG-UART1-BAUDRATE default of 38400: "The UART baudrate in MAX-M10S is
+    /// configured to 9600 baud which is different to the firmware default" (integration manual, p. 12).
+    pub const UART1_DEFAULT_BAUD: u32 = 9_600;
 }
 
 /// Writes a CFG-VALSET (version 0) for `items` into `out`. Every value's
