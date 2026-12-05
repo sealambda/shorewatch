@@ -4,7 +4,7 @@ Board: `hw/tag/tag-rev-b.kicad_pcb`
 
 ## Coordinate check
 
-111 of 724 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
+113 of 728 track ends sit on a pad centre of their own net; 0 sit on a pad centre of another net.
 
 ## Decoupling
 
@@ -27,6 +27,7 @@ Edge = pad edge to pad edge. GND via = centre of the capacitor's GND pad to the 
 | C17 | 3V3 | U6.8 | 0.92 | 1.37 | 0.78 |
 | C18 | 3V3 | U6.5 | 0.62 | 1.21 | 0.82 |
 | C20 | 3V3 | U8.8 | 0.73 | 1.36 | 1.10 |
+| C22 | 3V3 | U4.6 | 8.96 | 10.30 | 1.92 |
 
 ## Supply track widths
 
@@ -40,7 +41,7 @@ IPC-2221, 1 oz outer / 0.5 oz inner, 10 °C rise. A first estimate.
 | BATT_CONN | 600 | 0.25 | F.Cu | 875 | 2 | 1 |
 | BATT_MEAS | 600 | 0.25 | F.Cu | 875 | 4 | 1 |
 | 3V3_LDO | 350 | 0.25 | F.Cu | 875 | 4 | 1 |
-| 3V3 | 350 | 0.25 | F.Cu | 875 | 15 | 15 |
+| 3V3 | 350 | 0.25 | F.Cu | 875 | 17 | 15 |
 | GNSS_3V3 | 110 | 0.2 | F.Cu | 745 | 10 | 1 |
 | GNSS_SW | 110 | 0.25 | F.Cu | 875 | 3 | 1 |
 | VDD_NRF | 30 | 0.127 | F.Cu | 536 | 16 | 4 |
@@ -71,7 +72,7 @@ Samples every 0.2 mm along each track, skipping each via's and hole's own cleara
 
 | Track layer | Plane | Tracks | Samples | Uncovered samples | Nets with uncovered samples |
 | --- | --- | --- | --- | --- | --- |
-| F.Cu | GND on In1.Cu | 192 | 1068 | 0 |  |
+| F.Cu | GND on In1.Cu | 194 | 1074 | 0 |  |
 | B.Cu | 3V3 on In2.Cu | 170 | 2571 | 0 |  |
 | B.Cu | GND on In1.Cu | 170 | 2571 | 0 |  |
 

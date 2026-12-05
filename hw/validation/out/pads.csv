@@ -185,6 +185,8 @@ Q2,Package_TO_SOT_SMD:SOT-23,F,2,smd,roundrect,-0.9375,0.9500,0.0,1.475,0.6,,F.C
 Q2,Package_TO_SOT_SMD:SOT-23,F,3,smd,roundrect,0.9375,0.0000,0.0,1.475,0.6,,F.Cu F.Mask F.Paste,GNSS_SW
 C18,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
 C18,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
+C22,Capacitor_SMD:C_0402_1005Metric,F,1,smd,roundrect,-0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,3V3
+C22,Capacitor_SMD:C_0402_1005Metric,F,2,smd,roundrect,0.4800,0.0000,0.0,0.56,0.62,,F.Cu F.Mask F.Paste,GND
 R2,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,CHG_ISET
 R2,Resistor_SMD:R_0402_1005Metric,F,2,smd,roundrect,0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,GND
 R6,Resistor_SMD:R_0402_1005Metric,F,1,smd,roundrect,-0.5100,0.0000,0.0,0.54,0.64,,F.Cu F.Mask F.Paste,VBUS

@@ -146,6 +146,7 @@ A re-read of the branch against `main`, then these changes to the board.
 - **F-023 fixed:** R4 is 200 kΩ (C25764, basic). EN1 reads 0.59 × VBUS, 0.41 at the input-current limit, and about 5.4 V at the TVS's 9.2 V clamp. ADR 0059 is amended. F-075's time constant grows with it (about 485 kΩ into 7 µF, with C1 at 2.2 µF).
 - **F-020 fixed:** C1 is 2.2 µF, still an 0402 rated 25 V (CL05A225KA5NUNC, C307418, extended). Its data sheet's DC-bias curve gives about −58 % at 5 V: 0.9 µF, against 0.39 µF before. The 0603 this report recommended would keep more, but C1 is the one ceramic on a rail edge (F-064, spec 21.6): a larger chip cracks sooner, sits nearer the edge and does not clear U1's pads where C1 is. No layout change.
 - **F-011 fixed:** TP7 on RESET_N (U4.9) and TP8 on SAFEBOOT_N (U4.18), placed and routed by Giorgio in the bottom row of test pads, labelled "GNSS RST" and "GNSS BOOT". SAFEBOOT_N's track runs 13 mm on B.Cu under the receiver, with both planes between it and the RF feed. The netlist import cleared the fabrication attributes of the board-only and unfitted parts (C15, L1 and R10 lost "do not populate"); they are restored, and spec 21.9 now says so.
+- **F-059, in part: C22, 100 nF from 3V3 to GND at the motor pads.** The motor's brush noise meets a capacitor at J5 before it reaches the rail the SX1262 and the GNSS share; the same part as the other 100 nF capacitors, so the BOM keeps its 33 lines. It sits above J5, between the `M+` and `M-` labels, which moved 0.4 mm apart: 3.3 mm from the bottom edge, outside the 3.2 mm rail rule, and 0.75 mm from J5.1, inside the 1 mm rule, with no accepted exception for either. Its 3V3 pad has a 0.25 mm track into J5.1; its ground pad sits in the top pour. Added on the closed board with KiCad's Python, as a copy of C20 carrying C22's netlist identity, and the zones refilled; every other footprint, track, via and drawing was compared before and after and is unchanged. The motor's start surge is not a 100 nF matter and stays open with F-059. `scripts/layout_checks.py` measures C22 to the nearest IC supply pin (U4.6, 9 mm), since it knows no connector pins; `hw/tag/review.md` measures it to J5.1.
 - **Fab-layer text:** the value text of C8, C21, FL1 and R19 is hidden like every other part's.
 - **Images:** the README shows the two inner planes beside the outer copper.
 
@@ -153,6 +154,7 @@ Re-run on this board: `just hw-check` (DRC 0 errors and 0 warnings, ERC, netlist
 
 Left as they are:
 - **Re-run with TP7 and TP8 on the board:** `just hw-images`, `just hw-fab`, `just hw-check` (73 footprints, 33 BOM lines, 13 extended; DRC 0 and 0; 104 tests), `scripts/footprints.py` (76 footprints, 0 problems) and `scripts/layout_checks.py`.
+- **Re-run with C22 on the board:** `just hw-images`, `just hw-fab` (BOM 33 lines, CPL 56 placements), `just hw-check` (74 footprints, 56 placed parts, 33 BOM lines, 13 extended; DRC 0 and 0; 104 tests), `scripts/footprints.py` (77 footprints, 0 problems) and `scripts/layout_checks.py`.
 - **An L76K has not been fitted to a rev B board.** Its firmware build is linted (`board-rev-b,gnss-l76k`), no more.
 
 ## 1. Verdict: **not ready to order**
@@ -281,7 +283,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-056 | QUESTION | 5 | U5, U6 | Vias under the LGA centres | review/sensors-flash.md F5 | Tent; check TN0018 | OPEN for U6, now the only motion sensor: a GND via and the top pour sit under its body. U5 is removed (ADR 0139). Accepted for rev B, whose rule needs 6–8 g; a keep-out under the IMU is a rev C candidate |
 | F-057 | QUESTION | 3 | R13, U7 SDO | Address may move if the interrupt asserts; interrupt unusable anyway | review/sensors-flash.md F6 | Poll; 47 kΩ | MOOT: U5 and U7 removed (ADR 0139) |
 | F-058 | QUESTION | 7 | 3V3 | Ramp and power-cycle timing for flash POR (the SPA06 is not fitted, ADR 0139) | review/sensors-flash.md F11 | Scope at bring-up | OPEN |
-| F-059 | QUESTION | 3 | J5, 3V3 | Motor surge and noise on the SX1262's rail; no bulk cap | review/io-connectors.md F6 | Series R or VSYS feed | OPEN |
+| F-059 | QUESTION | 3 | J5, 3V3 | Motor surge and noise on the SX1262's rail; no bulk cap | review/io-connectors.md F6 | Series R or VSYS feed | OPEN for the surge; brush noise has C22, 100 nF at J5 (2026-12-05, section 0.6) |
 | F-060 | QUESTION | 4 | BZ1 | Land pattern unverified (copy of EasyEDA) | review/io-connectors.md F7 | Measure a sample | OPEN |
 | F-061 | QUESTION | 3 | — | No reset button, no spare UART | review/io-connectors.md F13 | Accept | OPEN |
 | F-062 | QUESTION | 3 | BZ1 | No continuous-duty rating for a long alarm | review/io-connectors.md F14 | Ask Huaneng; bench | OPEN |

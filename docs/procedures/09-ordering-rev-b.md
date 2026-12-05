@@ -17,8 +17,8 @@ Spec 21.6, 21.9, ADR 0067. Claude prepared the files; **Giorgio reviews and plac
    ```
    It refuses to write anything unless rev B has no DRC errors or warnings, full netlist parity, a landing JLC offset for every assembled part, and no assembled part on the bottom. `hw/out/fab/` should then contain exactly:
    - `tag-rev-b-gerbers.zip`: 10 layers (F/In1/In2/B.Cu, F.Paste, F/B.Silkscreen, F/B.Mask, Edge.Cuts), the drill file `tag-rev-b.drl`, its drill map and the job file;
-   - `tag-rev-b-bom.csv`: a header and 30 part lines;
-   - `tag-rev-b-cpl.csv`: a header and 55 placements, all `Top`.
+   - `tag-rev-b-bom.csv`: a header and 33 part lines;
+   - `tag-rev-b-cpl.csv`: a header and 56 placements, all `Top`.
 4. **Open the zip in KiCad's Gerber viewer** (GerbView). Check that the layers line up, the outline is closed, holes sit on their pads, and the bottom silkscreen (test-pad and jumper labels, revision, the Sealambda mark) reads mirrored, as seen from below.
 
 ## Order options (JLCPCB)
