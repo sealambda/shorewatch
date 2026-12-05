@@ -7,14 +7,14 @@ live in `PARAMS`. `build()` returns a fresh SKiDL circuit.
 Power tree:
 
     dock VBUS ─ TVS ─┬─ 2.2 Ohm ─ RAK4630 VBUS (USB detect)
-                     ├─ 100 kOhm ─ BQ24073 EN1 (USB500 only while docked)
+                     ├─ 200 kOhm ─ BQ24073 EN1 (USB500 only while docked)
                      └─ BQ24073 IN ── OUT = VSYS (4.4 V on USB, else VBAT)
     LiPo ─ JP1 ─ reverse FET ─ VBAT ── BQ24073 BAT
     VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH, high-voltage mode; REG0 makes VDD = 3.3 V)
           ├─ buzzer
           └─ RT9080 LDO (EN from the nRF, default off) ─ JP2 ─ 3V3
     3V3 ─┬─ SX1262 supply and I/O, sensors, flash, I2C pull-ups, GNSS backup
-         └─ soft-start P-FET (GPIO, default off) ─ JP3 ─ GNSS_3V3 (MAX VCC + V_IO)
+         └─ soft-start P-FET (GPIO, default off) ─ JP3 ─ GNSS_3V3 (MAX VCC; V_IO through 0 Ohm)
 
 The 3V3 rail stays off until the firmware has set UICR.REGOUT0 (ADR 0035) and
 enables it, and soft off (ADR 0057) switches it off again.
@@ -54,7 +54,7 @@ NET_VMAX = {
     "VBUS": 5.5,
     # Behind the 2.2 Ohm filter; never above VBUS.
     "VBUS_NRF": 5.5,
-    # EN1 = VBUS x 285 kOhm / (100 kOhm + 285 kOhm) against its internal pull-down; at most VBUS.
+    # EN1 = VBUS x 285 kOhm / (200 kOhm + 285 kOhm) against its internal pull-down; at most VBUS.
     "CHG_EN1": 5.5,
     # BQ24073 OUT regulates to 4.4 V on USB (4.5 V max, SLUS810N p. 12), else follows the battery.
     "VSYS": 4.5,
@@ -163,9 +163,9 @@ def build() -> Board:
         res(PARAMS["charge_ilim"], "CHG_ILIM", "GND", "r_ilim")
         # EN1 high only while docked (ADR 0059). EN1 and EN2 have internal pull-downs of about 285 kOhm
         # (SLUS810N Table 7-1), so EN1 tied to OUT would draw OUT / 285 kOhm, about 15 uA, from the cell
-        # all the time. From VBUS through 100 kOhm it reads 0.58-0.74 x VBUS: above VIH (1.4 V) on USB,
-        # zero undocked, and the resistor limits the current into the pin during hot-plug overshoot.
-        res("100k", "VBUS", "CHG_EN1", "r_chg_en1")
+        # all the time. From VBUS through 200 kOhm it reads 0.41-0.59 x VBUS: above VIH (1.4 V) on USB,
+        # zero undocked, and about 5.4 V at the TVS's 9.2 V clamp, under EN1's 7 V rating (F-023).
+        res("200k", "VBUS", "CHG_EN1", "r_chg_en1")
         cap("1u", "0402", "VBUS", "c_chg_in")
         # 4.7-47 uF on OUT and BAT (Table 7-1); a 4.7 uF 0402 X5R keeps about half of it at 4.2 V.
         cap("10u", "0603", "VSYS", "c_chg_out")
@@ -270,21 +270,27 @@ def build() -> Board:
 
         gnss = parts.make("max_m10s", "u_gnss")
         gnss[1, 10, 12] += gnd
-        gnss[8, 7] += n["GNSS_3V3"]  # VCC and V_IO together, 3.3 V design (integration manual Table 42)
+        # VCC and V_IO on one rail, 3.3 V design (integration manual Table 42): V_IO through the 0 Ohm link
+        # r_gnss_vio, created last (below). Left out, pin 7 floats, as a Quectel L76K needs (ADR 0143).
+        gnss[8] += n["GNSS_3V3"]
+        gnss[7] += n["GNSS_VIO"]
         gnss[6] += n["3V3"]  # V_BCKP: hot starts while VCC is switched off
         gnss[2] += n["GNSS_TXD"]
         gnss[3] += n["GNSS_RXD"]
         gnss[5] += n["GNSS_EXTINT"]
-        gnss[9] += nc  # RESET_N: internal pull-up; reset by power cycling
+        # RESET_N: internal pull-up. Cycling GNSS_3V3 restarts the receiver but keeps its backup RAM (the stored
+        # configuration, clock and orbits) while V_BCKP is up (integration manual p. 73): a full reset is
+        # UBX-CFG-RST, or switching 3V3 off.
+        gnss[9] += nc
         gnss[11] += n["GNSS_RF"]
         gnss[13] += nc
         gnss[14] += n["GNSS_VCC_RF"]
         gnss[4, 15, 16, 17, 18] += nc
         res("1k", "GNSS_RXD_MCU", "GNSS_RXD", "r_gnss_rxd")
         # Bulk on VCC, the core and RF supply with the dynamic current (integration manual 4.1.1); V_IO feeds
-        # the I/O and clock. u-blox shows no capacitors (Fig. 35): the 100 nF on V_IO is ours.
+        # the I/O and clock through the link. u-blox shows no capacitors (Fig. 35).
         cap("4.7u", "0402", "GNSS_3V3", "c_gnss_bulk", pin=gnss[8])
-        cap("100n", "0402", "GNSS_3V3", "c_gnss", pin=gnss[7])
+        retire("C")  # C13: the 100 nF on V_IO, removed for the link (ADR 0143)
         cap("100n", "0402", "3V3", "c_gnss_bckp")
         # Antenna -> bias-T tap -> 47 pF DC block -> SAW -> RF_IN: the SAW-LNA-SAW front end of the
         # integration manual's Fig. 37, against the tag's own 869 MHz transmitter (ADR 0124). The SAW
@@ -297,7 +303,9 @@ def build() -> Board:
         saw[4] += n["GNSS_RF"]
         saw[2, 3, 5] += gnd
         # Active-antenna bias-T on the antenna side, not fitted: VCC_RF -> R -> node -> L -> antenna, the
-        # capacitor from the node to GND (integration manual Fig. 28, p. 80).
+        # capacitor from the node to GND (integration manual Fig. 28, p. 80). Do not fit it as it is: into a
+        # shorted antenna 10 Ohm passes 0.33 A, about 1 W in an 0402, and VCC_RF sources 250 mA at most (data
+        # sheet Table 12). u-blox's 10 Ohm circuit has a supervisor that cuts the supply (Fig. 37); this has none.
         r_bias = parts.passive("R", "10R", "0402", "r_gnss_bias", dnp=True)
         r_bias[1] += n["GNSS_VCC_RF"]
         r_bias[2] += n["GNSS_BIAS"]
@@ -411,6 +419,7 @@ def build() -> Board:
         c_block = parts.passive("C", "47p", "0402", "c_gnss_dc_block")  # DC block ahead of the SAW
         c_block[1] += n["GNSS_ANT"]
         c_block[2] += n["GNSS_SAW"]
+        res("0R", "GNSS_VIO", "GNSS_3V3", "r_gnss_vio")  # V_IO link: fitted for a MAX, open for an L76K (ADR 0143)
 
     return Board(circuit=circuit, mcu=mcu)
 
@@ -449,6 +458,7 @@ _NET_NAMES = (
     "GNSS_GATE",
     "GNSS_SW",
     "GNSS_3V3",
+    "GNSS_VIO",
     "GNSS_RF",
     "GNSS_ANT",
     "GNSS_SAW",

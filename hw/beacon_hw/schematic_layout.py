@@ -130,7 +130,7 @@ POWER = {
             "USB500 input limit: EN2 low; EN1 high through R4\n"
             "only while docked (no drain from the cell).\n"
             f"I(CHG) = {_K_ISET} AΩ / R2 = {ICHG_MA} mA.\n"
-            "R1: 10 kΩ NTC on the cell. The nRF drives CE high\n"
+            "R1: 10 kΩ NTC on the board. The nRF drives CE high\n"
             "above 45 °C; R19 keeps charging on while it cannot.\n"
             "TMR open: the default safety timers.\n"
             "PGOOD and CHG are open drain, pulled up inside the nRF.",
@@ -173,8 +173,8 @@ MCU = {
         "u_gnss": on((198.12, 91.44), "TXD"),
         "r_gnss_rxd": on((162.56, 96.52), 1, rot=90, text="split"),
         "c_gnss_bckp": on(("u_gnss.V_BCKP", -7.62, -13.97), 1, text="left"),
-        "c_gnss": on(("u_gnss.VCC", 5.08, -13.97), 1),
-        "c_gnss_bulk": on(("u_gnss.VCC", 17.78, -13.97), 1),
+        "c_gnss_bulk": on(("u_gnss.VCC", 7.62, -13.97), 1),
+        "r_gnss_vio": on(("u_gnss.V_IO", 1.27, -5.08), 1, rot=90, text="split"),
         "fl_gnss_saw": on(("u_gnss.RF_IN", 5.08, 0), 4, mirror=True),
         "c_gnss_dc_block": on(("fl_gnss_saw.1", 5.08, 0), 2, rot=270),
         "l_gnss_bias": on(("c_gnss_dc_block.1", 5.08, 0), 2, rot=180),
@@ -212,12 +212,14 @@ MCU = {
         ["u_mcu.P0.28", "u_flash.IO2"],
         ["u_mcu.P0.02", "u_flash.IO3"],
         ["u_flash.VCC", "c_flash.1", ("u_flash.VCC", 12.7, 0)],
-        # the module's two SX1262 supply pads, and the GNSS VCC and V_IO, each pair on one rail with its capacitors
+        # the module's two SX1262 supply pads on one rail with their capacitors; the GNSS VCC on its rail, and
+        # V_IO joined to it by the 0 Ohm link
         ["u_mcu.VBAT_SX", ("u_mcu.VBAT_SX", 0, -5.08), ("u_mcu.VBAT_IO_SX", 0, -5.08), "u_mcu.VBAT_IO_SX"],
         [("u_mcu.VBAT_IO_SX", 0, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -5.08), ("u_mcu.VBAT_IO_SX", 2.54, -16.51)],
         [("u_mcu.VBAT_IO_SX", 2.54, -16.51), "c_sx.1", "c_sx_bulk.1"],
-        ["u_gnss.V_IO", ("u_gnss.V_IO", 0, -5.08), ("u_gnss.VCC", 0, -5.08), "u_gnss.VCC"],
-        [("u_gnss.V_IO", 5.08, -5.08), ("u_gnss.V_IO", 5.08, -13.97), "c_gnss.1", "c_gnss_bulk.1"],
+        ["u_gnss.V_IO", ("u_gnss.V_IO", 0, -5.08), "r_gnss_vio.1"],
+        ["r_gnss_vio.2", ("u_gnss.VCC", 0, -5.08)],
+        ["u_gnss.VCC", ("u_gnss.VCC", 0, -13.97), "c_gnss_bulk.1"],
         ["c_gnss_bckp.1", ("u_gnss.V_BCKP", 0, -13.97), "u_gnss.V_BCKP"],
         # antenna chain, flowing in from the u.FL on the right
         ["u_gnss.RF_IN", "fl_gnss_saw.4"],
@@ -241,7 +243,7 @@ MCU = {
         ("VSYS", ("u_mcu.VBAT_NRF", 0, -16.51)),
         ("3V3", ("u_flash.VCC", 12.7, 0)),
         ("3V3", ("u_mcu.VBAT_IO_SX", 2.54, -16.51)),
-        ("GNSS_3V3", ("u_gnss.V_IO", 5.08, -13.97)),
+        ("GNSS_3V3", ("u_gnss.VCC", 0, -13.97)),
         ("3V3", ("u_gnss.V_BCKP", 0, -13.97)),
         ("3V3", (200.66, 48.26)),
         ("GNSS_3V3", ("jp_gnss.2", 10.16, 0)),
@@ -267,6 +269,7 @@ MCU = {
     "flags": [
         ("VBUS_NRF", "c_vbus_nrf.1"),
         ("GNSS_3V3", ("jp_gnss.2", 5.08, 0)),
+        ("GNSS_VIO", ("u_gnss.V_IO", 0, -5.08), 180),
     ],
     "texts": [
         ("RAK4630 (nRF52840 + SX1262)", (22.86, 25.4), HEAD),
@@ -299,7 +302,9 @@ MCU = {
         (
             "U4: VIO_SEL open selects 3.3 V I/O; RESET_N has an internal\n"
             "10 kΩ pull-up; SAFEBOOT_N (shared with TIMEPULSE), SDA and SCL\n"
-            "stay open.",
+            "stay open.\n"
+            "R20: fitted for a MAX-M10S. Left out, the footprint takes a\n"
+            "Quectel L76K, whose pin 7 must float; C12 decouples both pins.",
             (200.66, 147.32),
             NOTE,
         ),

@@ -147,7 +147,7 @@ def test_every_decoupling_capacitor_is_wired_to_its_pin(board, sheets):
             if targets:
                 assert any(find(end(rail)) == find(end(q)) for q in targets), f"{cap.ref} has no wire to its pin"
                 checked.append(cap.ref)
-    assert {"C6", "C7", "C8", "C9", "C12", "C13", "C14", "C17", "C18", "C20"} <= set(checked)
+    assert {"C6", "C7", "C8", "C9", "C12", "C14", "C17", "C18", "C20"} <= set(checked)
 
 
 def _with_layout(monkeypatch, sheet: str, edit) -> None:

@@ -45,6 +45,7 @@ POWER_FLAGS = {
     "VBUS": "dock connector, from the USB host",
     "3V3": "LDO output through solder jumper JP2",
     "GNSS_3V3": "soft-start P-FET through solder jumper JP3",
+    "GNSS_VIO": "GNSS_3V3 through the 0 Ohm link (R20)",
     "VBUS_NRF": "VBUS through the 2.2 Ohm filter (R6)",
 }
 

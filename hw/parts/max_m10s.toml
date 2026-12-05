@@ -1,5 +1,5 @@
 # u-blox MAX-M10S-00B GNSS module, LCC-18 9.7 x 10.1 mm.
-# Pins: MAX-M10S data sheet UBX-20035208 R08, section 3.1 "Pin assignment" (Table 4).
+# Pins: MAX-M10S data sheet UBX-20035208 R08, section 3.1 "Pin assignment" (Table 10, p. 9).
 # Limits: same, Table 12 "Absolute maximum ratings" and Table 13 "General operating conditions".
 # The MAX footprint is shared by MAX-M10N and MAX-M11N, which are UART-only (pins 16/17 NC on M11N),
 # so the board uses UART and leaves SDA/SCL open (spec 21.4).

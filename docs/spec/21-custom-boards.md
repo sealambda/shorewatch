@@ -21,7 +21,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - `hw/beacon_hw/tag.py` builds the circuit with SKiDL, block by block.
 - `just hw-check` writes the KiCad netlist and the JLCPCB BOM to `hw/out/`.
 - Review uses `hw/tag/review.md` (`just hw-review`, committed): every part's pins with their nets, every net's members, and the board's measurements read from its file: outline, positions of the holes, connectors and main parts, every part within 3.2 mm of an edge, and every decoupling capacitor's distance to its pin. The specs cite it rather than restate a number that moves with the layout; `just hw-check` reports it stale when the board or the netlist changes.
-- `just hw-images` writes the README's images into `docs/images/` (ADR 0133): Blender Cycles path-traces the board and the enclosure from KiCad's GLB, and KiCad plots the outer copper. The board shows its pours and teardrops under a two-tone LPI mask in the stack-up's colour (green while none is set); `just hw-colours` renders JLC's seven mask colours side by side into `hw/out/images/colours/` for choosing one. The parts KiCad has no 3D model for get real ones, fetched once into `hw/.cache/3d/` and never committed; `just hw-models` fetches them and points the board's footprints at them, so KiCad's 3D viewer and the GLB both show them. Rendering is not in CI (render bytes vary), but it stamps the sha256 of what it drew (the board, its project and `hw/parts/enclosure.toml`) in `docs/images/inputs.sha256`, and `just hw-check` reports the renders stale when those inputs drift. It does so last, after the design checks and tests pass, so a board is known good before the slow render.
+- `just hw-images` writes the README's images into `docs/images/` (ADR 0133): Blender Cycles path-traces the board and the enclosure from KiCad's GLB, and KiCad plots the four copper layers. The board shows its pours and teardrops under a two-tone LPI mask in the stack-up's colour (green while none is set); `just hw-colours` renders JLC's seven mask colours side by side into `hw/out/images/colours/` for choosing one. The parts KiCad has no 3D model for get real ones, fetched once into `hw/.cache/3d/` and never committed; `just hw-models` fetches them and points the board's footprints at them, so KiCad's 3D viewer and the GLB both show them. Rendering is not in CI (render bytes vary), but it stamps the sha256 of what it drew (the board, its project and `hw/parts/enclosure.toml`) in `docs/images/inputs.sha256`, and `just hw-check` reports the renders stale when those inputs drift. It does so last, after the design checks and tests pass, so a board is known good before the slow render.
 
 **Schematic (ADRs 0065 and 0141).** A generated, read-only KiCad schematic for reviewing the design, drawn the way a person would draw it. `tag.py` stays the source of truth for the circuit; `hw/beacon_hw/schematic_layout.py` says how it is drawn.
 - `just hw-schematic` writes `hw/tag/tag-rev-b.kicad_sch` and three A4 sheets in rev B's project, beside its board, committed (ADR 0103): power; the RAK4630 with GNSS, flash and debug; sensors with the rider interface. The top sheet carries the sheets, the power tree and the notes a reviewer needs first. It also exports `hw/out/tag-rev-b-schematic.pdf`, on white (no theme background), for review. A hand edit is overwritten on the next run.
@@ -68,7 +68,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - **Limit:** u-blox allows a V_IO ramp of 25–35000 µs/V. A faster ramp "may permanently damage the device" (MAX-M10S data sheet, Table 12).
 - **Result:** 420–860 µs/V in every corner, 1.1–2.3 ms from 10 to 90 %, starting 2–6 ms after the switch-on command. The 3V3 rail dips 31 mV at most, and the switch drops under 13 mV.
 - **Negative test:** a switch without the soft start is caught.
-- **Power-up:** the 3V3 rail is ramped over 50 µs, 200 µs and 1 ms, with GNSS_EN_N either driven high or floating. GNSS_3V3 must stay under 0.1 V; it stays under 10 mV thanks to the 100 nF gate-source capacitor (ADR 0059). The negative test is a switch without that capacitor, which reaches 1.8–2.8 V.
+- **Power-up:** the 3V3 rail is ramped over 50 µs, 200 µs and 1 ms, with GNSS_EN_N either driven high or floating. GNSS_3V3 must stay under 0.1 V; it stays under 10 mV thanks to the 100 nF gate-source capacitor (ADR 0059). The negative test is a switch without that capacitor, which reaches 1.8–2.8 V. The model is a level-1 MOSFET, which conducts nothing below its threshold: with the pin floating the capacitors leave VGS at about −0.3 V for a moment, 0.2 V short of the lowest threshold (defined at 250 µA), so the leakage there is measured, not simulated (procedure 07). The firmware drives the pin high before it enables 3V3, which keeps the gate above the source through the ramp.
 
 **Not checkable before hardware** ([HW], procedures to follow with M6):
 - the antenna feeds and the GNSS sensitivity with the real ground plane;
@@ -82,23 +82,23 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 
 ```
 dock VBUS ─ TVS ─┬─ 2.2 Ω ─ RAK4630 VBUS (USB, VBUS detect; 100 nF at the pad)
-                 ├─ 100 kΩ ─ BQ24073 EN1 (USB500 while docked)
+                 ├─ 200 kΩ ─ BQ24073 EN1 (USB500 while docked)
                  └─ BQ24073 IN ─ OUT = VSYS (4.4 V on USB, else the battery)
 LiPo ─ JP1 ─ reverse-polarity P-FET ─ VBAT ─ BQ24073 BAT
 VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VDD = 3.3 V, ADR 0035)
       ├─ buzzer
       └─ RT9080 3.3 V LDO (EN from the nRF, default off) ─ JP2 ─ 3V3
 3V3 ─┬─ SX1262 supply and I/O, sensors, flash, I2C pull-ups, GNSS backup supply
-     └─ soft-start P-FET (default off, held off while 3V3 ramps) ─ JP3 ─ GNSS_3V3 (MAX VCC and V_IO)
+     └─ soft-start P-FET (default off, held off while 3V3 ramps) ─ JP3 ─ GNSS_3V3 (MAX VCC; V_IO through R20, 0 Ω)
 ```
 
 - **Supply arrangement.** This follows the RAK4631. The SX1262 pads are rated 3.9 V absolute maximum, so they need the 3.3 V regulator; VDDH takes the battery directly (RAK4630 datasheet).
 - **Charger: BQ24073.** Power path, input overvoltage protection at 6.6 V, IN rated 28 V. The magnetic connector is hot-plugged daily.
-  - USB500 input limit. EN1 comes from VBUS through 100 kΩ, against EN1's internal pull-down of about 285 kΩ, so it is high only while docked: about 0.74 × VBUS (0.58 at worst), above the 1.4 V logic threshold. The 100 kΩ also limits the current into the pin during hot-plug overshoot. Tied to OUT, EN1 would draw about 15 µA from the cell all the time, soft off included (ADR 0059).
+  - USB500 input limit. EN1 comes from VBUS through 200 kΩ, against EN1's internal pull-down of about 285 kΩ, so it is high only while docked: about 0.59 × VBUS (0.41 at worst, 1.8 V from a 4.4 V VBUS), above the 1.4 V logic threshold. The 200 kΩ also limits the current into the pin during hot-plug overshoot, and keeps EN1 near 5.4 V at the TVS's 9.2 V clamp, under its 7 V rating (F-023; 100 kΩ left it at 6.8 V). Tied to OUT, EN1 would draw about 15 µA from the cell all the time, soft off included (ADR 0059).
   - Fast charge 405 mA (R_ISET 2.2 kΩ, an initial guess for a ~1000 mAh cell).
   - Default safety timers, termination enabled.
   - 10 µF on OUT and on BAT. TI asks for 4.7–47 µF, and a 4.7 µF 0402 keeps only about half its capacitance at 4.2 V.
-  - A 10 kΩ NTC on the board stops charging outside about 0–51 °C nominal (47–56 °C at the tolerances; SLUS810N p. 13 with the NCP15XH103's curve). It sits mid-board below the battery connector, away from the charger's own heat. Resistors can only widen the TS window (SLUS810N p. 30).
+  - A 10 kΩ NTC on the board stops charging outside about 0–51 °C nominal (47–56 °C at the tolerances; SLUS810N p. 13 with the NCP15XH103's curve). It sits in the top-left corner beside the Tag-Connect footprint (J6; position in `hw/tag/review.md`), across the board from the charger's own heat and from the cell: it follows the board's temperature, not the cell's (F-068). Resistors can only widen the TS window (SLUS810N p. 30).
   - CE goes to the nRF's P0.09 with a 100 kΩ pull-down: charging is enabled whenever the nRF is in reset, erased or off, and the firmware drives CE high to stop it above the cell's 45 °C (ADR 0124; when it does so is ADR 0125, proposed).
   - CHG and PGOOD go to the nRF.
 - **Module VBUS.** The RAK4630's VBUS pad (the nRF52840's VBUS) is rated 5.8 V, below the TVS's 6.4 V breakdown. A 2.2 Ω series resistor, with 100 nF at the pad and the module's own 4.7 µF, filters the ringing of the hot-plugged cable (ADR 0059). It is Nordic's reference value: the nRF allows at most 6 Ω on VBUS, cable included (PS v1.11 R_SOURCE,VBUS), and the 10 Ω first drawn was too much (ADR 0124). Only the filter protects the pad between its 5.8 V rating and the TVS's clamp.
@@ -130,9 +130,9 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
 | Free | P0.17 / P1.01 | 8 / 25 | Unconnected since the LIS2DH12 was removed (ADR 0139) |
 
 **GNSS (21.5).** MAX-M10S on UART:
-- VCC and V_IO together on GNSS_3V3; V_BCKP on 3V3, for hot starts while GNSS_3V3 is off.
+- VCC on GNSS_3V3, and V_IO on the same rail through R20, a 0 Ω link beside the pin (21.5); V_BCKP on 3V3, for hot starts while GNSS_3V3 is off. The 4.7 µF at VCC decouples both pins; u-blox asks for no capacitor of its own on V_IO.
 - RF chain (ADR 0124): U.FL for an off-board patch antenna → bias-T tap → 47 pF C0G DC block → EPCOS B39162B4300F210 SAW filter → RF_IN. The SAW–LNA–SAW front end of the integration manual's Fig. 37 rejects the tag's own 869 MHz, +22 dBm transmitter (40–45 dB at 810–1453 MHz; rated +20 dBm there). The SAW takes no DC (data sheet: VDC 0 V), hence the block; RF_IN is DC-blocked inside.
-- The active-antenna bias-T (VCC_RF → 10 Ω → node → 27 nH → antenna side, 10 nF from the node to GND; integration manual Fig. 28) has footprints but is not fitted.
+- The active-antenna bias-T (VCC_RF → 10 Ω → node → 27 nH → antenna side, 10 nF from the node to GND; integration manual Fig. 28) has footprints but is not fitted. It must not be fitted as it is: into a shorted antenna 10 Ω passes 0.33 A, about 1 W in an 0402, and VCC_RF sources 250 mA at most (data sheet Table 12). u-blox's own 10 Ω circuit has a supervisor that cuts the supply (Fig. 37); this board has none. An active antenna needs a resistor sized for the short, or that supervisor.
 
 **Sensors and storage**
 - **LSM6DSVETR IMU** (ADR 0139), ±16 g plus gyroscope, the one motion sensor. Its wake-up function raises the impact interrupt on INT1. SA0 is tied low: address 0x6A. JLCPCB places it on Economic PCBA, unlike the LSM6DSV32X it replaced, which has the same package and pinout.
@@ -155,6 +155,12 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - **One 3.3 V design.** VCC and V_IO share one rail and VIO_SEL is left open, which suits all three (M11N V_IO 2.85–3.6 V).
 - **Firmware.** The firmware configures the receiver with UBX-CFG-VALSET, which the M10 and newer accept, and parses NAV-PVT. The legacy CFG messages used for the ZOE-M8Q went away with the RAK12500 (ADR 0038). The SPG 7.0x (M11) interface description is not public yet.
 - **Antenna options.** The bias-T footprints allow an active antenna later.
+- **Quectel L76K (ADR 0143).** The reference kit's receiver has the same 18-pad land pattern, and its firmware is the one tested (`gnss-l76k`, spec 10). To fit one, leave R20 unfitted: the L76K's pin 7 is reserved and "must be left floating" (L76K Hardware Design V1.0, Table 4), where the MAX has V_IO. Nothing else changes:
+  - pin 5 (WAKEUP, active low, pulled up inside) is on P0.05, which the firmware never drives;
+  - pins 13 and 15–18 (ANTON, reserved, SET) are open on the board; SET open selects GPS and BeiDou;
+  - VCC 2.7–3.4 V, rising in under 40 ms with V_BCKP up first (sections 3.4, 6.2): the soft start takes 1–2 ms and V_BCKP is on 3V3;
+  - reflow peak 246 °C at most (section 8.3), so Standard PCBA as for the MAX (21.6);
+  - FL1 passes 1572–1578 MHz, so an L76K on this board receives GPS and QZSS only: BeiDou B1I (1561 MHz) and GLONASS fall outside the filter. Configure it for GPS alone.
 - **Antenna band.** The cheap patch antennas are 1575.42 ± 5 MHz, so the receiver is configured for GPS, Galileo and QZSS (SBAS optional), without BeiDou B1I or GLONASS, unless the antenna covers them.
 
 ### 21.6 Manufacturing
@@ -166,7 +172,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts): 30 lines, 12 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003), so about $37 in loading fees per order on Economic.
+**The BOM** (`just hw-check` prints the counts): 32 lines, 12 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts), so about $37 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 
@@ -176,13 +182,12 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - Economic reflows at a fixed 255 ± 5 °C. The MAX-M10S integration manual recommends a 245 °C peak and warns that exceeding the recommended profile "may permanently damage the device" (Table 46, p. 85); the U.FL allows 250 °C (Hirose). RAK publishes no reflow limit for the RAK4630.
 - JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard". Since ADR 0139 no part on the BOM is "Standard Only", so only these reflow limits argue for Standard.
 - Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
-- **Rails go on the top and bottom edges** (the 42 mm ones). Breaking a rail off flexes the board beside it, and a flexed ceramic part (capacitor, NTC) cracks. None sits within 3.2 mm of those two edges (`layout.edges`, 21.9) except two in the top-right corner, accepted (F-064; distances in `hw/tag/review.md`):
+- **Rails go on the top and bottom edges** (the 42 mm ones). Breaking a rail off flexes the board beside it, and a flexed ceramic part (capacitor, NTC) cracks. None sits within 3.2 mm of those two edges (`layout.edges`, 21.9) except one in the top-right corner, accepted (F-064; distances in `hw/tag/review.md`):
   - **C1, the charger's 1 µF input.** It lies along the edge, the orientation a break line strains least, and moving it away from the edge moves it away from U1's IN pin. A crack has three outcomes:
     - *open:* U1 loses its input bypass, and D1 still clamps the hot-plug ringing; charging works;
     - *hard short:* the dock's supply current-limits and the tag does not charge, which shows at the dock;
     - *resistive short,* the usual flex-crack failure: while docked, the supply drives watts into the 0402 inside the sealed shell, next to the cell, during unattended charging. Nothing on the board limits it. It is the one hazardous outcome.
     - Off the dock nothing happens: below VBAT + VIN(DT), U1 turns its IN-to-OUT FET off, and "pulling the input to ground will not discharge the battery" (BQ24073 datasheet SLUS810N, 9.4.1 Sleep Mode, p. 31). The cell never feeds the crack, so the tag on the water is unaffected.
-  - **R1, the charger's NTC.** Open, the TS pin rises above VCOLD; shorted, it falls below VHOT. Either is a temperature fault that stops charging (SLUS810N, 8.5, p. 13), since TD is tied low and so the TS function stays enabled (9.3.5.3, p. 27). A drifted value moves the charging temperature window.
   - **Mitigations,** cheapest first:
     - the orientation C1 already has;
     - rails routed off, or their break tabs kept away from the top-right corner (procedure 09);
@@ -205,7 +210,8 @@ Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just 
 - GNSS:
   - UBX-CFG-VALSET configuration; NAV-PVT unchanged.
   - Power through the active-low P1.02.
-  - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off.
+  - The UART exists only while GNSS_3V3 is on ("PIOs must not be driven" in backup mode). The task switches GNSS on, waits `GNSS_BOOT_MS` for the ROM boot, and only then builds the UART. Soft off disconnects every pin, the UART's included, and the switch's gate pull-up turns GNSS off. P0.05 (EXTINT) has no series resistor and is unused: it stays disconnected, never an output.
+  - A GNSS power cycle is not a full reset: V_BCKP keeps the backup RAM, so a stored configuration survives it (integration manual p. 73). The full reset is UBX-CFG-RST, or switching 3V3 off.
 - Impact interrupt from the LSM6DSVETR at 0x6A on INT1 (P0.21), `fw_board::lsm6dsv` (ADR 0139): wake-up at ≥ `G_impact` on any axis, gravity included, latched until `ALL_INT_SRC` is read; accelerometer only, 120 Hz normal mode, ±16 g; gyroscope off. The WisBlock build keeps the LIS3DH plan.
 - Battery via SAADC VDDHDIV5 instead of AIN3 and the divider factor.
 - Buzzer at 2.7 kHz on P0.04. Each sound ends with one PWM period at duty 0 with inverted polarity, then the PWM is disabled, so the MOSFET gate idles low. With normal polarity, duty 0 is high for the whole period. No NFC pin is used, so the rev A build leaves UICR.NFCPINS at its default; only the WisBlock build, whose buzzer is on P0.09, enables embassy-nrf's `nfc-pins-as-gpio`.
@@ -261,10 +267,10 @@ The board is rev B, `hw/tag/tag-rev-b.kicad_pcb`. The board file is the source o
 - In1 is a solid ground plane: the reference under the RF feed and the F.Cu routes.
 - In2 is the 3V3 plane (ADR 0063), so the most widespread supply needs no routing. B.Cu routes reference it, and the decoupling capacitors tie it to ground at high frequency. That is enough for the slow buses and full-speed USB.
 - The outer layers carry the routes and a ground pour, islands removed. SMD pads connect solidly; through-hole pads get thermal relief, because the dock, button and motor wires are soldered by hand.
-- Ground stitching (ADR 0142): every point of an outer ground pour lies within 8 mm of a GND via, measured along the copper, so a sliver between tracks cannot pass on a via just across a track. The 8 mm is an *initial guess* (`layout.STITCH_MM`): copper tied to ground at one end resonates as a quarter-wave stub, and 8 mm in FR4 resonates near 4.5 GHz, above BLE's 2.48 GHz, the highest band on the board, with margin. B.Cu needs it most: its neighbour is the 3V3 plane, so vias are its only tie to ground. Where vias are forbidden (the module keepouts), the pour on the other side is stitched around its rim or left out.
-- No copper under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts).
-- No B.Cu pour under the RAK4630, nor in the sliver between the left track bundles (B.Cu rule areas): no via can stitch either (ADR 0142). TP6, a GND test pad under the module, reaches the stitched pour below it by a short B.Cu track.
-- No copper near bare holes: the Tag-Connect legs and the mounting holes.
+- Ground stitching (ADR 0142): every point of an outer ground pour lies within 8 mm of a GND via, measured along the copper, so a sliver between tracks cannot pass on a via just across a track. The 8 mm is an *initial guess* (`layout.STITCH_MM`): copper tied to ground at one end resonates as a quarter-wave stub, and 8 mm in FR4 resonates near 4.5 GHz, above BLE's 2.48 GHz, the highest band on the board, with margin. B.Cu needs it most: its neighbour is the 3V3 plane, so vias are its only tie to ground.
+- No tracks or pads under the RAK4630 or the MAX-M10S bodies on F.Cu (keepouts). Ground is poured under both modules on both outer layers and stitched by GND vias under them, tented on both sides: u-blox asks for ground below the MAX-M10S on the top and second layer, and the RAK4630 has no pads on its underside. TP6, a GND test pad on B.Cu under the RAK4630, sits in that pour.
+- No via inside a solder pad, except the four under U1's exposed pad (ADR 0059): an open hole in a pad wicks solder away from the joint (F-067).
+- No copper and no vias near bare holes: the Tag-Connect legs and the mounting holes.
 
 **Autorouting** (`just hw-route DSN SES`; Java and the pinned Freerouting 2.4.1, fetched once with its SHA-256 checked):
 1. Export a Specctra DSN from the board in KiCad, after the hand routing (21.9).
@@ -317,7 +323,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 - Battery-fed capacitors (VSYS, VBAT) at least 2.5 mm from every edge (21.8, the LDO input; `layout.edges`).
 - Silkscreen: 1.0 mm text, 0.15 mm stroke, one font, upright, never over pads or other silkscreen. The board is too dense for consistent designators, so they all sit on the fab layer; the silkscreen keeps outlines, pin-1 marks, wire-pad and connector labels (the dock's VBUS pad reads `5V`), the LED label, and on the bottom the test-pad and jumper labels, the revision and the Sealambda mark (12 mm high, its pupil centred in the eye so the clear ring around it is 0.25 mm, above JLCPCB's 0.153 mm silkscreen minimum). The board's name is not chosen yet.
 
-**Checks.** `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B (21.8). It also measures every decoupling capacitor, pad edge to pad edge, to the pin `tag.py` names for it, else to the nearest supply pin on its net, and fails above 1 mm unless `layout.DECOUPLING_ACCEPTED` gives the reason. It fails when a ceramic part's pad (a capacitor or an NTC) is within 3.2 mm of the top or bottom edge (21.6, the rails), or a battery-fed capacitor's within 2.5 mm of any edge, unless `layout.EDGE_ACCEPTED` gives the reason. Each accepted entry carries the worst value accepted: a part that drifts past it fails, and so does an entry the part no longer needs. Board measurements are read from the outline's top-left corner, wherever the board sits on KiCad's page. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
+**Checks.** `just hw-check` runs KiCad DRC (zero errors, zero warnings) and netlist parity on rev B (21.8). It also measures every decoupling capacitor, pad edge to pad edge, to the pin `tag.py` names for it, else to the nearest supply pin on its net, and fails above 1 mm unless `layout.DECOUPLING_ACCEPTED` gives the reason. It fails when a ceramic part's pad (a capacitor or an NTC) is within 3.2 mm of the top or bottom edge (21.6, the rails), or a battery-fed capacitor's within 2.5 mm of any edge, unless `layout.EDGE_ACCEPTED` gives the reason. Each accepted entry carries the worst value accepted: a part that drifts past it fails, and so does an entry the part no longer needs. It fails when a via's drilled hole lands on a solder pad, unless `layout.VIA_IN_PAD_ACCEPTED` names the pad (U1's exposed pad, 21.8). Board measurements are read from the outline's top-left corner, wherever the board sits on KiCad's page. Each layout iteration is committed as `layout: <what changed>, area X mm², DRC N`.
 
 **Order files (ADR 0067).** Rev B is the board that gets ordered. `just hw-fab` exports `hw/tag/tag-rev-b.kicad_pcb` into a fresh `hw/out/fab/`: `tag-rev-b-gerbers.zip`, `tag-rev-b-bom.csv` and `tag-rev-b-cpl.csv`, with 21.8's export options and CPL corrections.
 - It refuses to write anything unless rev B has no DRC errors or warnings, no netlist-parity problems, every assembled part has a JLC offset that lands, and every assembled part sits on the top (the CPL is top-only, as Economic PCBA is).

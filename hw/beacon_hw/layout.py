@@ -539,6 +539,31 @@ def stitching(pcb: Path = PCB, png: Path | None = STITCH_PNG) -> list[str]:
     return problems
 
 
+# Pads that may hold vias, and why (spec 21.8). Anywhere else an open hole in a pad wicks solder off the joint (F-067).
+VIA_IN_PAD_ACCEPTED = {("U1", "17"): "thermal vias under the charger's exposed pad, tented below (ADR 0059)"}
+
+
+def vias_in_pads(pcb: Path = PCB) -> list[str]:
+    """No via's drilled hole on a solder pad, VIA_IN_PAD_ACCEPTED apart (spec 21.8)."""
+    pads = {k: v for k, v in _pcb_pad_outlines(pcb).items() if k not in VIA_IN_PAD_ACCEPTED}
+    out = []
+    for node in footprints._sexp(pcb.read_text()):
+        if not (isinstance(node, list) and node and node[0] == "via"):
+            continue
+        f = {i[0]: i[1:] for i in node if isinstance(i, list) and i}
+        x, y, r = float(f["at"][0]), float(f["at"][1]), float(f["drill"][0]) / 2
+        for (ref, num), outlines in pads.items():
+            for o in outlines:
+                # inside a convex outline: the point is on the same side of all four edges
+                sides = {
+                    (o[(i + 1) % 4][0] - o[i][0]) * (y - o[i][1]) > (o[(i + 1) % 4][1] - o[i][1]) * (x - o[i][0])
+                    for i in range(4)
+                }
+                if len(sides) == 1 or _gap(o, [(x, y)] * 4) < r:
+                    out.append(f"{ref}.{num}: the hole of the via at ({x:g}, {y:g}) is on the pad; move it off")
+    return out
+
+
 FINISH = "OSP"  # procedure 09 orders OSP, and the Gerber job file carries the stack-up's finish (spec 21, F-014)
 
 
@@ -561,6 +586,7 @@ def board_checks(board: tag.Board) -> list[str]:
         + [f"[decoupling] {p}" for p in decoupling(board)]
         + [f"[edges] {p}" for p in edges(board)]
         + [f"[stitching] {p}" for p in stitching()]
+        + [f"[via in pad] {p}" for p in vias_in_pads()]
         + (
             []
             if finish == FINISH

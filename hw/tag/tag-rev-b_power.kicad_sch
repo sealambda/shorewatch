@@ -3348,7 +3348,7 @@
 				)
 			)
 		)
-		(property "Value" "100k"
+		(property "Value" "200k"
 			(at 102.394 43.18 0)
 			(effects
 				(font
@@ -3374,7 +3374,7 @@
 				(hide yes)
 			)
 		)
-		(property "MPN" "0402WGF1003TCE"
+		(property "MPN" "0402WGF2003TCE"
 			(at 106.68 41.91 0)
 			(effects
 				(font
@@ -3383,7 +3383,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C25741"
+		(property "LCSC" "C25764"
 			(at 106.68 41.91 0)
 			(effects
 				(font
@@ -6918,7 +6918,7 @@
 		)
 		(uuid "458db442-9719-560a-90b9-ed5970601b4d")
 	)
-	(text "USB500 input limit: EN2 low; EN1 high through R4\nonly while docked (no drain from the cell).\nI(CHG) = 890 AΩ / R2 = 405 mA.\nR1: 10 kΩ NTC on the cell. The nRF drives CE high\nabove 45 °C; R19 keeps charging on while it cannot.\nTMR open: the default safety timers.\nPGOOD and CHG are open drain, pulled up inside the nRF."
+	(text "USB500 input limit: EN2 low; EN1 high through R4\nonly while docked (no drain from the cell).\nI(CHG) = 890 AΩ / R2 = 405 mA.\nR1: 10 kΩ NTC on the board. The nRF drives CE high\nabove 45 °C; R19 keeps charging on while it cannot.\nTMR open: the default safety timers.\nPGOOD and CHG are open drain, pulled up inside the nRF."
 		(at 190.5 63.5 0)
 		(effects
 			(font

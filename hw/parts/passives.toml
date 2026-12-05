@@ -12,6 +12,8 @@
 "4.7k 0402" = { mpn = "0402WGF4701TCE", lcsc = "C25900", jlc = "basic", rating = 50 }
 "10k 0402"  = { mpn = "0402WGF1002TCE", lcsc = "C25744", jlc = "basic", rating = 50 }
 "100k 0402" = { mpn = "0402WGF1003TCE", lcsc = "C25741", jlc = "basic", rating = 50 }
+# 200 kOhm for the charger's EN1 (F-023). Basic (LCSC and jlcsearch, 2026-12-05).
+"200k 0402" = { mpn = "0402WGF2003TCE", lcsc = "C25764", jlc = "basic", rating = 50 }
 "1M 0402"   = { mpn = "0402WGF1004TCE", lcsc = "C26083", jlc = "basic", rating = 50 }
 # Murata 10 kOhm NTC, B = 3380 K, for the charger's TS input. Extended part.
 "NTC10k 0402" = { mpn = "NCP15XH103F03RC", lcsc = "C77131", jlc = "extended", rating = 50 }

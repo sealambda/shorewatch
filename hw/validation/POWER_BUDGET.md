@@ -70,5 +70,5 @@ PASS against the estimate. A year off costs about 47–70 mAh.
 
 ## For the web calculators (human task)
 
-- **Nordic Online Power Profiler (nRF52840):** VDDH 3.7 V, REG0 3.3 V, REG1 LDO (DC-DC off unless firmware enables it), HFXO; BLE off in session; UARTE0 RX continuous at 9600/38400 baud; RTC running; SAADC one sample every 60 s; System OFF in soft off.
+- **Nordic Online Power Profiler (nRF52840):** VDDH 3.7 V, REG0 3.3 V, REG1 LDO (DC-DC off unless firmware enables it), HFXO; BLE off in session; UARTE0 RX continuous at 9600 baud; RTC running; SAADC one sample every 60 s; System OFF in soft off.
 - **Semtech LoRa calculator (SX1262):** 869.525 MHz, SF7, BW 125 kHz, CR 4/5, explicit header, CRC on, preamble 8, payload as spec 6 frames (20–24 B), +22 dBm, VBAT 3.3 V, DC-DC regulator, RX boosted; one TX every 15 s (5 s in ALERT/SOS).

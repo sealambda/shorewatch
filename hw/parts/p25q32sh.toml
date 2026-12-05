@@ -1,6 +1,8 @@
 # PUYA P25Q32SH-SSH-IT 32 Mbit (4 MB) SPI/QSPI NOR flash, SOP-8 150 mil, 2.3-3.6 V, deep power-down 0.3 uA typ.
-# Pins: P25Q32SH data sheet (LCSC short form), Table 2-1-1 "Pin Descriptions". It gives no absolute maximum
-# ratings, so the 3.6 V operating maximum is used as the limit. Wired to the nRF52840 QSPI pins that the
+# Pins: P25Q32SH Datasheet (PUYA, 106 pages; hw/validation/datasheets/p25q32sh-suh-lcsc-C2925186.pdf), 3.2
+# "Pin Descriptions", p. 6. Absolute maximum 4.0 V supply, 4.1 V on any pin (5.1, p. 8); the 3.6 V operating
+# maximum is used as the limit. RDID answers 85 60 16 (p. 80). The `datasheet` link below is LCSC's file for
+# this part number, a migration note from the P25Q32H, not the data sheet (F-034). Wired to the nRF52840 QSPI pins that the
 # RAK4630 labels QSPI (pads 29-34), the same pins as WisBlock slot SPI (ADR 0054).
 
 key = "p25q32sh"
