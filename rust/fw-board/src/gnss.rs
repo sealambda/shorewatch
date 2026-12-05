@@ -145,7 +145,7 @@ pub struct M10 {
 
 impl Receiver for M10 {
     const NAME: &'static str = "MAX-M10S";
-    /// UART1 default ([M10-ID] CFG-UART1-BAUDRATE).
+    /// The module's power-up rate, 9600: not the M10 firmware default (`ubx::m10::UART1_DEFAULT_BAUD`).
     const BAUD: u32 = ubx::m10::UART1_DEFAULT_BAUD;
     const CONFIG_STEPS: usize = 2;
 
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn bauds_are_the_power_up_defaults() {
         assert_eq!(L76k::BAUD, 9600);
-        assert_eq!(M10::BAUD, 38_400);
+        assert_eq!(M10::BAUD, 9600);
     }
 
     #[test]

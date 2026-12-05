@@ -163,8 +163,8 @@ pub struct FlashHw {
     pub io3: Peri<'static, peripherals::P0_02>,
 }
 
-/// Bring-up self-test (procedure 07): the three I2C sensors answer with
-/// their IDs, the QSPI flash answers RDID, then the flash is parked in deep
+/// Bring-up self-test (procedure 07): the IMU answers with its ID, the QSPI
+/// flash answers RDID with its own (`rev_b::FLASH_ID`), then the flash is parked in deep
 /// power-down. Logs one line per part and a summary.
 ///
 /// The flash then idles for the program's life with its inputs held at the
@@ -201,7 +201,7 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
         .custom_instruction(rev_b::FLASH_RDID, &[], &mut id)
         .await
     {
-        Ok(()) if id != [0x00; 3] && id != [0xFF; 3] => {
+        Ok(()) if id == rev_b::FLASH_ID => {
             defmt::info!(
                 "selftest flash RDID {:02x} {:02x} {:02x} ok",
                 id[0],
@@ -211,7 +211,7 @@ pub async fn selftest_task(mut i2c: Bus, mut flash: FlashHw) -> ! {
         }
         Ok(()) => {
             defmt::error!(
-                "selftest flash RDID {:02x} {:02x} {:02x}: no answer",
+                "selftest flash RDID {:02x} {:02x} {:02x}: expected 85 60 16",
                 id[0],
                 id[1],
                 id[2]
