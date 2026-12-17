@@ -166,8 +166,7 @@ pub fn parse_deg_e7(s: &str, max_deg: u32) -> Option<i32> {
 
 /// An unsigned decimal (`123`, `123.45`, `.5`) scaled by 10^`frac`; extra
 /// fractional digits are truncated. `None` for anything else or on overflow.
-/// Shared by the NMEA fields and [`parse_deg_e7`]; it lives here so the M10
-/// build, which parses console coordinates, links nothing of `nmea` (ADR 0038).
+/// Shared by the NMEA fields and [`parse_deg_e7`].
 pub(crate) fn fixed(s: &[u8], frac: u32) -> Option<u64> {
     let (int, dec) = match s.iter().position(|&b| b == b'.') {
         Some(i) => {

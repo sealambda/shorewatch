@@ -2,9 +2,9 @@
 //!
 //! The board owns power sequencing and pins; a [`Receiver`] owns the baud
 //! rate, the configuration it needs after every power-up and the decoding of
-//! its output. `fw-tag` runs one UART task and names the receiver through a
-//! feature-selected type alias (`gnss-l76k` or `gnss-m10`), so a binary links
-//! only its own receiver.
+//! its output. `fw-tag` runs one UART task for whichever receiver is fitted:
+//! it decodes through [`Fitted`], which needs no answer to that question, and
+//! finds the receiver by sending the M10's first configuration message.
 //!
 //! Sources:
 //! - [L76K-PS] Quectel *L76K&L26K GNSS 协议规范* v1.2: 2.3 (PCAS commands, no
@@ -73,6 +73,30 @@ pub trait Receiver: Default {
 
     /// Feeds one received byte.
     fn push(&mut self, b: u8) -> Option<Output>;
+}
+
+/// Every receiver's power-up baud rate. The UART opens before the receiver is
+/// known, so there is one rate for all.
+pub const BAUD: u32 = 9600;
+const _: () = assert!(L76k::BAUD == BAUD && M10::BAUD == BAUD);
+
+/// Whichever receiver is fitted (spec 10.1, ADR 0038): each byte goes to both
+/// decoders. An L76K speaks only NMEA and a configured M10 only UBX, so one
+/// of them reports; an M10 that lost its configuration speaks NMEA, which
+/// gives fixes too.
+#[derive(Clone, Debug, Default)]
+pub struct Fitted {
+    m10: M10,
+    l76k: L76k,
+}
+
+impl Fitted {
+    /// Feeds one received byte to both decoders.
+    pub fn push(&mut self, b: u8) -> Option<Output> {
+        let ubx = self.m10.push(b);
+        let nmea = self.l76k.push(b);
+        ubx.or(nmea)
+    }
 }
 
 // --- Quectel L76K (RAK12501) ------------------------------------------------
@@ -198,6 +222,10 @@ mod tests {
         bytes.iter().filter_map(|&b| r.push(b)).collect()
     }
 
+    fn outputs_of(r: &mut Fitted, bytes: &[u8]) -> Vec<Output> {
+        bytes.iter().filter_map(|&b| r.push(b)).collect()
+    }
+
     fn nmea_line(body: &str) -> Vec<u8> {
         let mut out = [0u8; 96];
         let n = nmea::write_sentence(body.as_bytes(), &mut out).unwrap();
@@ -251,6 +279,44 @@ mod tests {
     fn bauds_are_the_power_up_defaults() {
         assert_eq!(L76k::BAUD, 9600);
         assert_eq!(M10::BAUD, 9600);
+    }
+
+    #[test]
+    fn the_m10_probe_cannot_open_a_sentence_in_an_l76k() {
+        // An L76K receives the M10's first message too (spec 10.1): with no
+        // `$` in it, the L76K's NMEA input sees only noise between sentences.
+        let (_, probe) = configs::<M10>().remove(0);
+        assert!(!probe.contains(&b'$'), "{probe:02x?}");
+    }
+
+    #[test]
+    fn fitted_decodes_whichever_receiver_speaks() {
+        let mut payload = [0u8; ubx::NAV_PVT_LEN];
+        payload[20] = 3; // 3D
+        payload[21] = 1; // gnssFixOK
+        payload[24..28].copy_from_slice(&93_500_000i32.to_le_bytes());
+        payload[28..32].copy_from_slice(&461_500_000i32.to_le_bytes());
+        let mut buf = [0u8; 128];
+        let n = ubx::write_frame(ubx::CLASS_NAV, ubx::ID_NAV_PVT, &payload, &mut buf).unwrap();
+        let pvt = buf[..n].to_vec();
+        let ack = [ubx::CLASS_CFG, ubx::ID_CFG_VALSET];
+        let n = ubx::write_frame(ubx::CLASS_ACK, ubx::ID_ACK_ACK, &ack, &mut buf).unwrap();
+        let ack = buf[..n].to_vec();
+        let rmc = nmea_line("GNRMC,120001.000,A,4609.0,N,00921.0,E,1.0,0.0,091026,,,A,V");
+
+        // An M10 taking its configuration: NMEA, the ACK, then UBX.
+        let mut r = Fitted::default();
+        let out = outputs_of(&mut r, &[rmc, ack, pvt].concat());
+        let [
+            Output::Solution(Some(a)),
+            Output::Ack(true),
+            Output::Solution(Some(b)),
+        ] = out[..]
+        else {
+            panic!("{out:?}")
+        };
+        assert_eq!((a.lat_e7, a.lon_e7), (461_500_000, 93_500_000));
+        assert_eq!((b.lat_e7, b.lon_e7), (461_500_000, 93_500_000));
     }
 
     #[test]

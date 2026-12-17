@@ -62,3 +62,78 @@ pub const GNSS_EN_ACTIVE_LOW: bool = true;
 pub const CHG_ACTIVE_LOW: bool = true;
 pub const PGOOD_ACTIVE_LOW: bool = true;
 pub const LED_ACTIVE_LOW: bool = true;
+
+/// `tag_rev_b_pin!(p, NET)` is the field of `embassy_nrf::Peripherals` behind net
+/// `NET`, so the firmware names this board's pins by net, never by number.
+#[macro_export]
+macro_rules! tag_rev_b_pin {
+    ($p:ident, BUZZER_DRV) => {
+        $p.P0_04
+    };
+    ($p:ident, CHG_CE) => {
+        $p.P0_09
+    };
+    ($p:ident, CHG_N) => {
+        $p.P0_24
+    };
+    ($p:ident, EN_3V3) => {
+        $p.P0_20
+    };
+    ($p:ident, GNSS_EN_N) => {
+        $p.P1_02
+    };
+    ($p:ident, GNSS_EXTINT) => {
+        $p.P0_05
+    };
+    ($p:ident, GNSS_RXD_MCU) => {
+        $p.P0_16
+    };
+    ($p:ident, GNSS_TXD) => {
+        $p.P0_15
+    };
+    ($p:ident, I2C_SCL) => {
+        $p.P0_14
+    };
+    ($p:ident, I2C_SDA) => {
+        $p.P0_13
+    };
+    ($p:ident, IMU_INT1) => {
+        $p.P0_21
+    };
+    ($p:ident, IMU_INT2) => {
+        $p.P0_19
+    };
+    ($p:ident, LED_K) => {
+        $p.P1_03
+    };
+    ($p:ident, NRF_RESET) => {
+        $p.P0_18
+    };
+    ($p:ident, PGOOD_N) => {
+        $p.P0_25
+    };
+    ($p:ident, QSPI_CS) => {
+        $p.P0_26
+    };
+    ($p:ident, QSPI_IO0) => {
+        $p.P0_30
+    };
+    ($p:ident, QSPI_IO1) => {
+        $p.P0_29
+    };
+    ($p:ident, QSPI_IO2) => {
+        $p.P0_28
+    };
+    ($p:ident, QSPI_IO3) => {
+        $p.P0_02
+    };
+    ($p:ident, QSPI_SCK) => {
+        $p.P0_03
+    };
+    ($p:ident, SOS_BTN) => {
+        $p.P0_31
+    };
+    ($p:ident, VIB_DRV) => {
+        $p.P1_04
+    };
+}

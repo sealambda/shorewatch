@@ -74,9 +74,10 @@ The bench hardware is the custom rev B board (section 21, ADR 0055), plus one Wi
 - [ ] Order (Giorgio): 5 rev B boards, once the firmware is tested on the reference kit, the validation report is accepted and the reflow question in section 19 is settled (ADR 0123); the reference kit comes first
 - [ ] `fw-modem` on the reference kit: CONFIG, TX, RX, STATUS over USB; receives a WisBlock tag on the move (Giorgio, reported 2026-11-24)
 - [ ] `fw-tag` continuous reception and relay (7.9, 10.6, ADR 0112). This adds scope to the bench: a three-tag relay check (one tag shielded from the station) and the receive current in procedure 06
-- [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, `gnss-m10`, ADR 0036); builds, unverified on hardware
-- [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: `gnss-l76k`, NMEA decoding and the receiver features (ADR 0038); runs on the kit since 2026-10-18 (procedures 01, 02, 05 and 14, `docs/procedures/findings.md`); the L76K gives fixes on the move (Giorgio, reported 2026-11-24)
+- [x] `fw-tag` on rev B: the changes in 21.7 (`board-rev-b`, ADR 0036); builds, unverified on hardware
+- [x] `fw-tag` on the reference kit with the RAK12501 (L76K) prototype GNSS: NMEA decoding and the two receivers (ADR 0038); runs on the kit since 2026-10-18 (procedures 01, 02, 05 and 14, `docs/procedures/findings.md`); the L76K gives fixes on the move (Giorgio, reported 2026-11-24)
 - [ ] Outdoor GNSS fix on the reference kit (procedure 04); a tag on the move sends fixes to a modem (Giorgio, reported 2026-11-24)
+- [ ] [HW] The GNSS receiver found at boot (10.1, ADR 0038): the kit's L76K ignores the M10's first message and is configured after it (procedure 04 step 2); an M10 is found on rev B (procedure 07 step 4)
 - [ ] Bring-up of the rev B boards (procedure 07): rails, self-test, GNSS, charger, soft off
 - [x] `fw-boot`: embassy-boot with USB DFU, signed images, rollback and DFU mode without the application (spec 10.7, ADR 0102); builds for every target and boots the tag firmware on the reference kit (procedure 01, 2026-10-18); DFU, signed updates and rollback are unverified until procedure 11
 - [ ] Bootloader and field updates on hardware (procedure 11): refusals, rollback, power loss mid-swap, swap time

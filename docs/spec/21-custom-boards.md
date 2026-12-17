@@ -155,7 +155,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - **One 3.3 V design.** VCC and V_IO share one rail and VIO_SEL is left open, which suits all three (M11N V_IO 2.85–3.6 V).
 - **Firmware.** The firmware configures the receiver with UBX-CFG-VALSET, which the M10 and newer accept, and parses NAV-PVT. The legacy CFG messages used for the ZOE-M8Q went away with the RAK12500 (ADR 0038). The SPG 7.0x (M11) interface description is not public yet.
 - **Antenna options.** The bias-T footprints allow an active antenna later.
-- **Quectel L76K (ADR 0143).** The reference kit's receiver has the same 18-pad land pattern, and its firmware is the one tested (`gnss-l76k`, spec 10). To fit one, leave R20 unfitted: the L76K's pin 7 is reserved and "must be left floating" (L76K Hardware Design V1.0, Table 4), where the MAX has V_IO. Nothing else changes:
+- **Quectel L76K (ADR 0143).** The reference kit's receiver has the same 18-pad land pattern, and its firmware path is the one tested (spec 10.1). The rev B image finds the receiver at boot, so a board with an L76K takes the same image and the same updates as one with a MAX (ADR 0038). To fit one, leave R20 unfitted: the L76K's pin 7 is reserved and "must be left floating" (L76K Hardware Design V1.0, Table 4), where the MAX has V_IO. Nothing else changes:
   - pin 5 (WAKEUP, active low, pulled up inside) is on P0.05, which the firmware never drives;
   - pins 13 and 15–18 (ANTON, reserved, SET) are open on the board; SET open selects GPS and BeiDou;
   - VCC 2.7–3.4 V, rising in under 40 ms with V_BCKP up first (sections 3.4, 6.2): the soft start takes 1–2 ms and V_BCKP is on 3V3;
@@ -202,7 +202,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 ### 21.7 Firmware changes for the custom board (ADRs 0036, 0105)
 
-Implemented behind the `board-rev-b` and `gnss-m10` features of `fw-tag` (`just fw-flash-tag-rev-b`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_b.rs` holds the pins; `fw_board::rev_b` holds the other facts. Unverified on hardware until procedure 07 runs.
+Implemented in `fw-tag`'s board module `board/rev_b.rs` (10.9), behind the `board-rev-b` feature (`just fw-flash-tag-rev-b`). The WisBlock build stays the default for the reference kit, and `just fw-build` builds both. The generated `tag_rev_b.rs` holds the pins, which the module names by net; `fw_board::rev_b` holds the other facts. Unverified on hardware until procedure 07 runs.
 
 - Enable 3V3 (P0.20) after REGOUT0 is set, before touching the SX1262 or the sensors. Keep the SX1262 and sensor pins low or disconnected while 3V3 is off, so nothing back-powers them.
   - **Check REGOUT0 first.** `embassy_nrf::init` only warns when UICR already holds another REGOUT0 value, because UICR bits only clear without an erase. In high-voltage mode, if REGOUT0 is not 3.3 V, the firmware logs it and goes to soft off with 3V3 unpowered. The fix is an erase (procedure 07 step 3).

@@ -3,7 +3,7 @@
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_futures::select::select;
-use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull as GpioPull};
+use embassy_nrf::gpio::{AnyPin, Input, Level, Output, OutputDrive, Pull as GpioPull};
 use embassy_nrf::pac::gpio::vals::{Dir, Input as InBuf, Pull, Sense};
 use embassy_nrf::qspi::{self, Qspi};
 use embassy_nrf::twim::Twim;
@@ -151,16 +151,15 @@ pub async fn charger_task(mut chg_n: Input<'static>, mut pgood_n: Input<'static>
 
 pub type Bus = I2cDevice<'static, CriticalSectionRawMutex, Twim<'static>>;
 
-/// The session-log flash's QSPI peripheral and pins (`fw_board::tag_rev_b`:
-/// SCK P0.03, CS P0.26, IO0 P0.30, IO1 P0.29, IO2 P0.28, IO3 P0.02).
+/// The session-log flash's QSPI peripheral and pins (nets `QSPI_*`).
 pub struct FlashHw {
     pub qspi: Peri<'static, peripherals::QSPI>,
-    pub sck: Peri<'static, peripherals::P0_03>,
-    pub csn: Peri<'static, peripherals::P0_26>,
-    pub io0: Peri<'static, peripherals::P0_30>,
-    pub io1: Peri<'static, peripherals::P0_29>,
-    pub io2: Peri<'static, peripherals::P0_28>,
-    pub io3: Peri<'static, peripherals::P0_02>,
+    pub sck: Peri<'static, AnyPin>,
+    pub csn: Peri<'static, AnyPin>,
+    pub io0: Peri<'static, AnyPin>,
+    pub io1: Peri<'static, AnyPin>,
+    pub io2: Peri<'static, AnyPin>,
+    pub io3: Peri<'static, AnyPin>,
 }
 
 /// Bring-up self-test (procedure 07): the IMU answers with its ID, the QSPI

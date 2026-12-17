@@ -41,7 +41,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0035](0035-reg0-output-voltage.md) | The firmware sets the nRF52840 REG0 output to 3.3 V | Accepted |
 | [0036](0036-rev-a-firmware-port.md) | Rev A firmware port: board features, the M10 over UART at 9600 baud, soft off | Accepted; amended by 0105 and 2026-12-01 (9600 baud, flash ID checked) |
 | [0037](0037-core-and-firmware-review-fixes.md) | Core and firmware fixes from the pre-order review: UBX resync, state clock, flash pins, buzzer idle, rev A boot order | Accepted |
-| [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit, receivers by feature | Accepted |
+| [0038](0038-rak12501-l76k-gnss.md) | RAK12501 (Quectel L76K) GNSS on the reference kit; the receiver, L76K or MAX-M10S, is found at boot and every image carries both | Accepted; amended 2026-12-16 (found at boot, no longer a cargo feature) |
 | [0039](0039-power-of-ten-review-core-and-firmware.md) | Power of Ten review: core and firmware (a reset forgets the emergency) | Accepted; amendment (0114: the reason in the retained state) proposed |
 | [0040](0040-coverage-propagation-tool.md) | Coverage propagation tool: P.526 delta-Bullington | Accepted |
 | [0041](0041-station-survey-export.md) | Station survey export and condition marks | Accepted |
@@ -129,5 +129,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0141](0141-schematic-drawn-from-a-layout.md) | The schematic drawn from a hand-written layout (`schematic_layout.py`) with KiCad's own symbols for every part but the six IC boxes, whose pins face what they connect to; titled Shorewatch; tag.py stays the circuit, parity and ERC the gate | Accepted; NRF_RESET's "io" role proposed; amended 2026-11-29 (every IC pin drawn, none stacked) |
 | [0142](0142-ground-stitching-rule.md) | Every point of an outer GND pour within 8 mm (initial guess, stub resonance above BLE) of a GND via, measured along the copper on zones refilled from a copy; only vias count, no accepted exceptions | Accepted; amended 2026-12-01 (the module keepouts allow vias and pours) |
 | [0143](0143-gnss-vio-link-l76k.md) | A 0 Ω link (R20) on the GNSS V_IO pin, left out to fit a Quectel L76K, whose pin 7 must float; C13 removed; a supply pin behind a 0 Ω link counts as decoupled | Accepted |
+| [0144](0144-tag-boards-are-modules.md) | A tag board is one module of `fw-tag` selected by feature, its pins named by net where we design the board; BOM variants are found at boot; no HAL of our own until a second microcontroller | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.

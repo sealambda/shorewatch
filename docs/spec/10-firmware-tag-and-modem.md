@@ -8,7 +8,7 @@ Both binaries target the RAK4631 (nRF52840 + SX1262) with Embassy, lora-phy for 
 
 | Task | Responsibility |
 | --- | --- |
-| `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers (ADR 0038): the L76K (`gnss-l76k`, NMEA RMC + GGA, PCAS commands) or the MAX-M10S (`gnss-m10`, UBX NAV-PVT, CFG-VALSET) |
+| `gnss` | Power the receiver, configure it, decode its solutions at 1 Hz; feed `Event::Fix` / `NoFix`. One UART task for both receivers, whichever is fitted (ADR 0038): the L76K (NMEA RMC + GGA, PCAS commands) or the MAX-M10S (UBX NAV-PVT, CFG-VALSET) |
 | `imu` | Configure the high-g interrupt at G\_impact (WisBlock: LIS3DH; rev B: the LSM6DSVETR's wake-up function, ADR 0139); wake on INT; feed `Event::Impact`, at most one per `impact_refractory` (1 s, initial guess): a knock that rings is one impact |
 | `button` | Debounce; classify a short press, a 1–3 s hold released, and 3 s and 10 s holds; feed `Event::Button` |
 | `app` | Owns `TagApp`; executes actions |
@@ -40,11 +40,16 @@ Turning off is only possible while docked: a console command, or the dock softwa
 
 The GNSS task resets its parser whenever the receiver has been silent past `GNSS_SILENCE`, so a parser caught mid-frame by lost bytes starts clean (ADR 0037).
 
-**GNSS receivers (ADR 0038).** `fw-tag` builds exactly one receiver, chosen by a cargo feature separate from the board feature: `gnss-l76k` (RAK12501, the reference kit's default) or `gnss-m10` (MAX-M10S, rev B). The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding. The binary links only the selected receiver, and `just fw-build` fails if the other one's code is present.
+**GNSS receivers (ADR 0038).** Every `fw-tag` image carries both receivers, the L76K (RAK12501 on the reference kit; a rev B variant, 21.5) and the MAX-M10S (rev B), and finds the fitted one at boot. A board's image therefore runs on every GNSS variant of that board, and no update can install the other receiver's firmware. The board owns power sequencing and pins; the receiver, behind `fw_board::gnss::Receiver`, owns the baud rate, the configuration and the decoding.
+- **One baud rate.** Both power up at 9600 baud and the tag never changes it, so the UART is opened once, before the receiver is known.
+- **Decoding does not depend on the receiver.** Every byte goes to both decoders (`fw_board::gnss::Fitted`), and whichever completes a message reports: NAV-PVT from UBX, RMC with GGA from NMEA. An L76K speaks only NMEA and a configured M10 only UBX; an M10 that lost its configuration speaks NMEA until it is configured again, and those sentences give fixes too.
+- **Only the configuration depends on it.** The M10's first CFG-VALSET is sent first, three times at most, 1.5 s apart. An ACK or a NAK means an M10, and its second message follows. No answer means an L76K, which acknowledges nothing: it then gets its PCAS sentences. The log says `gnss receiver MAX-M10S` or `gnss receiver L76K`. So an L76K is configured about 4.5 s later than an M10, and reports fixes meanwhile with its default sentences.
+- **A wrong answer repairs itself.** When the receiver stays silent (`gnss_reconfigure_after_silences`), the same sequence runs again from the M10's message. It also runs when a receiver found to be an M10 sends an NMEA sentence other than RMC and GGA: that M10 reset and lost its configuration (ADR 0039 #8), and since its sentences still give fixes, no silence would ask it again.
+- The M10's first message holds no `$` byte (a host test checks it), so an L76K that receives it cannot take it for the start of a sentence. Whether an L76K ignores it altogether is checked on the bench (procedure 04).
 - **L76K.** 9600 baud. Configured each boot with `$PCAS04,3` (GPS + BeiDou) and `$PCAS03` (RMC and GGA only), 250 ms apart. PCAS has no ACK, so any other sentence still arriving 3 s later logs `gnss config not applied`. NMEA carries no accuracy: h_acc and speed_acc are HDOP × `params::NmeaAccuracy` (initial guesses), with HDOP from the GGA of the same or the previous epoch; without one, the accuracy is unknown (`u32::MAX`) and the speed sample is ignored (7.4). RMC status `A`/`D` with mode `A`/`D` is a fix; status `V` or mode `E` (dead reckoning) is NoFix.
 - **MAX-M10S.** 9600 baud, the module's power-up rate (data sheet Table 20; the M10 firmware's own default of 38400 does not apply to this module), CFG-VALSET and NAV-PVT (21.7). NAV-PVT at 1 Hz is 100 bytes a second, about a tenth of the line.
 
-**Rev B board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-b,gnss-m10`. The pins are in `fw_board::tag_rev_b`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
+**Rev B board** (section 21, ADR 0036). Build with `--no-default-features --features board-rev-b`. The pins are in `fw_board::tag_rev_b`, generated from the netlist. Section 21.7 lists the firmware changes from the WisBlock build.
 
 The console gains `off`: soft off, rev B only, and only reachable while docked because the console runs over USB. Boot logs a self-test line per part and `selftest pass` (procedure 07).
 
@@ -250,3 +255,25 @@ Rev B has one status LED (21.4); the reference kit has two, green and blue (10.4
 **Debug.** On the kit, the blue LED is on while the SX1262 transmits and gives one `led_flash` for each CRC-valid packet heard (SHORE, SEEN, other tags), as the modem's LEDs do (10.2). With both boards on a desk, each frame can be seen leaving one and reaching the other. Rev B has no second LED: in test mode (10.1) its status LED adds one flash for each packet heard, unless a fault or charging holds it.
 
 The LED is not driven before the application starts, nor in soft off.
+
+### 10.9 Tag boards (ADR 0144)
+
+`fw-tag` runs on several boards. Two tags can differ in three ways, and each has its own mechanism:
+
+| What differs | Mechanism |
+| --- | --- |
+| The PCB: pins, polarities, power sequencing, which parts exist | One module per board, `fw-tag/src/board/<name>.rs`, selected at build time by a `board-*` feature. One image and one bootloader target (10.7) per board |
+| The parts fitted on one PCB (a BOM variant) | Found at boot, never a second image (ADR 0119): the GNSS receiver (10.1, ADR 0038) |
+| The microcontroller | One only: the nRF52840, through `embassy-nrf`. There is no HAL of our own. A second MCU would first move the drivers onto `embedded-hal-async` and `embedded-io-async` |
+
+**What a board module holds.** `board.rs` is the only file that names a board feature (`just fw-build` checks it); the tasks use what the selected module exports:
+
+- `init`, which takes every peripheral, powers the board up in its own order and returns a `Board`: the button, the radio, the I2C bus, the impact interrupt, the battery ADC, the buzzer, the GNSS UART and its supply, the LEDs, and the bootloader's watchdog, which it feeds through its own waits. It also spawns the tasks only that board has (rev B: the 3V3 rail, the charger status, the self-test);
+- `gnss_power_on` and `soft_off`, which answers whether the board has a soft off;
+- the facts the tasks need: `NAME`, `TARGET`, `USB_MAX_POWER_MA`, `LED_ACTIVE_LOW`, `DEBUG_LED`, `BUZZER_FREQ_HZ`, `IMU_I2C_ADDR`, the impact sensor's register plan `accel`, `battery_mv`, and `Irqs`.
+
+A part a board lacks is an `Option` in `Board` or a `false` among its facts, so a new board that forgets one does not compile.
+
+**Pins.** A board we design names its pins by net: `just hw-pins` generates `tag_rev_b_pin!(p, EN_3V3)` from the netlist with the pin map, so the firmware holds no pin number of its own for that board. The reference kit's pins are typed in its module, each with its source in `fw_board::rak4631` (10.4). The SX1262 wiring inside the RAK4630 module is shared by every board built on it.
+
+**Adding a board** follows procedure 17: the facts and their sources, the image target and the bootloader (10.7), the module, the `just` recipes, then a bring-up on the bench.

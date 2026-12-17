@@ -52,7 +52,7 @@ Rev B is laid out by hand (ADR 0066), reviewed pin by pin against the datasheets
 - `just hw-schematic` writes the read-only KiCad schematic (`hw/tag/tag-rev-b.kicad_sch`, PDF in `hw/out/`).
 - `just hw-fab` writes rev B's JLCPCB order files.
 - `just hw-route` runs the pinned, offline Freerouting on a DSN exported from the board.
-- `just fw-build` builds the bootloader for every target, the modem and both tag boards, and checks that each tag build links only its own GNSS receiver (the kit's RAK12501, rev B's MAX-M10S; ADR 0038).
+- `just fw-build` builds the bootloader for every target, the modem and both tag boards, and checks that only `fw-tag/src/board.rs` names a board feature (spec 10.9). Each tag image finds its GNSS receiver at boot (the kit's RAK12501; rev B's MAX-M10S or an L76K; ADR 0038).
 - `just fw-sign tag` builds and signs a tag image for the bootloader, and `just fw-update tag` sends it over USB DFU (procedure 11).
 
 ## M7: hardware in the loop
