@@ -80,6 +80,8 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
     let mut rx = Fitted::default();
     let mut is_m10 = configure(&mut uart, &mut rx).await;
     let mut check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
+    // A receiver taken for an L76K is asked again once, not for ever (spec 10.1).
+    let mut asked_again = false;
     let mut flagged = false;
     // Logged on each change, so a bring-up can tell a silent receiver from
     // one that has no fix yet.
@@ -109,16 +111,17 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                             None => AppEvent::NoFix,
                         });
                     }
-                    // NMEA from an M10: it reset and forgot its configuration
-                    // (ADR 0039 #8). Its sentences give fixes, so no silence
-                    // would ever ask it again.
+                    // An M10 that reset and forgot its configuration (ADR 0039
+                    // #8), or one that missed the first question. Its sentences
+                    // give fixes, so no silence would ever ask it again.
                     Some(gnss::Output::Unexpected(what))
-                        if is_m10 && Instant::now() >= check_from =>
+                        if (is_m10 || !asked_again) && Instant::now() >= check_from =>
                     {
                         defmt::warn!(
-                            "gnss: the M10 sends {=[u8]:a}: re-sending the configuration",
+                            "gnss: {=[u8]:a} still arriving: asking the receiver again",
                             what
                         );
+                        asked_again = !is_m10;
                         is_m10 = configure(&mut uart, &mut rx).await;
                         check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
                     }
@@ -156,6 +159,8 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                 // Cleared at the next solution (ADR 0129).
                 shared::set_sensor_fault(Sensor::Gnss, true);
                 is_m10 = configure(&mut uart, &mut rx).await;
+                check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
+                asked_again = false;
                 rx = Fitted::default();
                 last_solution = Instant::now();
             }
@@ -166,8 +171,9 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
 /// Finds the fitted receiver and configures it (spec 10.1, ADR 0038). An M10
 /// answers its first message; an L76K answers nothing to UBX and acknowledges
 /// nothing of its own, so it is the receiver when no answer comes. A wrong
-/// guess costs only the configuration: `Fitted` decodes both, and a silent
-/// receiver is asked again. Returns whether an M10 answered.
+/// guess costs only the configuration: `Fitted` decodes both, and `gnss_task`
+/// asks again on silence or on sentences the configuration switches off.
+/// Returns whether an M10 answered.
 async fn configure(uart: &mut Uart, rx: &mut Fitted) -> bool {
     let is_m10 = send_config::<M10>(uart, rx).await;
     if !is_m10 {
