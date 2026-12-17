@@ -97,8 +97,7 @@ defmodule StationWeb.RosterLive do
         <h1 class="text-2xl font-extrabold">Roster</h1>
         <p class="text-sm text-ink-2 tabular-nums">
           <b class="text-ink">{length(@sessions)}</b>
-          riders checked in · <b class="text-ink">{length(@rows)}</b>
-          tags
+          riders checked in · <b class="text-ink">{length(@rows)}</b> tags
         </p>
       </div>
 
