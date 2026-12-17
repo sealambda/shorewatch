@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 KICAD_VERSION = "10.0.8"
-BLENDER_VERSION = "5.3.0"  # README renders only (ADR 0133); like KiCad, installed outside Nix
+BLENDER_MIN = (5, 3, 0)  # README renders only (ADR 0133); like KiCad, installed outside Nix
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
 OUT_DIR = HW_DIR / "out"
@@ -49,19 +49,19 @@ def blender() -> str:
     return shutil.which("blender") or "blender"
 
 
-def blender_version() -> str:
-    """`5.3.0` from `Blender 5.3.0`, or an empty string when Blender is missing."""
+def blender_version() -> tuple[int, ...]:
+    """`(5, 3, 0)` from `Blender 5.3.0`, or an empty tuple when Blender is missing."""
     try:
         out = subprocess.run([blender(), "--version"], capture_output=True, text=True, check=False).stdout
     except FileNotFoundError:
-        return ""
-    return out.split()[1] if out.startswith("Blender ") else ""
+        return ()
+    return tuple(int(n) for n in out.split()[1].split(".")) if out.startswith("Blender ") else ()
 
 
 def blender_datafiles() -> Path:
     """Blender's bundled data files (studio HDRIs): <resources>/<major.minor>/datafiles."""
     exe = Path(blender()).resolve()
-    version = ".".join(BLENDER_VERSION.split(".")[:2])
+    version = ".".join(map(str, blender_version()[:2]))
     for root in (exe.parent.parent / "Resources", exe.parent, Path("/usr/share/blender")):
         if (root / version / "datafiles").is_dir():
             return root / version / "datafiles"

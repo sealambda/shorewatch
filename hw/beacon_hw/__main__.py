@@ -162,9 +162,10 @@ def cmd_enclosure() -> int:
 
 
 def _blender_ok() -> bool:
-    if (found := env.blender_version()) != env.BLENDER_VERSION:
+    if (found := env.blender_version()) < env.BLENDER_MIN:
         print(
-            f"Blender {found or 'not found'}; ADR 0133 pins Blender {env.BLENDER_VERSION} (brew install --cask blender)"
+            f"Blender {'.'.join(map(str, found)) or 'not found'}; ADR 0133 needs "
+            f"{'.'.join(map(str, env.BLENDER_MIN))} or newer (brew install --cask blender)"
         )
         return False
     return True

@@ -1,4 +1,6 @@
-from beacon_hw import images, sexp
+import pytest
+
+from beacon_hw import __main__, images, sexp
 
 STEP = """DATA;
 #1 = CARTESIAN_POINT ( '', ( 0., 0., 0. ) ) ;
@@ -112,3 +114,14 @@ def test_vias_are_tented_rings_with_dark_plugs():
     for mask in images.MASKS:
         p = images.palette(mask)
         assert _luma(p["via_hole"]) < _luma(p["over_laminate"]) <= _luma(p["via_ring"]) + 0.2, mask
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"), [("5.2.9", False), ("5.3.0", True), ("5.3.1", True), ("5.10.0", True), ("", False)]
+)
+def test_blender_is_a_minimum(tmp_path, monkeypatch, version, ok):
+    exe = tmp_path / "blender"
+    exe.write_text(f"#!/bin/sh\necho '{version and 'Blender ' + version}'\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("BEACON_BLENDER", str(exe))
+    assert __main__._blender_ok() is ok

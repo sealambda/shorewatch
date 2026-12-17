@@ -11,12 +11,12 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
 - **`just hw-images` writes `docs/images/`**, committed for the README:
   - path-traced renders: the board at an angle, its top and bottom straight on, and the enclosure closed and open;
   - KiCad's SVG plots of the outer copper layers.
-- **Blender 5.3.0 Cycles renders every 3D view** (`hw/beacon_hw/blender_scene.py`):
+- **Blender Cycles renders every 3D view** (`hw/beacon_hw/blender_scene.py`):
   - it runs on the GPU with Open Image Denoise;
   - each image is a transparent WebP (lossy, about 200 KB) with a shadow-catcher floor, so it reads in GitHub's light and dark themes;
   - it is lit by Blender's bundled studio HDRI, so it needs no download;
   - the shell is translucent yellow resin, as spec 23 E5 asks.
-- **Blender comes from Homebrew, outside Nix, like KiCad** (spec 4). Nix has no cached macOS build. `beacon_hw images` refuses any version but 5.3.0.
+- **Blender comes from Homebrew, outside Nix, like KiCad** (spec 4). Nix has no cached macOS build. `beacon_hw images` refuses anything older than 5.3.0; newer is fine, as Homebrew does not pin versions and the render bytes vary anyway.
 - **The board reaches Blender as KiCad's GLB**, exported from the board itself. `just hw-models` gives its footprints real models for the five parts, as `${KIPRJMOD}/../.cache/3d/…` paths, so KiCad's own 3D viewer shows them too:
   - the RAK4630 uses RAKwireless's own STEP, checked against a pinned sha256;
   - the other four, and the JST PH battery connector J2, use the LCSC (EasyEDA) models, fetched through `easyeda2kicad`. EasyEDA's logo watermark is removed: as zero-thickness solids by `images.strip_flat`, or, inlaid in J2's housing, by OCC defeaturing (`images.strip_inlay`);
@@ -41,13 +41,14 @@ An open-source README needs pictures of the tag. KiCad's own ray tracer (`kicad-
 
 ## Consequences
 
-- Rendering needs Blender 5.3.0 and, once, the network. `hw-check` and CI need neither, but they fail until the renders are redone after a board or enclosure change.
+- Rendering needs Blender 5.3.0 or newer and, once, the network. `hw-check` and CI need neither, but they fail until the renders are redone after a board or enclosure change.
 - On a fresh checkout KiCad reports the six models missing, and shows bare pads, until `just hw-models` has run once online.
 - The library footprints in `hw/lib/beacon.pretty` carry no models; only the board does.
 - Each regeneration adds about 1 MB to the repository's history.
 
 ## History
 
+- 2026-12-17: 5.3.0 is a minimum (Giorgio; the installed Blender had moved to 5.3.1). Before, an exact pin.
 - 2026-11-15: Blender 5.3.0 (Giorgio upgraded). Before, 5.2.3.
 - 2026-11-17: the board itself references the fetched models, so KiCad's 3D viewer shows them (Giorgio). Before, only a copy in `hw/out/images/` carried them, and KiCad showed bare pads.
 - 2026-11-15: two-tone LPI mask over exported zones, and `just hw-colours` (Giorgio: teardrops missing, traces barely visible, colours to compare). Before, the GLB left out zones, so no pours or teardrops, and the mask was one clear green film over all the copper, which washed the traces out.
