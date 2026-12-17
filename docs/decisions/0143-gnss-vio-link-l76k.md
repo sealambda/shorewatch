@@ -14,7 +14,7 @@ The two pinouts differ where it matters in one place. The MAX's pin 7 is V_IO, w
 - **C13, the 100 nF on V_IO, is removed** and its reference retired. u-blox draws no capacitor on V_IO (integration manual Fig. 35), C12's 4.7 µF at VCC is 1.5 mm away through the link, and a capacitor left on the L76K's reserved pin would not be floating.
 - **The design rule follows:** a supply pin behind a 0 Ω link counts as decoupled by a capacitor on the link's other net (`checks.decoupling`).
 - **The supply reaches pin 8 first.** The feed via lands on R20's rail pad, and a short track joins that pad to C12 and pin 8, so VCC is fed whether or not R20 is fitted.
-- Everything else already suits both modules (spec 21.5 lists it pin by pin). `just fw-build` already lints `board-rev-b,gnss-l76k`.
+- Everything else already suits both modules (spec 21.5 lists it pin by pin). One rev B image runs both: the firmware finds the receiver at boot (ADR 0038, amended 2026-12-16; before, a `board-rev-b,gnss-l76k` build).
 
 ## Alternatives
 

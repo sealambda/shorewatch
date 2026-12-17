@@ -1,6 +1,6 @@
 # 0100 — Crates or our own code: what was measured and what changed
 
-Date: 2026-10-11 · Status: Accepted (Giorgio asked for the swaps and fixes, 2026-10-11)
+Date: 2026-10-11 · Status: Accepted (Giorgio asked for the swaps and fixes, 2026-10-11). Since 2026-12-16 every tag image links both GNSS receivers (ADR 0038), so `just fw-build` no longer checks that the M10 image links nothing of `nmea`
 
 ## Context
 

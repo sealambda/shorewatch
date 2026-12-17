@@ -1,4 +1,4 @@
-//! Status LED and, on the kit, the blue debug LED (spec 10.8, ADR 0127).
+//! Status LED and, where a board has one, the debug LED (spec 10.8, ADR 0127).
 //! What to show is decided by `fw_board::led`; this module owns the pins.
 //! Every signal here is non-blocking: a full queue drops the flash, never
 //! the caller's work.
@@ -14,7 +14,7 @@ use embassy_sync::signal::Signal;
 use embassy_time::Timer;
 use fw_board::led::{self, Hold, Request};
 
-use crate::board::LED_ACTIVE_LOW;
+use crate::board::{DEBUG_LED, LED_ACTIVE_LOW};
 
 /// A reason the tag cannot do its job; any one holds the fault pattern.
 #[derive(Clone, Copy)]
@@ -51,8 +51,8 @@ pub fn set_fault(f: Fault, on: bool) {
     }
 }
 
-/// Rev B: CHG says charging.
-#[cfg_attr(feature = "board-wisblock", allow(dead_code))]
+/// CHG says charging.
+#[allow(dead_code, reason = "called by the boards whose charger reports it")]
 pub fn set_charging(on: bool) {
     if CHARGING.swap(on, Ordering::Relaxed) != on {
         CHANGED.signal(());
@@ -67,8 +67,8 @@ fn hold() -> Hold {
     Hold {
         fault: FAULTS.load(Ordering::Relaxed) != 0,
         charging: CHARGING.load(Ordering::Relaxed),
-        // The kit shows heard packets on its blue LED instead.
-        show_heard: cfg!(feature = "board-rev-b") && TEST_MODE.load(Ordering::Relaxed),
+        // A debug LED shows heard packets instead.
+        show_heard: !DEBUG_LED && TEST_MODE.load(Ordering::Relaxed),
     }
 }
 
@@ -79,18 +79,18 @@ pub fn frame_sent(fix: bool) {
 
 /// A CRC-valid packet was heard.
 pub fn heard() {
-    #[cfg(feature = "board-wisblock")]
-    let _ = DEBUG.try_send(DebugLed::Heard);
-    #[cfg(feature = "board-rev-b")]
-    let _ = STATUS.try_send(Request::Heard);
+    if DEBUG_LED {
+        let _ = DEBUG.try_send(DebugLed::Heard);
+    } else {
+        let _ = STATUS.try_send(Request::Heard);
+    }
 }
 
-/// The SX1262 starts (`true`) or ends a transmission. Kit only.
+/// The SX1262 starts (`true`) or ends a transmission: shown on a debug LED only.
 pub fn transmitting(on: bool) {
-    #[cfg(feature = "board-wisblock")]
-    let _ = DEBUG.try_send(DebugLed::Tx(on));
-    #[cfg(feature = "board-rev-b")]
-    let _ = on;
+    if DEBUG_LED {
+        let _ = DEBUG.try_send(DebugLed::Tx(on));
+    }
 }
 
 fn set(pin: &mut Output<'static>, on: bool) {
@@ -136,18 +136,15 @@ pub async fn status_task(mut pin: Output<'static>) -> ! {
     }
 }
 
-#[cfg(feature = "board-wisblock")]
 enum DebugLed {
     Tx(bool),
     Heard,
 }
 
-#[cfg(feature = "board-wisblock")]
 static DEBUG: Channel<CriticalSectionRawMutex, DebugLed, 8> = Channel::new();
 
-/// The kit's blue LED: on while transmitting, a flash per packet heard, as
-/// the modem's LEDs (10.2).
-#[cfg(feature = "board-wisblock")]
+/// A debug LED (the kit's blue one): on while transmitting, a flash per packet
+/// heard, as the modem's LEDs (10.2).
 #[embassy_executor::task]
 pub async fn debug_task(mut pin: Output<'static>) -> ! {
     let p = FirmwareParams::v0();

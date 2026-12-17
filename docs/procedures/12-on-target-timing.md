@@ -15,7 +15,7 @@ Run it on the reference kit (H2 assembly), and again on rev B once procedure 07 
    ```sh
    cd rust/fw-tag && cargo run --release --features timing
    ```
-   For rev B, use `cargo run --release --no-default-features --features board-rev-b,gnss-m10,timing` instead.
+   For rev B, use `cargo run --release --no-default-features --features board-rev-b,timing` instead.
 2. Within the first second after the `start reason` line, the log must show one line:
    ```
    timing encode+mic: 200 runs, min … max … mean … cycles, mean … us at 64 MHz

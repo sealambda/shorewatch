@@ -9,6 +9,7 @@ use fw_board::battery::{self, Smoother};
 use fw_board::button::{ButtonClassifier, ButtonTiming, WakeGate};
 use fw_board::buzzer;
 
+use crate::board;
 use crate::shared::{self, AppEvent, BUZZ};
 
 /// SOS button, active low with the internal pull-up (ADR 0032). After a
@@ -56,11 +57,7 @@ pub async fn battery_task(mut adc: Saadc<'static, 1>) -> ! {
     loop {
         let mut buf = [0i16; 1];
         adc.sample(&mut buf).await;
-        #[cfg(feature = "board-wisblock")]
-        let raw_mv = battery::mv_from_raw(buf[0]);
-        #[cfg(feature = "board-rev-b")]
-        let raw_mv = fw_board::rev_b::vddh_mv_from_raw(buf[0]);
-        let mv = smooth.push(raw_mv);
+        let mv = smooth.push(board::battery_mv(buf[0]));
         let percent = battery::percent_from_mv(mv);
         defmt::info!("battery {} mV {}%", mv, percent);
         shared::post(AppEvent::Battery { percent });

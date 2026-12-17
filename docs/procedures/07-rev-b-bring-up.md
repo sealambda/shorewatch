@@ -65,12 +65,14 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
    charger input none charging no
    SX1262 ready
    accelerometer impact interrupt at ... g
-   gnss MAX-M10S at 9600 baud
+   gnss at 9600 baud
    gnss cfg port and rate acked
    gnss cfg signals acked
+   gnss receiver MAX-M10S
    gnss receiving
    battery ... mV ...%
    ```
+   `gnss receiver` names the receiver the firmware found (spec 10.1). On a board fitted with an L76K (R20 open, spec 21.5) the two `acked` lines are replaced by `gnss: no answer to UBX` and two `sent` lines, about 4.5 s later, and it reads `gnss receiver L76K`. `gnss receiver L76K` on a board with a MAX-M10S means the receiver did not answer: paste the log.
    No `selftest pass` or `selftest FAIL` line within a few seconds means an I²C transaction hung: the watchdog does not reset for it (spec 10.6). Note which `selftest` lines did appear, power-cycle, and report it. `accelerometer stalled` means the same for the impact sensor.
    - The flash must answer RDID with 85 60 16 (P25Q32SH Datasheet p. 80). `expected 85 60 16` with other bytes means another part was fitted, or the bus is wrong (00 00 00 or ff ff ff): stop and report the bytes.
    - `selftest imu … id 70` also checks R4: the LSM6DSVETR answers as DS13476's LSM6DSV does. Another ID means the E variant differs; stop and report it.

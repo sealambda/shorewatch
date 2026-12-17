@@ -131,33 +131,14 @@ fw-test:
     cd rust/fw-board && cargo fmt --check && cargo nextest run && cargo test -q --doc && cargo clippy --all-targets -- -D warnings && cargo clippy --target thumbv7em-none-eabihf --features lora,boot -- -D warnings && cargo build --target thumbv7em-none-eabihf --features lora,boot
 
 # Build and lint the bootloader for every target, the modem and the tag firmware for both tag boards
-# (thumbv7em-none-eabihf; spec 10.7, 21.7). Each tag build must link its own GNSS receiver and none of
-# the other's (ADR 0038); the cross pairings are linted so a receiver swap stays one feature.
+# (thumbv7em-none-eabihf; spec 10.7, 21.7). Only fw-tag/src/board.rs may name a board feature (spec 10.9).
 fw-build: fw-test fw-boot-build
     cd rust/fw-modem && cargo fmt --check && cargo clippy --release -- -D warnings && cargo build --release
     cd rust/fw-modem && for f in boot-test-hang boot-test-no-confirm boot-test-acl boot-test-old; do cargo clippy --release --features $f -- -D warnings; done
     cd rust/fw-tag && cargo fmt --check
-    just _fw-tag board-wisblock,gnss-l76k nmea ubx
-    just _fw-tag board-rev-b,gnss-m10 ubx nmea
-    cd rust/fw-tag && for f in board-wisblock,gnss-m10 board-rev-b,gnss-l76k; do cargo clippy --release --no-default-features --features $f -- -D warnings; done
-    cd rust/fw-tag && for f in board-wisblock,gnss-l76k,timing board-rev-b,gnss-m10,timing; do cargo clippy --release --no-default-features --features $f -- -D warnings; done && cargo build --release --features timing
-
-# Lint and build fw-tag with `features`; fail unless the binary links beacon_core::`linked`
-# and nothing of beacon_core::`absent`. The names come from the v0-mangled symbols in .debug_str.
-_fw-tag features linked absent:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd rust/fw-tag
-    cargo clippy --release --no-default-features --features {{features}} -- -D warnings
-    cargo build --release --no-default-features --features {{features}}
-    tools="$(dirname "$(ls "$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-objcopy)")"
-    strs="$(mktemp)"
-    trap 'rm -f "$strs"' EXIT
-    "$tools/llvm-objcopy" --dump-section .debug_str="$strs" target/thumbv7em-none-eabihf/release/fw-tag /dev/null
-    count() { tr '\0' '\n' < "$strs" | grep -c "11beacon_core${#1}$1" || true; }
-    linked=$(count {{linked}}); absent=$(count {{absent}})
-    echo "fw-tag {{features}}: {{linked}} $linked symbols, {{absent}} $absent"
-    if [ "$linked" -eq 0 ] || [ "$absent" -ne 0 ]; then echo "fw-tag {{features}} must link {{linked}} and not {{absent}}" >&2; exit 1; fi
+    if grep -rn 'feature = "board-' rust/fw-tag/src | grep -v '^rust/fw-tag/src/board.rs:'; then echo "a board feature is named outside fw-tag/src/board.rs (spec 10.9)" >&2; exit 1; fi
+    cd rust/fw-tag && for f in board-wisblock board-rev-b; do cargo clippy --release --no-default-features --features $f -- -D warnings && cargo build --release --no-default-features --features $f || exit 1; done
+    cd rust/fw-tag && for f in board-wisblock,timing board-rev-b,timing; do cargo clippy --release --no-default-features --features $f -- -D warnings || exit 1; done && cargo build --release --features timing
 
 # Each build must link within BOOT (84 KiB, memory.x); a debug-lock build must refuse to build without
 # BEACON_FW_KEYS or with the dev key, and builds with a throwaway key.
@@ -191,8 +172,8 @@ fw-sign app="tag" features="" key="rust/fw-boot/keys/dev.seed":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{app}}" in
-        tag) dir=fw-tag; feats=board-wisblock,gnss-l76k ;;
-        tag-rev-b) dir=fw-tag; feats=board-rev-b,gnss-m10 ;;
+        tag) dir=fw-tag; feats=board-wisblock ;;
+        tag-rev-b) dir=fw-tag; feats=board-rev-b ;;
         modem) dir=fw-modem; feats= ;;
         *) echo "app must be tag, tag-rev-b or modem" >&2; exit 2 ;;
     esac
@@ -221,7 +202,7 @@ fw-flash-tag:
 
 # Flash a rev B tag board over SWD (Tag-Connect), behind the bootloader (just fw-flash-boot tag-rev-b), and stream RTT logs [HW] (procedure 07).
 fw-flash-tag-rev-b:
-    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-b,gnss-m10
+    cd rust/fw-tag && cargo run --release --no-default-features --features board-rev-b
 
 # --- Hardware (spec 21) -----------------------------------------------------
 

@@ -143,13 +143,11 @@ async fn handle_line(text: &str, reply: &mut TextBuf<640>) {
     };
     if cmd == Command::Off {
         // Soft off (ADR 0057). The console runs over USB, so the tag is docked.
-        #[cfg(feature = "board-rev-b")]
-        {
-            let _ = reply.write_str("ok off\r\n");
-            crate::power::SHUTDOWN.signal(());
-        }
-        #[cfg(feature = "board-wisblock")]
-        let _ = reply.write_str("err soft off needs the rev B board\r\n");
+        let _ = reply.write_str(if crate::board::soft_off() {
+            "ok off\r\n"
+        } else {
+            "err soft off needs the rev B board\r\n"
+        });
         return;
     }
     if cmd == Command::Help {

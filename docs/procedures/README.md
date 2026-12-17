@@ -21,6 +21,7 @@ Step-by-step procedures for the tasks that need physical hardware, marked [HW] i
 | 14 | [A blue pill as the SWD probe, flashed through an FT2232H](14-bluepill-cmsis-dap-probe.md) | M6 | Under way on the reference kit |
 | 15 | [Capture bench: which frame survives a collision](15-capture-bench.md) | M6 | Needs a third radio |
 | 16 | [Coverage layer on the Pi, and the acceptance boat run](16-coverage-on-the-pi-and-boat-run.md) | M3, M8 | Ready to run |
+| 17 | [Adding a tag board](17-adding-a-tag-board.md) | — | A checklist, for when a board is added (spec 10.9) |
 
 Findings from the bench sessions so far: [findings.md](findings.md).
 

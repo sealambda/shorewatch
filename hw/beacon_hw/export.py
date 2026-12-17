@@ -193,5 +193,12 @@ def pinmap_rs(board: tag.Board) -> str:
         "pub const PGOOD_ACTIVE_LOW: bool = true;",
         "pub const LED_ACTIVE_LOW: bool = true;",
         "",
+        "/// `tag_rev_b_pin!(p, NET)` is the field of `embassy_nrf::Peripherals` behind net",
+        "/// `NET`, so the firmware names this board's pins by net, never by number.",
+        "#[macro_export]",
+        "macro_rules! tag_rev_b_pin {",
     ]
+    for net, (port, pin) in sorted(pinmap(board).items()):
+        lines += [f"    ($p:ident, {net}) => {{", f"        $p.P{port}_{pin:02}", "    };"]
+    lines += ["}", ""]
     return "\n".join(lines)

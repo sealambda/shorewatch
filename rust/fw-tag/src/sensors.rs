@@ -1,23 +1,23 @@
 //! GNSS and the impact accelerometer.
 //!
-//! - GNSS: one UART task for the receiver the build selects (ADR 0038): the
-//!   WisBlock's RAK12501 (L76K) on `Serial1`, or rev B's MAX-M10S on UARTE0.
-//!   Both use nRF RX P0.15 and TX P0.16; the board decides how to power it.
+//! - GNSS: one UART task for whichever receiver is fitted, found at boot (spec
+//!   10.1, ADR 0038): an L76K (the WisBlock's RAK12501, a rev B variant) or
+//!   rev B's MAX-M10S, on UARTE0. The board decides its pins and how to power it.
 //! - Accelerometer: WisBlock RAK1904 (LIS3DH) or rev B LSM6DSVETR (ADR 0139),
 //!   each through its register plan (`board::accel`), on the shared I2C1 bus.
 
 use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_nrf::buffered_uarte::BufferedUarte;
-use embassy_nrf::gpio::{Input, Output};
+use embassy_nrf::gpio::{AnyPin, Input, Output};
 use embassy_nrf::twim::Twim;
 use embassy_nrf::uarte;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embedded_hal_async::i2c::I2c;
-use fw_board::gnss::{self, After, Receiver};
+use fw_board::gnss::{self, After, Fitted, L76k, M10, Receiver};
 use static_cell::StaticCell;
 
-use crate::board::{GNSS_BAUD, Gnss, IMU_I2C_ADDR, accel};
+use crate::board::{self, IMU_I2C_ADDR, accel};
 use crate::led::{self, Fault};
 use crate::shared::{self, AppEvent, IMU_THRESHOLD, Sensor};
 
@@ -26,6 +26,16 @@ type Uart = BufferedUarte<'static>;
 
 /// No solution for this long → report `NoFix` and restart the decoder.
 const GNSS_SILENCE: Duration = Duration::from_millis(2500);
+
+/// `gnss::BAUD` as a UARTE setting; an unsupported rate fails the build.
+#[allow(
+    clippy::panic,
+    reason = "const evaluation: a compile error, never a runtime panic"
+)]
+const GNSS_BAUD: uarte::Baudrate = match gnss::BAUD {
+    9600 => uarte::Baudrate::Baud9600,
+    _ => panic!("add the GNSS baud rate to sensors::GNSS_BAUD"),
+};
 
 /// The peripherals the GNSS UART is built from, handed to the task so the UART
 /// exists only while the receiver is powered: an idle TX line would otherwise
@@ -37,36 +47,18 @@ pub struct GnssUartHw {
     pub ppi_ch1: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_CH0>,
     pub ppi_ch2: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_CH1>,
     pub ppi_group: embassy_nrf::Peri<'static, embassy_nrf::peripherals::PPI_GROUP0>,
-    pub rxd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_15>,
-    pub txd: embassy_nrf::Peri<'static, embassy_nrf::peripherals::P0_16>,
+    /// The nRF's RX, from the receiver's TXD.
+    pub rxd: embassy_nrf::Peri<'static, AnyPin>,
+    pub txd: embassy_nrf::Peri<'static, AnyPin>,
 }
 
-/// WisBlock: power-cycle `3V3_S` through `WB_IO2` (also the RAK12501's RESET), as
-/// RAK's example does (`rak4631::GNSS_POWER_CYCLE_MS`).
-#[cfg(feature = "board-wisblock")]
-async fn power_on(power: &mut Output<'static>) {
-    use fw_board::rak4631::GNSS_POWER_CYCLE_MS;
-    power.set_low();
-    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
-    power.set_high();
-    Timer::after_millis(GNSS_POWER_CYCLE_MS).await;
-}
-
-/// Rev B: switch `GNSS_3V3` on through the soft start (spec 21.3; the switch's
-/// gate pull-up keeps it off until here) and wait for the ROM boot.
-#[cfg(feature = "board-rev-b")]
-async fn power_on(power_n: &mut Output<'static>) {
-    power_n.set_low();
-    Timer::after_millis(fw_board::rev_b::GNSS_BOOT_MS).await;
-}
-
-/// Powers the receiver, builds the UART, configures the receiver, then
-/// forwards every solution as `Fix` / `NoFix`.
+/// Powers the receiver, builds the UART, finds and configures the receiver,
+/// then forwards every solution as `Fix` / `NoFix`.
 #[embassy_executor::task]
 pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
     static GNSS_RX: StaticCell<[u8; 512]> = StaticCell::new();
     static GNSS_TX: StaticCell<[u8; 128]> = StaticCell::new();
-    power_on(&mut power).await;
+    board::gnss_power_on(&mut power).await;
 
     let mut uart_cfg = uarte::Config::default();
     uart_cfg.baudrate = GNSS_BAUD;
@@ -83,11 +75,11 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
         GNSS_RX.init([0; 512]),
         GNSS_TX.init([0; 128]),
     );
-    defmt::info!("gnss {} at {} baud", Gnss::NAME, Gnss::BAUD);
+    defmt::info!("gnss at {} baud", gnss::BAUD);
 
-    let mut rx = Gnss::default();
-    configure(&mut uart, &mut rx).await;
-    let check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
+    let mut rx = Fitted::default();
+    let mut is_m10 = configure(&mut uart, &mut rx).await;
+    let mut check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
     let mut flagged = false;
     // Logged on each change, so a bring-up can tell a silent receiver from
     // one that has no fix yet.
@@ -117,6 +109,19 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                             None => AppEvent::NoFix,
                         });
                     }
+                    // NMEA from an M10: it reset and forgot its configuration
+                    // (ADR 0039 #8). Its sentences give fixes, so no silence
+                    // would ever ask it again.
+                    Some(gnss::Output::Unexpected(what))
+                        if is_m10 && Instant::now() >= check_from =>
+                    {
+                        defmt::warn!(
+                            "gnss: the M10 sends {=[u8]:a}: re-sending the configuration",
+                            what
+                        );
+                        is_m10 = configure(&mut uart, &mut rx).await;
+                        check_from = Instant::now() + Duration::from_millis(gnss::CONFIG_SETTLE_MS);
+                    }
                     Some(gnss::Output::Unexpected(what))
                         if !flagged && Instant::now() >= check_from =>
                     {
@@ -136,7 +141,7 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
             }
             // Start the next sentence or frame from scratch: whatever the
             // decoder was in the middle of has not produced a fix (ADR 0037).
-            rx = Gnss::default();
+            rx = Fitted::default();
             shared::post(AppEvent::NoFix);
             // A receiver that reset without its backup supply forgot the
             // configuration and may speak another protocol: send it again
@@ -150,21 +155,42 @@ pub async fn gnss_task(hw: GnssUartHw, mut power: Output<'static>) -> ! {
                 );
                 // Cleared at the next solution (ADR 0129).
                 shared::set_sensor_fault(Sensor::Gnss, true);
-                configure(&mut uart, &mut rx).await;
-                rx = Gnss::default();
+                is_m10 = configure(&mut uart, &mut rx).await;
+                rx = Fitted::default();
                 last_solution = Instant::now();
             }
         }
     }
 }
 
-/// Sends each configuration message. A message the receiver acknowledges is
+/// Finds the fitted receiver and configures it (spec 10.1, ADR 0038). An M10
+/// answers its first message; an L76K answers nothing to UBX and acknowledges
+/// nothing of its own, so it is the receiver when no answer comes. A wrong
+/// guess costs only the configuration: `Fitted` decodes both, and a silent
+/// receiver is asked again. Returns whether an M10 answered.
+async fn configure(uart: &mut Uart, rx: &mut Fitted) -> bool {
+    let is_m10 = send_config::<M10>(uart, rx).await;
+    if !is_m10 {
+        defmt::info!("gnss: no answer to UBX");
+        send_config::<L76k>(uart, rx).await;
+    }
+    defmt::info!(
+        "gnss receiver {}",
+        if is_m10 { M10::NAME } else { L76k::NAME }
+    );
+    is_m10
+}
+
+/// Sends `R`'s configuration messages. A message the receiver acknowledges is
 /// retried up to three times on silence; one it does not is followed by a
-/// pause. Failures are logged; decoding continues regardless.
-async fn configure(uart: &mut Uart, rx: &mut Gnss) {
+/// pause. `false` if the first acknowledged message got no answer: no such
+/// receiver listens, and the rest is not sent. Other failures are logged;
+/// decoding continues regardless.
+async fn send_config<R: Receiver>(uart: &mut Uart, rx: &mut Fitted) -> bool {
     let mut frame = [0u8; gnss::CONFIG_MAX];
-    for step in 0..Gnss::CONFIG_STEPS {
-        let Some(msg) = Gnss::config(step, &mut frame) else {
+    let mut answered = false;
+    for step in 0..R::CONFIG_STEPS {
+        let Some(msg) = R::config(step, &mut frame) else {
             defmt::error!("gnss config step {} does not fit", step);
             continue;
         };
@@ -195,11 +221,14 @@ async fn configure(uart: &mut Uart, rx: &mut Gnss) {
                 match acked {
                     Some(true) => defmt::info!("gnss cfg {} acked", msg.name),
                     Some(false) => defmt::warn!("gnss cfg {} NAKed", msg.name),
-                    None => defmt::warn!("gnss cfg {} no ack", msg.name),
+                    None if answered => defmt::warn!("gnss cfg {} no ack", msg.name),
+                    None => return false,
                 }
+                answered = true;
             }
         }
     }
+    true
 }
 
 async fn uart_write(uart: &mut Uart, mut bytes: &[u8]) -> Result<(), ()> {
@@ -210,7 +239,7 @@ async fn uart_write(uart: &mut Uart, mut bytes: &[u8]) -> Result<(), ()> {
     uart.flush().await.map_err(|_| ())
 }
 
-async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
+async fn wait_ack(uart: &mut Uart, rx: &mut Fitted) -> bool {
     let mut buf = [0u8; 64];
     // p10: allow R2 -- bounded by the caller's with_timeout
     loop {
@@ -218,8 +247,14 @@ async fn wait_ack(uart: &mut Uart, rx: &mut Gnss) -> bool {
             continue;
         };
         for &b in buf.get(..n).unwrap_or(&[]) {
-            if let Some(gnss::Output::Ack(ok)) = rx.push(b) {
-                return ok;
+            match rx.push(b) {
+                Some(gnss::Output::Ack(ok)) => return ok,
+                // An L76K, or an M10 that lost its configuration, keeps
+                // reporting while it is asked: no fix waits for the answer.
+                Some(gnss::Output::Solution(fix)) => {
+                    shared::post(fix.map_or(AppEvent::NoFix, AppEvent::Fix));
+                }
+                _ => {}
             }
         }
     }
