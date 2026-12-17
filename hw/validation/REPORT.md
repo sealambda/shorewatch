@@ -175,7 +175,7 @@ Before the order, in this order:
 2. **Procedure 09: one assembly type (F-081).** Standard with OSP. If Economic stays an option it needs ENIG, a check that JLC04161H-7628 can be selected, and a look at where JLC puts its tooling holes.
 3. **U6: fit LSM6DSVTR, C5267399, instead of LSM6DSVETR (F-063; Giorgio decides).** It is the order code ST's datasheet names. BOM only: spec 21.4 and 21.6 first, ADR 0139 amended, then `hw/parts/lsm6dsv.toml` and `just hw-jlc` for the new number's fit.
 4. **Done 2026-12-17 (section 0.8):** the vias are off R7.2, C11.2 and D2.3 (F-084).
-5. **Commit the board, then `just hw-check` and `just hw-fab`.** `hw/out/fab/` is from 2026-12-05 17:20. Against an export of the board of 2026-12-17, all four copper layers, the drill, F.Mask, F.Paste, F.Silkscreen and D2's CPL row differ; only the BOM, the bottom mask and silkscreen, and the outline are identical. Do not upload the zip of 5 December, nor mix its files with new ones.
+5. **Commit the board, then `just hw-check` and `just hw-fab`.** `hw/out/fab/` is from 2026-12-05 17:20. Against an export of the board of 2026-12-17, all four copper layers, the drill, F.Mask, F.Paste, F.Silkscreen and D2's CPL row differ, and the BOM too since section 0.9; only the bottom mask and silkscreen and the outline are identical. Do not upload the zip of 5 December, nor mix its files with new ones.
 6. **Fix procedure 07 before the boards arrive (F-088, F-093):** the bootloader step, the NTC check, the two-domain pass limit, the watchdog time.
 7. **At the order:**
    - reserve J2: C295747 had 15 in stock at JLC on 2026-12-08, and the order needs 5;
@@ -243,7 +243,7 @@ Rev C candidates:
 
 ## 0.8 Via clearance, 2026-12-17
 
-Giorgio's edit in KiCad, on top of the stub edit of 0.7; not yet committed (SHA-256 `ea512e34779e3ed1…`). It fixes F-084. A structural diff against `19e3f1f` shows:
+Giorgio's edit in KiCad, on top of the stub edit of 0.7; committed as `db3502c` (SHA-256 `ea512e34779e3ed1…`). It fixes F-084. A structural diff against `19e3f1f` shows:
 - **One 3V3 via at (22.6, 32.95) replaces the two beside R7.2 and C11.2.** It is now the only one feeding Q2's source, R7 and C11, so the whole GNSS supply (110 mA peak) goes through it: well within a 0.3 mm via.
 - **D2 moved 0.2 mm up**, to (24.4, 4.95), with its two GND vias and the USB D+ and D− tracks. Its CPL row changes.
 - **Two VBUS vias moved**, and CHG_TS, CHG_CE and EN_3V3 were re-routed beside them on B.Cu.
@@ -261,6 +261,30 @@ The closest left is the GND via at J3.2: its hole is 0.16 mm from the pad, above
 Re-run on this board: `just hw-check` (exit 0: DRC 0 errors and 0 warnings, ERC, parity and layout rules; 74 footprints, 56 placed parts, 33 BOM lines; the tests pass; the README renders are current), `scripts/footprints.py` (77 footprints, 0 problems) and `scripts/layout_checks.py` (every track has its plane underneath). The two scripts wrote to a scratch directory; `out/layout.md` is still the run before this edit.
 
 The other open findings of 0.7 were not re-reviewed, except that F-063, F-081, F-088, F-089, F-090, F-091 and F-093 were looked up in the repo and still stand.
+
+## 0.9 Two capacitors changed, 2026-12-17
+
+Both old parts were out of stock at LCSC. A BOM-only change: same footprints, values and X5R dielectric.
+
+| Refs | Before | Now | JLC class |
+| --- | --- | --- | --- |
+| C2, C3, C5, C6 (10 µF 0603) | CL10A106KP8NNNC, C19702, 10 V ±10 % | CL10A106MA8NRNC, C96446, 25 V ±20 % | basic, as before |
+| C12 (4.7 µF 0402) | CL05A475MP5NRNC, C23733, 10 V ±20 % | CL05A475KP5NRNC, C368809, 10 V ±10 % | extended, was basic |
+
+Capacitance kept under DC bias, from Samsung's product pages of 2026-12-17, read as in `review/power.md`:
+
+| Part | 3.3 V | 4.2 V | 4.4 V |
+| --- | --- | --- | --- |
+| CL10A106KP8NNN (before) | 4.4 µF | 3.5 µF | 3.3 µF |
+| CL10A106MA8NRN (now) | 6.6 µF | 5.5 µF | 5.3 µF |
+| CL05A475MP5NRN and CL05A475KP5NRN (one curve) | 1.7 µF | 1.3 µF | 1.2 µF |
+
+- **F-019 is reduced:** C2 and C3 are above TI's 4.7 µF at nominal, and under it only at the low end of the tolerance.
+- **C12 keeps less than this report assumed, with either part.** Samsung changed the curve of CL05A475MP5NRN: −63 % at 3.3 V now, −48 % on the page of 2026-10-14 (`c7a4cb87…`) behind the table in `review/power.md`. So about 1.7 µF at the MAX-M10S's VCC, not 2.4 µF. No u-blox minimum for it is on file; watch GNSS_3V3 at bring-up.
+- **The BOM** is still 33 lines, now 14 extended: one more loading fee ($3.07) at JLC. C23733 can go back in for a JLC order if JLC has it; the two are electrically alike.
+- **The board file** changed in the BOM fields of these five footprints only. J2 (C295747) was also out of stock at LCSC and is unchanged.
+
+`out/lcsc.md` and `out/netlist.xml` are older snapshots and still name the old parts.
 
 ## 1. Verdict: **not ready to order**
 
@@ -350,7 +374,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 | F-016 | MINOR | 3 | R6, D1 | TVS does not protect the VBUS pad; only the RC filter does | review/u3-rak4630.md F4, power.md F5 | Correct spec 21.4; accept the risk | OPEN |
 | F-017 | MINOR | docs | `footprints.py`, spec 21.2, ADR 0061 | "EasyEDA RAK4630 pads overlap" is false (only without rotation); the 0.13 mm offset is real | review/u3-rak4630.md F5 | Correct the three texts | OPEN |
 | F-018 | MINOR | docs | RAK datasheet | "Supply 2.0–3.6 V" conflicts with VBAT_NRF 2.5–5.5 V | review/u3-rak4630.md F8 | Cite p. 9 | OPEN |
-| F-019 | MINOR | 3 | C2, C3 | 10 µF 0603 keep ~3.4 µF at 4.2–4.4 V, under TI's 4.7 µF; ADR 0059's reasoning wrong | review/power.md F2 | 22 µF or 0805 | OPEN; no change recommended (section 0.5) |
+| F-019 | MINOR | 3 | C2, C3 | 10 µF 0603 keep ~3.4 µF at 4.2–4.4 V, under TI's 4.7 µF; ADR 0059's reasoning wrong | review/power.md F2 | 22 µF or 0805 | REDUCED (2026-12-17, section 0.9): the 25 V part keeps 5.3 µF at 4.4 V and 5.5 µF at 4.2 V; under 4.7 µF only at its −20 % tolerance (4.2–4.4 µF), before the loss at high temperature |
 | F-020 | MINOR | 3 | C1 | IN capacitor ~0.39 µF effective at 5 V | review/power.md F3 | 2.2 µF 0603 25 V | FIXED (2026-12-05) with a 2.2 µF 0402 25 V: about 0.9 µF at 5 V, no larger chip on the rail edge (section 0.6) |
 | F-021 | MINOR | 3/5 | C4 | LDO input capacitor small, bulk 14.5 mm away | review/power.md F4 | Larger C4 at U2 | OPEN |
 | F-022 | MINOR | 3 | D1 | Standoff 5.0 V below USB 5.25–5.5 V | review/power.md F6 | Accept; measure leakage | OPEN |

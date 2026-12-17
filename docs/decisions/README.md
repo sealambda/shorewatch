@@ -54,7 +54,7 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0056](0056-rev-a-parts-and-power.md) | Rev A parts and power architecture | Accepted |
 | [0057](0057-soft-off.md) | Soft off instead of a hard power switch | Accepted |
 | [0058](0058-conformity-strategy.md) | Conformity strategy: self-declared CE, module kept, 22 dBm kept | Proposed |
-| [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Accepted; amended 2026-12-05 (EN1 through 200 kΩ) |
+| [0059](0059-rev-a-pre-order-fixes.md) | Rev A pre-order fixes: charger EN1, module VBUS, charger capacitors, barometer strap, SOS button ESD, GNSS switch at power-up | Accepted; amended 2026-12-05 (EN1 through 200 kΩ), 2026-12-17 (10 µF rated 25 V) |
 | [0060](0060-quality-tooling.md) | Quality tooling: coverage, mutation testing, lint and audit | Accepted, with its amendments |
 | [0061](0061-hardware-as-code.md) | Hardware as code: SKiDL netlist, datasheet part tables, checks and ngspice | Accepted |
 | [0062](0062-pcb-layout-pipeline.md) | PCB layout pipeline: scripted placement, Freerouting, a kept board file, DRC and parity in CI | Superseded by 0104 |

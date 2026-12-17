@@ -4438,7 +4438,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C19702"
+		(property "LCSC" "C96446"
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
@@ -4450,7 +4450,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10A106KP8NNNC"
+		(property "MPN" "CL10A106MA8NRNC"
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
@@ -4500,7 +4500,7 @@
 				)
 			)
 		)
-		(property "beacon_rating" "10"
+		(property "beacon_rating" "25"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -7141,7 +7141,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C19702"
+		(property "LCSC" "C96446"
 			(at 0 0 270)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7153,7 +7153,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10A106KP8NNNC"
+		(property "MPN" "CL10A106MA8NRNC"
 			(at 0 0 270)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7203,7 +7203,7 @@
 				)
 			)
 		)
-		(property "beacon_rating" "10"
+		(property "beacon_rating" "25"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -7404,7 +7404,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C19702"
+		(property "LCSC" "C96446"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7416,7 +7416,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10A106KP8NNNC"
+		(property "MPN" "CL10A106MA8NRNC"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7466,7 +7466,7 @@
 				)
 			)
 		)
-		(property "beacon_rating" "10"
+		(property "beacon_rating" "25"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -7764,7 +7764,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C23733"
+		(property "LCSC" "C368809"
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7776,7 +7776,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL05A475MP5NRNC"
+		(property "MPN" "CL05A475KP5NRNC"
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
@@ -7788,7 +7788,7 @@
 				)
 			)
 		)
-		(property "JLC" "basic"
+		(property "JLC" "extended"
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
@@ -10039,7 +10039,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C19702"
+		(property "LCSC" "C96446"
 			(at 0 0 270)
 			(layer "F.SilkS")
 			(hide yes)
@@ -10051,7 +10051,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10A106KP8NNNC"
+		(property "MPN" "CL10A106MA8NRNC"
 			(at 0 0 270)
 			(layer "F.SilkS")
 			(hide yes)
@@ -10101,7 +10101,7 @@
 				)
 			)
 		)
-		(property "beacon_rating" "10"
+		(property "beacon_rating" "25"
 			(at 0 0 180)
 			(unlocked yes)
 			(layer "F.Fab")

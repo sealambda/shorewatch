@@ -30,7 +30,7 @@ Before the order, every part of rev A was checked against its primary data sheet
   - With the module's 4.7 µF this is a 48 µs low-pass, far slower than the cable's ringing (a few microseconds per cycle).
   - The nRF52840 draws a few milliamps from VBUS, which drops tens of millivolts.
   - VBUS detection and USB are unchanged.
-- **10 µF 0603 on the charger's OUT and BAT:** the same part as the LDO output and the SX1262 bulk capacitor.
+- **10 µF 0603, rated 25 V, on the charger's OUT and BAT:** the same part as the LDO output and the SX1262 bulk capacitor. It keeps about 5.3 µF at 4.4 V (spec 21.4).
 - **SPA06-003 SDO to 3V3 through 100 kΩ.** The address stays 0x77.
 - **The NTC moves away from the charger,** to mid-board below the battery connector. Next to the charger it measured mostly the charger's own heat.
 - **The SOS button gets an H5VU13U ESD array at its pad and 1 kΩ in series to the nRF pin.**
@@ -54,4 +54,5 @@ Before the order, every part of rev A was checked against its primary data sheet
 
 ## History
 
+- 2026-12-17: the 10 µF 0603 is rated 25 V (CL10A106MA8NRNC), a BOM-only change. The 10 V part (CL10A106KP8NNNC) kept 3.3 µF at 4.4 V, under TI's 4.7 µF (validation F-019), and was out of stock at LCSC.
 - 2026-12-05: EN1's resistor (R4) 200 kΩ, a BOM-only change (validation F-023). Before, 100 kΩ gave 0.74 × VBUS (0.58 at the IIH limit), which put EN1 at 6.8 V during a 9.2 V clamp, 0.2 V under its rating.

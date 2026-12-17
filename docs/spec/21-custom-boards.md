@@ -97,7 +97,7 @@ VSYS ─┬─ RAK4630 VBAT_NRF (nRF52840 VDDH: high-voltage mode, REG0 makes VD
   - USB500 input limit. EN1 comes from VBUS through 200 kΩ, against EN1's internal pull-down of about 285 kΩ, so it is high only while docked: about 0.59 × VBUS (0.41 at worst, 1.8 V from a 4.4 V VBUS), above the 1.4 V logic threshold. The 200 kΩ also limits the current into the pin during hot-plug overshoot, and keeps EN1 near 5.4 V at the TVS's 9.2 V clamp, under its 7 V rating (F-023; 100 kΩ left it at 6.8 V). Tied to OUT, EN1 would draw about 15 µA from the cell all the time, soft off included (ADR 0059).
   - Fast charge 405 mA (R_ISET 2.2 kΩ, an initial guess for a ~1000 mAh cell).
   - Default safety timers, termination enabled.
-  - 10 µF on OUT and on BAT. TI asks for 4.7–47 µF, and a 4.7 µF 0402 keeps only about half its capacitance at 4.2 V.
+  - 10 µF on OUT and on BAT, a 0603 rated 25 V. TI asks for 4.7–47 µF; this part keeps about 5.3 µF at 4.4 V and 5.5 µF at 4.2 V (Samsung CL10A106MA8NRNC, DC-bias curve), and 4.2–4.4 µF at its −20 % tolerance (F-019). The 10 V part before it kept 3.3 µF, a 4.7 µF 0402 less than 2 µF.
   - A 10 kΩ NTC on the board stops charging outside about 0–51 °C nominal (47–56 °C at the tolerances; SLUS810N p. 13 with the NCP15XH103's curve). It sits in the top-left corner beside the Tag-Connect footprint (J6; position in `hw/tag/review.md`), across the board from the charger's own heat and from the cell: it follows the board's temperature, not the cell's (F-068). Resistors can only widen the TS window (SLUS810N p. 30).
   - CE goes to the nRF's P0.09 with a 100 kΩ pull-down: charging is enabled whenever the nRF is in reset, erased or off, and the firmware drives CE high to stop it above the cell's 45 °C (ADR 0124; when it does so is ADR 0125, proposed).
   - CHG and PGOOD go to the nRF.
@@ -172,7 +172,7 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 - stencil $1.53;
 - $3.07 per unique extended part. Basic and preferred parts load for free.
 
-**The BOM** (`just hw-check` prints the counts): 33 lines, 13 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts, C1's 2.2 µF is extended), so about $40 in loading fees per order on Economic.
+**The BOM** (`just hw-check` prints the counts): 33 lines, 14 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts, C1's 2.2 µF and C12's 4.7 µF are extended), so about $43 in loading fees per order on Economic.
 
 **Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
 

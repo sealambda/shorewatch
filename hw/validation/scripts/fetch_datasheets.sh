@@ -54,9 +54,11 @@ lcm1027a2445f.pdf      https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/210326
 tagconnect/TC2030-CTX_1.pdf https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/TC2030-CTX_1.pdf
 tagconnect/TC2030-IDC-NL-Datasheet-Rev-B.pdf https://www.tag-connect.com/wp-content/uploads/bsk-pdf-manager/2019/12/TC2030-IDC-NL-Datasheet-Rev-B.pdf
 samsung/CL05A105KA5NQN.html https://product.samsungsem.com/mlcc/CL05A105KA5NQN.do
+samsung/CL05A475KP5NRN.html https://product.samsungsem.com/mlcc/CL05A475KP5NRN.do
 samsung/CL05A475MP5NRN.html https://product.samsungsem.com/mlcc/CL05A475MP5NRN.do
 samsung/CL05B104KO5NNN.html https://product.samsungsem.com/mlcc/CL05B104KO5NNN.do
 samsung/CL10A106KP8NNN.html https://product.samsungsem.com/mlcc/CL10A106KP8NNN.do
+samsung/CL10A106MA8NRN.html https://product.samsungsem.com/mlcc/CL10A106MA8NRN.do
 rak4630/rak4630_pinout.svg  $RAK/rak4630_pinout.svg
 rak4630/schematic-1.png     $RAK/schematic-1.png
 rak4630/schematic-2.png     $RAK/schematic-2.png

@@ -67,28 +67,12 @@ dy = 0.0
 residual = 0.08
 lands = true
 
-[C19702]
-part = "CL10A106KP8NNNC"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.075
-lands = true
-
 [C20917]
 part = "AO3400A"
 rot = 180
 dx = 0.0208
 dy = 0.0
 residual = 0.0833
-lands = true
-
-[C23733]
-part = "CL05A475MP5NRNC"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.06
 lands = true
 
 [C25101]
@@ -187,6 +171,14 @@ dy = 0.0
 residual = 0.0
 lands = true
 
+[C96446]
+part = "CL10A106MA8NRNC"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.075
+lands = true
+
 [C295747]
 part = "S2B-PH-SM4-TB(LF)(SN)"
 rot = 0
@@ -197,6 +189,14 @@ lands = true
 
 [C307418]
 part = "CL05A225KA5NUNC"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.06
+lands = true
+
+[C368809]
+part = "CL05A475KP5NRNC"
 rot = 0
 dx = 0.0
 dy = 0.0
