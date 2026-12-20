@@ -3961,7 +3961,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2102031704_JST-S2B-PH-SM4-TB-LF-SN_C295747.pdf"
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/b0101c2a639809a747923fd20c981bad.pdf?productCode=C3029440"
 			(at 30.48 127 0)
 			(effects
 				(font
@@ -3970,7 +3970,7 @@
 				(hide yes)
 			)
 		)
-		(property "MPN" "S2B-PH-SM4-TB(LF)(SN)"
+		(property "MPN" "WAFER-PH2.0-2PWB"
 			(at 30.48 127 0)
 			(effects
 				(font
@@ -3979,7 +3979,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C295747"
+		(property "LCSC" "C3029440"
 			(at 30.48 127 0)
 			(effects
 				(font

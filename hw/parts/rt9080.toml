@@ -12,6 +12,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "Package_TO_SOT_SMD:TSOT-23-5"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2009192305_Richtek-Tech-RT9080-33GJ5_C841192.pdf"
+# Lead temperature 260 C for 10 s, package to J-STD-020 (DS9080, absolute maximum ratings).
+reflow_c = 260
 io_vmax = 6.5
 
 pins = [

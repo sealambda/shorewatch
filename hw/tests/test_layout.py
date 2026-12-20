@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from beacon_hw import board3d, env, fab, footprints, layout, parts, sexp, tag
+from beacon_hw import board3d, checks, env, export, fab, footprints, layout, parts, sexp, tag
 
 needs_kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed (spec 4)")
 
@@ -309,6 +309,39 @@ def test_lands_rejects_pads_that_miss():
     assert not fab.lands(ours, theirs, 0, 0.0, 0.0)
 
 
+def test_lands_checks_the_mounting_tabs():
+    # J2's land, and two EasyEDA footprints for it: XUNPU C3029440, and hanxia C22461285 with pins 1 and 2 swapped.
+    ours = footprints.copper_pads(checks.footprint_path(parts.load("jst_ph2").footprint))
+    xunpu = [("1", -1.0, -2.85), ("2", 1.0, -2.85), ("3", -3.35, 2.85), ("4", 3.35, 2.85)]
+    hanxia = [("1", 1.0, -2.95), ("2", -1.0, -2.95), ("3", -3.41, 2.95), ("4", 3.41, 2.95)]
+    for pads, ok in ((xunpu, True), (hanxia, False)):
+        theirs = [footprints.Pad(n, x, y, 1.0, 3.5) for n, x, y in pads]
+        theta, dx, dy, err = fab.fit(ours, theirs)
+        assert err < 0.01  # the numbered pads fit either way: only the tabs tell them apart
+        assert fab.lands(ours, theirs, theta, dx, dy) is ok
+
+
+HAND = ("u_gnss", "j_gnss_antenna", "bz_buzzer", "j_battery")  # soldered by hand (spec 21.6)
+
+
+def test_parts_soldered_by_hand_stay_out_of_the_jlc_order(board):
+    hand = {p.ref for p in board.circuit.parts if parts.bom_state(p) == "hand"}
+    assert hand == {_ref(board, t) for t in HAND}
+    assert not hand & {r["Designator"] for r in fab.cpl_rows(board)}
+    assert not hand & {ref for r in export.bom_rows(board) for ref in r["Designator"].split(",")}
+
+
+def test_a_part_too_weak_for_jlc_reflow_is_caught(board, monkeypatch):
+    monkeypatch.setattr(fab, "REFLOW_PEAK_C", 261)  # one degree above what the charger allows
+    assert any(p.startswith(f"{_ref(board, 'u_charger')} BQ24073RGTR: rated for a 260 C") for p in fab.problems(board))
+
+
+def test_parts_without_a_published_reflow_limit_are_listed(board):
+    unknown = " ".join(fab.reflow_unknown(board))
+    assert "B39162B4300F210" in unknown and "RAK4630" in unknown
+    assert "MAX-M10S" not in unknown and "BQ24073" not in unknown
+
+
 def test_cpl_leaves_out_parts_not_fitted(board):
     refs = {r["Designator"] for r in fab.cpl_rows(board)}
     for p in board.circuit.parts:
@@ -329,8 +362,8 @@ def test_bottom_parts_catches_an_assembled_part_flipped(board, tmp_path):
     assert fab.bottom_parts(board, flipped) == [f"{ref}: assembled but on the bottom"]
 
 
-def test_gerber_copy_drops_paste_only_on_parts_not_fitted(tmp_path):
-    root = sexp.parse(fab.without_dnp_paste(layout.PCB, tmp_path / "plot.kicad_pcb").read_text())
+def test_gerber_copy_drops_paste_only_on_parts_jlc_leaves_empty(board, tmp_path):
+    root = sexp.parse(fab.without_unplaced_paste(board, layout.PCB, tmp_path / "plot.kicad_pcb").read_text())
     pasted = {}
     for fp in sexp.find_all(root, "footprint"):
         ref = next(str(p[2]) for p in sexp.find_all(fp, "property") if p[1] == "Reference")
@@ -339,6 +372,8 @@ def test_gerber_copy_drops_paste_only_on_parts_not_fitted(tmp_path):
     assert pasted["L1"] == (True, False)  # the unfitted bias-T inductor
     assert pasted["U6"] == (False, True)
     assert not any(has for dnp, has in pasted.values() if dnp)
+    assert not any(pasted[_ref(board, t)][1] for t in HAND)
+    assert all(pasted[r["Designator"]][1] for r in fab.cpl_rows(board))
 
 
 def test_stitching_distance_runs_along_the_copper_not_across_a_gap():

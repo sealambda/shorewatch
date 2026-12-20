@@ -12,6 +12,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2105241444_PUYA--P25Q32SH-SSH-IT_C2833294.pdf"
+# Not in the data sheet.
+reflow_c = 0
 io_vmax = 3.6
 
 pins = [

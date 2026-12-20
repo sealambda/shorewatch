@@ -14,6 +14,9 @@ jlc = "extended"
 prefix = "FL"
 footprint = "beacon:Filter_1411-5_1.4x1.1mm"
 datasheet = "https://datasheet.lcsc.com/datasheet/pdf/a6d833520145b1238136ac3b38c7f094.pdf?productCode=C2650962"
+# The data sheet names a profile, "S_6001" (p. 6), without giving it; the same maker's B4327 allows 250 C and
+# nothing at 255 C (its p. 16). Unsettled for JLC Economic (spec 21.6).
+reflow_c = 0
 
 # KiCad's own symbol, matched to these pads by number (spec 21.2).
 symbol = "Filter:B39162B8813P810"

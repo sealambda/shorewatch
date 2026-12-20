@@ -11,6 +11,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "beacon:RAK4630"
 datasheet = "https://docs.rakwireless.com/product-categories/wisduo/rak4630-module/datasheet/"
+# RAK publishes none (spec 21.6).
+reflow_c = 0
 
 # GPIO pads tolerate VDD + 0.3 V. VDD is REG0's output, 3.3 V once UICR.REGOUT0 is set (spec 21).
 io_vmax = 3.6

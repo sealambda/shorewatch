@@ -12,6 +12,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "RF_GPS:ublox_MAX"
 datasheet = "https://www.u-blox.com/sites/default/files/MAX-M10S_DataSheet_UBX-20035208.pdf"
+# Peak of the recommended profile (integration manual Table 46, p. 86; p. 85: more "may permanently damage the device").
+reflow_c = 245
 io_vmax = 3.6
 
 pins = [

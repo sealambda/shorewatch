@@ -9,6 +9,8 @@ jlc = "extended"
 prefix = "BZ"
 footprint = "beacon:MLT-8540H"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811141116_Jiangsu-Huaneng-Elec-MLT-8540H_C95298.pdf"
+# Recommended profile, at most 10 s above 245 C (specification 5.1, p. 4).
+reflow_c = 250
 
 # KiCad's own symbol, matched to these pads by number (spec 21.2).
 symbol = "Device:Buzzer"

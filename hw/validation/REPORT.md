@@ -171,14 +171,14 @@ How far each was checked:
 
 Before the order, in this order:
 
-1. **Choose the panel (F-080, with F-001; Giorgio).** Standard PCBA needs 70 × 70 mm, and rails on the top and bottom edges give 42 × 48 mm. Either draw or specify a panel frame (tabs on the top and bottom edges only, routed slots along the left and right edges, fiducials on the frame), or get JLC's written reflow profile for Economic.
-2. **Procedure 09: one assembly type (F-081).** Standard with OSP. If Economic stays an option it needs ENIG, a check that JLC04161H-7628 can be selected, and a look at where JLC puts its tooling holes.
+1. **Superseded by section 0.10 unless the order falls back to Standard. Choose the panel (F-080, with F-001; Giorgio).** Standard PCBA needs 70 × 70 mm, and rails on the top and bottom edges give 42 × 48 mm. Either draw or specify a panel frame (tabs on the top and bottom edges only, routed slots along the left and right edges, fiducials on the frame), or get JLC's written reflow profile for Economic.
+2. **Economic since 2026-12-17, three questions open (section 0.10). Procedure 09: one assembly type (F-081).** Standard with OSP. If Economic stays an option it needs ENIG, a check that JLC04161H-7628 can be selected, and a look at where JLC puts its tooling holes.
 3. **U6: fit LSM6DSVTR, C5267399, instead of LSM6DSVETR (F-063; Giorgio decides).** It is the order code ST's datasheet names. BOM only: spec 21.4 and 21.6 first, ADR 0139 amended, then `hw/parts/lsm6dsv.toml` and `just hw-jlc` for the new number's fit.
 4. **Done 2026-12-17 (section 0.8):** the vias are off R7.2, C11.2 and D2.3 (F-084).
 5. **Commit the board, then `just hw-check` and `just hw-fab`.** `hw/out/fab/` is from 2026-12-05 17:20. Against an export of the board of 2026-12-17, all four copper layers, the drill, F.Mask, F.Paste, F.Silkscreen and D2's CPL row differ, and the BOM too since section 0.9; only the bottom mask and silkscreen and the outline are identical. Do not upload the zip of 5 December, nor mix its files with new ones.
 6. **Fix procedure 07 before the boards arrive (F-088, F-093):** the bootloader step, the NTC check, the two-domain pass limit, the watchdog time.
 7. **At the order:**
-   - reserve J2: C295747 had 15 in stock at JLC on 2026-12-08, and the order needs 5;
+   - J2 is no longer in the JLC order (section 0.10);
    - in JLC's Gerber viewer, the three J6 holes and the three M2 holes must show unplated (F-082);
    - the placement preview stays the guard on rotation: every polarized part was fitted against EasyEDA's footprint as fetched on 2026-12-08, and U1 and BZ1 are four-fold symmetric, so their fit rests on JLC's pad numbering.
 8. **Still open from the earlier passes:** F-001's choice, the order gate of ADR 0123 (procedures 06, 11 and 12), F-010, F-026, F-052, F-060 and the human checks of section 8.
@@ -286,6 +286,18 @@ Capacitance kept under DC bias, from Samsung's product pages of 2026-12-17, read
 
 `out/lcsc.md` and `out/netlist.xml` are older snapshots and still name the old parts.
 
+## 0.10 Economic assembly with four parts by hand, 2026-12-17
+
+Proposed in ADR 0124 and spec 21.6, replacing Standard PCBA. JLC leaves off U4, J3, BZ1 and J2 (`hand=True` in `tag.py`); they are soldered with an iron (procedure 18).
+
+- **F-001:** the parts known to be too weak for 255 ± 5 °C are no longer in JLC's oven. The buzzer is one of them, at 250 °C, and was not in this report before (MLT-8540H specification 5.1, p. 4). **Still open: FL1 and U3,** which have no published limit. FL1's maker allows 250 °C on the B4327, so FL1 is probably too weak too. No order on Economic before both are answered.
+- **F-080** (the Standard panel) applies only if the order falls back to Standard. **F-081 stays open:** Economic requires tooling holes and JLC adds its own, so procedure 09 asks JLC about their place, the finish and the stack-up before paying.
+- **J2** is XUNPU's WAFER-PH2.0-2PWB, C3029440, on the same land: C295747 was at 0 at JLC and LCSC. Its pads and tabs land on J2's. Mating with JST's plug is untested.
+- **C12** is back to CL05A475MP5NRNC, C23733 (basic): section 0.9 replaced it for LCSC's stock, and JLC, which has its own, held 2.6 million.
+- **A gap in the order check is closed.** `fab.lands` skipped JLC pads whose number ours lacks, so a connector with pins 1 and 2 swapped (C22461285) passed with its tabs on bare board. It now fails, with a test, and every part JLC places still lands.
+- **The order files:** 29 BOM lines, 9 extended, 52 placements, no paste on the four. `just hw-check` passes. They replace those of 0.7 and 0.9.
+- **The board file is unchanged.** Its hidden MPN and LCSC fields still name C12's and J2's old parts; the order files come from the netlist and do not read them. *Import Netlist* in KiCad brings them up to date (spec 21.9).
+
 ## 1. Verdict: **not ready to order**
 
 The circuit is sound. Every pin of every part was checked against its datasheet (263 pins), and every land pattern against its package drawing; none is wrong. What stops the order:
@@ -356,7 +368,7 @@ Evidence: the review file and finding cited, which give the datasheet file, page
 
 | ID | Severity | Phase | Location | Finding | Evidence | Recommendation | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-001 | BLOCKER | 8 | Order: U4, J3 | Economic reflow 255 ± 5 °C exceeds MAX-M10S 245 °C and U.FL 250 °C | review/u4-gnss.md F1 | Standard PCBA at 240 °C, or JLC's profile in writing; add the U.FL to spec 21.6 | STANDARD PCBA PROPOSED |
+| F-001 | BLOCKER | 8 | Order: U4, J3 | Economic reflow 255 ± 5 °C exceeds MAX-M10S 245 °C and U.FL 250 °C | review/u4-gnss.md F1 | Standard PCBA at 240 °C, or JLC's profile in writing; add the U.FL to spec 21.6 | ECONOMIC PROPOSED, WEAK PARTS BY HAND; FL1 AND U3 OPEN (0.10) |
 | F-002 | MAJOR | 8 | D5, `jlc_cpl.toml` [C2286] | LED assembled reversed (JLC pin 1 = A, ours = K) | review/io-connectors.md F1; checked: `kt-0603r.pdf` p. 2 drawing | Rot 0 via a per-part override or a fit by pin name in `fab.py`; planted-fault test | FIXED (CPL rot 0, checked in hw-fab) |
 | F-003 | MAJOR | 3 | R6, U3.1 | 10 Ω exceeds R_SOURCE,VBUS 6 Ω | review/u3-rak4630.md F1; checked: PS PDF p. 157 | 2.2 Ω; re-check hot-plug filter | FIXED |
 | F-004 | MAJOR | 3/5 | U4.11 RF_IN | No GNSS band-pass against the on-board 22 dBm 869 MHz TX | review/u4-gnss.md F2; checked: integration manual §4.3.2 p. 78 | SAW footprint (fit or 0 Ω), or a bench coexistence test | FIXED (FL1, C21 placed and routed) |

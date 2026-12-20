@@ -9,6 +9,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.675x1.675mm"
 datasheet = "https://www.ti.com/lit/ds/symlink/bq24073.pdf"
+# MSL and peak reflow, Level-1-260C (SLUS810N, orderable part table).
+reflow_c = 260
 io_vmax = 7.0
 
 pins = [

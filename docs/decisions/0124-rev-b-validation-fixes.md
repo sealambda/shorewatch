@@ -1,6 +1,6 @@
-# 0124 — Rev B fixes from the pre-order validation: a GNSS SAW filter, CE on a GPIO, 2.2 Ω on the nRF's VBUS, the LED's placement, and Standard PCBA
+# 0124 — Rev B fixes from the pre-order validation: a GNSS SAW filter, CE on a GPIO, 2.2 Ω on the nRF's VBUS, the LED's placement, and Economic PCBA with four parts by hand
 
-Date: 2026-10-15 · Status: Accepted 2026-10-15 by Giorgio (the SAW filter, the QSPI pins with firmware mitigations, CE on a GPIO), except the two items marked **proposed** · 2026-10-29: the U.FL is placed by the same pad map, with the fit matching shared pad numbers as a set (spec 21.8) · Follows the validation of [0123](0123-hardware-stack-review-and-pre-order-validation.md) (`hw/validation/REPORT.md`)
+Date: 2026-10-15 · Status: Accepted 2026-10-15 by Giorgio (the SAW filter, the QSPI pins with firmware mitigations, CE on a GPIO), except the two items marked **proposed** · 2026-10-29: the U.FL is placed by the same pad map, with the fit matching shared pad numbers as a set (spec 21.8) · 2026-12-17: reflow changed from Standard to Economic with four parts soldered by hand (see History) · Follows the validation of [0123](0123-hardware-stack-review-and-pre-order-validation.md) (`hw/validation/REPORT.md`)
 
 ## Context
 
@@ -60,22 +60,27 @@ Research behind the choices: `hw/research/2026-10-15-gnss-saw-and-ldo.md` and `h
   - RAK says L10 must not be fitted.
 - RAK's own tie for a Li-ion cell (VBAT_IO_SX to VDD_NRF) breaks Semtech's "VBAT_IO must be lower than or equal to VBAT" (SX1262 data sheet §5.2) whenever 3V3 is switched off, so it is not used.
 
-**Reflow (F-001): proposed.**
-- Order **Standard PCBA** (240 ± 5 °C). Economic's fixed 255 ± 5 °C exceeds the MAX-M10S's recommended 245 °C peak (integration manual Table 46, with a damage warning on p. 85) and the U.FL's 250 °C.
-- JLC's order page will not warn: all three parts are listed "Economic and Standard".
-- Standard needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized.
-- The PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C.
+**Reflow (F-001): proposed. Economic PCBA, with four parts soldered by hand.**
+- JLC's Economic reflow is a fixed 255 ± 5 °C. The MAX-M10S's recommended peak is 245 °C (integration manual Table 46, with a damage warning on p. 85), the U.FL's and the buzzer's limit is 250 °C. JLC leaves these three off, and the battery connector too, because it is easy and saves a loading fee. They are soldered with an iron (procedure 18).
+- It costs about $37 in fixed fees per order against about $101 on Standard (spec 21.6), and needs no panel: Standard's 70 × 70 mm minimum fits this outline badly (validation F-080).
+- JLC's order page will not warn about a part that is too weak: it lists all of them "Economic and Standard". So each part table records the peak its maker allows (`reflow_c`), and `just hw-check` fails if JLC would place a part rated below 260 °C.
+- **Condition:** FL1 and the RAK4630 have no published limit and JLC places both. No order on Economic until Qualcomm and RAK answer, nor until JLC says where its tooling holes go (spec 21.6). The fallback is Standard PCBA (240 ± 5 °C) in a drawn panel frame, every part placed by JLC.
 
 ## Open questions
 
 - **Murata's high-reliability clause.** Murata's data sheets say their parts "shall not be used" in disaster-prevention equipment, and ask for an indemnity. Rev B already carries two Murata parts: the NTC (R1) and the bias-T inductor (L1, not fitted). Giorgio decides whether that clause excludes Murata parts from the tag.
+
+- **FL1 on Economic.** The B4300's data sheet cites a profile "S_6001" without giving it. The same maker's B4327 allows a 250 °C peak and nothing at 255 °C (its data sheet, p. 16), so 260 °C is probably too hot for FL1 as well. If Qualcomm confirms that, Giorgio chooses:
+  - **TST TA0757A (C498204)**, rated for a 245–260 °C peak (its data sheet, p. 8). Its pinout and its terminals (0.25 × 0.325 mm, 0.5 mm pitch, p. 3) match FL1's pads one to one, so the board need not change, though TST recommends a larger land (p. 4). The cost is in the filter: at least 35 dB of rejection at 869 MHz instead of 40, +15 dBm input instead of +20, and a passband specified for ±1 MHz, where the B4300 also specifies Galileo's ±3 MHz.
+  - **Standard PCBA**, with the B4300.
 
 ## Alternatives
 
 - **A 3.0 V rail.** Accepted, then withdrawn: see F-006 above.
 - **CE on a moved interrupt line (ACC_INT2 or IMU_INT2).** It would keep the NFC pins at their defaults, but it takes an interrupt the spec 24 detectors are likely to need. Rejected.
 - **Remapping QSPI to ordinary pins.** It cannot reach Nordic's dedicated pins on this module, and it moves six nets around the module for a non-safety radio. Rejected.
-- **Hand-soldering the GNSS module after an Economic run.** u-blox discourages hot-air rework (integration manual p. 87), and the joints under the module cannot be inspected. Rejected.
+- **Standard PCBA for every part.** Within every reflow limit, and nothing to solder by hand. It was the proposal until 2026-12-17; it costs about $64 more per order and needs a panel frame. Now the fallback.
+- **Hot air for the four parts.** Rejected: u-blox calls a hot air gun "an uncontrolled process" that can "severely damage the module" (integration manual p. 87), and there is none on the bench.
 
 ## Consequences
 
@@ -83,3 +88,7 @@ Research behind the choices: `hw/research/2026-10-15-gnss-saw-and-ldo.md` and `h
 - Rev B's board needs a layout session: *Import Netlist*, then place and route the three parts, the new RF chain and CE. That session also takes the layout findings: the finish set to OSP, the Tag-Connect keep-out, D2 next to the dock pads, C6, and the silkscreen widths. Until then `just hw-check` and three layout tests fail on parity.
 - The spec 21.4 text on a reversed cell is corrected: the charger's battery short check limits the current, and the cell is force-discharged, not charged.
 - Firmware: the QSPI mitigations above, and CE once 0125 is decided.
+
+## History
+
+- 2026-12-17: Economic PCBA with four parts soldered by hand, in place of Standard PCBA for all. Hand-soldering the MAX-M10S had been rejected for hot air and for joints hidden under the module. Neither applies: its 18 pads are all on the edge, with none underneath (data sheet, mechanical drawing), and an iron reaches them. u-blox allows a 350 °C iron on the sibling CAM-M8; the MAX-M10S's manual says nothing about irons.

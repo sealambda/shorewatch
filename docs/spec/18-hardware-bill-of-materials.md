@@ -9,6 +9,7 @@ The M6 bench is about €650–750: five assembled tags with their off-board par
 | Item | Qty | Purpose | ≈ Unit price |
 | --- | --- | --- | --- |
 | Rev B board, assembled by JLCPCB (Economic PCBA, `hw/out/fab/tag-rev-b-bom.csv`) | 5 | Tags; the reference kit is the modem | $55–65 landed in CH |
+| Parts for rev B soldered by hand (21.6, procedure 18), all at LCSC: U4 MAX-M10S-00B (C4153167), J3 Hirose U.FL-R-SMT-1(80) (C88374), BZ1 MLT-8540H (C95298), J2 XUNPU WAFER-PH2.0-2PWB (C3029440) | 5 each + spares | GNSS receiver, its antenna connector, buzzer, battery connector | about $11 a set, nearly all of it the MAX-M10S |
 | RAK4631 WisBlock Core + RAK19007 base board | 1 + 1 | Reference kit: firmware bring-up on known-good hardware, then the station modem (21.1) | €25 + €10 |
 | 868 MHz flexible dipole: Molex 206764-0100 (alternative Taoglas FXP280 for the M8 comparison) | 5 + 2–3 | Tags, inside the lid (spec 23.4, ADR 0082). Check gain against the ERP limit (spec 5, H8) | CHF 4.40 (FXP280 CHF 7.50) |
 | 868 MHz antenna with IPEX-to-SMA pigtail | 1 | The modem (reference kit) | €8 |

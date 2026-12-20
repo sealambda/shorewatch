@@ -1,5 +1,8 @@
 # Passives by "<value> <package>". JLC basic parts unless noted (checked against JLC/jlcsearch 2026-10-06).
 # `rating` is the voltage rating the checks compare with each net's highest voltage.
+# `reflow_c`, the reflow peak allowed, is one value for all: Samsung capacitors "260 +0/-5 C, 30 s max" (CL10A106MA8NRNC
+# data sheet), UNI-ROYAL resistors 260 C for 10 s and Fenghua capacitors 265 C (solder-heat tests), Murata NTC 260 C.
+reflow_c = 260
 
 [R]
 "0R 0402"   = { mpn = "0402WGF0000TCE", lcsc = "C17168", jlc = "basic", rating = 50 }
@@ -27,9 +30,9 @@
 # 2.2 uF 25 V for the charger's input: about -58 % at 5 V, 0.9 uF (its data sheet's DC-bias curve; F-020). Extended
 # (LCSC and jlcsearch, 2026-12-05).
 "2.2u 0402" = { mpn = "CL05A225KA5NUNC", lcsc = "C307418", jlc = "extended", rating = 25 }
-# The 10 % version of C23733 (CL05A475MP5NRNC, basic), which was out of stock at LCSC on 2026-12-17: same DC-bias curve,
-# 1.7 uF left at 3.3 V. Extended (jlcsearch, 2026-12-14).
-"4.7u 0402" = { mpn = "CL05A475KP5NRNC", lcsc = "C368809", jlc = "extended", rating = 10 }
+# 1.7 uF left at 3.3 V (Samsung DC-bias curve). At 0 at LCSC but 2.6 million at JLC on 2026-12-17, and JLC's own stock is
+# what counts. Its 10 % version, CL05A475KP5NRNC (C368809), has the same curve but is extended.
+"4.7u 0402" = { mpn = "CL05A475MP5NRNC", lcsc = "C23733", jlc = "basic", rating = 10 }
 # 25 V in place of C19702 (CL10A106KP8NNNC, 10 V), out of stock at LCSC on 2026-12-17: 5.3 uF left at 4.4 V against 3.3 uF
 # (Samsung DC-bias curves; F-019).
 "10u 0603"  = { mpn = "CL10A106MA8NRNC", lcsc = "C96446", jlc = "basic", rating = 25 }

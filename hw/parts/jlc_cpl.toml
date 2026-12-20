@@ -75,6 +75,14 @@ dy = 0.0
 residual = 0.0833
 lands = true
 
+[C23733]
+part = "CL05A475MP5NRNC"
+rot = 0
+dx = 0.0
+dy = 0.0
+residual = 0.06
+lands = true
+
 [C25101]
 part = "0402WGF220KTCE"
 rot = 0
@@ -155,22 +163,6 @@ dy = 0.0
 residual = 0.08
 lands = true
 
-[C88374]
-part = "U.FL-R-SMT-1(80)"
-rot = 270
-dx = -0.7617
-dy = -0.0
-residual = 0.0053
-lands = true
-
-[C95298]
-part = "MLT-8540H"
-rot = 90
-dx = 0.0
-dy = 0.0
-residual = 0.0
-lands = true
-
 [C96446]
 part = "CL10A106MA8NRNC"
 rot = 0
@@ -179,24 +171,8 @@ dy = 0.0
 residual = 0.075
 lands = true
 
-[C295747]
-part = "S2B-PH-SM4-TB(LF)(SN)"
-rot = 0
-dx = 0.0
-dy = 0.08
-residual = 0.0
-lands = true
-
 [C307418]
 part = "CL05A225KA5NUNC"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.06
-lands = true
-
-[C368809]
-part = "CL05A475KP5NRNC"
 rot = 0
 dx = 0.0
 dy = 0.0
@@ -225,14 +201,6 @@ rot = 270
 dx = 0.0
 dy = 0.0025
 residual = 0.2051
-lands = true
-
-[C4153167]
-part = "MAX-M10S-00B"
-rot = 0
-dx = 0.0
-dy = 0.0
-residual = 0.05
 lands = true
 
 [C19077497]

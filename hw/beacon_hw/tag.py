@@ -174,7 +174,7 @@ def build() -> Board:
 
     # --- Battery: connector, current-measurement jumper, reverse-polarity P-FET -------------
     with Group("battery_3v3"):
-        bat = parts.make("jst_ph2", "j_battery")
+        bat = parts.make("jst_ph2", "j_battery", hand=True)
         bat[1] += n["BATT_CONN"]
         bat[2] += gnd
         bat["MP"] += nc
@@ -269,7 +269,7 @@ def build() -> Board:
         c_cgs[2] += n["3V3"]
         jumper("GNSS_SW", "GNSS_3V3", "jp_gnss")
 
-        gnss = parts.make("max_m10s", "u_gnss")
+        gnss = parts.make("max_m10s", "u_gnss", hand=True)
         gnss[1, 10, 12] += gnd
         # VCC and V_IO on one rail, 3.3 V design (integration manual Table 42): V_IO through the 0 Ohm link
         # r_gnss_vio, created last (below). Left out, pin 7 floats, as a Quectel L76K needs (ADR 0143).
@@ -297,7 +297,7 @@ def build() -> Board:
         # Antenna -> bias-T tap -> 47 pF DC block -> SAW -> RF_IN: the SAW-LNA-SAW front end of the
         # integration manual's Fig. 37, against the tag's own 869 MHz transmitter (ADR 0124). The SAW
         # takes no DC (B4300 data sheet: VDC 0 V), hence the block; RF_IN is DC-blocked inside.
-        ufl = parts.make("ufl", "j_gnss_antenna")
+        ufl = parts.make("ufl", "j_gnss_antenna", hand=True)
         ufl[1] += n["GNSS_ANT"]
         ufl[2] += gnd
         saw = parts.make("b39162b4300", "fl_gnss_saw")
@@ -361,7 +361,7 @@ def build() -> Board:
         btn[1] += n["SOS_WIRE"]  # to the nRF through ESD protection and 1 kOhm, below; active low (spec 10)
         btn[2] += gnd
 
-        buz = parts.make("mlt8540h", "bz_buzzer")
+        buz = parts.make("mlt8540h", "bz_buzzer", hand=True)
         buz[1] += n["VSYS"]  # 2.5-4.5 V operating; VSYS is 3.0-4.4 V
         buz[2] += n["BUZZER_NEG"]
         q_buz = parts.make("ao3400a", "q_buzzer")

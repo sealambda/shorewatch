@@ -8,6 +8,8 @@ jlc = "extended"
 prefix = "J"
 footprint = "beacon:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
 datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_1811091710_HRS-Hirose-U-FL-R-SMT-1-80_C88374.pdf"
+# Printed circuit surface, 250 C max (Hirose data sheet p. 7).
+reflow_c = 250
 # JLC's (EasyEDA) footprint numbers its second ground pad 3; ours numbers both 2 (spec 21.8).
 jlc_pads = { "3" = "2" }
 

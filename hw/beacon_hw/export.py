@@ -33,7 +33,7 @@ def netlist(board: tag.Board) -> str:
 
 
 def bom_rows(board: tag.Board) -> list[dict]:
-    """One row per assembled part type, in JLCPCB's BOM format."""
+    """One row per part type JLC places, in JLCPCB's BOM format."""
     groups: dict[tuple, list[str]] = defaultdict(list)
     for part in _sorted_parts(board.circuit):
         if parts.bom_state(part) != "fit":
@@ -68,13 +68,17 @@ def review(board: tag.Board) -> str:
         "",
         "## Parts",
         "",
-        "| Ref | Part | BOM | LCSC | JLC | Footprint |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "BOM: `fit` is placed by JLC, `hand` is soldered by hand (spec 21.6), `dnp` is not fitted. Reflow: the peak the "
+        "maker allows, in °C.",
+        "",
+        "| Ref | Part | BOM | LCSC | JLC | Reflow | Footprint |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for p in _sorted_parts(board.circuit):
         name = p.value if p.ref_prefix in ("R", "C", "L") else p.name
+        reflow = "" if parts.bom_state(p) == "board" else parts.reflow_c(p) or "not published"
         lines.append(
-            f"| {p.ref} | {name} | {parts.bom_state(p)} | {p.fields.get('LCSC', '')} | {p.fields.get('JLC', '')} | `{p.footprint}` |"
+            f"| {p.ref} | {name} | {parts.bom_state(p)} | {p.fields.get('LCSC', '')} | {p.fields.get('JLC', '')} | {reflow} | `{p.footprint}` |"
         )
     lines += ["", "## Pins", ""]
     for p in _sorted_parts(board.circuit):

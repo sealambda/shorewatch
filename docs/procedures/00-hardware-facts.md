@@ -38,7 +38,7 @@ H1–H9 apply to the WisBlock reference kit. Rev B pins are generated from the n
 
 | # | Fact | What the design assumes | Why it needs checking | How to check |
 | --- | --- | --- | --- | --- |
-| R1 | Reflow | JLCPCB Economic's 255 ± 5 °C peak is acceptable | u-blox recommends a 245 °C peak for the MAX-M10S; RAK publishes no limit for the RAK4630 | Giorgio asks JLCPCB before ordering (spec 19). On arrival: GNSS and radio work on all five boards |
+| R1 | Reflow | JLCPCB Economic's 255 ± 5 °C peak is acceptable for the parts JLC places (the MAX-M10S, U.FL and buzzer are soldered by hand, procedure 18) | No published limit for FL1 (the GNSS SAW) or the RAK4630 | Giorgio asks Qualcomm and RAK before ordering (spec 19, procedure 09). On arrival: GNSS and radio work on all five boards |
 | R2 | VDD after first boot | VDD_NRF = 3.3 V once the firmware has written REGOUT0 (ADR 0035); 3V3 stays off until the firmware enables it | Firmware and board together | Meter on TP VDD_NRF and TP 3V3, before and after the first boot |
 | R3 | GNSS soft start | GNSS_3V3 rises from 10 % to 90 % in about 1.1–2.3 ms (ngspice: 420–860 µs/V); u-blox's limit is no faster than 66 µs over that span (25 µs/V). It stays at 0 V while 3V3 itself comes up | Real FET threshold and parasitics | Scope on TP GNSS_3V3 while the firmware switches GNSS on |
 | R4 | IMU part and address | LSM6DSVETR at 0x6A (SA0 low), WHO_AM_I 0x70, as DS13476 gives for the LSM6DSV; no datasheet names the E variant (ADR 0139) | Strap and part | `selftest imu` line (procedure 07); I2C scan from the console: only 0x6A |

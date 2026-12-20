@@ -22,6 +22,7 @@ Step-by-step procedures for the tasks that need physical hardware, marked [HW] i
 | 15 | [Capture bench: which frame survives a collision](15-capture-bench.md) | M6 | Needs a third radio |
 | 16 | [Coverage layer on the Pi, and the acceptance boat run](16-coverage-on-the-pi-and-boat-run.md) | M3, M8 | Ready to run |
 | 17 | [Adding a tag board](17-adding-a-tag-board.md) | — | A checklist, for when a board is added (spec 10.9) |
+| 18 | [Soldering rev B's last four parts by hand](18-hand-soldering-rev-b.md) | M6 | Needs the rev B boards |
 
 Findings from the bench sessions so far: [findings.md](findings.md).
 

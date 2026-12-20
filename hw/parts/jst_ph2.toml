@@ -1,14 +1,18 @@
-# JST S2B-PH-SM4-TB 2-pin 2.0 mm side-entry battery connector (KiCad pads 1, 2 and MP mounting pads).
+# XUNPU WAFER-PH2.0-2PWB, 2-pin 2.0 mm side-entry battery connector on the land of JST's S2B-PH-SM4-TB (KiCad pads
+# 1, 2 and MP mounting pads): same pads and key side. The JST part (C295747) was at 0 at JLC and LCSC on 2026-12-17.
 # Pin 1 is battery +. Many LiPo packs are wired reversed (spec 18), hence the reverse-polarity FET.
-# Source: JST PH data sheet (LCSC C295747).
+# Not every copy fits: hanxia's C22461285 has pins 1 and 2 swapped (21.8).
+# Source: XUNPU drawing (LCSC C3029440): 2 A, 5.60 +/-0.2 mm tall, inside the enclosure model's 6.0 mm. It does not promise to mate with JST's PHR-2: try one first (procedure 18).
 
 key = "jst_ph2"
-mpn = "S2B-PH-SM4-TB(LF)(SN)"
-lcsc = "C295747"
+mpn = "WAFER-PH2.0-2PWB"
+lcsc = "C3029440"
 jlc = "extended"
 prefix = "J"
 footprint = "Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal"
-datasheet = "https://www.lcsc.com/datasheet/lcsc_datasheet_2102031704_JST-S2B-PH-SM4-TB-LF-SN_C295747.pdf"
+datasheet = "https://datasheet.lcsc.com/datasheet/pdf/b0101c2a639809a747923fd20c981bad.pdf?productCode=C3029440"
+# Not in the data sheet. Soldered by hand (spec 21.6).
+reflow_c = 0
 
 # KiCad's own symbol, matched to these pads by number (spec 21.2).
 symbol = "Connector_Generic_MountingPin:Conn_01x02_MountingPin"

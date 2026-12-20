@@ -5300,7 +5300,7 @@
 				(hide yes)
 			)
 		)
-		(property "MPN" "CL05A475KP5NRNC"
+		(property "MPN" "CL05A475MP5NRNC"
 			(at 233.68 66.04 0)
 			(effects
 				(font
@@ -5309,7 +5309,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC" "C368809"
+		(property "LCSC" "C23733"
 			(at 233.68 66.04 0)
 			(effects
 				(font
@@ -5318,7 +5318,7 @@
 				(hide yes)
 			)
 		)
-		(property "JLC" "extended"
+		(property "JLC" "basic"
 			(at 233.68 66.04 0)
 			(effects
 				(font

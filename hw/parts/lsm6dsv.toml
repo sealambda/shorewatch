@@ -16,6 +16,8 @@ jlc = "extended"
 prefix = "U"
 footprint = "Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y"
 datasheet = "https://www.st.com/resource/en/datasheet/lsm6dsv.pdf"
+# No number: the LSM6DSV32X's data sheet says "qualified for soldering heat resistance according to J-STD-020".
+reflow_c = 0
 io_vmax = 3.6
 
 pins = [

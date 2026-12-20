@@ -4,7 +4,7 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
 
 ## What you need
 
-- A rev B board from JLCPCB (procedure 09).
+- A rev B board from JLCPCB (procedure 09), with U4, J3, BZ1 and J2 soldered by hand (procedure 18).
 - A bench supply with a current limit, and a multimeter.
 - A Raspberry Pi Debug Probe with a Tag-Connect TC2030 cable, or wires soldered to the TC2030 pads (pin 1 VDD_NRF, 2 SWDIO, 3 nRESET, 4 SWCLK, 5 GND).
 - A USB cable soldered to the dock pads (labelled `5V`, `D-`, `D+`, `GND`; `5V` is VBUS), or the magnetic connector's pigtail.
@@ -13,7 +13,7 @@ Spec 21.4, 21.7 and 21.9, hardware facts R1–R9 (`00-hardware-facts.md`). Rev B
 
 ## 1. Before power
 
-1. **Inspect.** Every part is fitted; check the polarized parts against the list in procedure 09. The battery connector J2's pin 1 is **+** (silkscreen).
+1. **Inspect.** Every part is fitted except L1, R10 and C15 (the bias-T); check the polarized parts against the list in procedure 09. The battery connector J2's pin 1 is **+** (silkscreen).
 2. **Measure the resistance to GND** (the board unpowered), on the test pads on the bottom. Each should read well above 100 Ω; a short here means stop:
 
    | Test pad | Net |

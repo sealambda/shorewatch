@@ -7,6 +7,8 @@ jlc = "basic"
 prefix = "D"
 footprint = "LED_SMD:LED_0603_1608Metric"
 datasheet = "https://www.lcsc.com/product-detail/C2286.html"
+# 260 C for 10 s (specification, soldering condition).
+reflow_c = 260
 
 # JLC's footprint for C2286 numbers the pads as the data sheet does, pin 1 = anode (KT-0603R
 # specification p. 2: pad 1 "+"), the reverse of ours. Matching by number alone placed the LED

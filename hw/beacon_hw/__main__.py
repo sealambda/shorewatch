@@ -121,6 +121,8 @@ def cmd_fab() -> int:
     if issues:
         return 1
     print(f"wrote {fab.write_fab(board)}")
+    if unknown := fab.reflow_unknown(board):
+        print(f"no published reflow limit (procedure 09 says which to settle before ordering): {', '.join(unknown)}")
     return 0
 
 

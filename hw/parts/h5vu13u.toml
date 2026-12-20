@@ -9,6 +9,8 @@ jlc = "preferred"
 prefix = "D"
 footprint = "beacon:DFN1006-3L_H5VU13U"
 datasheet = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2401261524_hongjiacheng-H5VU13U_C20615795.pdf"
+# Recommended soldering conditions: peak 260 +0/-5 C (data sheet).
+reflow_c = 260
 
 # KiCad's own symbol, matched to these pads by number (spec 21.2).
 symbol = "Power_Protection:SP0502BAHT"

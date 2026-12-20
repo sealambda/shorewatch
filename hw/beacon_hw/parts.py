@@ -9,6 +9,7 @@ pads) are copper on the PCB with no part to place, so they carry no BOM line.
 
 `jlc` is JLCPCB's library class: "basic" and "preferred" parts load for free,
 "extended" ones cost a loading fee per unique part and order (spec 21.6).
+`reflow_c` is the reflow peak the maker allows, in degrees C; 0 when it publishes none.
 """
 
 import tomllib
@@ -119,16 +120,18 @@ def _template(key: str) -> Part:
     )
 
 
-def make(key: str, tag: str, dnp: bool = False) -> Part:
+def make(key: str, tag: str, dnp: bool = False, hand: bool = False) -> Part:
     """One instance of a table-defined part.
 
     `tag` is a stable identity, so the PCB keeps its footprints when the
     netlist is regenerated. `dnp` keeps the footprint but leaves the part off
-    the assembly BOM.
+    the assembly BOM. `hand` is a fitted part that JLC leaves off too: it is soldered by hand (spec 21.6).
     """
     spec = load(key)
     part = _template(key)(tag=tag)
     _annotate(part, spec.mpn, spec.lcsc, spec.jlc, spec.datasheet, key, dnp)
+    if hand:
+        part.fields["beacon_bom"] = "hand"
     return part
 
 
@@ -219,8 +222,14 @@ def passive(kind: str, value: str, pkg: str, tag: str, dnp: bool = False) -> Par
 
 
 def bom_state(part: Part) -> str:
-    """ "fit" (assembled), "dnp" (footprint only) or "board" (copper only)."""
+    """ "fit" (placed by JLC), "hand" (soldered by hand), "dnp" (footprint only) or "board" (copper only)."""
     return part.fields.get("beacon_bom", "fit")
+
+
+def reflow_c(part: Part) -> int:
+    """The reflow peak the maker allows, in degrees C; 0: none published."""
+    spec = spec_of(part)
+    return spec.extra["reflow_c"] if spec else _passives()["reflow_c"]
 
 
 def spec_of(part: Part) -> PartSpec | None:

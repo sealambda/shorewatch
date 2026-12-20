@@ -34,7 +34,7 @@ The tag is a custom board from the first bench run (goal 6). It is designed as c
 - `just hw-check` fails when the symbol library or the schematic is stale, when KiCad's netlist export of the schematic differs from SKiDL's netlist on any pin (an unlabelled wire's net counts only if it joins exactly one SKiDL net's pins, and one name must be one KiCad net, never split across sheets), or when KiCad's ERC reports any error or warning. `hw/tag/sym-lib-table` and `fp-lib-table` point KiCad at `hw/lib/`, so the project opens with its libraries. The board's footprints carry no links to the schematic's symbols (the board is built from the netlist, 21.8), so KiCad matches the two by reference designator only. Never run "Update PCB from Schematic" (F8): the schematic now sits in rev B's project, and the update would overwrite the hand-owned board. Rev B takes netlist changes through *Import Netlist* (21.9).
 
 **Parts come from datasheets.**
-- Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number and the JLCPCB library class.
+- Each active part is a TOML pin table in `hw/parts/`, transcribed from the datasheet PDF and citing it. A table gives pin numbers, names, electrical roles, absolute-maximum voltages, the MPN, the LCSC number, the JLCPCB library class and the reflow peak the maker allows (21.6).
 - Passives come from `hw/parts/passives.toml`, with their voltage ratings.
 
 **Footprints** come from one of four places:
@@ -159,29 +159,52 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
   - pin 5 (WAKEUP, active low, pulled up inside) is on P0.05, which the firmware never drives;
   - pins 13 and 15–18 (ANTON, reserved, SET) are open on the board; SET open selects GPS and BeiDou;
   - VCC 2.7–3.4 V, rising in under 40 ms with V_BCKP up first (sections 3.4, 6.2): the soft start takes 1–2 ms and V_BCKP is on 3V3;
-  - reflow peak 246 °C at most (section 8.3), so Standard PCBA as for the MAX (21.6);
+  - reflow peak 246 °C at most (section 8.3), so soldered by hand as the MAX is (21.6);
   - FL1 passes 1572–1578 MHz, so an L76K on this board receives GPS and QZSS only: BeiDou B1I (1561 MHz) and GLONASS fall outside the filter. Configure it for GPS alone.
 - **Antenna band.** The cheap patch antennas are 1575.42 ± 5 MHz, so the receiver is configured for GPS, Galileo and QZSS (SBAS optional), without BeiDou B1I or GLONASS, unless the antenna covers them.
 
 ### 21.6 Manufacturing
 
-**JLCPCB PCBA** (`hw/research/2026-10-06-manufacturing.md`). Economic takes 4-layer boards, single-sided placement and 2–50 pieces; rev B is proposed for Standard because of the reflow peak (below, ADR 0124).
+**JLCPCB Economic PCBA with four parts soldered by hand: proposed** (ADR 0124; `hw/research/2026-10-06-manufacturing.md`, procedures 09 and 18). Economic takes 4-layer boards, single-sided placement and 2–50 pieces, and the 42 × 38 mm board as it is: no panel and no rails, which Standard needs and this outline fits badly (validation F-080). Its reflow is a fixed 255 ± 5 °C, so JLC leaves these four parts off and they are soldered with an iron:
 
-**Fixed fees per order:**
-- setup $8.18;
-- stencil $1.53;
-- $3.07 per unique extended part. Basic and preferred parts load for free.
+| Part | Reflow peak allowed | Why by hand |
+| --- | --- | --- |
+| U4, MAX-M10S | 245 °C (integration manual Table 46, p. 86) | Too hot: exceeding it "may permanently damage the device" (p. 85). Its 18 pads are on the module's edge, with none underneath |
+| J3, U.FL | 250 °C (Hirose data sheet, p. 7) | Too hot |
+| BZ1, MLT-8540H buzzer | 250 °C, at most 10 s above 245 °C (specification 5.1, p. 4) | Too hot |
+| J2, JST-PH battery connector | Not published | Four large pads, and it saves a loading fee |
 
-**The BOM** (`just hw-check` prints the counts): 33 lines, 14 of them extended (ADR 0139 removed the LIS2DH12 and the SPA06-003; R20's 0 Ω and R4's 200 kΩ are basic parts, C1's 2.2 µF and C12's 4.7 µF are extended), so about $43 in loading fees per order on Economic.
+`tag.py` marks them `hand=True`: fitted on the board, but out of JLC's BOM and CPL, and without solder paste.
 
-**Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10.
+**Not settled: FL1, U3 and the tooling holes.** JLC places FL1 and U3, and neither suits an iron: FL1's pads are under its body, and U3 has 44.
+- **FL1, the GNSS SAW filter.** Its data sheet names a soldering profile, "S_6001", without giving it. The same maker's B4327 allows a 250 °C peak and nothing at 255 °C (its data sheet, p. 16), so Economic is probably too hot for FL1 as well.
+- **U3, the RAK4630.** RAK publishes no limit.
+- **Tooling holes.** Economic requires two or three, 1.152 mm and unplated, in opposite corners, and JLC adds them where they are missing (its help page, updated 2026-09-09). Our corners hold three M2 holes, and the charger with C1, so JLC is asked first where they would go (procedure 09).
+- **The board is not ordered on Economic until FL1, U3 and the holes have an answer** (section 19). If FL1's is below 260 °C, either the filter changes to one rated for it (ADR 0124, Open questions) or the order goes to Standard (below).
+
+**Reflow limits are recorded.** Every part table has `reflow_c`, the peak its maker allows, with the source; 0 means none is published. `just hw-check` fails when a part JLC places has a limit below Economic's 260 °C, and `just hw-fab` lists the placed parts without one. Besides FL1 and U3 those are small semiconductors, which J-STD-020 classes at 260 °C by their size. JLC's order page does not warn: it lists U4, J3 and U3 as "Economic and Standard".
+
+**Fixed fees per order** (JLC's price page, updated 2026-10-22; not a quote):
+
+| | Economic, four parts by hand | Standard, every part |
+| --- | --- | --- |
+| Setup | $8.18 | $25.56 |
+| Stencil | $1.53 | $8.21 |
+| Parts | $3.07 per extended part; basic and preferred load for free | $1.53 per BOM line, basic ones too |
+| Fixture and packing | none | $16.92 |
+| **Rev B** | **about $37** | **about $101** |
+
+**The BOM** (`just hw-check` prints the counts): 29 lines for JLC, 9 of them extended. The four hand-fitted parts are bought separately (section 18).
+
+**Stock** is JLC's own, not LCSC's: the two are counted separately, and JLC assembles from its own. C12's C23733 (basic) was at 0 at LCSC and 2.6 million at JLC on 2026-12-17.
+
+**Estimated cost per board.** Variant "full", landed in Switzerland, from JLC's published fees with a ~$45 BOM, not a quote: about $76 at 5, $66 at 10, $58 at 20, $54 at 50. The BOM is nearer $35, so subtract about $10. The estimate dates from October, with JLC placing every part on Economic; the live quote replaces it.
 
 **Quantity:** 5 boards. That covers the float test (helmet, vest and board at once), a spare and the bench. Rev C follows the float test (21.1), so extra boards would likely be wasted.
 
-**Reflow temperature: Standard PCBA proposed** (ADR 0124; `hw/research/2026-10-15-jlc-reflow.md`).
-- Economic reflows at a fixed 255 ± 5 °C. The MAX-M10S integration manual recommends a 245 °C peak and warns that exceeding the recommended profile "may permanently damage the device" (Table 46, p. 85); the U.FL allows 250 °C (Hirose). RAK publishes no reflow limit for the RAK4630.
-- JLC's order page will not warn: it lists the MAX-M10S, the U.FL and the RAK4630 as "Economic and Standard". Since ADR 0139 no part on the BOM is "Standard Only", so only these reflow limits argue for Standard.
-- Standard reflows at 240 ± 5 °C, within both limits. It needs a board of at least 70 × 70 mm, so JLC adds rails or the board is panelized; the PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C. Check the extra cost on the live quote.
+**If the order goes to Standard PCBA** (`hw/research/2026-10-15-jlc-reflow.md`).
+- It reflows at 240 ± 5 °C, within every limit above, so JLC can place all the parts: `hand=True` comes off in `tag.py` and `fab.REFLOW_PEAK_C` becomes 245.
+- It needs a board or panel of at least 70 × 70 mm with rails, and rails on two edges alone do not reach that (F-080): draw a panel frame first. The PCBA remark asks for ≤ 245 °C at the module and 40–60 s above 217 °C.
 - **Rails go on the top and bottom edges** (the 42 mm ones). Breaking a rail off flexes the board beside it, and a flexed ceramic part (capacitor, NTC) cracks. None sits within 3.2 mm of those two edges (`layout.edges`, 21.9) except one in the top-right corner, accepted (F-064; distances in `hw/tag/review.md`):
   - **C1, the charger's 2.2 µF input.** An 0402 rated 25 V keeps about 0.9 µF at 5 V (Samsung CL05A225KA5NUNC data sheet, DC-bias curve), against TI's 1–10 µF and the 0.39 µF the 1 µF part kept (F-020). An 0603 would keep more, but a larger chip cracks sooner and sits nearer the edge. It lies along the edge, the orientation a break line strains least, and moving it away from the edge moves it away from U1's IN pin. A crack has three outcomes:
     - *open:* U1 loses its input bypass, and D1 still clamps the hot-plug ringing; charging works;
@@ -197,7 +220,8 @@ The u-blox MAX footprint is shared by the MAX-M10S, the MAX-M10N (with a lower-p
 
 **Other notes:**
 - The MAX-M10S is MSL 4.
-- ENIG became a paid finish at JLCPCB in July 2026; OSP is free and flat enough for the module pads. The board's stack-up must say OSP too, because the Gerber job file carries it (validation F-014).
+- **Finish.** OSP is free and flat enough for the module pads; ENIG became a paid finish at JLCPCB in July 2026. JLC's table for Economic lists only HASL and ENIG (F-081), though its newsroom offers OSP there too: procedure 09 checks the order form. The board's stack-up must name the finish ordered, because the Gerber job file carries it (validation F-014).
+- **Hand soldering on OSP:** solder the four parts soon after opening the bag. The coating has been through one reflow by then and protects less (procedure 18).
 - Lead time is about 5–8 working days plus shipping.
 
 ### 21.7 Firmware changes for the custom board (ADRs 0036, 0105)
@@ -287,11 +311,12 @@ The board checks have planted-fault tests on copies of the board: a pad moved to
 
 **Order files** (`just hw-fab`, `hw/out/fab/`): zipped Gerbers and drill, the BOM, and a CPL corrected for JLC's footprints. They come from rev B (ADR 0067, 21.9).
 - The Gerbers clip silkscreen at the solder mask, and the drill file comes with a drill map, as JLCPCB's KiCad guide asks.
-- Not-fitted footprints (the bias-T) get no paste: the Gerbers are plotted from a copy of the board without their paste apertures (ADR 0139), since KiCad plots paste for DNP footprints. The board keeps its library footprints.
+- Footprints JLC leaves empty (the bias-T, not fitted, and the four parts soldered by hand, 21.6) get no paste: the Gerbers are plotted from a copy of the board without their paste apertures (ADR 0139), since KiCad plots paste for every footprint. The board keeps its library footprints.
 - The CPL reads each position from the board file, so it always matches the Gerbers (ADR 0064).
-- `just hw-jlc` (online) imports every assembled part's EasyEDA footprint, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
+- `just hw-jlc` (online) imports the EasyEDA footprint of every part JLC places, fits it to ours by pad number, and stores the rotation and centroid offset in `hw/parts/jlc_cpl.toml`.
+- A pad of JLC's whose number ours does not have (a connector's mounting tabs) must still land on one of our pads. Without that, a battery connector with its two pins swapped fitted at 180° and passed, its tabs on bare board.
 - Pads that share a number (a connector's ground pads) are fitted as a set: their centroid sets the shift, and each JLC pad is scored against the nearest of ours with its number.
-- Every assembled part lands. Notable corrections: U.FL 270° plus 0.76 mm, LDO and flash 270°, the MOSFETs 180°, the buzzer 90°. The U.FL's EasyEDA footprint numbers its second ground pad 3 (`jlc_pads`); until 2026-10-29 the fit kept one ground pad per side and placed it 90° off and 1.6 mm away.
+- Every part JLC places lands. Notable corrections: LDO and flash 270°, the MOSFETs 180°.
 - **Matching by pad number cannot prove polarity** where JLC's footprint numbers its pads differently. A part table maps JLC's pad numbers onto ours where they differ (`jlc_pads`), and the fit applies it: the LED's (C2286: JLC pin 1 = anode, ours = cathode) was placed reversed until ADR 0124. The buzzer's EasyEDA footprint numbers all four corner pads. So polarized parts are still checked in JLC's placement preview before paying (procedure 09).
 
 **Not done virtually.** Giorgio's review in KiCad before ordering, especially:
@@ -317,7 +342,7 @@ Rev B is the same circuit as rev A on a compact board, laid out by hand. Its boa
 
 **Targets.**
 - Outline at most 50 × 50 mm (JLCPCB's cheapest 4-layer tier, likely), as small as the rules allow. Corners rounded.
-- JLCPCB Economic PCBA: every assembled part on the top. The board-only test pads and solder jumpers go on the bottom.
+- JLCPCB Economic PCBA: every part JLC places on the top. The board-only test pads and solder jumpers go on the bottom.
 - The rules, net classes and planes of 21.8. Stack-up JLC04161H-7628, entered in KiCad's Board Setup (the APIs cannot write it).
 - Parts grouped by the netlist's blocks (`tag.BLOCKS`), in rows and columns on a 0.25 mm grid, rotations in steps of 90°. Wire pads and connectors on the edges. Decoupling capacitors within 1 mm of their pins, on the same side.
 - Battery-fed capacitors (VSYS, VBAT) at least 2.5 mm from every edge (21.8, the LDO input; `layout.edges`).

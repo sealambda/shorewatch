@@ -26,6 +26,9 @@ from beacon_hw import checks, env, export, footprints, layout, parts, sexp, tag
 OFFSETS = env.HW_DIR / "parts" / "jlc_cpl.toml"
 EASYEDA_CACHE = env.HW_DIR / ".cache" / "easyeda"
 FAB_OUT = env.OUT_DIR / "fab"
+# JLC Economic's reflow, 255 +/- 5 C and not adjustable; Standard is 245 at most (jlcpcb.com/capabilities/
+# pcb-assembly-capabilities, read 2026-10-15; spec 21.6).
+REFLOW_PEAK_C = 260
 
 
 def _rot(x: float, y: float, deg: float) -> tuple[float, float]:
@@ -44,15 +47,17 @@ def _by_num(pads: list[footprints.Pad]) -> dict[str, list[footprints.Pad]]:
 
 
 def lands(ours: list[footprints.Pad], theirs: list[footprints.Pad], theta: int, tx: float, ty: float) -> bool:
-    """After the fit, does every one of JLC's pad centres fall on a copper pad of ours with its number?"""
+    """After the fit, does every one of JLC's pad centres fall on a copper pad of ours with its number?
+
+    A pad whose number we lack (a connector's mounting tabs: JLC's 3 and 4, our MP) must fall on any of ours:
+    with its two pins swapped, a connector fits at 180 degrees with the tabs on bare board."""
     a = _by_num(ours)
     for q in theirs:
-        if q.num not in a:
-            continue
         x, y = _rot(q.x, q.y, theta)
         x, y = x + tx, y + ty
         if not any(
-            abs(x - m.x) <= footprints._extent(m)[0] and abs(y - m.y) <= footprints._extent(m)[1] for m in a[q.num]
+            abs(x - m.x) <= footprints._extent(m)[0] and abs(y - m.y) <= footprints._extent(m)[1]
+            for m in a.get(q.num, ours)
         ):
             return False
     return True
@@ -179,18 +184,32 @@ def cpl_rows(board: tag.Board, pcb: Path = layout.PCB) -> list[dict]:
 
 
 def problems(board: tag.Board) -> list[str]:
-    """Every assembled LCSC part has an offset, and every offset fits within the residual limit."""
+    """Every part JLC places has an offset that lands, and no published reflow limit below JLC's peak."""
     offsets = load_offsets()
     out = []
     for part in board.circuit.parts:
         if parts.bom_state(part) != "fit":
             continue
+        if 0 < parts.reflow_c(part) < REFLOW_PEAK_C:
+            out.append(
+                f"{part.ref} {part.fields['MPN']}: rated for a {parts.reflow_c(part)} C reflow peak, and JLC's reaches "
+                f"{REFLOW_PEAK_C} C: solder it by hand (`hand=True`, spec 21.6)"
+            )
         o = offsets.get(part.fields["LCSC"])
         if o is None:
             out.append(f"{part.ref} {part.fields['LCSC']}: no JLC CPL offset (run `just hw-jlc`)")
         elif not o["lands"]:
             out.append(f"{part.ref} {part.fields['LCSC']}: JLC's pads would miss ours (residual {o['residual']} mm)")
     return sorted(set(out))
+
+
+def reflow_unknown(board: tag.Board) -> list[str]:
+    """Parts JLC places whose maker publishes no reflow limit; procedure 09 says which to settle before ordering."""
+    return [
+        f"{p.ref} {p.fields['MPN']}"
+        for p in board.circuit.parts
+        if parts.bom_state(p) == "fit" and not parts.reflow_c(p)
+    ]
 
 
 def bottom_parts(board: tag.Board, pcb: Path = layout.PCB) -> list[str]:
@@ -221,17 +240,18 @@ def release_problems(board: tag.Board, pcb: Path = layout.PCB) -> list[str]:
     )
 
 
-def without_dnp_paste(pcb: Path, out: Path) -> Path:
-    """A copy of the board for the Gerbers whose not-fitted footprints have no paste apertures.
+def without_unplaced_paste(board: tag.Board, pcb: Path, out: Path) -> Path:
+    """A copy of the board for the Gerbers: no paste on the footprints JLC leaves empty (not fitted, or soldered by hand).
 
-    KiCad plots paste for DNP footprints. Paste on an empty 0.5 mm LGA land reflows into
-    bumps that can bridge neighbouring nets (ADR 0139). The board itself keeps its library
-    footprints, so DRC's library check stays clean.
+    KiCad plots paste for every footprint. Paste on an empty 0.5 mm LGA land reflows into
+    bumps that can bridge neighbouring nets (ADR 0139), and a module soldered by hand does not
+    sit flat on them. The board itself keeps its library footprints, so DRC's library check stays clean.
     """
+    empty = {p.ref for p in board.circuit.parts if parts.bom_state(p) in ("dnp", "hand")}
     root = sexp.parse(pcb.read_text())
     for fp in sexp.find_all(root, "footprint"):
-        attr = sexp.find(fp, "attr")
-        if attr is None or "dnp" not in attr[1:]:
+        ref = next((str(p[2]) for p in sexp.find_all(fp, "property") if p[1] == "Reference"), "")
+        if ref not in empty:
             continue
         for pad in sexp.find_all(fp, "pad"):
             layers = sexp.find(pad, "layers")
@@ -252,7 +272,7 @@ def write_fab(board: tag.Board, pcb_path: Path = layout.PCB) -> Path:
     layers = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
     # JLCPCB's KiCad guide: Protel extensions (kicad-cli's default) and silkscreen subtracted at the
     # solder mask; Excellon in mm, decimal, absolute origin, with a drill map.
-    plotted = without_dnp_paste(pcb_path, FAB_OUT / pcb_path.name)
+    plotted = without_unplaced_paste(board, pcb_path, FAB_OUT / pcb_path.name)
     subprocess.run(
         [
             "kicad-cli",
