@@ -2,9 +2,12 @@
 
 ## Reporting
 
-Please report vulnerabilities privately: on the repository's **Security** tab, choose **Report a vulnerability**. Don't open a public issue.
+Please report vulnerabilities privately: on the repository's **Security** tab, choose **Report a vulnerability**.
 
-Shorewatch is a prototype, not a certified distress device. A report still matters: a forged SOS or a silenced alarm is a safety problem.
+Don't open a public issue.
+
+Shorewatch is a prototype, not a certified distress device, but we still care about security reports:
+a forged SOS or a silenced alarm can be a safety problem.
 
 ## In scope
 
