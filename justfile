@@ -118,14 +118,17 @@ fuzz seconds="60" *targets="frame modem ubx nmea fwimage":
     uv run --python 3.12 rust/fuzz/seed.py
     cd rust/fuzz && for t in {{targets}}; do nix develop "{{justfile_directory()}}#fuzz" -c cargo fuzz run "$t" -O -- -max_total_time={{seconds}}; done
 
+# GHSA-rr9w-vmjp-9cg9: Pillow's ImageMath, which nothing here uses. No fixed version yet; uv reports it again once there is one.
+uv_audit := "uv audit --locked --preview-features audit-command --ignore-until-fixed GHSA-rr9w-vmjp-9cg9"
+
 # Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, npm advisories for the station's browser bundle, and Python advisories for every uv lockfile (ADR 0145). Online.
 audit: _mix-bootstrap
     cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-boot/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
     cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
     cd station/assets && npm audit --omit=dev
-    cd hw && uv audit --locked --preview-features audit-command
-    cd analysis && uv audit --locked --preview-features audit-command
-    for l in $(git ls-files -co --exclude-standard '*.py.lock'); do uv audit --locked --preview-features audit-command --script "${l%.lock}" || exit 1; done
+    cd hw && {{uv_audit}}
+    cd analysis && {{uv_audit}}
+    for l in $(git ls-files -co --exclude-standard '*.py.lock'); do {{uv_audit}} --script "${l%.lock}" || exit 1; done
 
 # --- Firmware (M6) ---------------------------------------------------------
 
