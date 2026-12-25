@@ -23,8 +23,12 @@ defmodule Station.Codec.Pure do
     {ecb(k, <<1, 0::120>>), ecb(k, <<2, 0::120>>)}
   end
 
+  # One fixed block per key, for key derivation (spec 6.4): ECB has no pattern to leak.
+  # sobelow_skip ["Crypto.WeakCipher"]
   defp ecb(k, block), do: :crypto.crypto_one_time(:aes_128_ecb, k, block, true)
 
+  # Authenticated by the CMAC: frame_decode/2 checks it before it decrypts.
+  # sobelow_skip ["Crypto.WeakCipher"]
   defp ctr(k_enc, header, data) do
     iv = <<1, header::binary-7, 0::56, 1>>
     :crypto.crypto_one_time(:aes_128_ctr, k_enc, iv, data, true)
