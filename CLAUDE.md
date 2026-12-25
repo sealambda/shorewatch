@@ -10,7 +10,7 @@ The spec lives in `docs/spec/` and is the source of truth.
 - **Parameters, not decisions.** Values marked *initial guess* go in config (`beacon_core::params`, scenario TOML, station config), never hard-coded.
 - **Offline by design.** No cloud services, runtime internet dependencies or CDN assets. The station must work with the network cable unplugged.
 - **Determinism.** `beacon-core` takes clock, RNG and I/O through arguments and traits, holds no global state, and never panics on firmware paths (return `Result`). Clippy denies `unwrap`, `expect` and `panic` there.
-- **Dependencies.** Pin versions; commit lockfiles. If a crate's API differs from what the spec assumes, follow the crate and note it in an ADR.
+- **Dependencies.** Lockfiles pin and are committed (`<script>.py.lock` for PEP 723 scripts); manifests give lower bounds (ADR 0145). If a crate's API differs from what the spec assumes, follow the crate and note it in an ADR.
 - **Hardware facts** (pins, TCXO voltage, RF switch) come from RAK documentation and existing open-source board definitions. Cite the source in a code comment.
 - **Ask, don't guess** for station sites, rider data, naming and licensing (spec section 19).
 

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["cryptography==46.0.3"]
+# dependencies = ["cryptography>=51.0.1"]
 # ///
 """Minimal stand-in for `sim twin` (ADR 0006) used by the station's
 `:fake_twin` tests: one station receiver on a real pseudo-terminal speaking

@@ -125,3 +125,22 @@ def test_blender_is_a_minimum(tmp_path, monkeypatch, version, ok):
     exe.chmod(0o755)
     monkeypatch.setenv("BEACON_BLENDER", str(exe))
     assert __main__._blender_ok() is ok
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"),
+    [
+        ("10.0.7", False),
+        ("10.0.8", True),
+        ("10.0.10", True),
+        ("10.0.9~ubuntu24.04.1", True),
+        ("11.0.0", True),
+        ("", False),
+    ],
+)
+def test_kicad_is_a_minimum(tmp_path, monkeypatch, version, ok):
+    exe = tmp_path / "kicad-cli"
+    exe.write_text(f"#!/bin/sh\necho '{version}'\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    assert (__main__.cmd_tools() == 0) is ok

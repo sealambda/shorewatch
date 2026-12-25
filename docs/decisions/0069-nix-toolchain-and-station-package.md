@@ -12,7 +12,7 @@ Tools came from mise and `.tool-versions`. Rust came from rustup, and Python cam
   - **Dev shell (`nix develop`, or `direnv allow` for `.envrc`):** Erlang 29 and Elixir 1.20, plus `just`, Node.js 24, esbuild, tailwind, `pmtiles`, cargo-llvm-cov, cargo-deny, cargo-mutants, ruff, uv, probe-rs, Temurin 25 for Freerouting, and nixfmt.
   - **Rust** comes from rust-overlay, which reads `rust-toolchain.toml`. That file stays the one Rust pin, components and firmware target included.
   - **Python** stays with uv. Each project's `requires-python` and `uv.lock` pin it. A Nix Python would load manylinux wheels such as rasterio without the system's `libstdc++`.
-  - **KiCad** stays outside Nix, pinned by spec 4 and the CI container.
+  - **KiCad** stays outside Nix: a minimum version in spec 4, that exact version in the CI container.
 - **`.tool-versions` is removed**, and so is every `mise` call.
   - `just mutants` runs `cargo mutants` from the shell.
   - `hw/beacon_hw/layout.py` runs `java` from the shell.

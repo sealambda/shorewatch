@@ -9,6 +9,6 @@ This spec defines v0 of the system. It is implemented milestone by milestone (se
 - **Parameters, not decisions.** Values marked *initial guess* go in config, never hard-coded. They get tuned in M4 and M8.
 - **Offline by design.** No cloud services, no runtime internet dependencies, no CDN assets. The station must work with the network cable unplugged.
 - **Determinism.** `core` takes clock, RNG and I/O through traits, holds no global state, and never panics on firmware paths (return `Result`).
-- **Dependencies.** Pin versions. If a crate's API differs from what this spec assumes, follow the crate and note it in an ADR.
+- **Dependencies.** Lockfiles pin exact versions and are committed, one beside every PEP 723 script too. Manifests give the version in use as a lower bound, with an upper bound only where a newer major version is known to break (ADR 0145). If a crate's API differs from what this spec assumes, follow the crate and note it in an ADR.
 - **Hardware facts.** Take pins, TCXO voltage and RF-switch details from RAK's documentation and existing open-source board definitions (for example Meshtastic's RAK4631 variant and RadioLib examples). Cite the source in a code comment.
 - **Ask, don't guess,** for station sites, rider data, naming and licensing (section 19).

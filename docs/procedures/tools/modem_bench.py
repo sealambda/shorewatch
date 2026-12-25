@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyserial==3.5", "cryptography==46.0.3"]
+# dependencies = ["pyserial>=3.5", "cryptography>=51.0.1"]
 # ///
 """Bench tool for the M6 hardware procedures: talks to a real fw-modem over
 USB (spec 8), decodes tag frames with the community key (spec 6) and can

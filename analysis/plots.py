@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["plotly==6.3.1", "pandas==2.3.3"]
+# dependencies = ["plotly>=6.3.1", "pandas>=2.3.3"]
 # ///
 """Capacity curves from `sim sweep` CSV output (spec 11.3, M2).
 

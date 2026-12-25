@@ -49,21 +49,21 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beacon-coverage", directory = "../rust/coverage" },
-    { name = "fitdecode", specifier = "==0.10.0" },
-    { name = "mapbox-vector-tile", specifier = "==2.1.0" },
-    { name = "matplotlib", specifier = "==3.10.9" },
-    { name = "numpy", specifier = "==2.3.5" },
-    { name = "plotly", specifier = "==6.9.0" },
-    { name = "pmtiles", specifier = "==3.4.1" },
-    { name = "rasterio", specifier = "==1.4.4" },
-    { name = "scipy", specifier = "==1.16.3" },
-    { name = "shapely", specifier = "==2.1.2" },
+    { name = "fitdecode", specifier = ">=0.10.0" },
+    { name = "mapbox-vector-tile", specifier = ">=2.1.0" },
+    { name = "matplotlib", specifier = ">=3.10.9" },
+    { name = "numpy", specifier = ">=2.3.5" },
+    { name = "plotly", specifier = ">=6.9.0" },
+    { name = "pmtiles", specifier = ">=3.4.1" },
+    { name = "rasterio", specifier = ">=1.4.4" },
+    { name = "scipy", specifier = ">=1.16.3" },
+    { name = "shapely", specifier = ">=2.1.2" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pytest", specifier = "==9.2.0" },
-    { name = "pytest-cov", specifier = "==7.0.0" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pytest-cov", specifier = ">=7.0.0" },
 ]
 
 [[package]]

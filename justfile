@@ -26,20 +26,20 @@ rust-host:
 # Test vectors: committed files are current and pass an independent implementation.
 conformance: vectors-check
     cargo nextest run {{m}} -p beacon-core --features fw-verify --test vectors
-    uv run --python 3.12 spec/test-vectors/check_vectors.py
-    uv run --python 3.12 docs/procedures/tools/modem_bench.py check
+    uv run --locked --python 3.12 spec/test-vectors/check_vectors.py
+    uv run --locked --python 3.12 docs/procedures/tools/modem_bench.py check
     just _mix-bootstrap
     cd station && mix deps.get --quiet && mix test test/station/codec_conformance_test.exs
 
 # Regenerate spec/test-vectors/*.json (bump the protocol version if bytes change).
 vectors:
     cargo run {{m}} -q -p beacon-tools --bin vecgen
-    uv run --python 3.12 spec/test-vectors/coverage_vectors.py
+    uv run --locked --python 3.12 spec/test-vectors/coverage_vectors.py
 
 # Fail if the committed vectors differ from what vecgen produces.
 vectors-check:
     cargo run {{m}} -q -p beacon-tools --bin vecgen -- --check
-    uv run --python 3.12 spec/test-vectors/coverage_vectors.py --check
+    uv run --locked --python 3.12 spec/test-vectors/coverage_vectors.py --check
 
 # Run beacon-core tests only (M1 acceptance).
 test-core:
@@ -118,11 +118,14 @@ fuzz seconds="60" *targets="frame modem ubx nmea fwimage":
     uv run --python 3.12 rust/fuzz/seed.py
     cd rust/fuzz && for t in {{targets}}; do nix develop "{{justfile_directory()}}#fuzz" -c cargo fuzz run "$t" -O -- -max_total_time={{seconds}}; done
 
-# Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, and npm advisories for the station's browser bundle. Online.
+# Security advisories, crate sources and duplicate versions for every lockfile, retired and vulnerable Hex packages, npm advisories for the station's browser bundle, and Python advisories for every uv lockfile (ADR 0145). Online.
 audit: _mix-bootstrap
     cd rust && for c in Cargo.toml fw-board/Cargo.toml fw-boot/Cargo.toml fw-tag/Cargo.toml fw-modem/Cargo.toml fuzz/Cargo.toml ../station/native/beacon_nif/Cargo.toml; do cargo deny --manifest-path $c check advisories bans sources; done
     cd station && mix deps.get --quiet && mix hex.audit && mix deps.audit && mix deps.unlock --check-unused
     cd station/assets && npm audit --omit=dev
+    cd hw && uv audit --locked --preview-features audit-command
+    cd analysis && uv audit --locked --preview-features audit-command
+    for l in $(git ls-files -co --exclude-standard '*.py.lock'); do uv audit --locked --preview-features audit-command --script "${l%.lock}" || exit 1; done
 
 # --- Firmware (M6) ---------------------------------------------------------
 
@@ -206,7 +209,7 @@ fw-flash-tag-rev-b:
 
 # --- Hardware (spec 21) -----------------------------------------------------
 
-# Fail unless kicad-cli is the pinned KiCad 10.0.8 (Homebrew does not pin it; spec 4).
+# Fail unless kicad-cli is KiCad 10.0.8 or newer (from Homebrew; spec 4).
 hw-tools:
     cd hw && uv run python -m beacon_hw tools
 
@@ -256,7 +259,7 @@ hw-images: hw-tools
 hw-colours: hw-tools
     cd hw && uv run python -m beacon_hw colours
 
-# GNSS feed impedance with the EMerge field solver (ADR 0132): hw/validation/sim/gnss_feed_z0.md. About 3 minutes; not in ci.
+# GNSS feed impedance with the EMerge field solver (ADR 0132): hw/validation/sim/gnss_feed_z0.md. About a minute; not in ci.
 hw-em:
     uv run --locked --script hw/validation/sim/gnss_feed_z0.py
 
@@ -402,7 +405,7 @@ sim-batch scenario="scenarios/upper-como-30-riders-wind-drop.toml" runs="200":
 # M2 demo: capacity sweep (riders x interval x SF) to CSV, plus capacity curves.
 sweep:
     cargo run -q --release --manifest-path rust/Cargo.toml -p beacon-sim --bin sim -- sweep --out results/sweep.csv
-    uv run --python 3.12 analysis/plots.py results/sweep.csv --out results/capacity.html
+    uv run --locked --python 3.12 analysis/plots.py results/sweep.csv --out results/capacity.html
 
 # Scenario regression against the spec 16 thresholds (fixed seeds).
 regression:

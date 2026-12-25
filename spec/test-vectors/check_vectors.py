@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["cryptography==46.0.3"]
+# dependencies = ["cryptography>=51.0.1"]
 # ///
 """Independent check of the v0 test vectors (spec 6.6).
 

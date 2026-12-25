@@ -6,7 +6,7 @@ Thank you for looking. Most of the work doesn't need hardware: the digital twin 
 
 - **Nix with flakes** is the supported path for everything except the board tools. `nix develop` (or `direnv allow` once) gives every tool, pinned by `flake.lock`, on `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`.
 - **The first run is heavy.** The dev shell is about 3.4 GiB, and building the simulator on top takes 30–60 minutes. After that everything works offline.
-- **Board tools (`hw/`) are the exception.** KiCad 10.0.8 and ngspice come from Homebrew, outside Nix (spec 4). `just hw-tools` checks them. You only need them for the `just hw-*` recipes.
+- **Board tools (`hw/`) are the exception.** KiCad 10.0.8 or newer and ngspice come from Homebrew, outside Nix (spec 4). `just hw-tools` checks them. You only need them for the `just hw-*` recipes.
 - `just station-setup` once, online, fetches the Elixir and npm packages. Then `just twin` starts the twin (see the README).
 - `just --list` shows every recipe. `just check` runs the fast lints, and `just ci` runs everything CI runs.
 

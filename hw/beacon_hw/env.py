@@ -7,11 +7,12 @@ of them point at the KiCad 10 install to keep the output readable.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
-KICAD_VERSION = "10.0.8"
+KICAD_MIN = (10, 0, 8)  # CI's container runs exactly this one (ADR 0145)
 BLENDER_MIN = (5, 3, 0)  # README renders only (ADR 0133); like KiCad, installed outside Nix
 HW_DIR = Path(__file__).resolve().parent.parent
 LIB_DIR = HW_DIR / "lib"
@@ -32,13 +33,13 @@ def kicad_shared_dir() -> Path:
     raise RuntimeError("KiCad libraries not found; set BEACON_KICAD_SHARED (spec 4)")
 
 
-def kicad_cli_version() -> str:
-    """`kicad-cli version`, or an empty string when kicad-cli is missing."""
+def kicad_cli_version() -> tuple[int, ...]:
+    """`(10, 0, 8)` from `kicad-cli version`, or an empty tuple when kicad-cli is missing."""
     exe = shutil.which("kicad-cli")
     if exe is None:
-        return ""
+        return ()
     out = subprocess.run([exe, "version"], capture_output=True, text=True, check=False)
-    return out.stdout.strip()
+    return tuple(int(n) for n in re.findall(r"\d+", out.stdout)[:3])  # packages may add a suffix
 
 
 def blender() -> str:

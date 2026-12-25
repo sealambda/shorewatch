@@ -3,7 +3,7 @@ revision = 5
 requires-python = ">=3.12, <3.13"
 
 [manifest]
-requirements = [{ name = "emerge", specifier = "==2.8.9" }]
+requirements = [{ name = "emerge", specifier = ">=3.0.10" }]
 
 [[package]]
 name = "attrs"
@@ -139,9 +139,10 @@ wheels = [
 
 [[package]]
 name = "emerge"
-version = "2.8.9"
+version = "3.0.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "emerge-aasds", marker = "sys_platform == 'darwin'" },
     { name = "emsutil" },
     { name = "gmsh" },
     { name = "joblib" },
@@ -150,20 +151,36 @@ dependencies = [
     { name = "mkl", marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64'" },
     { name = "msgpack" },
     { name = "msgpack-numpy" },
-    { name = "numba" },
     { name = "numpy" },
     { name = "psutil" },
     { name = "pyvista" },
     { name = "scipy" },
+    { name = "sparta-solver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6e/ba/fe2f208cebe19dceb9ebd7c97a1e25bec92d5b8039758f2c12589266da0d/emerge-2.8.9.tar.gz", hash = "sha256:f9185b194d37a0fb52a5a9111ba0cad016ab7976e3dcfc255d9405bd63c71eb8", size = 761838, upload-time = "2026-08-23T20:49:50.742Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d2/23/c57e21167c04b4d8675d0e9090ab19a5167107327f5e424b3086418c8d2a/emerge-3.0.10.tar.gz", hash = "sha256:07e2d3e3ed8f84512bfb5d904188f9d9d09a5bb61bc2a6921a35953cdd2e1e8e", size = 924367, upload-time = "2026-11-19T09:59:06.167Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/51/83/dbd3c3db6065252d6ebc7c073de376d13cae1d8b7c067fbb94866ff4183d/emerge-2.8.9-py3-none-any.whl", hash = "sha256:a3092b47b646ba3c8c629231ef2b173de51c0123e049b7cf9791dfc32cc0950c", size = 754919, upload-time = "2026-08-23T20:49:49.326Z" },
+    { url = "https://files.pythonhosted.org/packages/06/a9/d4b1c32b37f4bef80015a13e978858a64b23f5bbd34355c85d8d49eb2de5/emerge-3.0.10-cp310-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:761942a09ed86cde714a36ffd7805100aacf4a1d3651b156ebe1985f71d9aacd", size = 2919033, upload-time = "2026-11-19T09:58:59.344Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/3c/97131d2c47b8a7837b6f52d9f48e40aafcaf100fe1160a924486959cb219/emerge-3.0.10-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:7216c535247df7d58eb99df7fe6997ee0111e8f76a8b42fdefb34761adb9c873", size = 1929166, upload-time = "2026-11-19T09:59:01.522Z" },
+    { url = "https://files.pythonhosted.org/packages/20/29/8565599b8abd94154b9f40aad8b002dc9c899e74dac2af270efc7b33bde6/emerge-3.0.10-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9047ab2bb73515d45b742e783a774e6a53a6a140bb071d588e5d5ba49186e9e2", size = 2019836, upload-time = "2026-11-19T09:59:03.121Z" },
+    { url = "https://files.pythonhosted.org/packages/68/45/b5e88604ee7f422f32a3ba3d6ac6cae347ed025a1e33380aae3d8cc5d09e/emerge-3.0.10-cp310-abi3-win_amd64.whl", hash = "sha256:15d688a1f95290d9844f9d4adac8d5c54ce7df839360d104ad91f22a4d4aa4c6", size = 1960110, upload-time = "2026-11-19T09:59:04.657Z" },
+]
+
+[[package]]
+name = "emerge-aasds"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0c/09/efcf3b9e77ba93b0b986493dcf41db9c7b41e7e15bb82a2de3de1d0fa635/emerge_aasds-0.4.0.tar.gz", hash = "sha256:ef4c871592860f727bcf6e4a6bfd4006a216d5dc129c5c2b746c8d3565c4511b", size = 22189, upload-time = "2026-10-23T07:17:00.514Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/a3/ccdaef5ba4c1bfef7e8b466ff6d34912d189f02964b63fb60e901095a26c/emerge_aasds-0.4.0-py3-none-macosx_15_0_universal2.whl", hash = "sha256:410b4f6a1bcc8e4499bd3945acbc2ca5ca535b6b7ec4a87d5a3836e022ab07b1", size = 37101, upload-time = "2026-10-23T07:16:59.061Z" },
 ]
 
 [[package]]
 name = "emsutil"
-version = "0.8.3"
+version = "1.1.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "loguru" },
@@ -174,9 +191,9 @@ dependencies = [
     { name = "pyvista" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/57/acff33e205ac9644e2dcb6371d8410752887f142397091aab93b7d8d881c/emsutil-0.8.3.tar.gz", hash = "sha256:48f0f1033eb761748ba51718948170090b4c19c9e55556a5881b10b6afecee1b", size = 7839613, upload-time = "2026-06-30T10:57:57.115Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/85/57fd838395d52542fd53644a8ad66234e76d259cedd6f9fbd74c2ce7182d/emsutil-1.1.7.tar.gz", hash = "sha256:b2a3aee38f5ffa0b5750557c4237585b0725b0db8fb3cbe40a213ac3a64fe810", size = 7862602, upload-time = "2026-11-18T13:12:36.654Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/22/7d/243faa0758d262888b029743cb07145c21e236581ef411ed4ba81a4d04a4/emsutil-0.8.3-py3-none-any.whl", hash = "sha256:cfaafb9650f8f49a0c4d0351eb7a92577d72015e5e0ad230005ba7e4d0e6a4af", size = 7748255, upload-time = "2026-06-30T10:57:55.276Z" },
+    { url = "https://files.pythonhosted.org/packages/63/88/eb55721e792f09688b4e74d19f30275c5dcc0527f0416f43faca450412ac/emsutil-1.1.7-py3-none-any.whl", hash = "sha256:398299a1bfc97f1d4b1486cffa54546073a44b4216c9aee2add834d666b11848", size = 7767551, upload-time = "2026-11-18T13:12:33.512Z" },
 ]
 
 [[package]]
@@ -277,19 +294,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/c4/1407df7512a5b36cc79840e01710dc575733c461b13ab866cae77eaf87f3/kiwisolver-1.5.1-graalpy312-graalpy250_312_native-macosx_11_0_arm64.whl", hash = "sha256:482676e5bd48d70ac99d9fc78863469845421e01184fa83f1f9366dc49f7e974", size = 134002, upload-time = "2026-08-28T10:28:08.881Z" },
     { url = "https://files.pythonhosted.org/packages/16/45/c37a21ad5c0ab581a93c55ad544721aaa1f0ae94edb29c6a678a23d013e6/kiwisolver-1.5.1-graalpy312-graalpy250_312_native-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:072bdb15a3c19a5b5dbc8f8fb1f4e1884bf4f3507eeb4cc6334401274d37a5c0", size = 194292, upload-time = "2026-08-28T10:28:11.06Z" },
     { url = "https://files.pythonhosted.org/packages/a6/c1/69f00d627949580e43d57af0aa465df46868d7c29801c137a55374101294/kiwisolver-1.5.1-graalpy312-graalpy250_312_native-win_amd64.whl", hash = "sha256:a5a00665d1a0e26763a7338d7e911d4598fbc1d50dd0d6b7919b7dc6c5d6569f", size = 73362, upload-time = "2026-08-28T10:28:12.449Z" },
-]
-
-[[package]]
-name = "llvmlite"
-version = "0.50.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/11/c5/907cec40688a34eb489cded74d555e1ee4af8cf49d83e03dba2c2d4cfe27/llvmlite-0.50.0.tar.gz", hash = "sha256:f2a2cd6ec9ffcc1b7147dea0d7a49efebf17a2b434e0c2844fe175999d571eb4", size = 194522, upload-time = "2026-09-29T18:44:46.782Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d9/1f/2576416b3e9b73f77b8331b7f2e41ce5ae7bbff0489eb16d98099a71693c/llvmlite-0.50.0-cp312-cp312-macosx_12_0_arm64.whl", hash = "sha256:55f50a6b7c0b8de88b05d6bc407d70a60486ce024013997dc97e202bd187c75b", size = 40534277, upload-time = "2026-09-29T18:42:56.244Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/c4/e86f30b2b09c310c02ffdd8afd00f7e127d365131d163c926c98fc3ece22/llvmlite-0.50.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:6e8df54380110ea5e9127386e739d2b0829cc6dfa4a24a9195226336c91b06d5", size = 58344485, upload-time = "2026-09-29T18:43:00.67Z" },
-    { url = "https://files.pythonhosted.org/packages/4c/72/22b6449e15bec4cc86c62b659e6c625ab777d01e87aaec717ecef440f87a/llvmlite-0.50.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d501e5103076b9a14be885d2574dc2f6793171aa54a853d1244e011d476f1399", size = 59696588, upload-time = "2026-09-29T18:43:04.763Z" },
-    { url = "https://files.pythonhosted.org/packages/64/70/f395702c20b514363061055b5bdebe3513e544139e6d412a5c86e8ea0b30/llvmlite-0.50.0-cp312-cp312-win_amd64.whl", hash = "sha256:c20595cc3a76e3c85140fdafbf9246c732ddf8e0e646ba2f4e4881f87567300d", size = 41865553, upload-time = "2026-09-29T18:43:08.29Z" },
-    { url = "https://files.pythonhosted.org/packages/a6/86/9cde7ac29e183e994dd2d67c998752c66ff6d714ca61837428e1896c3cc9/llvmlite-0.50.0-cp312-cp312-win_arm64.whl", hash = "sha256:4b78a8b669eda09ca1ff4c1a75003023912092974d3e771d1da0777f1b383bdf", size = 37441845, upload-time = "2026-09-29T18:43:12.054Z" },
 ]
 
 [[package]]
@@ -395,23 +399,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/08/94/61e8aee142733ebfdc400a05bdac6e1763c4514bba3b42743d223f388450/msgpack-numpy-0.4.8.tar.gz", hash = "sha256:c667d3180513422f9c7545be5eec5d296dcbb357e06f72ed39cc683797556e69", size = 10923, upload-time = "2022-06-09T03:43:08.739Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9b/5d/f25ac7d4fb77cbd53ddc6d05d833c6bf52b12770a44fa9a447eed470ca9a/msgpack_numpy-0.4.8-py2.py3-none-any.whl", hash = "sha256:773c19d4dfbae1b3c7b791083e2caf66983bb19b40901646f61d8731554ae3da", size = 6919, upload-time = "2022-06-09T03:43:06.82Z" },
-]
-
-[[package]]
-name = "numba"
-version = "0.68.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "llvmlite" },
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/a4/a60b14d955b898ce00d815dfe14435ae3b30c1dd2587aa0a172e92310cf8/numba-0.68.1.tar.gz", hash = "sha256:9de461812470173a14eeb7e0bbd27c897dffe835402a33861166842fc5f6ea57", size = 2858572, upload-time = "2026-10-27T18:13:04.352Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d4/a7/2e54558d08bb64c8718ad398314605b6c73d154a593cf2bbf1360047fa4e/numba-0.68.1-cp312-cp312-macosx_12_0_arm64.whl", hash = "sha256:7de5e5d00e6c8967fc861be2a015eb8ad701ab3cf65d7f4a2c4d950990cf65d3", size = 2762483, upload-time = "2026-10-27T18:12:24.865Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/4c/64fb7fe88e040e85a16e2c2924d36c0289529403de11e017e65d707d786c/numba-0.68.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fc764aa37deab88718de20151af0f53aa72d1c5cb3b54c6eb648473323f80a5c", size = 3602382, upload-time = "2026-10-27T18:12:26.361Z" },
-    { url = "https://files.pythonhosted.org/packages/43/23/0813ab091f60403c33cb741392ae77db13324587748df6f52167bf3a2404/numba-0.68.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8b33fee239194b9b6cb9b176f3c2563b94e5882fd846748ad0cf960daeee5406", size = 3890001, upload-time = "2026-10-27T18:12:27.988Z" },
-    { url = "https://files.pythonhosted.org/packages/e9/bb/c9b0129a57e82b97befeca60a53289359653eef33dd3bffd840898fa33aa/numba-0.68.1-cp312-cp312-win_amd64.whl", hash = "sha256:6d115039768cc2eb3cc99b32355ca507e1bbc653eca5492c83ab6399f218df27", size = 2832823, upload-time = "2026-10-27T18:12:29.726Z" },
-    { url = "https://files.pythonhosted.org/packages/b3/2e/9f48e0a003ebb22a7ce7f54f18a67fc5df589c7db995c3b497bc23cb47e2/numba-0.68.1-cp312-cp312-win_arm64.whl", hash = "sha256:26064885ae0ffcd365e1801beacc524ac4a9bd306b7552749dcca42e0ef2fed3", size = 2814259, upload-time = "2026-10-27T18:12:31.321Z" },
 ]
 
 [[package]]
@@ -673,6 +660,24 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
+]
+
+[[package]]
+name = "sparta-solver"
+version = "0.3.9"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2b/c6/f4dba4a319156c39e4bf98a01e640d006ff0b95319af13ae9b80da67c4ae/sparta_solver-0.3.9.tar.gz", hash = "sha256:99b84fcd412148a8af5e5ce1b448a52a185097b44fd886a7fc2387515cddc259", size = 723860, upload-time = "2026-11-16T17:18:27.91Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/1f/ffe5bff9abf9918471d61102f39a98f58e3a838ae46f04cc30a1be2d5f2e/sparta_solver-0.3.9-cp39-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:0dc3ecc05f00bcebc76208cc9d195bf0f2224434a43a6bbd4c2d74beea056bed", size = 3496732, upload-time = "2026-11-16T17:18:17.22Z" },
+    { url = "https://files.pythonhosted.org/packages/94/b8/13816aee97b738133c5636f6093f12864594e98c3f83a5c579d174f8e83f/sparta_solver-0.3.9-cp39-abi3-macosx_10_12_x86_64.whl", hash = "sha256:1d559db86fab21bd5435faa0fecadd563499e0c2dbc7c1003fdb7cc404429a3d", size = 1788700, upload-time = "2026-11-16T17:18:19.165Z" },
+    { url = "https://files.pythonhosted.org/packages/34/92/d106955d52645dbf9246bb9f6f64770ab69f3bde1160d68b9b2fdc9e0459/sparta_solver-0.3.9-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:01b7d1cdc7cb88f3a9a12d7d21b75091e838e6c6b4f9c5ed32eef95cd97c3cbf", size = 1800627, upload-time = "2026-11-16T17:18:21.023Z" },
+    { url = "https://files.pythonhosted.org/packages/61/b4/e993b453f1a67efe0faa00190c3d951e0c408a2cca0e05ceedb650a03c56/sparta_solver-0.3.9-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:26f17751a350bac4d10f1621ffe8e7d6e9613c1d1d425181056309087a831291", size = 2107098, upload-time = "2026-11-16T17:18:22.777Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/45/61247e64f819b77c4f3a6d7d9e4ca25e27a8e9454e1415e0ad6b61426fc8/sparta_solver-0.3.9-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:79c2a99a666a944390c7160b60f39d96e9e1b534b0b8a1f3d11353968b72be00", size = 2142286, upload-time = "2026-11-16T17:18:24.433Z" },
+    { url = "https://files.pythonhosted.org/packages/46/9f/76547a014a23d5c3703a12d7b59123dcb10817bf055975b113d09250e60b/sparta_solver-0.3.9-cp39-abi3-win_amd64.whl", hash = "sha256:f2817ed2cd424831a53cdee0a3f89f9db2c8860876f62bc0dd7f232e0aa9c2b2", size = 1970935, upload-time = "2026-11-16T17:18:26.212Z" },
 ]
 
 [[package]]

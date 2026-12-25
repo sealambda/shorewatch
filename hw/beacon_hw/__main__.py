@@ -6,7 +6,7 @@ Commands:
     images-stale  fail when docs/images/ renders are older than their inputs (hw-check's last step)
     pins     regenerate rust/fw-board/src/tag_rev_b.rs
     review   regenerate hw/tag/review.md
-    tools    fail unless the pinned KiCad version is installed
+    tools    fail unless KiCad is installed and new enough
     route    DSN SES: route a Specctra DSN exported from rev B's board with the pinned Freerouting (Java)
     jlc      recompute JLCPCB CPL offsets from EasyEDA footprints (online)
     fab      rev B's Gerbers, drill, BOM and corrected CPL in hw/out/fab/
@@ -218,10 +218,14 @@ def cmd_stitching() -> int:
 
 def cmd_tools() -> int:
     found = env.kicad_cli_version()
-    if found != env.KICAD_VERSION:
-        print(f"kicad-cli {found or 'not found'}; spec 4 pins KiCad {env.KICAD_VERSION}")
+    version = ".".join(map(str, found))
+    if found < env.KICAD_MIN:
+        print(
+            f"kicad-cli {version or 'not found'}; spec 4 needs KiCad "
+            f"{'.'.join(map(str, env.KICAD_MIN))} or newer (brew install --cask kicad)"
+        )
         return 1
-    print(f"kicad-cli {found}")
+    print(f"kicad-cli {version}")
     return 0
 
 

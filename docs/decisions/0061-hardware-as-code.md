@@ -25,10 +25,10 @@ Two findings shaped the approach:
   - the design rules (`checks.py`), each with a planted-fault test;
   - the ngspice soft-start sweep (`sim.py`);
   - a staleness check of the generated files (footprints, the `fw-board` pin map, the review sheet);
-  - the KiCad version check (10.0.8).
+  - the KiCad version check (10.0.8 or newer, ADR 0145).
 
   It writes the netlist and the JLC BOM to `hw/out/`.
-- **CI** runs the job in the `kicad/kicad:10.0.8` container, because Homebrew and the PPA do not pin KiCad.
+- **CI** runs the job in the `kicad/kicad:10.0.8` container, the minimum version, because Homebrew and the PPA do not pin KiCad.
 
 ## Consequences
 
@@ -40,3 +40,4 @@ Two findings shaped the approach:
 
 - 2026-10-28: KiCad pin moved from 10.0.6 to 10.0.7, whose library redraws the pin-1 silkscreen marker of U1 and U6.
 - 2026-11-07: KiCad pin moved from 10.0.7 to 10.0.8, the version Homebrew now ships.
+- 2026-12-25: the pin became a minimum (ADR 0145), after Homebrew's 10.0.9 stopped every `hw-*` recipe that checks it.

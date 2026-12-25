@@ -349,7 +349,7 @@ Rev B is ordered only when the firmware is tested on the WisBlock reference kit 
 | Zephyr board and devicetree pin checker (6.2) | The generated `tag_rev_b.rs` and `just fw-build`. Two peripherals on one pin is a compile error in Embassy, whose pins are singletons; nothing in `fw-tag` calls `steal()` to get around that. Special and reserved pins, analog use, and pads missing from the RAK4630 map become netlist rules in `checks.py` |
 | `BRINGUP.md` (7) | Procedure 07, amended with the findings |
 | Fab readiness (8) | `just hw-fab` and procedure 09 |
-| "Ask before installing large toolchains" | The nRF Connect SDK is not needed. KiCad, ngspice and Java are pinned as spec 4 says |
+| "Ask before installing large toolchains" | The nRF Connect SDK is not needed. KiCad, ngspice and Java come from where spec 4 says |
 
 **Findings that a script can check** move into `just hw-check` as rules, each with a planted-fault test (21.3). So far:
 - reserved and special pins, through the RAK4630 pad map;

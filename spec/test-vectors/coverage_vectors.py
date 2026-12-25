@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["numpy==2.3.5"]
+# dependencies = ["numpy>=2.3.5"]
 # ///
 """Path-loss vectors for the Rust coverage engine (spec 12.2, ADR 0134).
 

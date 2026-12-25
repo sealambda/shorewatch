@@ -130,5 +130,6 @@ An ADR is for a decision with a real alternative that someone might come back to
 | [0142](0142-ground-stitching-rule.md) | Every point of an outer GND pour within 8 mm (initial guess, stub resonance above BLE) of a GND via, measured along the copper on zones refilled from a copy; only vias count, no accepted exceptions | Accepted; amended 2026-12-01 (the module keepouts allow vias and pours) |
 | [0143](0143-gnss-vio-link-l76k.md) | A 0 Ω link (R20) on the GNSS V_IO pin, left out to fit a Quectel L76K, whose pin 7 must float; C13 removed; a supply pin behind a 0 Ω link counts as decoupled | Accepted |
 | [0144](0144-tag-boards-are-modules.md) | A tag board is one module of `fw-tag` selected by feature, its pins named by net where we design the board; BOM variants are found at boot; no HAL of our own until a second microcontroller | Accepted |
+| [0145](0145-lockfiles-pin-manifests-give-lower-bounds.md) | Lockfiles pin exact versions, one beside every PEP 723 script; manifests give lower bounds (`>=` in Python), upper only for a known-breaking major; `just audit` adds `uv audit` | Accepted |
 
 Take the next free number. Parallel branches that pick the same number renumber at merge.
